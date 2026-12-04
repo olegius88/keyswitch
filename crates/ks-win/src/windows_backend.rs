@@ -39,7 +39,7 @@ use ks_backend::constants::{
 use ks_backend::selected_text::{SOURCE_CLIPBOARD, SOURCE_UIA};
 use ks_backend::{
     BackendError, BackendProbe, FocusInfo, HookGap, InputBackend, InputDelay, InputDelayReport, Injection, KeyDisposition,
-    KeyEvent, KeyFilter, KeyListener, RefusalReason, ScreenAnchor, SelectedText, SelectionError, SelectionRefused,
+    KeyEvent, KeyFilter, KeyListener, RefusalReason, ScreenAnchor, SelectedText, SelectionError, SelectionRefused, TextExpansion,
 };
 use ks_config::config::SettingsStore;
 use ks_config::constants::{APPLICATIONS_REMOTE_KEY_INTERVAL_MS, DEFAULT_REMOTE_KEY_INTERVAL_MS};
@@ -51,10 +51,12 @@ use crate::constants::{
     ALT_KEYS, CF_UNICODETEXT, CHROMIUM_WINDOW_CLASS, CLIPBOARD_SNAPSHOT_MAX_BYTES, CONSOLE_WINDOW_CLASSES, CONTROL_KEYS, DWORD_MASK,
     ENGINE_HOLD_MAX_MS, HELD_KEY_RETRY_POLL_SECONDS, HELD_KEY_RETRY_SECONDS, HOOK_SILENCE_MS, KEY_IN_FLIGHT_POLL_SECONDS, KEY_IN_FLIGHT_WAIT_SECONDS,
     KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LANG_ENGLISH, LANG_RUSSIAN,
-    LAYOUT_SWITCH_FAST_POLL_SECONDS, LAYOUT_SWITCH_FAST_POLL_WINDOW_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, LAYOUT_SWITCH_WINDOW_FALLBACK_SECONDS, LOWORD_MASK, MILLISECONDS_PER_SECOND, MODIFIER_KEYS, MODIFIER_RECHECK_GAP_MS, REMOTE_INPUT_APPLICATIONS,
+    LAYOUT_SWITCH_FAST_POLL_SECONDS, LAYOUT_SWITCH_FAST_POLL_WINDOW_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, LAYOUT_SWITCH_WINDOW_FALLBACK_SECONDS, LOWORD_MASK, MILLISECONDS_PER_SECOND, MINTTY_SYNC_CLASS_PREFIX, MINTTY_TABS_CLASS_PREFIX, MINTTY_WINDOW_CLASS, MODIFIER_KEYS, MODIFIER_RECHECK_GAP_MS, PUTTY_WINDOW_CLASSES, REMOTE_INPUT_APPLICATIONS,
     REMOTE_KEY_INTERVAL_MAX_MS, TRANSLATIONS_KEPT_MAX,
     KEYPAD_SLASH_KEY_NAME, KEYS_TYPED_BY_VIRTUAL_KEY, PRIMARY_LANGID_MASK, SCAN_CODE_LEFT_SHIFT, SCAN_CODE_RIGHT_SHIFT, SELECTION_ACCESSIBILITY_POLL_SECONDS, SELECTION_ACCESSIBILITY_WAIT_SECONDS, SELECTION_CLIPBOARD_POLL_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS,
-    SELECTION_COMMAND_MAX_CHARACTERS, SELECTION_PASTE_CONFIRM_SECONDS, SHELL_TRAY_WINDOW_CLASSES, SHIFT_KEYS, SLOW_INPUT_FIELD_CLASSES, SUPER_KEYS,
+    SELECTION_COMMAND_MAX_CHARACTERS, SELECTION_PASTE_CONFIRM_SECONDS, SHELL_TRAY_WINDOW_CLASSES, SHIFT_KEYS, SLOW_FIELD_POLL_SECONDS,
+    SLOW_FIELD_MAX_TEXT_UNITS, SLOW_FIELD_WAIT_PER_KEY_SECONDS, SLOW_FIELD_WAIT_SECONDS, SLOW_INPUT_FIELD_CLASSES, SUPER_KEYS,
+    TEXT_EXPANSION_PASTE_SETTLE_SECONDS, TEXT_EXPANSION_REMOTE_MAX_KEYS,
     UNOWNED_HOLD_MAX_MS, UNSEEN_INPUT_MIN_TIMES, VK_0, VK_9, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F24,
     VK_HOME, VK_INSERT, VK_LAST, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_MENU_MASK, VK_NEXT, VK_OEM_1,
     VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS,
@@ -269,6 +271,57 @@ pub trait WindowsSelectionAPI {
     fn read_clipboard(&self, limit_bytes: usize) -> Option<ClipboardContents>;
     fn clipboard_text(&self, limit_characters: usize) -> Option<String>;
     fn write_clipboard(&self, contents: &ClipboardContents) -> Result<bool, WindowsBackendError>;
+    /// The text and the selection of the field `window` (`WM_GETTEXT`, `EM_GETSEL`), None when it has not answered each
+    /// within `FIELD_TEXT_TIMEOUT_MS`.
+    fn field_text(&self, window: i64) -> Option<FieldText>;
+    /// The length of the text of the field `window` in UTF-16 units, or more (`WM_GETTEXTLENGTH`), None when it has not
+    /// answered within `FIELD_TEXT_TIMEOUT_MS`.
+    fn field_text_length(&self, window: i64) -> Option<usize>;
+    /// Whether the field `window` took `message` within `FIELD_MESSAGE_TIMEOUT_MS`.
+    fn send_field_message(&self, window: i64, message: &FieldMessage) -> bool;
+}
+
+/// What an edit field holds (`WindowsSelectionAPI::field_text`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldText {
+    /// As `WM_GETTEXT` gives it: a line break may be CR-LF.
+    pub text: String,
+    /// The start and the end of the selection, the same where there is none, in the field's positions: UTF-16 units, a
+    /// line break one.
+    pub selection: (usize, usize),
+}
+
+/// A selection or text put into a field by a message of its own rather than by keys (`WindowsBackend::replace_in_slow_field`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldMessage {
+    /// `EM_SETSEL`: the text between these positions selected.
+    Select(usize, usize),
+    /// `EM_REPLACESEL`: this text in place of the selection, which can be undone.
+    Replace(String),
+}
+
+/// The text of a field before `position` (`FieldText::selection`), None past its end or inside a character. Notepad of
+/// Windows 11 gives its line breaks as CR-LF and counts each as one position (a virtual machine, 04.12.2026).
+fn text_before_position(text: &str, position: usize) -> Option<&str> {
+    let mut counted = 0;
+    let mut after_return = false;
+    for (index, character) in text.char_indices() {
+        // The LF of a CR-LF is no position of its own.
+        if !(after_return && character == '\n') {
+            if counted == position {
+                return text.get(..index);
+            }
+            counted += character.len_utf16();
+        }
+        after_return = character == '\r';
+    }
+    (counted == position).then_some(text)
+}
+
+/// Where the caret of `field` stands when nothing is selected and the text before it ends with `shown`.
+fn caret_after(field: &FieldText, shown: &str) -> Option<usize> {
+    let (start, end) = field.selection;
+    (start == end).then_some(end).filter(|&caret| text_before_position(&field.text, caret).is_some_and(|before| before.ends_with(shown)))
 }
 
 /// UI Automation as the selection hotkeys ask it (`windows_context::WindowsFieldReader`).
@@ -381,6 +434,15 @@ pub fn remote_input_application(application: &str) -> bool {
     REMOTE_INPUT_APPLICATIONS.iter().any(|client| name.contains(client))
 }
 
+/// Whether a window of class `class` is a terminal with a window of its own that pastes with Shift+Insert
+/// (`PUTTY_WINDOW_CLASSES`, `MINTTY_WINDOW_CLASS`).
+#[must_use]
+pub fn shift_insert_terminal(class: &str) -> bool {
+    PUTTY_WINDOW_CLASSES.contains(&class)
+        || class == MINTTY_WINDOW_CLASS
+        || [MINTTY_SYNC_CLASS_PREFIX, MINTTY_TABS_CLASS_PREFIX].iter().any(|prefix| class.starts_with(prefix))
+}
+
 /// The events that type `character` as itself (`KEYEVENTF_UNICODE`), KeySwitch's own; None unless it is one UTF-16 unit,
 /// which one event carries.
 fn character_inputs(character: &str) -> Option<Vec<NativeInput>> {
@@ -389,6 +451,44 @@ fn character_inputs(character: &str) -> Option<Vec<NativeInput>> {
         return None;
     };
     Some([true, false].map(|pressed| NativeInput { scan_code: u32::from(unit), unicode: true, ..NativeInput::new(pressed) }).to_vec())
+}
+
+/// The events that type `text` as its characters (`KEYEVENTF_UNICODE`), a key a character: both halves of a surrogate
+/// pair go together.
+fn unicode_inputs(text: &str) -> Vec<Vec<NativeInput>> {
+    text.chars()
+        .map(|character| {
+            let mut buffer = [0; 2];
+            character
+                .encode_utf16(&mut buffer)
+                .iter()
+                .flat_map(|&unit| [true, false].map(|pressed| NativeInput { scan_code: u32::from(unit), unicode: true, ..NativeInput::new(pressed) }))
+                .collect()
+        })
+        .collect()
+}
+
+/// `text` as `CF_UNICODETEXT` holds it: UTF-16 with a terminating zero.
+fn unicode_text_bytes(text: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity((text.len() + 1) * 2);
+    for unit in text.encode_utf16().chain([0]) {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    bytes
+}
+
+/// The text of an abbreviation not put in, and why: nothing on screen has changed.
+fn not_expanded(message: impl Into<String>) -> WindowsBackendError {
+    BackendError::Refused(message.into())
+}
+
+/// The clipboard borrowed for the text of an abbreviation: what it held, to be given back, and its sequence number once
+/// the text was on it. `pasted` says Ctrl+V went out, after which the window is given the time to read it.
+struct BorrowedClipboard<'a> {
+    clipboard: &'a dyn WindowsSelectionAPI,
+    saved: ClipboardContents,
+    sequence: i64,
+    pasted: bool,
 }
 
 /// A thread the system refused.
@@ -861,6 +961,14 @@ impl InputBackend for WindowsBackend {
 
     fn keep_window_inactive(&self, window: i64) -> bool {
         self.inner.api.keep_window_inactive(window)
+    }
+
+    fn read_clipboard_text(&self, limit: usize) -> Result<String, BackendError> {
+        self.inner.clipboard_text_for_expansion(limit)
+    }
+
+    fn inject_text_expansion(&self, expansion: TextExpansion<'_>) -> Result<i32, BackendError> {
+        self.inner.inject_text_expansion(&expansion)
     }
 }
 
@@ -1936,6 +2044,224 @@ impl Inner {
         }
     }
 
+    /// The clipboard's text for `{clipboard}` (`InputBackend::read_clipboard_text`), asked until another program lets it go
+    /// or `SELECTION_CLIPBOARD_TIMEOUT_SECONDS` pass. `clipboard_text` reads UTF-16 units, two to a character at most: one
+    /// more than that says the text is longer than `limit`, and a text read whole is never one cut short.
+    fn clipboard_text_for_expansion(&self, limit: usize) -> Result<String, WindowsBackendError> {
+        let Some(clipboard) = self.api.selection_api() else {
+            return Err(not_expanded("Буфер обмена здесь не читается"));
+        };
+        let units = limit * 2;
+        let deadline = self.clock.monotonic() + SELECTION_CLIPBOARD_TIMEOUT_SECONDS;
+        let Some(text) = self.clipboard_call(|| Ok(clipboard.clipboard_text(units + 1)), deadline)? else {
+            return Err(not_expanded("Буфер обмена занят другой программой"));
+        };
+        if text.encode_utf16().count() > units || pystr::len(&text) > limit {
+            return Err(not_expanded(format!("В буфере обмена больше {limit} символов")));
+        }
+        Ok(text)
+    }
+
+    /// Put the text of an abbreviation in place of its keys (`InputBackend::inject_text_expansion`); how many keys held
+    /// meanwhile were typed again.
+    ///
+    /// A line the window's layout has every character of goes as those characters (`KEYEVENTF_UNICODE`), as a selection
+    /// hotkey's result does. Lines, the clipboard's text and a character no key of the layout types are pasted with
+    /// Ctrl+V, and the clipboard is given back what it held: typed, a line feed is an Enter, which sends a message or a
+    /// form. A console and a window that sends the keys on to another computer get typed characters only: Ctrl+V is no
+    /// paste in every terminal, a line typed there runs as a command, and the other computer pastes its own clipboard. A
+    /// text of several lines is refused there. A terminal with a window of its own (PuTTY, mintty: `shift_insert_terminal`)
+    /// gets no lines either, and is pasted into with Shift+Insert, its paste: Ctrl+V goes to the program in it as a key.
+    ///
+    /// The Backspaces, the text, the boundary and the keys typed after it go in one `SendInput` call, which Windows keeps
+    /// together: nothing is left between the abbreviation erased and the keys after it typed again. Only a window that
+    /// sends the keys on gets them one to a call (`type_keys`), and a click or another place in front stops them there.
+    /// A field that handles keys late (`SLOW_INPUT_FIELD_CLASSES`) gets no key at all: its own messages replace the
+    /// abbreviation (`replace_in_slow_field`).
+    fn inject_text_expansion(&self, expansion: &TextExpansion<'_>) -> Result<i32, WindowsBackendError> {
+        let mut borrowed = None;
+        let result = self.inject_text_expansion_inner(expansion, &mut borrowed);
+        // In a `finally`, as for a correction: its failure takes the place of the outcome above.
+        let released = self.release_input();
+        if let Some(borrowed) = borrowed {
+            self.give_back_clipboard(borrowed);
+        }
+        released?;
+        result
+    }
+
+    fn inject_text_expansion_inner<'a>(
+        &'a self,
+        expansion: &TextExpansion<'_>,
+        borrowed: &mut Option<BorrowedClipboard<'a>>,
+    ) -> Result<i32, WindowsBackendError> {
+        let TextExpansion { erase, typed, text, boundary, late, paste } = *expansion;
+        let clipboard = self.api.selection_api();
+        if let Some(field_api) = clipboard.filter(|field_api| SLOW_INPUT_FIELD_CLASSES.contains(&field_api.window_class(self.input_place()).as_str())) {
+            return self.replace_in_slow_field(field_api, typed, text, boundary.into_iter().chain(late));
+        }
+        // A key that came with no scan code cannot be typed again (`inject_correction_inner`).
+        if boundary.into_iter().chain(late).any(|stroke| stroke.keycode == 0) {
+            return Err(not_expanded("У клавиши нет скан-кода, набрать её заново нельзя"));
+        }
+        let class = clipboard.map_or_else(String::new, |clipboard| clipboard.window_class(self.api.foreground_window()));
+        let console = CONSOLE_WINDOW_CLASSES.contains(&class.as_str());
+        // A terminal with a window of its own pastes with Shift+Insert: Ctrl+V goes to the program in it as a key.
+        let terminal = shift_insert_terminal(&class);
+        let remote = remote_input_application(&self.api.active_application());
+        let lines = text.contains('\n');
+        if lines && (console || terminal) {
+            return Err(not_expanded("В окне терминала текст из нескольких строк не вставляется: строки выполнились бы как команды"));
+        }
+        if lines && remote {
+            return Err(not_expanded("В окне удалённого управления текст из нескольких строк не вставляется"));
+        }
+        let layout = self.api.foreground_layout();
+        let pasted = !console
+            && !remote
+            && (lines || paste || text.chars().any(|character| self.api.key_for_character(character, layout).is_none()));
+        let pace = if pasted { None } else { self.typing_pace() };
+        let erased = erase + usize::from(boundary.is_some()) + late.len();
+        let mut keys: Vec<Vec<NativeInput>> = (0..erased).map(|_| vec![NativeInput::key(true, VK_BACK), NativeInput::key(false, VK_BACK)]).collect();
+        if pasted {
+            let Some(clipboard) = clipboard else {
+                return Err(not_expanded("Буфер обмена недоступен"));
+            };
+            // Put on the clipboard before anything is erased: a clipboard another program holds leaves the text as typed.
+            let deadline = self.clock.monotonic() + SELECTION_CLIPBOARD_TIMEOUT_SECONDS;
+            let Some(saved) = self.clipboard_call(|| Ok(clipboard.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)), deadline)? else {
+                return Err(not_expanded("Буфер обмена занят другой программой"));
+            };
+            if !saved.complete {
+                return Err(not_expanded("Буфер обмена не вернуть таким, как он есть, поэтому текст не вставлен"));
+            }
+            let ours = ClipboardContents { formats: vec![(CF_UNICODETEXT, unicode_text_bytes(&text.replace('\n', "\r\n")))], complete: true };
+            if self.clipboard_call(|| Ok(clipboard.write_clipboard(&ours)?.then_some(())), deadline)?.is_none() {
+                return Err(not_expanded("Буфер обмена занят другой программой"));
+            }
+            *borrowed = Some(BorrowedClipboard { clipboard, saved, sequence: clipboard.clipboard_sequence(), pasted: false });
+            // A Shift the user still holds (the boundary was `!`) is let go around the shortcut: Ctrl+Shift+V is another
+            // command in many programs.
+            let held = self.held_shift();
+            let mut shortcut = Vec::with_capacity(6);
+            shortcut.extend(held.map(|scan_code| NativeInput::scan(false, scan_code)));
+            shortcut.extend(if terminal {
+                // Insert is an extended key: without the flag it is the keypad's 0.
+                [
+                    NativeInput::key(true, VK_SHIFT),
+                    NativeInput::extended_key(true, VK_INSERT),
+                    NativeInput::extended_key(false, VK_INSERT),
+                    NativeInput::key(false, VK_SHIFT),
+                ]
+            } else {
+                [NativeInput::key(true, VK_CONTROL), NativeInput::key(true, VK_V), NativeInput::key(false, VK_V), NativeInput::key(false, VK_CONTROL)]
+            });
+            shortcut.extend(held.map(|scan_code| NativeInput::scan(true, scan_code)));
+            keys.push(shortcut);
+        } else {
+            keys.extend(unicode_inputs(text));
+        }
+        keys.extend(self.strokes_inputs(boundary.into_iter(), true, None));
+        keys.extend(self.strokes_inputs(late.iter(), false, None));
+        if pace.is_some() && keys.len() > TEXT_EXPANSION_REMOTE_MAX_KEYS {
+            return Err(not_expanded("Текст сокращения слишком длинный для окна удалённого управления"));
+        }
+        self.typed_key_by_key.store(pace.is_some(), Ordering::Relaxed);
+        let _inject_inner = lock(&self.inject_lock);
+        // As for a correction: under Ctrl the Backspaces delete whole words, and the keys belong to the place they were
+        // typed in.
+        if self.shortcut_modifier_down() {
+            return Err(not_expanded("Нажат Ctrl, Alt или Win"));
+        }
+        if self.typing_place_left() {
+            return Err(not_expanded("Место ввода изменилось до вставки"));
+        }
+        if let Some(borrowed) = borrowed.as_mut() {
+            borrowed.pasted = true;
+        }
+        self.type_keys(&keys, pace)?;
+        self.release_input_inner()
+    }
+
+    /// The text of an abbreviation put into a field that handles keys late (`SLOW_INPUT_FIELD_CLASSES`) by the field's
+    /// own messages, with no key sent and the clipboard left alone. Notepad of Windows 11 with its spell check on, right
+    /// after the user's typing, handles the keys sent to it late, reads Ctrl and a character's text when it does, and
+    /// loses some: the Backspaces and Ctrl+V in one call came out as `xx v ` in 5 of 5 tries, the text typed as
+    /// characters as its last one repeated (`ррррррррррр`), Ctrl+V in a call of its own 250 ms after the Backspaces came
+    /// out wrong in 2 of 15, a space typed as a key after the text was lost in 4 of 18, and once every Backspace of an
+    /// abbreviation was lost (a virtual machine, 04.12.2026).
+    ///
+    /// The field is read (`WM_GETTEXT`, `EM_GETSEL`) until the abbreviation and the keys typed after it, `keys_after`,
+    /// stand right before the caret with nothing selected: it may not have handled the user's last keys yet. Then they
+    /// are selected (`EM_SETSEL`) and replaced by the text and the characters of `keys_after` in one message
+    /// (`EM_REPLACESEL`). Each step answered in the same virtual machine, sent from another process, the text of two lines
+    /// with its line break whether it went as CR-LF, LF or CR. A field that does not show them in time, or a key after
+    /// the abbreviation that types no character, leaves the abbreviation as typed. So does, at once and with no reading, a
+    /// document longer than `SLOW_FIELD_MAX_TEXT_UNITS` or a field that does not say how long its text is.
+    fn replace_in_slow_field<'a>(
+        &self,
+        field_api: &dyn WindowsSelectionAPI,
+        typed: &str,
+        text: &str,
+        keys_after: impl Iterator<Item = &'a KeyEvent>,
+    ) -> Result<i32, WindowsBackendError> {
+        let Some(typed_after) = keys_after
+            .map(|stroke| Some(stroke.character_for(stroke.group)).filter(|character| !character.is_empty()))
+            .collect::<Option<String>>()
+        else {
+            return Err(not_expanded("Поле берёт клавиши с опозданием, а у клавиши после сокращения нет символа"));
+        };
+        let shown = format!("{typed}{typed_after}");
+        let count = shown.encode_utf16().count();
+        let field = self.input_place();
+        // Asked once, before anything is waited for: a document too long to read is refused at once.
+        match field_api.field_text_length(field) {
+            None => return Err(not_expanded("Поле не ответило, сколько в нём текста")),
+            Some(length) if length > SLOW_FIELD_MAX_TEXT_UNITS => {
+                return Err(not_expanded(format!("В документе больше {SLOW_FIELD_MAX_TEXT_UNITS} знаков: здесь сокращение не раскрывается")));
+            }
+            Some(_) => {}
+        }
+        self.typed_key_by_key.store(false, Ordering::Relaxed);
+        let _inject_inner = lock(&self.inject_lock);
+        let deadline = self.clock.monotonic() + SLOW_FIELD_WAIT_SECONDS + count.to::<f64>() * SLOW_FIELD_WAIT_PER_KEY_SECONDS;
+        let caret = loop {
+            if self.typing_place_left() {
+                return Err(not_expanded("Место ввода изменилось до вставки"));
+            }
+            if let Some(caret) = field_api.field_text(field).and_then(|shows| caret_after(&shows, &shown)) {
+                break caret;
+            }
+            if self.clock.monotonic() >= deadline {
+                return Err(not_expanded("Поле не показало сокращение перед курсором"));
+            }
+            self.clock.sleep(SLOW_FIELD_POLL_SECONDS);
+        };
+        // A field that answers late may still select them: the abbreviation is no longer sure to stand as typed.
+        if !field_api.send_field_message(field, &FieldMessage::Select(caret.saturating_sub(count), caret)) {
+            return Err(failed("Поле не выделило сокращение"));
+        }
+        if !field_api.send_field_message(field, &FieldMessage::Replace(format!("{}{typed_after}", text.replace('\n', "\r\n")))) {
+            return Err(failed("Поле не приняло текст сокращения"));
+        }
+        self.release_input_inner()
+    }
+
+    /// Give the clipboard back what it held before the text of an abbreviation, once the window had the time to paste it,
+    /// and only while it still holds that text: anything copied meanwhile is the user's. The text was put in all the same,
+    /// so a clipboard that could not be given back is no failure of it: the log says so.
+    fn give_back_clipboard(&self, borrowed: BorrowedClipboard<'_>) {
+        if borrowed.pasted {
+            self.clock.sleep(TEXT_EXPANSION_PASTE_SETTLE_SECONDS);
+        }
+        if borrowed.clipboard.clipboard_sequence() != borrowed.sequence {
+            return;
+        }
+        if !self.put_back_clipboard(borrowed.clipboard, &borrowed.saved).unwrap_or(false) {
+            log::error(LOGGER, "Буфер обмена не удалось вернуть: в нём остался текст сокращения");
+        }
+    }
+
     /// `literal` as keys of `group`'s layout that type the same characters, or None where they must be typed in their own
     /// layout. A key whose character `group`'s layout gives it already stays as it is (a digit, the space); another one is
     /// looked for in that layout (`key_in_layout`). Only while the window has the pair's own layout for `group`: a variant
@@ -2311,20 +2637,7 @@ impl Inner {
     ) -> Result<bool, SelectionError> {
         let clipboard = self.api.selection_api();
         let field = self.input_place();
-        // A key a character: both halves of a surrogate pair go together.
-        let mut typed: Vec<Vec<NativeInput>> = replacement
-            .chars()
-            .map(|character| {
-                let mut buffer = [0; 2];
-                character
-                    .encode_utf16(&mut buffer)
-                    .iter()
-                    .flat_map(|&unit| {
-                        [true, false].map(|pressed| NativeInput { scan_code: u32::from(unit), unicode: true, ..NativeInput::new(pressed) })
-                    })
-                    .collect()
-            })
-            .collect();
+        let mut typed = unicode_inputs(replacement);
         let steps = caret_steps(replacement);
         let mut reselect = Vec::new();
         if let Some(steps) = steps {
@@ -2376,11 +2689,7 @@ impl Inner {
     ) -> Result<bool, SelectionError> {
         let deadline = self.clock.monotonic() + SELECTION_CLIPBOARD_TIMEOUT_SECONDS;
         let saved = self.borrow_clipboard(clipboard, deadline)?;
-        let mut text_bytes = Vec::with_capacity((replacement.len() + 1) * 2);
-        for unit in replacement.encode_utf16().chain([0]) {
-            text_bytes.extend_from_slice(&unit.to_le_bytes());
-        }
-        let ours = ClipboardContents { formats: vec![(CF_UNICODETEXT, text_bytes)], complete: true };
+        let ours = ClipboardContents { formats: vec![(CF_UNICODETEXT, unicode_text_bytes(replacement))], complete: true };
         if self.clipboard_call(|| Ok(clipboard.write_clipboard(&ours)?.then_some(())), deadline)?.is_none() {
             return Err(refused(RefusalReason::ClipboardBusy));
         }

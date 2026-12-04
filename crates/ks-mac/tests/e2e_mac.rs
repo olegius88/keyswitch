@@ -26,7 +26,8 @@ mod scenario {
 
     use ks_backend::InputBackend;
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS, HOTKEYS_TOGGLE};
+    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS, HOTKEYS_TOGGLE, SNIPPETS_FILE_NAME};
+    use ks_config::snippets::SnippetStore;
     use ks_mac::constants::{CF_STRING_ENCODING_UTF8, HINT_PANEL_GAP_POINTS};
     use ks_mac::hint_place::{CaretAnchor, Frame, caret_anchor};
     use ks_mac::macos_app::VERSION;
@@ -183,6 +184,8 @@ mod scenario {
             'k' => 0x28,
             'n' => 0x2D,
             'm' => 0x2E,
+            // `kVK_ANSI_Semicolon`: the first key of the abbreviations of `abbreviations`.
+            ';' => 0x29,
             ' ' => 0x31,
             _ => return None,
         })
@@ -828,6 +831,27 @@ mod scenario {
         Ok(())
     }
 
+    /// The text expander: each abbreviation of `ABBREVIATIONS` (written to the data folder before the program starts) is
+    /// replaced with its text, `;sig` typed in the Russian layout too, and the pasteboard holds what the user put there.
+    fn abbreviations(driver: &Driver) -> Result<(), String> {
+        const CASES: [(&str, i32, &str, &str); 4] = [
+            ("one line", 0, ";sig ", "Привет, мир "),
+            ("two lines", 0, ";addr ", "Строка 1\nСтрока 2 "),
+            ("the pasteboard's text", 0, ";clip ", "<KSProbe-pasteboard-sentinel> "),
+            ("typed in the Russian layout", 1, ";sig ", "Привет, мир "),
+        ];
+        for (name, group, keys, want) in CASES {
+            driver.put_text("")?;
+            driver.select(group)?;
+            set_pasteboard(SENTINEL)?;
+            driver.type_keys(keys, false)?;
+            std::thread::sleep(SETTLED);
+            let (value, board) = (driver.value(), pasteboard());
+            driver.check(&format!("abbreviation, {name}"), value == want && board == SENTINEL, &format!("{value:?}, pasteboard {board:?}"));
+        }
+        Ok(())
+    }
+
     fn words(driver: &Driver) -> Result<(), String> {
         for (name, group, keys, want) in [("russian typo", 1, "нромально ", "нормально "), ("double capitals", 1, "ПРивет ", "Привет "), ("english typo off by default", 0, "recieve ", "recieve ")] {
             driver.put_text("")?;
@@ -963,6 +987,11 @@ mod scenario {
         settings.write(HOTKEYS_TOGGLE, "F13".to_owned(), true).map_err(|error| format!("{error:?}"))?;
         // The conversion key is Right Control (`convert_key`).
         settings.write(DETECTION_CONVERT_LAST_KEY, "Control_R".to_owned(), true).map_err(|error| format!("{error:?}"))?;
+        // The abbreviations of `abbreviations`, read by the program when it starts.
+        let snippets = SnippetStore::open(root.join("data").join(SNIPPETS_FILE_NAME));
+        for (trigger, text) in [(";sig", "Привет, мир"), (";addr", "Строка 1\nСтрока 2"), (";clip", "<{clipboard}>")] {
+            snippets.save(None, trigger, text).map_err(|error| error.to_string())?;
+        }
         let mut child: Child = Command::new(binary).arg("--hidden").env("KEYSWITCH_CONFIG_DIR", root.join("config")).env("KEYSWITCH_DATA_DIR", root.join("data")).spawn().map_err(|error| error.to_string())?;
         std::thread::sleep(PROGRAM_STARTS);
         let document = root.join("document.txt").to_string_lossy().into_owned();
@@ -979,6 +1008,7 @@ mod scenario {
             typing(&driver)?;
             remembered_word(&driver, &root)?;
             selection(&driver)?;
+            abbreviations(&driver)?;
             words(&driver)?;
             conversion(&driver)?;
             layout_key(&driver)?;

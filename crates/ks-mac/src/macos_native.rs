@@ -615,7 +615,7 @@ fn read_pasteboard_now(limit_bytes: usize) -> PasteboardContents {
                     let size: usize = if data.is_null() { 0 } else { msg_send![data, length] };
                     total += size;
                     if data.is_null() || total > limit_bytes {
-                        return PasteboardContents { items, complete: false };
+                        return PasteboardContents { items, complete: false, oversized: total > limit_bytes };
                     }
                     let bytes: *const u8 = msg_send![data, bytes];
                     kinds.push((text_of(kind), if size == 0 { Vec::new() } else { std::slice::from_raw_parts(bytes, size).to_vec() }));
@@ -623,7 +623,7 @@ fn read_pasteboard_now(limit_bytes: usize) -> PasteboardContents {
                 items.push(kinds);
             }
         }
-        PasteboardContents { items, complete: true }
+        PasteboardContents { items, complete: true, oversized: false }
     })
 }
 
@@ -664,13 +664,33 @@ fn put_text_now(text_value: &str) -> Option<i64> {
     })
 }
 
+/// The pasteboard's plain text and its length in UTF-16 units (`NSString` `length`); a text longer than `limit_units` is
+/// not copied out.
+fn pasteboard_text_now(limit_units: usize) -> (String, usize) {
+    objc2::rc::autoreleasepool(|_| {
+        // SAFETY: messages to the shared pasteboard; the string is copied before the pool drains.
+        unsafe {
+            let text: Id = msg_send![general_pasteboard(), stringForType: string("public.utf8-plain-text")];
+            if text.is_null() {
+                return (String::new(), 0);
+            }
+            let length: usize = msg_send![text, length];
+            if length > limit_units { (String::new(), length) } else { (text_of(text), length) }
+        }
+    })
+}
+
 impl MacPasteboardAPI for NativeMacAPI {
+    fn pasteboard_text(&self, limit_units: usize) -> Option<(String, usize)> {
+        MAIN_THREAD.call(move || Some(pasteboard_text_now(limit_units)), None, SELECTION_CLIPBOARD_TIMEOUT_SECONDS)
+    }
+
     fn pasteboard_change_count(&self) -> i64 {
         MAIN_THREAD.call(change_count, -1, SELECTION_CLIPBOARD_TIMEOUT_SECONDS)
     }
 
     fn read_pasteboard(&self, limit_bytes: usize) -> PasteboardContents {
-        MAIN_THREAD.call(move || read_pasteboard_now(limit_bytes), PasteboardContents { items: Vec::new(), complete: false }, SELECTION_CLIPBOARD_TIMEOUT_SECONDS)
+        MAIN_THREAD.call(move || read_pasteboard_now(limit_bytes), PasteboardContents { items: Vec::new(), complete: false, oversized: false }, SELECTION_CLIPBOARD_TIMEOUT_SECONDS)
     }
 
     fn write_pasteboard(&self, contents: &PasteboardContents) -> bool {

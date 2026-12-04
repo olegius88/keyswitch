@@ -671,11 +671,13 @@ impl EngineCore {
     }
 
     pub fn context_field_id(&self) -> String {
-        self.context_result
-            .as_ref()
-            .and_then(|result| result.field.as_ref())
-            .filter(|field| field.source != "observed")
-            .map_or_else(String::new, |field| field.field_id.clone())
+        self.context_result.as_ref().and_then(|result| result.field.as_ref()).map_or_else(String::new, Self::checked_field_id)
+    }
+
+    /// The id a plan carries for the check of the field before it replaces anything (`field_refusal`): none for a field
+    /// built from the keys observed, which shows nothing to check.
+    pub(super) fn checked_field_id(field: &FieldContext) -> String {
+        if field.source == "observed" { String::new() } else { field.field_id.clone() }
     }
 
     /// The start of a word still being typed: `PAUSE_WORD_START_LETTERS` to `PAUSE_WORD_START_MAX_LETTERS` letters that

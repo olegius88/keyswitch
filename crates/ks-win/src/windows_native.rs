@@ -228,7 +228,8 @@ mod win32 {
         BringWindowToTop, CallNextHookEx, CreateWindowExW, DestroyWindow, DispatchMessageW, GUITHREADINFO, GetAncestor,
         GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetMessageW, GetWindowLongW,
         GetWindowThreadProcessId, HHOOK, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PeekMessageW, PostMessageW, PostThreadMessageW,
-        SetForegroundWindow, SetWindowLongW, SetWindowPos, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
+        SendMessageTimeoutW, SetForegroundWindow, SetWindowLongW, SetWindowPos, SetWindowsHookExW, TranslateMessage,
+        UnhookWindowsHookEx,
     };
 
     use super::{InputTimes, clipboard_bytes_to_text, keyboard_fields, keyboard_state, native_key_event};
@@ -240,10 +241,13 @@ mod win32 {
         SWP_NOSIZE, SWP_NOZORDER, THREAD_PRIORITY_ABOVE_NORMAL, TO_UNICODE_KEEP_KEYBOARD_STATE_FLAG,
         TRANSLATED_TEXT_BUFFER_CHARACTERS, UTF16_CODE_UNIT_BYTES, VIRTUAL_KEY_BYTE_MASK, VK_CAPITAL, VK_KEY_SCAN_NOT_FOUND,
         VK_KEY_SCAN_SHIFT_STATE_OFFSET, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOW_CLASS_NAME_MAX_CHARACTERS, WM_INPUTLANGCHANGEREQUEST, WM_QUIT, WM_USER,
+        EM_GETSEL, EM_REPLACESEL, EM_SETSEL, FIELD_MESSAGE_TIMEOUT_MS, FIELD_TEXT_TIMEOUT_MS, SMTO_ABORTIFHUNG, WM_GETTEXT,
+        WM_GETTEXTLENGTH,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
     use crate::windows_backend::{
-        ClipboardContents, HookListener, HookReady, NativeInput, NativeKeyEvent, WindowsAPI, WindowsBackendError, WindowsSelectionAPI,
+        ClipboardContents, FieldMessage, FieldText, HookListener, HookReady, NativeInput, NativeKeyEvent, WindowsAPI, WindowsBackendError,
+        WindowsSelectionAPI,
     };
     use crate::windows_system::{ntpath_basename, ntpath_splitext};
 
@@ -263,6 +267,16 @@ mod win32 {
 
     fn to_hwnd(window: i64) -> HWND {
         window.to::<isize>().pointer_mut::<c_void>()
+    }
+
+    /// The answer of the field `window` to `message`, None when it has not answered within `timeout_ms` or is gone. A
+    /// pointer in `wparam` or `lparam` is the caller's, to memory that lives through the call.
+    fn field_answer(window: i64, message: u32, wparam: WPARAM, lparam: LPARAM, timeout_ms: u32) -> Option<usize> {
+        let mut result = 0usize;
+        // SAFETY: `result` lives through the call; the caller keeps what a pointer argument points to; a stale handle
+        // fails it.
+        let answered = unsafe { SendMessageTimeoutW(to_hwnd(window), message, wparam, lparam, SMTO_ABORTIFHUNG, timeout_ms, &raw mut result) };
+        (answered != 0).then_some(result)
     }
 
     fn from_handle(handle: *mut c_void) -> i64 {
@@ -950,6 +964,36 @@ mod win32 {
             // SAFETY: `window` belongs to this thread and is destroyed once.
             unsafe { DestroyWindow(window) };
             Ok(opened)
+        }
+
+        /// `WM_GETTEXTLENGTH`: the field's length in UTF-16 units, asked before its text is read.
+        fn field_text_length(&self, window: i64) -> Option<usize> {
+            field_answer(window, WM_GETTEXTLENGTH, 0, 0, FIELD_TEXT_TIMEOUT_MS)
+        }
+
+        /// The buffer and the two positions go to the field's process and back as Windows marshals a message below
+        /// `WM_USER`. `EM_GETSEL` writes both positions whole, where its answer packs each into 16 bits.
+        fn field_text(&self, window: i64) -> Option<FieldText> {
+            let length = self.field_text_length(window)?;
+            let mut buffer = vec![0u16; length + 1];
+            let copied = field_answer(window, WM_GETTEXT, buffer.len(), buffer.as_mut_ptr().to::<LPARAM>(), FIELD_TEXT_TIMEOUT_MS)?;
+            let text = String::from_utf16(buffer.get(..copied)?).ok()?;
+            let (mut start, mut end) = (0u32, 0u32);
+            field_answer(window, EM_GETSEL, (&raw mut start).to::<WPARAM>(), (&raw mut end).to::<LPARAM>(), FIELD_TEXT_TIMEOUT_MS)?;
+            Some(FieldText { text, selection: (start.to::<usize>(), end.to::<usize>()) })
+        }
+
+        /// The text of `EM_REPLACESEL` goes to the field's process as Windows marshals a message below `WM_USER`.
+        fn send_field_message(&self, window: i64, message: &FieldMessage) -> bool {
+            match message {
+                FieldMessage::Select(start, end) => field_answer(window, EM_SETSEL, *start, (*end).to::<LPARAM>(), FIELD_MESSAGE_TIMEOUT_MS),
+                FieldMessage::Replace(text) => {
+                    let text = wide(text);
+                    // TRUE: the replacement can be undone.
+                    field_answer(window, EM_REPLACESEL, 1, text.as_ptr().to::<LPARAM>(), FIELD_MESSAGE_TIMEOUT_MS)
+                }
+            }
+            .is_some()
         }
     }
 

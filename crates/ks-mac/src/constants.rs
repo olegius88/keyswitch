@@ -23,6 +23,11 @@ pub const MACOS_LAYOUT_SWITCH_WAIT_SECONDS: f64 = 1.0;
 pub const SELECTION_CLIPBOARD_TIMEOUT_SECONDS: f64 = 1.0;
 /// The user's pasteboard is given back this long after the paste keys.
 pub const MACOS_PASTE_RESTORE_DELAY_SECONDS: f64 = 0.5;
+/// The programs whose window is a terminal, as `localizedName` names them (part of the name, case ignored): Terminal (in
+/// English and Russian), iTerm2, Alacritty, kitty, WezTerm, Ghostty, Warp, Hyper and Tabby. A line feed pasted there runs
+/// the line before it as a command, so the text of an abbreviation of several lines is not put in.
+pub const MAC_TERMINAL_APPLICATIONS: [&str; 10] =
+    ["terminal", "терминал", "iterm", "alacritty", "kitty", "wezterm", "ghostty", "warp", "hyper", "tabby"];
 
 // -------------------------------------------------------------------------------------- constants/text.py and units.py
 
@@ -270,6 +275,8 @@ pub const BOX_TYPE_CUSTOM: u64 = 4;
 pub const BOX_TITLE_NONE: u64 = 0;
 /// `NSWindowBelow`: a marker lies under its control, so that the control keeps its clicks.
 pub const WINDOW_ORDER_BELOW: isize = -1;
+/// `NSAlertFirstButtonReturn`: `runModal` of an alert answers this for its first button.
+pub const ALERT_FIRST_BUTTON_RETURN: isize = 1000;
 /// `NSModalResponseOK`: what `runModal` of an open panel returns when the user pressed «Открыть» (`NSWindow.h`,
 /// `NSModalResponseOK = 1`).
 pub const MODAL_RESPONSE_OK: isize = 1;

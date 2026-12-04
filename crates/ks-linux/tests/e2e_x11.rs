@@ -15,9 +15,10 @@ use std::time::Instant;
 use gtk::prelude::*;
 use ks_backend::InputBackend;
 use ks_config::config::SettingsStore;
-use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS};
+use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS, GENERAL_SNIPPETS};
 use ks_config::history::HistoryStore;
 use ks_config::learning::LearningStore;
+use ks_config::snippets::SnippetStore;
 use ks_engine::rule_editor::{RuleDraft, build_rule, draft_from_prompt};
 use ks_engine::{KeySwitchEngine, LearningPrompt};
 use ks_linux::desktop_backend::DesktopBackend;
@@ -28,7 +29,7 @@ use ks_linux::gtk_prompt::{LearningPromptWindow, PromptAnchor, PromptCallbacks, 
 use ks_linux::linux_app::{engine_builder, new_backend};
 use ks_ui::hints::{Click, EngineInput, HINT_UNDO_REMEMBERED_LABEL, Hints, Moment, REMEMBERED_HINT_ID, RUNNING_PLATFORM, subscribe};
 use serde_json::json;
-use support::{Case, IDLE_PAUSE, SETTLE, CONTEXT_RESOLUTION, Typer, entry_window, pump, pump_until, start_window_manager, WINDOW_MANAGER, STARTUP, judge, GRACE, INTER_CASE, PAUSE_KEYSYM, RETURN_KEYSYM, ESCAPE_KEYSYM, BACKSPACE_KEYSYM, LEARNING_CONFIRMATION, MENU_LAYOUT, EARLY_SETUP, SLOW_CHARACTER, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM, CONTROL_R_KEYSYM, dbus_call};
+use support::{Case, IDLE_PAUSE, POLL, SETTLE, CONTEXT_RESOLUTION, Typer, entry_window, pump, pump_until, start_window_manager, WINDOW_MANAGER, STARTUP, judge, GRACE, INTER_CASE, PAUSE_KEYSYM, RETURN_KEYSYM, ESCAPE_KEYSYM, BACKSPACE_KEYSYM, LEARNING_CONFIRMATION, MENU_LAYOUT, EARLY_SETUP, SLOW_CHARACTER, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM, CONTROL_R_KEYSYM, dbus_call};
 
 const CASES: [Case; 15] = [
     Case("EN pause correction", 0, "ghbdtn", "привет", 1, IDLE_PAUSE),
@@ -85,6 +86,20 @@ enum Posted {
     Rule(LearningPrompt),
 }
 
+/// What this program puts on the clipboard before the abbreviations that paste.
+const COPIED: &str = "из буфера";
+
+/// The text on the clipboard, as another program reads it: the main loop runs until the answer comes.
+fn clipboard_text(clipboard: &gtk::gdk::Clipboard) -> Result<String, String> {
+    let read: Rc<RefCell<Option<Result<String, String>>>> = Rc::default();
+    let slot = read.clone();
+    clipboard.read_text_async(None::<&gtk::gio::Cancellable>, move |result| {
+        *slot.borrow_mut() = Some(result.map(|text| text.map_or_default(String::from)).map_err(|error| error.to_string()));
+    });
+    pump_until(GRACE, || read.borrow().is_some());
+    read.take().unwrap_or_else(|| Err("the clipboard did not answer".to_owned()))
+}
+
 fn history_of(history: &HistoryStore) -> Result<Vec<(String, String)>, String> {
     Ok(history.read(None).map_err(|error| error.to_string())?.into_iter().map(|item| (item.original, item.replacement)).collect())
 }
@@ -110,7 +125,8 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
     let backend = new_backend();
     let group_backend = backend.clone();
     let group = move || group_backend.current_group().unwrap_or(-1);
-    let engine: Arc<KeySwitchEngine> = Arc::new(engine_builder(settings.clone(), history.clone(), backend.clone(), backend.process_for_window(), learning.clone())().map_err(|error| error.to_string())?);
+    let snippets = Arc::new(SnippetStore::in_memory());
+    let engine: Arc<KeySwitchEngine> = Arc::new(engine_builder(settings.clone(), history.clone(), backend.clone(), backend.process_for_window(), learning.clone(), snippets.clone())().map_err(|error| error.to_string())?);
     let modes: Arc<Mutex<Vec<String>>> = Arc::default();
     {
         let modes = modes.clone();
@@ -402,6 +418,64 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
             return Err("GUI tests unexpectedly activated a desktop or document portal".to_owned());
         }
         println!("NO_DOCUMENT_PORTAL_E2E_OK");
+        // The text expander: a line typed in its layouts, the clipboard's text and lines pasted, and the clipboard, which this
+        // program holds with its own text meanwhile, holding that text again after each paste.
+        settings.write(GENERAL_SNIPPETS, true, false).map_err(|error| format!("{error:?}"))?;
+        // The fields are this program's own: abbreviations go into them as into the test field of the settings window.
+        engine.set_test_field_focused(true);
+        for (trigger, text) in [(";sig", "Привет, мир"), (";clip", "<{clipboard}>"), (";addr", "Строка 1\nСтрока 2")] {
+            snippets.save(None, trigger, text).map_err(|error| error.to_string())?;
+        }
+        let clipboard = gtk::gdk::Display::default().ok_or("no display")?.clipboard();
+        clipboard.set_text(COPIED);
+        // The clipboard comes back half a second after the paste, and every question the program asks of this one about
+        // its clipboard waits for this main loop: the text on screen comes first, the clipboard a moment later.
+        let copied_kept = |what: &str| -> Result<(), String> {
+            let deadline = Instant::now() + std::time::Duration::from_millis(GRACE);
+            loop {
+                let text = clipboard_text(&clipboard)?;
+                if text == COPIED {
+                    return Ok(());
+                }
+                if Instant::now() >= deadline {
+                    return Err(format!("{what}: the clipboard holds {text:?}"));
+                }
+                settle(POLL);
+            }
+        };
+        prepare(0, ";sig ")?;
+        settle(SETTLE);
+        if (entry.text().as_str(), group()) != ("Привет, мир ", 0) {
+            return Err(format!("typed abbreviation: text={:?} group={} {:?}", entry.text().as_str(), group(), engine.snapshot().last_error));
+        }
+        prepare(0, ";clip ")?;
+        settle(SETTLE);
+        if entry.text() != format!("<{COPIED}> ") {
+            return Err(format!("{{clipboard}}: text={:?} {:?}", entry.text().as_str(), engine.snapshot().last_error));
+        }
+        copied_kept("{clipboard}")?;
+        // Lines in a field of several lines, typed in either layout: Ctrl+V goes in the layout the window has.
+        let view = gtk::TextView::new();
+        window.set_child(Some(&view));
+        view.grab_focus();
+        settle(INTER_CASE);
+        for selected in [0, 1] {
+            backend.switch_group(selected).map_err(|error| format!("{error:?}"))?;
+            view.buffer().set_text("");
+            typer.type_keys(";addr ")?;
+            settle(SETTLE);
+            let buffer = view.buffer();
+            let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+            if (text.as_str(), group()) != ("Строка 1\nСтрока 2 ", selected) {
+                return Err(format!("lines in group {selected}: text={:?} group={} {:?}", text.as_str(), group(), engine.snapshot().last_error));
+            }
+            copied_kept("lines")?;
+        }
+        window.set_child(Some(&entry));
+        entry.grab_focus();
+        engine.set_test_field_focused(false);
+        settings.write(GENERAL_SNIPPETS, false, false).map_err(|error| format!("{error:?}"))?;
+        println!("TEXT_EXPANDER_E2E_OK");
         // A hint over the field the user types in, with no window manager and then with one: a real correction brings it,
         // and the keys, the Enter and the layout go on as if it were not there.
         set("detection.layout_switch_key", json!(""))?;

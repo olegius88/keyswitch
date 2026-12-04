@@ -2,7 +2,7 @@
 
 use ks_cast::To as _;
 use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
-use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, InputBackend, RefusalReason, SelectedText, SelectionError, SelectionRefused, Injection, KeyEvent, KeyFilter, KeyListener};
+use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, InputBackend, RefusalReason, SelectedText, SelectionError, SelectionRefused, Injection, KeyEvent, KeyFilter, KeyListener, TextExpansion};
 use ks_config::config::SettingsStore;
 use ks_config::history::HistoryStore;
 use ks_config::logsetup;
@@ -129,6 +129,12 @@ struct EditorState {
     stall: Duration,
     unconfirmed: bool,
     both_shifts_taken: bool,
+    /// What `read_clipboard_text` gives: the text, or None for a clipboard that cannot be read.
+    clipboard: Option<String>,
+    /// Why `inject_text_expansion` refuses, as a terminal refuses a text of several lines.
+    expansion_refusal: Option<String>,
+    /// The field is a password field (`CaretReader`).
+    sensitive: bool,
 }
 
 /// A correction the editor received: where it happened and what it did (`TracedEditor.corrections`).
@@ -158,7 +164,7 @@ impl Backend {
     #[must_use]
     pub fn new(application: &str, group: i32, text: Vec<char>) -> Backend {
         let caret = text.len();
-        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false }) }
+        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false }) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, EditorState> {
@@ -266,6 +272,21 @@ impl Backend {
     /// The keyboard settings of the system answer both Shifts themselves (`InputBackend::system_takes_both_shifts`).
     pub fn set_both_shifts_taken(&self, taken: bool) {
         self.lock().both_shifts_taken = taken;
+    }
+
+    /// The text on the clipboard; None for one that cannot be read.
+    pub fn set_clipboard(&self, clipboard: Option<&str>) {
+        self.lock().clipboard = clipboard.map(str::to_owned);
+    }
+
+    /// The editor refuses to put in the text of an abbreviation, with this reason; None to put it in.
+    pub fn refuse_expansion(&self, reason: Option<&str>) {
+        self.lock().expansion_refusal = reason.map(str::to_owned);
+    }
+
+    /// The field is a password field.
+    pub fn set_sensitive(&self, sensitive: bool) {
+        self.lock().sensitive = sensitive;
     }
 
     /// `text[start:stop]`.
@@ -608,6 +629,36 @@ impl InputBackend for Backend {
     fn erases_any_length(&self) -> bool {
         false
     }
+
+    fn read_clipboard_text(&self, limit: usize) -> Result<String, BackendError> {
+        let clipboard = self.lock().clipboard.clone().ok_or_else(|| BackendError::Refused("the clipboard cannot be read".to_owned()))?;
+        if clipboard.chars().count() > limit {
+            return Err(BackendError::Refused("the clipboard holds more".to_owned()));
+        }
+        Ok(clipboard)
+    }
+
+    /// The abbreviation, its boundary and the keys after it go, and the text, the boundary and those keys take their place,
+    /// in the current layout; nothing else changes.
+    fn inject_text_expansion(&self, expansion: TextExpansion<'_>) -> Result<i32, BackendError> {
+        // A window that is gone fails before this, as the keyboard is held (`try_hold_input`).
+        let mut state = self.lock();
+        if let Some(reason) = state.expansion_refusal.clone() {
+            return Err(BackendError::Refused(reason));
+        }
+        let (before, caret_before) = (state.text.iter().collect::<String>(), state.caret);
+        let start = state.caret.saturating_sub(expansion.erase + usize::from(expansion.boundary.is_some()) + expansion.late.len());
+        let group = state.group;
+        let mut added: Vec<char> = expansion.text.chars().collect();
+        added.extend(expansion.boundary.iter().flat_map(|boundary| boundary.character.chars()));
+        added.extend(expansion.late.iter().flat_map(|stroke| stroke.character_for(group).chars()));
+        let caret = state.caret;
+        state.caret = start + added.len();
+        state.text.splice(start..caret, added);
+        let (event, after, caret_after) = (state.serial, state.text.iter().collect(), state.caret);
+        state.corrections.push(Correction { event, before, after, source_group: group, target_group: group, actual_group: group, caret_before, caret_after, kind: if expansion.paste { "snippet_paste" } else { "snippet" } });
+        Ok(0)
+    }
 }
 
 /// The field as UI Automation reads it: the text before and after the caret.
@@ -624,12 +675,13 @@ impl FieldReader for CaretReader {
         field.before = state.text[before_start..state.caret].iter().collect();
         field.after = state.text[state.caret..after_end].iter().collect();
         field.role = FieldRole::Text;
+        field.sensitive = state.sensitive;
         "uia".clone_into(&mut field.source);
         Some(field)
     }
 
     fn sensitive(&self, _application: &str, _window: i64) -> Option<bool> {
-        Some(false)
+        Some(self.backend.lock().sensitive)
     }
 
     fn status(&self) -> String {

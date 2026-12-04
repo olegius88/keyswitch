@@ -22,3 +22,4 @@ pub mod selection_commands;
 pub mod selection_text;
 pub mod settings_diagnostics;
 pub mod settings_file;
+pub mod snippets;

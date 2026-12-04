@@ -9,6 +9,7 @@
 use crate::engine::{EngineError, EngineSnapshot, KeySwitchEngine, LearningPrompt};
 use ks_backend::BackendError;
 use ks_config::learning::{LearnedRule, LearningError, LearningStore};
+use ks_config::snippets::SnippetStore;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 pub const LOADING_ACTION: &str = "Загрузка языковых моделей…";
@@ -31,6 +32,8 @@ struct Loading {
 
 pub struct DeferredEngine {
     pub learning: Arc<LearningStore>,
+    /// The abbreviations of the text expander, which the windows show and change before the engine is built too.
+    pub snippets: Arc<SnippetStore>,
     post: Post,
     state: Mutex<Loading>,
     built: Condvar,
@@ -39,8 +42,16 @@ pub struct DeferredEngine {
 
 impl DeferredEngine {
     pub fn new(build: Build, learning: Arc<LearningStore>, enabled: bool, post: Post, background: bool) -> Arc<DeferredEngine> {
+        Self::with_snippets(build, learning, Arc::new(SnippetStore::in_memory()), enabled, post, background)
+    }
+
+    /// `new`, with the abbreviations the engine `build` makes is given (`KeySwitchEngine::with_snippets`).
+    pub fn with_snippets(
+        build: Build, learning: Arc<LearningStore>, snippets: Arc<SnippetStore>, enabled: bool, post: Post, background: bool,
+    ) -> Arc<DeferredEngine> {
         let deferred = Arc::new(DeferredEngine {
             learning,
+            snippets,
             post,
             state: Mutex::new(Loading::default()),
             built: Condvar::new(),

@@ -97,6 +97,33 @@ pub const SELECTION_PASTE_CONFIRM_SECONDS: f64 = 1.0;
 /// longer one is taken as this. At it a twelve-letter word with its boundary (26 keys) takes 1.3 s, and the keys of a
 /// correction stay within the bounds of a hold (`ENGINE_HOLD_MAX_MS`, `WITHHELD_ACTION_MAX_MS`) up to 200 keys.
 pub const REMOTE_KEY_INTERVAL_MAX_MS: i64 = 50;
+/// How long the text of an abbreviation stays on the clipboard after its Ctrl+V before the user's clipboard comes back.
+/// Nobody says when the window has read it, and one that reads it after the clipboard came back pastes the user's own
+/// text. Espanso waits 300 ms by default (`restore_clipboard_delay`, espanso.org/docs/configuration/options); half a
+/// second leaves room for a busy window.
+pub const TEXT_EXPANSION_PASTE_SETTLE_SECONDS: f64 = 0.5;
+/// The most keys the text of an abbreviation may take in a window that sends the keys on to another computer, where they
+/// go one to a call (`typing_pace`): its Backspaces, its characters and the keys typed again after it. At the longest
+/// pause (`REMOTE_KEY_INTERVAL_MAX_MS`) that is 8 s, within the bounds of a hold (`ENGINE_HOLD_MAX_MS`).
+pub const TEXT_EXPANSION_REMOTE_MAX_KEYS: usize = 160;
+/// How long a field that handles keys late (`SLOW_INPUT_FIELD_CLASSES`) has to show the abbreviation and the keys after it
+/// before the caret, on top of `SLOW_FIELD_WAIT_PER_KEY_SECONDS` for each of their characters. Notepad of Windows 11
+/// with its spell check on handles a key sent right after the user's typing 35–40 ms late (a virtual machine,
+/// 04.12.2026); at the longest abbreviation (`SNIPPET_TRIGGER_MAX_CHARACTERS`, 64) with its boundary the wait stays under
+/// 5 s, within the bounds of a hold (`ENGINE_HOLD_MAX_MS`).
+pub const SLOW_FIELD_WAIT_SECONDS: f64 = 0.5;
+pub const SLOW_FIELD_WAIT_PER_KEY_SECONDS: f64 = 0.06;
+/// Step at which such a field is read again while it does not show them.
+pub const SLOW_FIELD_POLL_SECONDS: f64 = 0.02;
+/// The longest text, in UTF-16 units, of a field that handles keys late in which an abbreviation is replaced. Each reading
+/// copies the whole document (`WM_GETTEXT`), and a Rich Edit field gives at most "64K" so (its documentation sends a
+/// longer text to `EM_STREAMOUT`): 64 KiB of UTF-16, the smaller of the two ways to read that, and one copy every
+/// `SLOW_FIELD_POLL_SECONDS` stays small.
+pub const SLOW_FIELD_MAX_TEXT_UNITS: usize = 32_768;
+/// How long each answer of a field about its text and selection is waited for; a field busy longer is read again.
+pub const FIELD_TEXT_TIMEOUT_MS: u32 = 100;
+/// How long a field has to take a message that selects or puts in text (`EM_SETSEL`, `EM_REPLACESEL`).
+pub const FIELD_MESSAGE_TIMEOUT_MS: u32 = 1000;
 
 // -------------------------------------------------------------------------------------------------- constants/text.py
 
@@ -260,9 +287,22 @@ pub const UIA_EDIT_CONTROL_TYPE_ID: i32 = 50004;
 /// of microsoft/terminal). Typing does not replace text selected in a console, and Ctrl+C there stops the running
 /// program when nothing is selected, so the selection hotkeys stay out of them.
 pub const CONSOLE_WINDOW_CLASSES: [&str; 2] = ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"];
+/// Terminals with a window of their own, which `CONSOLE_WINDOW_CLASSES` do not catch: they paste with Shift+Insert, and
+/// Ctrl+V goes to the program in them as a key. PuTTY, PuTTYtel and pterm name their window class after themselves, with
+/// `.ansi` after the name for a window without Unicode (`terminal_window_class_w` and `terminal_window_class_a` in
+/// windows/window.c, the names in windows/CMakeLists.txt, PuTTY 0.85), and paste with Shift-Ins (section 3.1.1 of the
+/// PuTTY manual).
+pub const PUTTY_WINDOW_CLASSES: [&str; 6] = ["PuTTY", "PuTTY.ansi", "PuTTYtel", "PuTTYtel.ansi", "pterm", "pterm.ansi"];
+/// mintty (the terminal of Git for Windows, Cygwin and MSYS2) names its window class `mintty`, `mintty_<N>` with tabs
+/// kept in sync above level 1 and `mintty-<process id>` for a window that starts tabs of its own (src/winmain.c and
+/// docs/mintty.1 of mintty, where Shift+Ins pastes); a class the user gives it (`--class`) is not known.
+pub const MINTTY_WINDOW_CLASS: &str = "mintty";
+pub const MINTTY_SYNC_CLASS_PREFIX: &str = "mintty_";
+pub const MINTTY_TABS_CLASS_PREFIX: &str = "mintty-";
 /// The field of Notepad of Windows 11. Its text service takes keys sent in one burst asynchronously and loses some when
 /// they replace a selection: `привет мир` typed over one came out as `привет `, and pasted it was whole. A selection
-/// hotkey pastes its result there (`WindowsBackend::pasted_selection`).
+/// hotkey pastes its result there (`WindowsBackend::pasted_selection`), and the text of an abbreviation goes there by the
+/// field's own messages (`WindowsBackend::replace_in_slow_field`).
 pub const SLOW_INPUT_FIELD_CLASSES: [&str; 1] = ["RichEditD2DPT"];
 /// The programs whose window sends the keys typed into it on to another computer: remote control (TeamViewer, AnyDesk,
 /// RustDesk, Parsec, the VNC viewers of RealVNC, TigerVNC, UltraVNC and TightVNC), Remote Desktop (`mstsc`, and `msrdc`
@@ -352,6 +392,16 @@ pub const WM_APP: u32 = 0x8000;
 /// test sends it as the shell does.
 pub const WM_TRAY: u32 = WM_APP + 2;
 pub const WM_INPUTLANGCHANGEREQUEST: u32 = 0x0050;
+/// The messages that read a field's text and selection and put text into it (winuser.h): numbers below `WM_USER`, which
+/// Windows marshals to the window of another process ("The system only does marshalling for system messages (those in
+/// the range 0 to (WM_USER-1))", `SendMessage` on Microsoft Learn).
+pub const WM_GETTEXT: u32 = 0x000D;
+pub const WM_GETTEXTLENGTH: u32 = 0x000E;
+pub const EM_GETSEL: u32 = 0x00B0;
+pub const EM_SETSEL: u32 = 0x00B1;
+pub const EM_REPLACESEL: u32 = 0x00C2;
+/// `SendMessageTimeout` returns at once for a window that does not answer at all (winuser.h).
+pub const SMTO_ABORTIFHUNG: u32 = 0x0002;
 pub const PM_NOREMOVE: u32 = 0x0000;
 // Mouse messages; a button press invalidates the caret position. Observed only, never suppressed (see
 // run_keyboard_hook's mouse_callback).

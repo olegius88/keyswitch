@@ -159,6 +159,8 @@ pub struct CorrectionPlan {
     // The last strokes of `strokes` that are the text typed after the word an undo puts back (undo_across_words): typed
     // again as they were, in the layout they were typed in, they leave that text as it stood. 0 for every other plan.
     pub typed_after: usize,
+    // An abbreviation's text (mode `snippet`) that holds the clipboard's text: the backend pastes it (`TextExpansion::paste`).
+    pub paste: bool,
 }
 
 impl CorrectionPlan {
@@ -190,6 +192,7 @@ impl CorrectionPlan {
             replaced_strokes: Vec::new(),
             replaced: Vec::new(),
             typed_after: 0,
+            paste: false,
         }
     }
 

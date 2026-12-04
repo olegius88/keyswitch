@@ -6,6 +6,7 @@ use super::layout_tap::{both_shifts_toggle, configured_convert_last_key, configu
 use crate::constants::{ENGINE_EVENT_QUEUE_MAX_SIZE, LEARNING_PROMPT_TIMEOUT_SECONDS, POINTER_KEY_NAME, WHEEL_KEY_NAME};
 use ks_backend::{FocusInfo, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
 use ks_config::config::SettingsStore;
+use ks_config::constants::GENERAL_SNIPPETS;
 use ks_config::learning::{LearnedRule, LearningStore};
 use ks_config::pycompat::truthy;
 use ks_context::input_context::Clock;
@@ -199,6 +200,9 @@ pub struct Shared {
     /// A key other than Enter or Tab has been pressed since the hook last kept one of them back (`consumes_key`).
     typed_since_action: AtomicBool,
     action_keys: AtomicU8,
+    /// The user has an abbreviation on (`set_snippets_active`): the hook keeps Enter and Tab back for it, whatever the
+    /// settings say of corrections at them.
+    snippets_active: AtomicBool,
     /// Swapped whole when the settings change; the hook only tries it, so it never waits.
     own_hotkeys: RwLock<Arc<Vec<Hotkey>>>,
     pub typed_events: AtomicI64,
@@ -239,6 +243,7 @@ impl Shared {
             // Nothing is known of what was typed before the program started.
             typed_since_action: AtomicBool::new(true),
             action_keys: AtomicU8::new(0),
+            snippets_active: AtomicBool::new(false),
             own_hotkeys: RwLock::new(Arc::new(Vec::new())),
             typed_events: AtomicI64::new(0),
             typed_presses: AtomicI64::new(0),
@@ -302,13 +307,22 @@ impl Shared {
             return 0;
         }
         let mut keys = 0;
-        if self.flag("detection.correct_on_enter", true) {
+        // An abbreviation ends at Enter and Tab too, and is replaced before the window has the key: kept back for it,
+        // whether or not a word is corrected there.
+        let snippets = self.snippets_active.load(Ordering::Relaxed) && self.flag(GENERAL_SNIPPETS.path(), true);
+        if snippets || self.flag("detection.correct_on_enter", true) {
             keys |= ACTION_RETURN | ACTION_KP_ENTER;
         }
-        if self.flag("detection.correct_on_tab", true) {
+        if snippets || self.flag("detection.correct_on_tab", true) {
             keys |= ACTION_TAB;
         }
         keys
+    }
+
+    /// Whether the user has an abbreviation on; the hook is told at once (`configured_action_keys`).
+    pub fn set_snippets_active(&self, active: bool) {
+        self.snippets_active.store(active, Ordering::Relaxed);
+        self.refresh_hook_settings();
     }
 
     /// Every hotkey of the settings, parsed once for the keyboard hook (see `consumes_key`).

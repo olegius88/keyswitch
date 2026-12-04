@@ -18,6 +18,9 @@ pub const MAX_WINDOW_ANCESTOR_DEPTH: usize = 16;
 pub const BACKSPACE_KEYSYM: u32 = 0xFF08;
 pub const SHIFT_L_KEYSYM: u32 = 0xFFE1;
 pub const LEFT_KEYSYM: u32 = 0xFF51;
+/// Ctrl+V, which pastes the text of an abbreviation (`X11Backend::inject_text_expansion`).
+pub const CONTROL_L_KEYSYM: u32 = 0xFFE3;
+pub const V_KEYSYM: u32 = 0x0076;
 pub const X11_MIN_KEYCODE: u8 = 8;
 pub const X11_MAX_KEYCODE: u8 = 255;
 
@@ -33,6 +36,66 @@ pub const DESKTOP_GROUP_POLL_MS: u64 = 5;
 /// switches the IBus engine with the layout, and keys still on their way were lost or came out in the next layout (no loss
 /// from 150 ms on in 25 switches on Linux Mint 22.3, losses below 100 ms).
 pub const DESKTOP_SWITCH_SETTLE_MS: u64 = 250;
+
+/// The X11 clipboard (`x11_clipboard`): how long the program that holds it may take to answer everything it is asked at
+/// once, its text for `{clipboard}` or all it holds before the text of an abbreviation takes its place. One that has not
+/// answered by then leaves the abbreviation as typed.
+pub const CLIPBOARD_ANSWER_TIMEOUT_SECONDS: f64 = 1.0;
+/// Why an expansion on X11 erased nothing: the user pressed a key or a mouse button after the keys it knows
+/// (`X11Backend::typed_after`), and that key is in the window already.
+pub const X11_KEYS_TYPED_MEANWHILE: &str = "Пока готовилась подстановка, нажаты новые клавиши";
+/// How long the text of an abbreviation stays on the clipboard after its Ctrl+V before the user's clipboard comes back.
+/// Nothing says when the window has read it all, and one that asks after the clipboard came back pastes the user's own
+/// text. Espanso waits 300 ms by default (`restore_clipboard_delay`, espanso.org/docs/configuration/options); half a
+/// second leaves room for a busy window, as on Windows.
+pub const TEXT_EXPANSION_PASTE_SETTLE_SECONDS: f64 = 0.5;
+/// Keys typed after the abbreviation go after its text, so they wait for the window to ask for it, and this long after:
+/// the window inserts the text once it has the answer, and a key that came before would stand before the text.
+pub const TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS: f64 = 0.05;
+pub const BYTES_PER_MEBIBYTE: usize = 1024 * 1024;
+/// The most the clipboard may hold, all its targets together, to be put aside before the text of an abbreviation and
+/// given back after it: what is larger, or comes in parts (`INCR`), leaves the abbreviation as typed.
+pub const CLIPBOARD_SNAPSHOT_MAX_BYTES: usize = 64 * BYTES_PER_MEBIBYTE;
+/// The most targets a clipboard is read with.
+pub const CLIPBOARD_MAX_TARGETS: usize = 1024;
+pub const UTF8_MAX_BYTES_PER_CHARACTER: usize = 4;
+/// `GetProperty` counts what it reads in 32-bit units; an atom or a time in a property is one such unit (format 32).
+pub const PROPERTY_UNIT_BYTES: usize = 4;
+pub const PROPERTY_FORMAT_WORDS: u8 = 32;
+pub const PROPERTY_FORMAT_BYTES: u8 = 8;
+/// The bytes of a `ChangeProperty` request before its data.
+pub const CHANGE_PROPERTY_HEADER_BYTES: usize = 24;
+/// The server counts time in milliseconds of 32 bits, which wrap around: a time is before another when it is less than
+/// half of the range behind it.
+pub const SERVER_TIME_HALF_RANGE: u32 = 1 << 31;
+/// The atoms of the clipboard (ICCCM, section 2): the selection, the properties of this program's window that the owner
+/// writes the data in and that tell the server's time, the targets of the text, and the targets that are no data of the
+/// clipboard but ask about it or do something (`MULTIPLE`, `DELETE`, a clipboard manager's `SAVE_TARGETS`).
+pub const CLIPBOARD_SELECTION: &str = "CLIPBOARD";
+pub const CLIPBOARD_DATA_PROPERTY: &str = "KEYSWITCH_CLIPBOARD";
+pub const CLIPBOARD_TIME_PROPERTY: &str = "KEYSWITCH_CLIPBOARD_TIME";
+pub const TARGETS_TARGET: &str = "TARGETS";
+pub const TIMESTAMP_TARGET: &str = "TIMESTAMP";
+pub const INCR_TYPE: &str = "INCR";
+pub const ATOM_TYPE: &str = "ATOM";
+pub const INTEGER_TYPE: &str = "INTEGER";
+pub const UTF8_STRING_TARGET: &str = "UTF8_STRING";
+pub const TEXT_TARGET: &str = "TEXT";
+pub const UTF8_MIME_TARGET: &str = "text/plain;charset=utf-8";
+/// ISO Latin-1 text.
+pub const STRING_TARGET: &str = "STRING";
+pub const CLIPBOARD_SERVICE_TARGETS: [&str; 7] =
+    ["TARGETS", "TIMESTAMP", "MULTIPLE", "SAVE_TARGETS", "DELETE", "INSERT_SELECTION", "INSERT_PROPERTY"];
+pub const CLIPBOARD_THREAD_NAME: &str = "keyswitch-clipboard";
+/// Terminals, by the class of their window (`WM_CLASS`) casefolded: Ctrl+V pastes nothing there, and a line typed with
+/// its Enter runs as a command. A name is found inside the class (`xterm` in `uxterm`, `wezterm` in
+/// `org.wezfurlong.wezterm`); the names in `TERMINAL_APPLICATION_NAMES` are too short for that and are taken whole.
+pub const TERMINAL_APPLICATION_PARTS: [&str; 21] = [
+    "gnome-terminal", "konsole", "xterm", "kitty", "alacritty", "tilix", "terminator", "xfce4-terminal", "mate-terminal",
+    "lxterminal", "qterminal", "wezterm", "rxvt", "terminology", "ptyxis", "kgx", "org.gnome.console", "ghostty", "tabby",
+    "dev.warp", "deepin-terminal",
+];
+pub const TERMINAL_APPLICATION_NAMES: [&str; 5] = ["st", "st-256color", "foot", "footclient", "warp"];
 
 /// Cinnamon keeps the layout group itself and switches it through its own service.
 pub const CINNAMON_DESKTOP_NAMES: [&str; 2] = ["X-Cinnamon", "Cinnamon"];

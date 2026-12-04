@@ -42,7 +42,7 @@ use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem, G
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BS_OWNERDRAW, BS_PUSHBUTTON, BeginDeferWindowPos, CBN_SELCHANGE, CBS_DROPDOWNLIST, CW_USEDEFAULT, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS, SIF_RANGE,
-    DefWindowProcW, DeferWindowPos, EN_KILLFOCUS, EN_SETFOCUS, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY,
+    DefWindowProcW, DeferWindowPos, EN_KILLFOCUS, EN_SETFOCUS, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, ES_WANTRETURN,
     EndDeferWindowPos, GetWindowRect, IDC_ARROW, IsWindowVisible, KillTimer, LBS_NOTIFY, LoadCursorW, LoadIconW,
     MINMAXINFO, MoveWindow, RegisterClassW, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBTRACK, SB_TOP, SB_VERT,
     SW_HIDE, SW_SCROLLCHILDREN, SW_SHOW,
@@ -60,7 +60,7 @@ use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
 use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, WindowBackdrop, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
-use crate::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text};
+use crate::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
 const ID_BASE: usize = 1000;
@@ -126,6 +126,10 @@ enum Button {
     EditRule,
     DeleteRules,
     ClearRules,
+    SaveSnippet,
+    NewSnippet,
+    DeleteSnippets,
+    ClearSnippets,
     ResetSettings,
     OpenLogDirectory,
 }
@@ -230,6 +234,11 @@ struct Controls {
     history_list: HWND,
     learning_list: HWND,
     learning_text: HWND,
+    snippets_list: HWND,
+    snippets_text: HWND,
+    snippet_trigger: HWND,
+    snippet_replacement: HWND,
+    snippet_status: HWND,
     update_version: HWND,
     update_status: HWND,
     update_progress: HWND,
@@ -259,6 +268,10 @@ struct State {
     updates: UpdateView,
     catalog: Vec<(String, String)>,
     rules: Vec<ks_config::learning::LearnedRule>,
+    snippets: Vec<ks_config::snippets::Snippet>,
+    /// What the fields of abbreviations work on: the one whose row was double-clicked, which saving changes in place, or a
+    /// new one.
+    snippet_editor: SnippetEditor,
     snapshot: EngineSnapshot,
 }
 
@@ -396,6 +409,8 @@ pub fn create(services: Services) -> Option<HWND> {
         updates,
         catalog: Vec::new(),
         rules: Vec::new(),
+        snippets: Vec::new(),
+        snippet_editor: SnippetEditor::default(),
         snapshot,
     };
     let instance = Rc::new(Ui {
@@ -483,6 +498,10 @@ pub fn refresh_history() {
 
 pub fn refresh_learning() {
     with_ui(|ui| ui.refresh_learning());
+}
+
+pub fn refresh_snippets() {
+    with_ui(|ui| ui.refresh_snippets());
 }
 
 /// The rule window, for a request of the engine (the window the user typed in gets the keyboard back when it closes).
@@ -826,6 +845,8 @@ impl Ui {
         }
         w32::destroy(controls.tooltip);
         w32::destroy(self.sidebar.replace(null_mut()));
+        // The fields of the abbreviation editor are gone with the page: what they show next is a new abbreviation.
+        self.state.borrow_mut().snippet_editor.start_new();
         self.settings_controls.borrow_mut().clear();
         self.actions.borrow_mut().clear();
         if let Some(resources) = self.resources.borrow_mut().take() {
@@ -1085,6 +1106,7 @@ impl Ui {
             "updates" => self.show_update_view(&update_view(&self.services.updates.snapshot())),
             "maintenance" => {
                 self.refresh_learning();
+                self.refresh_snippets();
                 self.refresh_log_state();
             }
             "about" => self.refresh_diagnostics(),
@@ -1415,6 +1437,10 @@ impl Ui {
             self.edit_selected_rule();
             return 0;
         }
+        if header.code == NM_DBLCLK && header.hwndFrom == self.controls.borrow().snippets_list {
+            self.edit_selected_snippet();
+            return 0;
+        }
         if header.code == UDN_DELTAPOS {
             // SAFETY: for this notification `lparam` points at an NMUPDOWN.
             let delta = unsafe { (*lparam.pointer::<NMUPDOWN>()).iDelta };
@@ -1510,6 +1536,24 @@ impl Ui {
                 if w32::message_box(self.window, "Удалить все правила", "Удалить все правила переключения? Отменить это нельзя.", MessageKind::Question) {
                     let _ = self.services.engine.learning.clear();
                     self.refresh_learning();
+                }
+            }
+            Button::SaveSnippet => self.save_snippet(),
+            Button::NewSnippet => self.new_snippet(),
+            Button::DeleteSnippets => {
+                let failed = self.selected_snippets().iter().find_map(|snippet| self.services.engine.snippets.remove(&snippet.trigger).err());
+                self.refresh_snippets();
+                if let Some(error) = failed {
+                    w32::message_box(self.window, "Сокращение не удалено", &error.to_string(), MessageKind::Information);
+                }
+            }
+            Button::ClearSnippets => {
+                if w32::message_box(self.window, "Удалить все сокращения", "Удалить все текстовые сокращения? Отменить это нельзя.", MessageKind::Question) {
+                    let cleared = self.services.engine.snippets.clear();
+                    self.refresh_snippets();
+                    if let Err(error) = cleared {
+                        w32::message_box(self.window, "Сокращения не удалены", &error.to_string(), MessageKind::Information);
+                    }
                 }
             }
             Button::ResetSettings => {
@@ -1993,6 +2037,97 @@ impl Ui {
     fn edit_selected_rule(&self) {
         if let Some(rule) = self.selected_rules().first() {
             self.open_rule_editor(draft_from_rule(rule), None);
+        }
+    }
+
+    fn refresh_snippets(&self) {
+        let snippets = self.services.engine.snippets.list();
+        let count = snippets.len();
+        let (list, text) = {
+            let controls = self.controls.borrow();
+            (controls.snippets_list, controls.snippets_text)
+        };
+        if !text.is_null() {
+            w32::set_text(text, &snippet_count_text(count));
+        }
+        if !list.is_null() {
+            let rows: Vec<Vec<String>> = snippets.iter().map(|snippet| snippet_row(snippet).to_vec()).collect();
+            w32::list_view_set_rows(list, &rows);
+        }
+        {
+            let mut state = self.state.borrow_mut();
+            // An abbreviation removed while the fields held it is gone: what is saved next is a new one.
+            state.snippet_editor.list_changed(&snippets);
+            state.snippets = snippets;
+        }
+        self.show_snippet_editor();
+    }
+
+    /// Says above the fields what saving does.
+    fn show_snippet_editor(&self) {
+        let status = self.controls.borrow().snippet_status;
+        if !status.is_null() {
+            w32::set_text(status, &self.state.borrow().snippet_editor.status());
+        }
+    }
+
+    /// «Новое»: the fields emptied, and what is saved next is added to the list.
+    fn new_snippet(&self) {
+        let (trigger, replacement) = {
+            let controls = self.controls.borrow();
+            (controls.snippet_trigger, controls.snippet_replacement)
+        };
+        for field in [trigger, replacement] {
+            if !field.is_null() {
+                w32::set_text(field, "");
+            }
+        }
+        self.state.borrow_mut().snippet_editor.start_new();
+        self.show_snippet_editor();
+    }
+
+    fn selected_snippets(&self) -> Vec<ks_config::snippets::Snippet> {
+        let list = self.controls.borrow().snippets_list;
+        let state = self.state.borrow();
+        w32::list_view_selected(list).into_iter().filter_map(|index| state.snippets.get(index).cloned()).collect()
+    }
+
+    fn edit_selected_snippet(&self) {
+        let Some(snippet) = self.selected_snippets().into_iter().next() else {
+            return;
+        };
+        let (trigger, replacement) = {
+            let controls = self.controls.borrow();
+            (controls.snippet_trigger, controls.snippet_replacement)
+        };
+        if !trigger.is_null() {
+            w32::set_text(trigger, &snippet.trigger);
+        }
+        if !replacement.is_null() {
+            w32::set_text(replacement, &snippet.replacement.replace('\n', "\r\n"));
+        }
+        self.state.borrow_mut().snippet_editor.edit(&snippet.trigger);
+        self.show_snippet_editor();
+    }
+
+    fn save_snippet(&self) {
+        let (trigger_hwnd, replacement_hwnd) = {
+            let controls = self.controls.borrow();
+            (controls.snippet_trigger, controls.snippet_replacement)
+        };
+        let trigger = w32::text_of(trigger_hwnd);
+        let replacement = w32::text_of(replacement_hwnd);
+        let editing = self.state.borrow().snippet_editor.editing().map(str::to_owned);
+        match self.services.engine.snippets.save(editing.as_deref(), &trigger, &replacement) {
+            Ok(_) => {
+                w32::set_text(trigger_hwnd, "");
+                w32::set_text(replacement_hwnd, "");
+                self.state.borrow_mut().snippet_editor.start_new();
+                self.refresh_snippets();
+            }
+            Err(error) => {
+                w32::message_box(self.window, "Сокращение не сохранено", &error.to_string(), MessageKind::Information);
+            }
         }
     }
 
@@ -2804,6 +2939,35 @@ impl Builder<'_> {
         let mut learning_rows = vec![count_node, list, note, actions];
         learning_rows.extend(rule_settings().iter().map(|spec| self.setting(spec)));
         let learning = self.section("Правила переключения", learning_rows);
+        let (snippets_count_node, snippets_count) = self.dynamic_label(&snippet_count_text(self.ui.services.engine.snippets.count()), LabelStyle::Normal, 0);
+        let snippet_columns = [("Сокращение", 160), ("Текст подстановки", 400)];
+        let (snippets_list_node, snippets_list) = self.list_view(&snippet_columns, 5, GROUP_GAP_PIXELS, false);
+        // What saving does: changes the abbreviation double-clicked in the list, or adds a new one.
+        let (snippet_status_node, snippet_status) = self.dynamic_label(&SnippetEditor::default().status(), LabelStyle::Muted, GROUP_GAP_PIXELS);
+        let (trigger_cell, snippet_trigger) = self.edit_cell(0);
+        let (save_snippet_cell, _) = self.button_cell("Сохранить", Button::SaveSnippet, gap);
+        let (new_snippet_cell, _) = self.button_cell("Новое", Button::NewSnippet, gap);
+        let trigger_row = flow_row(vec![trigger_cell, save_snippet_cell, new_snippet_cell], self.px(STANDARD_GAP_PIXELS));
+        let snippet_replacement = w32::create_window(
+            "EDIT",
+            "",
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | WS_BORDER | (ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL).to::<u32>(),
+            WS_EX_CLIENTEDGE,
+            self.panel,
+            0,
+            (0, 0, 10, 10),
+        );
+        w32::set_font(snippet_replacement, self.ui.fonts().base);
+        w32::apply_control_theme(snippet_replacement, self.ui.dark.get().unwrap_or(false), Themed::Field);
+        let replacement_height = 4 * w32::line_height(self.ui.fonts().base) + self.px(10);
+        let replacement_node = Node::List { hwnd: snippet_replacement, height: replacement_height, top: self.px(STANDARD_GAP_PIXELS), fill: false };
+        let snippet_hint = self.label(&snippet_template_hint(true), LabelStyle::Muted, 0, self.px(STANDARD_GAP_PIXELS));
+        let (del_snippet, _) = self.button_cell("Удалить выбранное", Button::DeleteSnippets, 0);
+        let (clear_snippets, _) = self.button_cell("Удалить все", Button::ClearSnippets, gap);
+        let snippet_actions = flow_row(vec![del_snippet, clear_snippets, self.spacer()], self.px(STANDARD_GAP_PIXELS));
+        let mut snippet_rows: Vec<Node> = snippet_settings(true, true).iter().map(|spec| self.setting(spec)).collect();
+        snippet_rows.extend([snippets_count_node, snippets_list_node, snippet_status_node, trigger_row, replacement_node, snippet_hint, snippet_actions]);
+        let snippets_section = self.section("Сокращения (расширитель текста)", snippet_rows);
         let reset_note = self.label("Вернуть все параметры по умолчанию. История и правила переключения сохранятся.", LabelStyle::Normal, 0, 0);
         let (reset, _) = self.button_cell("Сбросить настройки", Button::ResetSettings, 0);
         let settings = self.section("Настройки", vec![reset_note, flow_row(vec![reset, self.spacer()], self.px(GROUP_GAP_PIXELS))]);
@@ -2825,9 +2989,14 @@ impl Builder<'_> {
             let mut controls = self.ui.controls.borrow_mut();
             controls.learning_list = rules;
             controls.learning_text = count;
+            controls.snippets_list = snippets_list;
+            controls.snippets_text = snippets_count;
+            controls.snippet_trigger = snippet_trigger;
+            controls.snippet_replacement = snippet_replacement;
+            controls.snippet_status = snippet_status;
             controls.log_state = log_state;
         }
-        vec![learning, settings, diagnostics, locations]
+        vec![learning, snippets_section, settings, diagnostics, locations]
     }
 
     fn about(&mut self) -> Vec<Node> {

@@ -40,6 +40,8 @@ impl ModelReport {
 pub struct KeySwitchEngine {
     pub shared: Arc<Shared>,
     learning: Arc<LearningStore>,
+    /// The abbreviations the engine expands; the program's windows change them through it.
+    pub snippets: Arc<SnippetStore>,
     personal: Arc<PersonalWords>,
     backend_label: String,
     models: ModelReport,
@@ -131,12 +133,26 @@ impl KeySwitchEngine {
         KeySwitchEngine {
             shared: core.shared.clone(),
             learning: core.learning.clone(),
+            snippets: core.snippets.clone(),
             personal: core.personal.clone(),
             backend_label: core.backend_label.clone(),
             models: ModelReport::of(&core),
             core: Mutex::new(Some(core)),
             worker: Mutex::new(None),
         }
+    }
+
+    /// The abbreviations of the user, given before the worker starts. The hook keeps Enter and Tab back while one of them
+    /// is on (`Shared::set_snippets_active`), and is told whenever the list changes.
+    #[must_use]
+    pub fn with_snippets(mut self, snippets: Arc<SnippetStore>) -> KeySwitchEngine {
+        self.core.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut().expect("the worker has not started").snippets =
+            snippets.clone();
+        let shared = self.shared.clone();
+        snippets.subscribe(Arc::new(move |store: &SnippetStore| shared.set_snippets_active(store.active())));
+        self.shared.set_snippets_active(snippets.active());
+        self.snippets = snippets;
+        self
     }
 
     /// What the engine has of its models, whether or not its worker runs.

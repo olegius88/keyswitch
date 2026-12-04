@@ -7,19 +7,20 @@ use std::sync::Arc;
 
 use ks_config::constants::GENERAL_SOUND_FILE;
 use ks_config::history::data_dir;
+use ks_config::snippets::Snippet;
 use ks_config::learning::{RuleAction, RuleMatch};
 use ks_engine::LearningPrompt;
 use ks_engine::engine::{Hotkey, single_key_conflict};
 use ks_engine::rule_editor::{RuleDraft, build_rule, draft_from_prompt, layout_hint, prompt_word_line};
 use ks_ui::hints::{HintView, Place};
-use ks_ui::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view};
+use ks_ui::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 use ks_updates::UpdateSnapshot;
 use objc2::encode::{Encode, Encoding, RefEncode};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{class, msg_send, sel};
 use serde_json::{Value, json};
 
-use crate::constants::{BOX_TITLE_NONE, BOX_TYPE_CUSTOM, HINT_CARD_CORNER_POINTS, HINT_MARKER_BORDER_POINTS, HINT_MARKER_CORNER_POINTS, HINT_MARKER_INSET_POINTS, SOUND_BUTTON_GAP_POINTS, SOUND_BUTTON_WIDTH_POINTS, SOUND_FILE_FORMATS, WINDOW_ORDER_BELOW};
+use crate::constants::{BOX_TITLE_NONE, BOX_TYPE_CUSTOM, HINT_CARD_CORNER_POINTS, HINT_MARKER_BORDER_POINTS, HINT_MARKER_CORNER_POINTS, HINT_MARKER_INSET_POINTS, SOUND_BUTTON_GAP_POINTS, SOUND_BUTTON_WIDTH_POINTS, SOUND_FILE_FORMATS, WINDOW_ORDER_BELOW, ALERT_FIRST_BUTTON_RETURN};
 use crate::desktop_app::{self, Services, awaiting_permission, quit};
 use crate::hint_panel::{card_view, hint_target};
 use crate::hint_place::{page_slot, settings_page};
@@ -106,6 +107,11 @@ const ACTION_CHECK_UPDATES: isize = 11;
 const ACTION_INSTALL_UPDATE: isize = 12;
 const ACTION_ADD_RULE: isize = 4;
 const ACTION_CLEAR_RULES: isize = 5;
+const ACTION_SAVE_SNIPPET: isize = 15;
+const ACTION_REMOVE_SNIPPET: isize = 16;
+const ACTION_CLEAR_SNIPPETS: isize = 17;
+const ACTION_OPEN_SNIPPET: isize = 18;
+const ACTION_NEW_SNIPPET: isize = 19;
 const ACTION_OPEN_LOGS: isize = 6;
 const ACTION_RESET_SETTINGS: isize = 7;
 const ACTION_QUIT: isize = 8;
@@ -127,6 +133,12 @@ struct Ui {
     words: Id,
     history: Id,
     rules: Id,
+    snippets: Id,
+    snippet_trigger: Id,
+    snippet_replacement: Id,
+    /// What saving does: changes the abbreviation opened with «Изменить», or adds a new one.
+    snippet_status: Id,
+    snippet_editor: SnippetEditor,
     prompt: Id,
     prompt_text: Id,
     pages: Vec<PageView>,
@@ -511,6 +523,81 @@ impl Ui {
         set_area(self.rules, &lines.join("\n"));
     }
 
+    fn refresh_snippets(&mut self) {
+        let snippets = self.services.engine.snippets.list();
+        let mut lines = vec![snippet_count_text(snippets.len())];
+        lines.extend(snippets.iter().map(|snippet| snippet_row(snippet).join("  →  ")));
+        set_area(self.snippets, &lines.join("\n"));
+        // An abbreviation removed while the editor held it is gone: what is saved next is a new one.
+        self.snippet_editor.list_changed(&snippets);
+        self.show_snippet_editor();
+    }
+
+    /// Says above the editor what saving does.
+    fn show_snippet_editor(&self) {
+        set_label(self.snippet_status, &self.snippet_editor.status());
+    }
+
+    fn snippet_trigger_text(&self) -> String {
+        objc2::rc::autoreleasepool(|_| {
+            // SAFETY: message on the main thread to a live text field of this window.
+            let value: Id = unsafe { msg_send![self.snippet_trigger, stringValue] };
+            text_of(value)
+        })
+    }
+
+    /// The editor emptied, or holding `snippet`.
+    fn fill_snippet_editor(&self, snippet: Option<&Snippet>) {
+        set_label(self.snippet_trigger, snippet.map_or("", |snippet| snippet.trigger.as_str()));
+        set_area(self.snippet_replacement, snippet.map_or("", |snippet| snippet.replacement.as_str()));
+        self.show_snippet_editor();
+    }
+
+    /// «Изменить»: the abbreviation named in the field put in the editor, to be changed by «Сохранить».
+    fn open_snippet(&mut self) {
+        let snippets = self.services.engine.snippets.list();
+        let trigger = self.snippet_trigger_text();
+        match self.snippet_editor.open(&snippets, &trigger) {
+            Ok(snippet) => self.fill_snippet_editor(Some(snippet)),
+            Err(message) => alert_later(message),
+        }
+    }
+
+    /// «Новое»: the editor emptied, and what is saved next is added to the list.
+    fn new_snippet(&mut self) {
+        self.snippet_editor.start_new();
+        self.fill_snippet_editor(None);
+    }
+
+    /// Saves what the editor holds: the abbreviation opened with «Изменить», renamed in place too, or a new one. One
+    /// written as another of the list is refused, and the window says so.
+    fn save_snippet(&mut self) {
+        let trigger = self.snippet_trigger_text();
+        let replacement = area_text(self.snippet_replacement);
+        match self.services.engine.snippets.save(self.snippet_editor.editing(), &trigger, &replacement) {
+            Ok(_) => {
+                self.snippet_editor.start_new();
+                self.fill_snippet_editor(None);
+                self.refresh_snippets();
+            }
+            Err(error) => alert_later(error.to_string()),
+        }
+    }
+
+    fn remove_snippet(&mut self) {
+        let trigger = self.snippet_trigger_text();
+        if trigger.trim().is_empty() {
+            return;
+        }
+        let removed = self.services.engine.snippets.remove(&trigger);
+        self.refresh_snippets();
+        match removed {
+            Ok(true) => {}
+            Ok(false) => alert_later(format!("Сокращения «{}» нет в списке", trigger.trim())),
+            Err(error) => alert_later(error.to_string()),
+        }
+    }
+
 
     /// The installed programs, read once when the window is first shown.
     fn load_catalog(&mut self) {
@@ -723,10 +810,38 @@ fn action(tag: isize) {
         }
         ACTION_ADD_RULE => rule_editor(None),
         ACTION_CLEAR_RULES => {
-            with_ui(|ui| {
-                let _ = ui.services.learning.clear();
-                ui.refresh_rules();
-            });
+            if confirm("Удалить все правила", "Удалить все правила переключения? Отменить это нельзя.") {
+                with_ui(|ui| {
+                    let cleared = ui.services.learning.clear();
+                    ui.refresh_rules();
+                    if let Err(error) = cleared {
+                        alert_later(format!("Правила не удалены: {error}"));
+                    }
+                });
+            }
+        }
+        ACTION_SAVE_SNIPPET => {
+            with_ui(Ui::save_snippet);
+        }
+        ACTION_OPEN_SNIPPET => {
+            with_ui(Ui::open_snippet);
+        }
+        ACTION_NEW_SNIPPET => {
+            with_ui(Ui::new_snippet);
+        }
+        ACTION_REMOVE_SNIPPET => {
+            with_ui(Ui::remove_snippet);
+        }
+        ACTION_CLEAR_SNIPPETS => {
+            if confirm("Удалить все сокращения", "Удалить все текстовые сокращения? Отменить это нельзя.") {
+                with_ui(|ui| {
+                    let cleared = ui.services.engine.snippets.clear();
+                    ui.refresh_snippets();
+                    if let Err(error) = cleared {
+                        alert_later(error.to_string());
+                    }
+                });
+            }
         }
         ACTION_OPEN_LOGS => {
             let _ = open_path(&data_dir().display().to_string());
@@ -797,6 +912,11 @@ pub fn create(services: Arc<Services>) {
                 words: std::ptr::null_mut(),
                 history: std::ptr::null_mut(),
                 rules: std::ptr::null_mut(),
+                snippets: std::ptr::null_mut(),
+                snippet_trigger: std::ptr::null_mut(),
+                snippet_replacement: std::ptr::null_mut(),
+                snippet_status: std::ptr::null_mut(),
+                snippet_editor: SnippetEditor::default(),
                 prompt: std::ptr::null_mut(),
                 prompt_text: std::ptr::null_mut(),
                 pages: Vec::new(),
@@ -923,6 +1043,32 @@ fn build_page(ui: &mut Ui, identifier: &str, page: Id) -> f64 {
             button(page, target, "Удалить все", ACTION_CLEAR_RULES, MARGIN + 150.0, y, 140.0);
             y += 40.0;
             y = ui.add_specs(page, &rule_settings(), y);
+            y = ui.add_specs(page, &snippet_settings(true, true), y);
+            y += label(page, "Сокращения (расширитель текста)", y, false) + 4.0;
+            ui.snippets = text_area(page, y, 100.0, false);
+            y += 110.0;
+            // Which abbreviation «Сохранить» changes, or that it adds a new one.
+            ui.snippet_status = changing_label(page, y, 18.0, true);
+            y += 22.0;
+            // SAFETY: messages on the main thread; the text field stays alive as a subview of the page.
+            let trigger_field: Id = unsafe {
+                let field: Id = msg_send![class!(NSTextField), textFieldWithString: string("")];
+                let _: () = msg_send![field, setPlaceholderString: string("Сокращение, например ;sig")];
+                let _: () = msg_send![field, setFrame: rect(MARGIN, y, 220.0, 24.0)];
+                add(page, field);
+                field
+            };
+            ui.snippet_trigger = trigger_field;
+            button(page, target, "Изменить", ACTION_OPEN_SNIPPET, MARGIN + 230.0, y - 2.0, 110.0);
+            button(page, target, "Новое", ACTION_NEW_SNIPPET, MARGIN + 350.0, y - 2.0, 100.0);
+            y += 34.0;
+            ui.snippet_replacement = text_area(page, y, 80.0, true);
+            y += 86.0;
+            button(page, target, "Сохранить", ACTION_SAVE_SNIPPET, MARGIN, y, 110.0);
+            button(page, target, "Удалить", ACTION_REMOVE_SNIPPET, MARGIN + 120.0, y, 100.0);
+            button(page, target, "Удалить все", ACTION_CLEAR_SNIPPETS, MARGIN + 230.0, y, 120.0);
+            y += 36.0;
+            y += label(page, &snippet_template_hint(true), y, true) + 12.0;
             y = ui.add_specs(page, &diagnostic_settings(), y);
             button(page, target, "Открыть папку журнала", ACTION_OPEN_LOGS, MARGIN, y, 200.0);
             button(page, target, "Сбросить настройки", ACTION_RESET_SETTINGS, MARGIN + 210.0, y, 180.0);
@@ -959,6 +1105,7 @@ pub fn show(page: Option<&'static str>) {
         ui.refresh_status();
         ui.refresh_history();
         ui.refresh_rules();
+        ui.refresh_snippets();
         ui.load_catalog();
         !was_visible
     });
@@ -1067,6 +1214,10 @@ pub fn refresh_history() {
     with_ui(|ui| ui.refresh_history());
 }
 
+pub fn refresh_snippets() {
+    with_ui(Ui::refresh_snippets);
+}
+
 /// The Updates page shows what the update manager says now.
 pub fn apply_update_snapshot(snapshot: &UpdateSnapshot) {
     let view = update_view(snapshot);
@@ -1098,6 +1249,23 @@ pub fn refresh_status() {
 
 pub fn show_error(message: &str) {
     alert("KeySwitch", message);
+}
+
+/// An alert with OK and Отмена; whether OK was pressed (`NSAlertFirstButtonReturn`).
+fn confirm(title: &str, message: &str) -> bool {
+    objc2::rc::autoreleasepool(|_| {
+        // SAFETY: an alert run modally on the main thread.
+        unsafe {
+            let alert: Id = msg_send![class!(NSAlert), new];
+            let _: () = msg_send![alert, setMessageText: string(title)];
+            let _: () = msg_send![alert, setInformativeText: string(message)];
+            let _: Id = msg_send![alert, addButtonWithTitle: string("OK")];
+            let _: Id = msg_send![alert, addButtonWithTitle: string("Отмена")];
+            let answer: isize = msg_send![alert, runModal];
+            let _: () = msg_send![alert, release];
+            answer == ALERT_FIRST_BUTTON_RETURN
+        }
+    })
 }
 
 fn alert(title: &str, message: &str) {
@@ -1188,7 +1356,7 @@ pub fn rule_editor(prompt: Option<&LearningPrompt>) {
             let _: () = msg_send![application, activateIgnoringOtherApps: true];
             let answer: isize = msg_send![alert, runModal];
             // NSAlertFirstButtonReturn.
-            if answer == 1000 {
+            if answer == ALERT_FIRST_BUTTON_RETURN {
                 let pattern: Id = msg_send![field, stringValue];
                 draft.pattern = text_of(pattern);
                 let index: isize = msg_send![condition, indexOfSelectedItem];

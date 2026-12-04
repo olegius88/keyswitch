@@ -1,9 +1,12 @@
 //! The backend over a fake server: the tests of the Python's `test_x11_backend.py` that pin a decision.
 
 use super::*;
+use crate::x11_clipboard::tests::{self as clipboard_fake, Server};
+use crate::x11_clipboard::{PropertyValue, SelectionEvent};
 use crate::xkb_keymap::{KeyMap, KeySyms, KeyType, TypeEntry};
 use ks_backend::KeyDisposition;
 use ks_backend::selected_text::SelectionError;
+use std::sync::mpsc;
 
 const A: u8 = 38;
 const COMMA: u8 = 59;
@@ -19,6 +22,9 @@ const BACK_TAB: u8 = 24;
 const EMOJI: u8 = 25;
 const SURROGATE: u8 = 26;
 const LINE_FEED: u8 = 27;
+/// Ctrl+V, which pastes the text of an abbreviation.
+const CONTROL_L: u8 = 37;
+const V: u8 = 55;
 const SHIFT: u32 = SHIFT_MASK;
 
 fn sym(keysyms: &[u32]) -> Vec<u32> {
@@ -51,6 +57,8 @@ fn keymap() -> KeyMap {
     put(EMOJI, 1, 1, 1, sym(&[0x0101_f600]));
     put(SURROGATE, 1, 1, 1, sym(&[0x0100_d800]));
     put(LINE_FEED, 1, 1, 1, sym(&[0xff0a]));
+    put(CONTROL_L, 1, 1, 1, sym(&[0xffe3]));
+    put(V, 0, 2, 2, sym(&[0x76, 0x56, 0x6cd, 0x6ed]));
     KeyMap { min_keycode: 8, max_keycode: 120, types: vec![alphabetic, one_level, two_level], keys }
 }
 
@@ -1262,4 +1270,377 @@ fn a_selection_is_read_and_written_as_far_as_the_server_lets_it() {
     });
     assert!(backend.replace_selection(&selected, "a", None).is_err());
     assert_eq!(expected_len(&backend), 0);
+}
+
+// ------------------------------------------------------------------------------------------------- text expansion
+
+fn space() -> KeyEvent {
+    key(SPACE, "space", " ", 0, 0)
+}
+
+fn expansion<'a>(erase: usize, text: &'a str, boundary: Option<&'a KeyEvent>, late: &'a [KeyEvent], paste: bool) -> TextExpansion<'a> {
+    TextExpansion { erase, typed: "", text, boundary, late, paste }
+}
+
+fn backspaces(count: usize) -> Vec<Call> {
+    (0..count).flat_map(|_| tap(BACKSPACE)).collect()
+}
+
+fn ctrl_v() -> Vec<Call> {
+    vec![Call::Fake(true, CONTROL_L), Call::Fake(true, V), Call::Fake(false, V), Call::Fake(false, CONTROL_L)]
+}
+
+/// `keys` between the grab and the flush that go around every batch.
+fn grabbed(keys: &[&[Call]]) -> Vec<Call> {
+    let mut calls = vec![Call::Grab(true)];
+    calls.extend(keys.iter().flat_map(|keys| keys.iter().cloned()));
+    calls.extend([Call::Sync, Call::Grab(false), Call::Flush]);
+    calls
+}
+
+/// The backend over `fake`, its calls of opening forgotten.
+fn ready(fake: &Arc<Fake>) -> X11Backend {
+    let backend = opened(fake);
+    fake.with(|state| state.calls.clear());
+    backend
+}
+
+/// The backend over `fake`, with the clipboard of `server`, and what says the clipboard's connection was closed.
+fn pasting(fake: &Arc<Fake>, server: Server) -> (X11Backend, Arc<Mutex<Server>>, mpsc::Receiver<()>) {
+    let backend = ready(fake);
+    let server = Arc::new(Mutex::new(server));
+    let (connector, said) = clipboard_fake::connector(&server);
+    backend.use_clipboard(connector);
+    (backend, server, said)
+}
+
+/// What the user copied: text, as its owner lists it.
+fn copied() -> Server {
+    Server::new()
+        .answer("TARGETS", Some(clipboard_fake::atoms(&["TARGETS", "UTF8_STRING"])))
+        .answer("UTF8_STRING", Some(clipboard_fake::bytes("UTF8_STRING", b"copied")))
+}
+
+/// The calls the backend made over its own clipboard connection, past the atoms every connection asks for as it opens.
+fn clipboard_calls(server: &Arc<Mutex<Server>>) -> Vec<String> {
+    let mut calls = server.lock().unwrap().calls.clone();
+    let opening = clipboard_fake::opening_calls();
+    let rest = calls.split_off(opening.len());
+    assert_eq!(calls, opening, "one connection, opened once");
+    rest
+}
+
+/// The calls that put aside what `copied` holds and lend the clipboard the text.
+const LENT: [&str; 10] =
+    ["owner", "convert TARGETS", "wait", "read 4096", "convert UTF8_STRING", "wait", "read 1000", "stamp", "wait", "own 1000"];
+
+#[test]
+fn a_line_is_typed_in_its_layouts_and_the_window_keeps_its_group() {
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    let (boundary, late) = (space(), [stroke(false)]);
+    // The abbreviation, the boundary and the key after it are erased; the boundary and that key come back after the text.
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Ok(0));
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(4), &tap(A), &tap(SPACE), &tap(A)]));
+    assert_eq!(expected_len(&backend), 8 + 2 + 2, "the key typed after the abbreviation is the user's");
+    backend.shared.forget_expected();
+    // A run in the other layout, and the group back after it.
+    fake.with(|state| state.calls.clear());
+    assert_eq!(backend.inject_text_expansion(expansion(1, "aф", None, &[], false)), Ok(0));
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(1), &tap(A), &[Call::Lock(1)], &tap(A), &[Call::Lock(0)]]));
+    // A text that ends in the window's own layout is not switched back to it once more.
+    fake.with(|state| state.calls.clear());
+    assert_eq!(backend.inject_text_expansion(expansion(1, "фa", None, &[], false)), Ok(0));
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(1), &[Call::Lock(1)], &tap(A), &[Call::Lock(0)], &tap(A)]));
+    // Caps Lock turns a letter over, and Shift turns it back.
+    fake.with(|state| {
+        state.calls.clear();
+        state.locked_mods = LOCK_MASK.low::<u8>();
+    });
+    assert_eq!(backend.inject_text_expansion(expansion(1, "Aa", None, &[], false)), Ok(0));
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(1), &tap(A), &shifted_tap(A)]));
+}
+
+#[test]
+fn a_failure_midway_brings_back_the_group_and_the_keys_after_the_abbreviation() {
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    let (boundary, late) = (space(), [stroke(false)]);
+    fake.with(|state| state.fail_lock = Some(0));
+    assert_eq!(
+        backend.inject_text_expansion(expansion(1, "aф", Some(&boundary), &late, false)),
+        Err(failed("Не удалось включить XKB-группу 1"))
+    );
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(3), &tap(A), &[Call::Lock(1), Call::Lock(0)], &tap(SPACE), &tap(A)]));
+    assert_eq!(expected_len(&backend), 2, "only the boundary typed again is the backend's");
+    // A failure before anything was erased types nothing again.
+    fake.with(|state| {
+        state.calls.clear();
+        state.fakes_seen = 0;
+        state.fail_fake = Some(0);
+    });
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a", Some(&boundary), &late, false)), Err(failed("XTest отклонил keycode 22")));
+    assert_eq!(fake.calls(), grabbed(&[&[Call::Fake(true, BACKSPACE)]]));
+    assert_eq!(expected_len(&backend), 0);
+    // A boundary the server refuses leaves nothing expected.
+    fake.with(|state| {
+        state.calls.clear();
+        state.fakes_seen = 0;
+        state.fail_fake = Some(6);
+    });
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a", Some(&boundary), &[], false)), Err(failed("XTest отклонил keycode 65")));
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(2), &tap(A), &[Call::Fake(true, SPACE)]]));
+    assert_eq!(expected_len(&backend), 0);
+}
+
+#[test]
+fn an_expansion_that_cannot_go_in_is_refused_before_anything_is_erased() {
+    let refused_with = |message: &str| Err(refused(message));
+    let unstarted = Fake::new();
+    assert_eq!(unstarted.backend().inject_text_expansion(expansion(1, "a", None, &[], false)), refused_with("X11 backend не запущен"));
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    fake.with(|state| state.no_keyboard_state = true);
+    assert_eq!(
+        backend.inject_text_expansion(expansion(1, "a", None, &[], false)),
+        refused_with("Не удалось прочитать состояние клавиатуры перед подстановкой")
+    );
+    fake.with(|state| state.no_keyboard_state = false);
+    for missing in [BACKSPACE_KEYSYM, SHIFT_L_KEYSYM] {
+        fake.with(|state| state.missing_keysyms = vec![missing]);
+        assert_eq!(backend.inject_text_expansion(expansion(1, "a", None, &[], false)), refused_with("X-сервер не вернул keycode для BackSpace/Shift"));
+    }
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn a_terminal_gets_a_typed_line_only() {
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    fake.with(|state| {
+        state.focus = Some(300);
+        state.classes.insert(300, ("xterm".to_owned(), "XTerm".to_owned()));
+    });
+    assert_eq!(
+        backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)),
+        Err(refused("В окне терминала текст из нескольких строк не вставляется: строки выполнились бы как команды"))
+    );
+    assert_eq!(
+        backend.inject_text_expansion(expansion(1, "a", None, &[], true)),
+        Err(refused("В окне терминала текст из буфера обмена не вставляется: Ctrl+V там не вставляет"))
+    );
+    assert_eq!(
+        backend.inject_text_expansion(expansion(1, "€", None, &[], false)),
+        Err(refused("В окне терминала этот текст не набрать: его символов нет в раскладках, а Ctrl+V там не вставляет"))
+    );
+    assert!(typing(&fake).is_empty());
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a", None, &[], false)), Ok(0));
+    assert_eq!(typing(&fake), [backspaces(1), tap(A).to_vec()].concat());
+}
+
+#[test]
+fn terminals_are_known_by_the_class_of_their_window() {
+    for class in ["XTerm", "UXTerm", "Xfce4-terminal", "Gnome-terminal", "org.wezfurlong.wezterm", "Alacritty", "kitty", "st-256color", "foot"] {
+        assert!(terminal_application(class), "{class}");
+    }
+    for class in ["firefox", "Code", "stats", "Gedit", ""] {
+        assert!(!terminal_application(class), "{class}");
+    }
+}
+
+#[test]
+fn lines_are_pasted_and_the_clipboard_gets_back_what_it_held() {
+    let fake = Fake::new();
+    let server = Server {
+        on_own: [vec![SelectionEvent::Requested(clipboard_fake::request("UTF8_STRING", 0))], vec![SelectionEvent::Requested(clipboard_fake::request("TARGETS", 0))]]
+            .into(),
+        ..copied()
+    };
+    let (backend, server, said) = pasting(&fake, server);
+    let (boundary, late) = (space(), [stroke(false)]);
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a\nb", Some(&boundary), &late, false)), Ok(0));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    // The key typed after the abbreviation goes once the window has asked for the text.
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(4), &ctrl_v(), &tap(A)]));
+    assert_eq!(expected_len(&backend), 8 + 4);
+    let mut calls = LENT.map(str::to_owned).to_vec();
+    calls.extend(["wait", "answer UTF8_STRING", "wait", "wait", "stamp", "wait", "own 1000", "wait forever", "answer TARGETS", "wait forever"].map(str::to_owned));
+    assert_eq!(clipboard_calls(&server), calls);
+    // The window got the text with the boundary at its end; then the clipboard held what the user copied.
+    assert_eq!(
+        server.lock().unwrap().answered,
+        [
+            (clipboard_fake::request("UTF8_STRING", 0), Some(clipboard_fake::bytes("UTF8_STRING", b"a\nb "))),
+            (clipboard_fake::request("TARGETS", 0), Some(clipboard_fake::atoms(&["TARGETS", "TIMESTAMP", "UTF8_STRING"]))),
+        ]
+    );
+}
+
+#[test]
+fn the_clipboard_text_and_characters_no_layout_has_are_pasted_too() {
+    for (text, paste) in [("a", true), ("€", false)] {
+        let fake = Fake::new();
+        let (backend, server, said) = pasting(&fake, copied());
+        assert_eq!(backend.inject_text_expansion(expansion(1, text, None, &[], paste)), Ok(0));
+        said.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(fake.calls(), grabbed(&[&backspaces(1), &ctrl_v()]));
+        assert!(clipboard_calls(&server).starts_with(&LENT.map(str::to_owned)));
+    }
+}
+
+#[test]
+fn a_copy_made_while_the_window_reads_the_text_is_left_alone() {
+    let fake = Fake::new();
+    let (backend, server, said) = pasting(&fake, Server { on_own: [vec![SelectionEvent::Cleared]].into(), ..copied() });
+    let boundary = space();
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a\nb", Some(&boundary), &[], false)), Ok(0));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(3), &ctrl_v()]));
+    let mut calls = LENT.map(str::to_owned).to_vec();
+    calls.push("wait".to_owned());
+    assert_eq!(clipboard_calls(&server), calls, "nothing is given back over the copy");
+}
+
+#[test]
+fn an_empty_clipboard_is_left_empty() {
+    let fake = Fake::new();
+    let (backend, server, said) = pasting(&fake, Server { owner: 0, ..Server::new() });
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)), Ok(0));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(clipboard_calls(&server), ["owner", "stamp", "wait", "own 1000", "wait"], "the connection closes, and the clipboard with it");
+}
+
+#[test]
+fn a_clipboard_that_cannot_be_given_back_leaves_the_abbreviation_as_typed() {
+    let incremental = PropertyValue { kind: clipboard_fake::atom("INCR"), format: 32, bytes: vec![0; 4], more: false };
+    let mut silent = copied();
+    silent.answers.clear();
+    let cases = [
+        (copied().answer("UTF8_STRING", Some(incremental)), "Буфер обмена не вернуть таким, как он есть, поэтому текст не вставлен"),
+        (silent, "Буфер обмена не ответил вовремя, поэтому текст не вставлен"),
+        (Server { refuse_ownership: true, ..copied() }, "Буфер обмена не удалось занять, поэтому текст не вставлен"),
+    ];
+    for (server, message) in cases {
+        let fake = Fake::new();
+        let (backend, _, _) = pasting(&fake, server);
+        assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)), Err(refused(message)));
+        assert!(fake.calls().is_empty(), "{message}");
+    }
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)), Err(refused("Буфер обмена здесь не читается")));
+    backend.use_clipboard(Arc::new(|| Err("no display".to_owned())));
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)), Err(refused("Буфер обмена недоступен: no display")));
+    for missing in [CONTROL_L_KEYSYM, V_KEYSYM] {
+        fake.with(|state| state.missing_keysyms = vec![missing]);
+        assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)), Err(refused("X-сервер не вернул keycode для Ctrl/V")));
+    }
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn a_paste_that_fails_after_the_erase_types_the_keys_after_the_abbreviation_again() {
+    let fake = Fake::new();
+    let (backend, server, said) = pasting(&fake, copied());
+    let (boundary, late) = (space(), [stroke(false)]);
+    // The V of the shortcut is refused: Ctrl comes up, and the boundary and the key after it are typed again.
+    fake.with(|state| state.fail_fake = Some(9));
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a\nb", Some(&boundary), &late, false)), Err(failed("XTest отклонил keycode 55")));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(4), &ctrl_v(), &tap(SPACE), &tap(A)]));
+    assert_eq!(expected_len(&backend), 2);
+    let mut calls = LENT.map(str::to_owned).to_vec();
+    calls.extend(["stamp", "wait", "own 1000", "wait forever"].map(str::to_owned));
+    assert_eq!(clipboard_calls(&server), calls, "given back at once: nothing was pasted");
+    // Nothing erased: nothing typed again.
+    fake.with(|state| {
+        state.calls.clear();
+        state.fakes_seen = 0;
+        state.fail_fake = Some(0);
+    });
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a\nb", Some(&boundary), &late, false)), Err(failed("XTest отклонил keycode 22")));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(fake.calls(), grabbed(&[&[Call::Fake(true, BACKSPACE)]]));
+}
+
+/// The user's press as the RECORD thread hears it: an X event of `kind`, its key or button, at `time` on the server's
+/// clock.
+fn heard(shared: &Shared, kind: u8, code: u8, time: u32) {
+    let api = shared.api().expect("open");
+    shared.handle_record_data(&*api, RecordChunk { category: XRECORD_FROM_SERVER, client_swapped: false, data: payload(kind, code, 0, time) });
+}
+
+#[test]
+fn a_key_typed_while_the_clipboard_is_put_aside_leaves_the_abbreviation_as_typed() {
+    // The boundary is pressed at 1. A letter or a click after it is in the window already: the Backspaces would erase it
+    // instead of the abbreviation. Shift for the next capital, the wheel, and a key the expansion knows change nothing there.
+    let cases = [
+        (X11_KEY_PRESS, A, 2, true),
+        (X11_BUTTON_PRESS, 1, 2, true),
+        (X11_KEY_PRESS, SHIFT_L, 2, false),
+        (X11_BUTTON_PRESS, X11_WHEEL_BUTTONS[0], 2, false),
+        (X11_KEY_PRESS, A, 1, false),
+    ];
+    for (kind, code, time, typed) in cases {
+        let fake = Fake::new();
+        let (backend, server, said) = pasting(&fake, copied());
+        let shared = backend.shared.clone();
+        server.lock().unwrap().meanwhile = Some(Box::new(move || heard(&shared, kind, code, time)));
+        let boundary = space();
+        let outcome = backend.inject_text_expansion(expansion(2, "a\nb", Some(&boundary), &[], false));
+        said.recv_timeout(Duration::from_secs(5)).unwrap();
+        let mut calls = LENT.map(str::to_owned).to_vec();
+        if typed {
+            assert_eq!(outcome, Err(refused(X11_KEYS_TYPED_MEANWHILE)), "{kind} {code}");
+            assert!(fake.calls().is_empty(), "nothing erased");
+            assert_eq!(expected_len(&backend), 0);
+            calls.extend(["stamp", "wait", "own 1000", "wait forever"].map(str::to_owned));
+            assert_eq!(clipboard_calls(&server), calls, "the clipboard given back at once");
+        } else {
+            assert_eq!(outcome, Ok(0), "{kind} {code}");
+            assert_eq!(fake.calls(), grabbed(&[&backspaces(3), &ctrl_v()]));
+        }
+    }
+    // A line typed key by key: a key heard before the expansion began and not given to it.
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    heard(&backend.shared, X11_KEY_PRESS, A, 7);
+    let (boundary, late) = (space(), [KeyEvent { timestamp: 5, ..stroke(false) }]);
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Err(refused(X11_KEYS_TYPED_MEANWHILE)));
+    assert!(fake.calls().is_empty());
+    let late = [KeyEvent { timestamp: 7, ..stroke(false) }];
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Ok(0), "the last key it knows is the last heard");
+    // The server's clock went round: a time just past zero is newer than one just before the end.
+    heard(&backend.shared, X11_KEY_PRESS, A, 3);
+    let late = [KeyEvent { timestamp: i64::from(u32::MAX), ..stroke(false) }];
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Err(refused(X11_KEYS_TYPED_MEANWHILE)));
+}
+
+#[test]
+fn a_clipboard_that_stops_answering_after_the_paste_is_only_logged() {
+    let fake = Fake::new();
+    let server = Server {
+        on_own: [vec![SelectionEvent::Requested(clipboard_fake::request("UTF8_STRING", 0))]].into(),
+        tick: 5,
+        failing: vec!["answer UTF8_STRING".to_owned(), "own 1005".to_owned()],
+        ..copied()
+    };
+    let (backend, server, said) = pasting(&fake, server);
+    let late = [stroke(false)];
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &late, false)), Ok(0));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(2), &ctrl_v(), &tap(A)]));
+    assert!(clipboard_calls(&server).ends_with(&["answer UTF8_STRING", "wait", "stamp", "wait", "own 1005"].map(str::to_owned)));
+}
+
+#[test]
+fn the_clipboard_text_is_read_through_its_own_connection() {
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    assert_eq!(backend.read_clipboard_text(100), Err(refused("Буфер обмена здесь не читается")));
+    let (backend, _, said) = pasting(&fake, copied());
+    assert_eq!(backend.read_clipboard_text(100), Ok("copied".to_owned()));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    let (backend, _, _) = pasting(&fake, Server::new());
+    assert_eq!(backend.read_clipboard_text(100), Err(refused("Буфер обмена не ответил вовремя")));
 }

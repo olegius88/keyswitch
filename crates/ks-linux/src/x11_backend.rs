@@ -19,21 +19,24 @@ use std::time::{Duration, Instant};
 
 use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, SHIFT_MASK};
 use ks_backend::selected_text::{RefusalReason, SelectedText, SelectionError, SelectionRefused};
-use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyEvent, KeyFilter, KeyListener, ScreenAnchor};
+use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyEvent, KeyFilter, KeyListener, ScreenAnchor, TextExpansion};
 use ks_config::logsetup;
 use ks_config::selection_commands::{KeyChoice, caret_steps, typing_runs};
+use ks_engine::engine::MODIFIER_KEYS;
 use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{
-    BACKSPACE_KEYSYM, CINNAMON_DESKTOP_NAMES, CINNAMON_LAYOUTS_PER_KEYMAP, CINNAMON_XKB_SOURCE, DESKTOP_GROUP_POLL_MS, DESKTOP_SWITCH_SETTLE_MS,
-    DESKTOP_GROUP_WAIT_MS, INJECTION_SECONDS_PER_EVENT, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS,
-    LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
-    MIN_INJECTION_DEADLINE_SECONDS, SHIFT_L_KEYSYM, X11_BUTTON_PRESS, X11_KEY_PRESS, X11_KEY_RELEASE, X11_MAX_KEYCODE,
-    X11_MIN_KEYCODE, X11_WHEEL_BUTTONS, XKB_GROUP_STATE_MASK, XKB_GROUP_STATE_SHIFT, XRECORD_EVENT_SIZE_BYTES,
-    XRECORD_EVENT_TYPE_MASK, XRECORD_FROM_SERVER, XRECORD_START_OF_DATA,
+    BACKSPACE_KEYSYM, CINNAMON_DESKTOP_NAMES, CINNAMON_LAYOUTS_PER_KEYMAP, CINNAMON_XKB_SOURCE, CLIPBOARD_ANSWER_TIMEOUT_SECONDS, CONTROL_L_KEYSYM,
+    DESKTOP_GROUP_POLL_MS, DESKTOP_SWITCH_SETTLE_MS, DESKTOP_GROUP_WAIT_MS, INJECTION_SECONDS_PER_EVENT, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
+    KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
+    MIN_INJECTION_DEADLINE_SECONDS, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES, TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS,
+    TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS, X11_KEY_PRESS, X11_KEY_RELEASE, X11_MAX_KEYCODE, X11_MIN_KEYCODE,
+    X11_KEYS_TYPED_MEANWHILE, X11_WHEEL_BUTTONS, XKB_GROUP_STATE_MASK, XKB_GROUP_STATE_SHIFT, XRECORD_EVENT_SIZE_BYTES, XRECORD_EVENT_TYPE_MASK, XRECORD_FROM_SERVER,
+    XRECORD_START_OF_DATA,
 };
 use crate::keysym_table::keysym_to_utf32;
+use crate::x11_clipboard::{SavedClipboard, SelectionConnector, X11Clipboard};
 
 const LOGGER: &str = "keyswitch.x11_backend";
 
@@ -42,6 +45,29 @@ pub type X11Error = BackendError;
 
 fn failed(message: impl Into<String>) -> X11Error {
     BackendError::Failed(message.into())
+}
+
+/// Nothing was done, on purpose: the screen is as it was, and the message says why.
+fn refused(message: impl Into<String>) -> X11Error {
+    BackendError::Refused(message.into())
+}
+
+/// Whether the window of `application` (the class of its window, `active_application`) is a terminal's: by the names of
+/// `TERMINAL_APPLICATION_PARTS` inside the class and of `TERMINAL_APPLICATION_NAMES` as the whole of it, in any case.
+#[must_use]
+pub fn terminal_application(application: &str) -> bool {
+    let class = application.to_lowercase();
+    TERMINAL_APPLICATION_NAMES.contains(&class.as_str()) || TERMINAL_APPLICATION_PARTS.iter().any(|part| class.contains(part))
+}
+
+/// The keys around the text of an abbreviation: the Backspaces that erase it with the boundary and the keys after it, and
+/// those two typed again after the text.
+struct AroundText {
+    erase: Vec<(bool, u8)>,
+    boundary: Vec<(bool, u8)>,
+    late: Vec<(bool, u8)>,
+    /// The X server's time of the newest key the expansion knows: the last key typed after the boundary, or the boundary.
+    known: Option<u32>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -199,6 +225,11 @@ struct Shared {
     desktop: Mutex<Option<Arc<dyn DesktopLayouts>>>,
     /// When the backend last sent keys.
     last_keys: Mutex<Option<Instant>>,
+    /// When the user last pressed a key, a modifier aside, or a mouse button, on the X server's clock (`decode_event`): an
+    /// expansion checks it against the newest key it knows before it erases anything (`typed_after`).
+    last_typed: Mutex<Option<u32>>,
+    /// Opens a connection for the clipboard (`x11_clipboard`), one for each reading and each paste.
+    clipboard: Mutex<Option<SelectionConnector>>,
 }
 
 /// Observe all core keyboard events and inject deterministic corrections.
@@ -233,6 +264,8 @@ impl X11Backend {
                 selection_source: Mutex::new(None),
                 desktop: Mutex::new(None),
                 last_keys: Mutex::new(None),
+                last_typed: Mutex::new(None),
+                clipboard: Mutex::new(None),
             }),
         }
     }
@@ -240,6 +273,12 @@ impl X11Backend {
     /// Switch the layout through the desktop that keeps it (`DesktopLayouts`).
     pub fn use_desktop_layouts(&self, desktop: Arc<dyn DesktopLayouts>) {
         *lock(&self.shared.desktop) = Some(desktop);
+    }
+
+    /// Reach the clipboard through connections of `connector`: for `{clipboard}` and to paste the text of an abbreviation.
+    /// Without one the clipboard is not read, and a text that needs a paste is not put in.
+    pub fn use_clipboard(&self, connector: SelectionConnector) {
+        *lock(&self.shared.clipboard) = Some(connector);
     }
 
     /// Opens the connections without starting the capture (the Python's `_open`), for a reader of accessibility that only
@@ -425,12 +464,17 @@ impl Shared {
     fn decode_event(&self, api: &dyn X11Api, payload: &[u8]) -> Option<KeyEvent> {
         let event_type = payload[0] & XRECORD_EVENT_TYPE_MASK;
         let keycode = payload[1];
-        let timestamp = i64::from(u32::from_ne_bytes([payload[4], payload[5], payload[6], payload[7]]));
+        let time = u32::from_ne_bytes([payload[4], payload[5], payload[6], payload[7]]);
+        let timestamp = i64::from(time);
         let state = u16::from_ne_bytes([payload[28], payload[29]]);
         if event_type == X11_BUTTON_PRESS {
             // For a button event the detail byte is the button. The wheel moves the view, not the caret: it is reported
             // only as a turn, which ends a lone press of the layout switch key (Ctrl+wheel zooms).
-            return Some(if X11_WHEEL_BUTTONS.contains(&keycode) {
+            let wheel = X11_WHEEL_BUTTONS.contains(&keycode);
+            if !wheel {
+                *lock(&self.last_typed) = Some(time);
+            }
+            return Some(if wheel {
                 KeyEvent::wheel(timestamp)
             } else {
                 KeyEvent {
@@ -461,6 +505,9 @@ impl Shared {
             "\t".clone_into(&mut character);
         }
         let synthetic = self.consume_expected(pressed, keycode);
+        if pressed && !synthetic && !MODIFIER_KEYS.contains(&key_name.as_str()) {
+            *lock(&self.last_typed) = Some(time);
+        }
         // The window that has the keyboard as this key is read. The server gave the key to its window before it told of
         // it here, so the engine takes the key for one of this window, or leaves its word alone when another has come
         // to the front since. Asked for a key the user pressed: a release types nothing, and KeySwitch's own keys are not
@@ -770,6 +817,14 @@ impl Shared {
         lock(&self.expected).queue.clear();
     }
 
+    /// Whether the user pressed a key or a mouse button after the newest key an expansion knows (`AroundText::known`).
+    /// X11 holds no key back: such a key is in the window already, and the Backspaces would erase it instead of the
+    /// abbreviation. The server's clock wraps, so a time is newer by a difference that is positive as a signed number.
+    fn typed_after(&self, known: Option<u32>) -> bool {
+        let last = *lock(&self.last_typed);
+        last.zip(known).is_some_and(|(last, known)| last.wrapping_sub(known).bits::<i32>() > 0)
+    }
+
     fn inject_correction(&self, injection: Injection<'_>) -> Result<i32, X11Error> {
         let Some(api) = self.api() else { return Err(failed("X11 backend не запущен")) };
         let Injection { strokes, target_group, boundary, source_group, late, trailing, kept_tail, erased, .. } = injection;
@@ -876,6 +931,223 @@ impl Shared {
         api.grab_control(false);
         api.flush();
         outcome.map(|()| 0)
+    }
+
+    /// The clipboard, over a connection of its own (`X11Backend::use_clipboard`).
+    fn clipboard(&self) -> Result<X11Clipboard, X11Error> {
+        let Some(connector) = lock(&self.clipboard).clone() else { return Err(refused("Буфер обмена здесь не читается")) };
+        X11Clipboard::connect(&connector).map_err(refused)
+    }
+
+    /// The clipboard's text for `{clipboard}` (`InputBackend::read_clipboard_text`).
+    fn read_clipboard_text(&self, limit: usize) -> Result<String, X11Error> {
+        let deadline = Instant::now() + Duration::from_secs_f64(CLIPBOARD_ANSWER_TIMEOUT_SECONDS);
+        self.clipboard()?.read_text(limit, deadline).map_err(refused)
+    }
+
+    /// Put the text of an abbreviation in place of its keys (`InputBackend::inject_text_expansion`).
+    ///
+    /// A line the layouts type is typed key by key (`type_expansion`). Lines, the clipboard's text (`paste`) and a line
+    /// with a character no layout types are pasted with Ctrl+V (`paste_expansion`): typed, a line feed would be an Enter,
+    /// which sends a message or a form. A terminal gets typed text only: Ctrl+V pastes nothing there, and a line typed with
+    /// its Enter runs as a command, so lines, the clipboard's text and a line the layouts do not type are refused there.
+    ///
+    /// Whatever stops it before the abbreviation is erased is a refusal (`BackendError::Refused`), which leaves the screen as
+    /// it was.
+    fn inject_text_expansion(&self, expansion: TextExpansion<'_>) -> Result<i32, X11Error> {
+        let TextExpansion { erase, text, boundary, late, paste, .. } = expansion;
+        let Some(api) = self.api() else { return Err(refused("X11 backend не запущен")) };
+        let Some(keyboard_state) = api.xkb_state() else {
+            return Err(refused("Не удалось прочитать состояние клавиатуры перед подстановкой"));
+        };
+        let caps_lock = u32::from(keyboard_state.locked_mods) & LOCK_MASK != 0;
+        let original_group = i32::from(keyboard_state.group);
+        let backspace_keycode = api.keycode_for_keysym(BACKSPACE_KEYSYM);
+        let shift_keycode = api.keycode_for_keysym(SHIFT_L_KEYSYM);
+        if backspace_keycode == 0 || shift_keycode == 0 {
+            return Err(refused("X-сервер не вернул keycode для BackSpace/Shift"));
+        }
+        let terminal = terminal_application(&self.active_application());
+        if terminal && text.contains('\n') {
+            return Err(refused("В окне терминала текст из нескольких строк не вставляется: строки выполнились бы как команды"));
+        }
+        let tap = |target: &mut Vec<(bool, u8)>, keycode: u8, with_shift: bool| {
+            if with_shift {
+                target.push((true, shift_keycode));
+            }
+            target.push((true, keycode));
+            target.push((false, keycode));
+            if with_shift {
+                target.push((false, shift_keycode));
+            }
+        };
+        // The boundary and the keys after it are typed again as the user typed them, in the group the window has.
+        let shifted = |stroke: &KeyEvent| stroke.shift() ^ (pystr::isalpha(stroke.character_for(original_group)) && stroke.caps_lock() != caps_lock);
+        let known = late.last().or(boundary).map(|stroke| stroke.timestamp.low::<u32>());
+        let mut around = AroundText { erase: Vec::new(), boundary: Vec::new(), late: Vec::new(), known };
+        for _ in 0..erase + usize::from(boundary.is_some()) + late.len() {
+            tap(&mut around.erase, backspace_keycode, false);
+        }
+        if let Some(stroke) = boundary {
+            tap(&mut around.boundary, stroke.keycode.low::<u8>(), shifted(stroke));
+        }
+        for stroke in late {
+            tap(&mut around.late, stroke.keycode.low::<u8>(), shifted(stroke));
+        }
+        // A line feed is typed as Enter (`typing_tables`): a text that has one is never typed.
+        let planned = if paste || text.chars().any(char::is_control) {
+            None
+        } else {
+            typing_runs(text, &self.typing_tables(&*api), i64::from(original_group)).ok()
+        };
+        let runs = planned.map(|planned| {
+            let mut characters = text.chars();
+            let mut runs: Vec<(i32, Vec<(bool, u8)>)> = Vec::new();
+            for (group, keys) in planned {
+                let mut events: Vec<(bool, u8)> = Vec::new();
+                for ((keycode, shifted), character) in keys.into_iter().zip(characters.by_ref()) {
+                    // Caps Lock turns a letter over, and Shift turns it back.
+                    let with_shift = shifted ^ (pystr::isalpha(&character.to_string()) && caps_lock);
+                    tap(&mut events, keycode.low::<u8>(), with_shift);
+                }
+                runs.push((group.low::<i32>(), events));
+            }
+            runs
+        });
+        match runs {
+            Some(runs) => self.type_expansion(&*api, &runs, &around, original_group),
+            None if terminal && paste => Err(refused("В окне терминала текст из буфера обмена не вставляется: Ctrl+V там не вставляет")),
+            None if terminal => Err(refused("В окне терминала этот текст не набрать: его символов нет в раскладках, а Ctrl+V там не вставляет")),
+            None => self.paste_expansion(&*api, text, boundary, &around),
+        }
+    }
+
+    /// The text typed key by key, each run in its group, then the boundary and the keys after it in the group the window
+    /// had. That group comes back on every way out, and a failure once the abbreviation is erased still types the boundary
+    /// and the keys after it again (`type_after`).
+    fn type_expansion(&self, api: &dyn X11Api, runs: &[(i32, Vec<(bool, u8)>)], around: &AroundText, original_group: i32) -> Result<i32, X11Error> {
+        let typed: Vec<(bool, u8)> = runs.iter().flat_map(|(_, events)| events.iter().copied()).collect();
+        let _inject_inner = lock(&self.inject_lock);
+        if self.typed_after(around.known) {
+            return Err(refused(X11_KEYS_TYPED_MEANWHILE));
+        }
+        self.expect(&[&around.erase, &typed, &around.boundary]);
+        api.grab_control(true);
+        let mut group = original_group;
+        let mut switched = false;
+        let mut erased = false;
+        let mut outcome = (|| -> Result<(), X11Error> {
+            self.fake(api, &around.erase)?;
+            erased = true;
+            for (run_group, events) in runs {
+                if *run_group != group {
+                    switched = true;
+                    group = *run_group;
+                    self.lock_to(api, group, "Не удалось включить XKB-группу ")?;
+                }
+                self.fake(api, events)?;
+            }
+            Ok(())
+        })();
+        // After a failure the group may be any of those asked for.
+        if switched && (outcome.is_err() || group != original_group) {
+            outcome = outcome.and(self.lock_to(api, original_group, "Не удалось восстановить XKB-группу "));
+        }
+        let outcome = self.type_after(api, outcome, erased, around);
+        api.sync();
+        api.grab_control(false);
+        api.flush();
+        outcome.map(|()| 0)
+    }
+
+    /// The text pasted with Ctrl+V, the boundary at its end: a window asks for the clipboard once it has the shortcut, after
+    /// keys sent behind it, so a boundary typed as a key would come before the text. What the clipboard held is put aside
+    /// whole first (`X11Clipboard::snapshot`), and a clipboard that cannot be leaves the abbreviation as it is. The keys
+    /// typed after the abbreviation follow once the window asked for the text (`TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS`).
+    /// The clipboard gets back what it held once the window had the time to read the text
+    /// (`TEXT_EXPANSION_PASTE_SETTLE_SECONDS`), unless another program took it meanwhile: what it holds then is the user's.
+    /// One not given back is no failure of the text, which went in: the log says so. A key the user pressed while the
+    /// clipboard was put aside is in the window already: then nothing is erased (`typed_after`).
+    fn paste_expansion(&self, api: &dyn X11Api, text: &str, boundary: Option<&KeyEvent>, around: &AroundText) -> Result<i32, X11Error> {
+        let control_keycode = api.keycode_for_keysym(CONTROL_L_KEYSYM);
+        let v_keycode = api.keycode_for_keysym(V_KEYSYM);
+        if control_keycode == 0 || v_keycode == 0 {
+            return Err(refused("X-сервер не вернул keycode для Ctrl/V"));
+        }
+        let answer_time = Duration::from_secs_f64(CLIPBOARD_ANSWER_TIMEOUT_SECONDS);
+        let deadline = Instant::now() + answer_time;
+        let mut clipboard = self.clipboard()?;
+        let saved = clipboard.snapshot(deadline).map_err(refused)?;
+        let pasted = format!("{text}{}", boundary.map_or("", |stroke| stroke.character.as_str()));
+        clipboard.lend(&pasted, deadline).map_err(refused)?;
+        let shortcut = [(true, control_keycode), (true, v_keycode), (false, v_keycode), (false, control_keycode)];
+        let _inject_inner = lock(&self.inject_lock);
+        // Putting the clipboard aside may take a second, while its owner answers.
+        if self.typed_after(around.known) {
+            Self::give_back_clipboard(clipboard, saved, answer_time);
+            return Err(refused(X11_KEYS_TYPED_MEANWHILE));
+        }
+        self.expect(&[&around.erase, &shortcut]);
+        api.grab_control(true);
+        let mut outcome = self.fake(api, &around.erase);
+        let erased = outcome.is_ok();
+        if erased {
+            outcome = self.fake(api, &shortcut);
+            if outcome.is_err() {
+                // Ctrl held down would turn the next keys into shortcuts.
+                api.fake_key(false, v_keycode);
+                api.fake_key(false, control_keycode);
+            }
+        }
+        let pasted_out = outcome.is_ok();
+        let settled = Instant::now() + Duration::from_secs_f64(TEXT_EXPANSION_PASTE_SETTLE_SECONDS);
+        if !pasted_out {
+            outcome = self.type_after(api, outcome, erased, around);
+        } else if !around.late.is_empty() {
+            Self::serve_clipboard(&mut clipboard, settled, Some(Duration::from_secs_f64(TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS)));
+            outcome = self.fake(api, &around.late);
+        }
+        api.sync();
+        api.grab_control(false);
+        api.flush();
+        if pasted_out {
+            Self::serve_clipboard(&mut clipboard, settled, None);
+        }
+        Self::give_back_clipboard(clipboard, saved, answer_time);
+        outcome.map(|()| 0)
+    }
+
+    /// What the clipboard held put back (`X11Clipboard::give_back`); one that cannot be is for the log.
+    fn give_back_clipboard(clipboard: X11Clipboard, saved: Option<SavedClipboard>, answer_time: Duration) {
+        match clipboard.give_back(saved, Instant::now() + answer_time) {
+            Ok(Some(kept)) => kept.keep(),
+            Ok(None) => {}
+            Err(error) => logsetup::error(LOGGER, &format!("Буфер обмена не удалось вернуть: {error}")),
+        }
+    }
+
+    /// The boundary and the keys after it typed again after the text, and after a failure once the abbreviation was
+    /// erased: what the user typed after it comes back either way. What a failure leaves expected is forgotten.
+    fn type_after(&self, api: &dyn X11Api, outcome: Result<(), X11Error>, erased: bool, around: &AroundText) -> Result<(), X11Error> {
+        if outcome.is_err() {
+            self.forget_expected();
+            if !erased {
+                return outcome;
+            }
+            self.expect(&[&around.boundary]);
+        }
+        let after = self.fake(api, &around.boundary).and_then(|()| self.fake(api, &around.late));
+        if after.is_err() {
+            self.forget_expected();
+        }
+        outcome.and(after)
+    }
+
+    /// Answers for the clipboard until `until` (`X11Clipboard::serve`); a connection that failed meanwhile is for the log.
+    fn serve_clipboard(clipboard: &mut X11Clipboard, until: Instant, after_asked: Option<Duration>) {
+        if let Err(error) = clipboard.serve(until, after_asked) {
+            logsetup::warning(LOGGER, &format!("Буфер обмена перестал отвечать: {error}"));
+        }
     }
 
     fn read_selection(&self, application: &str, window: i64, process: ProcessForWindow) -> Result<SelectedText, SelectionError> {
@@ -1045,6 +1317,14 @@ impl InputBackend for X11Backend {
     /// is selected back with Shift+Left, and the group is left in `final_group` or where it was.
     fn replace_selection(&self, selected: &SelectedText, replacement: &str, final_group: Option<i32>) -> Result<bool, SelectionError> {
         self.shared.replace_selection(selected, replacement, final_group)
+    }
+
+    fn read_clipboard_text(&self, limit: usize) -> Result<String, BackendError> {
+        self.shared.read_clipboard_text(limit)
+    }
+
+    fn inject_text_expansion(&self, expansion: TextExpansion<'_>) -> Result<i32, BackendError> {
+        self.shared.inject_text_expansion(expansion)
     }
 
     fn input_anchor(&self) -> Option<ScreenAnchor> {

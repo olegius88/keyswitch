@@ -10,12 +10,13 @@ use std::sync::{Mutex, PoisonError};
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
     APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, DETECTION_BOTH_SHIFTS_TOGGLE,
-    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_REMEMBER_RETYPED, GENERAL_SOUND_FILE, HINTS_SETTING,
+    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_REMEMBER_RETYPED, GENERAL_SNIPPETS, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST,
 };
 use ks_config::history::HistoryEntry;
 use ks_config::learning::LearnedRule;
 use ks_config::logsetup::LogStatus;
+use ks_config::snippets::{Snippet, normalize_newlines};
 use ks_context::constants::PREFIX_MAX_CHARACTERS;
 use ks_context::typo_correction::{
     CORRECT_TYPOS_ENGLISH_DESCRIPTION, CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_TITLE, correct_typos_description,
@@ -38,9 +39,9 @@ use crate::tray_model::AUTO_SWITCH_LABEL;
 use crate::constants::{
     CONFIDENCE_SETTING_STEP, CONVERT_HOTKEY_NAME, CORRECTION_SOUND_LONGEST_SECONDS, HISTORY_LIMIT_SETTING_MAX, HISTORY_LIMIT_SETTING_MIN,
     HISTORY_LIMIT_SETTING_STEP, NUMBER_DISPLAY_DECIMAL_PLACES, PAUSE_DELAY_SETTING_STEP_SECONDS, RIFF_FIELD_BYTES, RIFF_WAVE_HEADER_BYTES,
-    SOUND_DEFAULT_LABEL, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK, WINDOWS_ACRYLIC_KEY_LIGHT,
-    WINDOWS_BACKDROP_MIN_BUILD, WINDOWS_BACKDROP_MIN_MAJOR, WINDOWS_MICA_KEY_DARK, WINDOWS_MICA_KEY_LIGHT, WINDOWS_SOUND_HEADER_BYTES,
-    WINDOWS_SOUND_PATH_MAX_CHARACTERS,
+    SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
+    WINDOWS_ACRYLIC_KEY_LIGHT, WINDOWS_BACKDROP_MIN_BUILD, WINDOWS_BACKDROP_MIN_MAJOR, WINDOWS_MICA_KEY_DARK, WINDOWS_MICA_KEY_LIGHT,
+    WINDOWS_SOUND_HEADER_BYTES, WINDOWS_SOUND_PATH_MAX_CHARACTERS,
 };
 
 /// The titles of the pages the hints name (`hints`); the GTK window's pages have the same titles, and the macOS window
@@ -736,6 +737,41 @@ pub fn update_settings() -> Vec<SettingSpec> {
     ]
 }
 
+/// What the text of an abbreviation may hold, shown under its field (`ks_config::snippets::render_snippet`). `pastes`: the
+/// backend can paste through the clipboard; a Wayland session cannot reach it, and refuses what only a paste puts in.
+#[must_use]
+pub fn snippet_template_hint(pastes: bool) -> String {
+    let lines = if pastes {
+        "Новая строка — Enter: текст из нескольких строк вставляется через буфер обмена, и буфер получает прежнее содержимое назад."
+    } else {
+        "Новая строка — Enter. В сеансе Wayland буфер обмена программе недоступен: текст из нескольких строк, {clipboard} и \
+         символы, которых нет в раскладках, здесь не вставляются, сокращение остаётся как набрано."
+    };
+    format!(
+        "В тексте можно написать: {{date}} — сегодняшняя дата (ДД.ММ.ГГГГ), {{date:YYYY-MM-DD}} — дата в своём виде (YYYY, YY, \
+         MM, DD, HH, mm, ss), {{time}} — время, {{datetime}} — дата и время, {{clipboard}} — текст из буфера обмена. Русские имена \
+         тоже подходят: {{дата}}, {{время}}, {{датавремя}}, {{буфер}}. Фигурные скобки сами по себе — {{{{ и }}}}. {lines}"
+    )
+}
+
+/// Shown with the list of abbreviations. `enter_and_tab`: the keyboard hook keeps Enter and Tab back until the
+/// abbreviation before them is replaced; X11 only watches the keys, and there they reach the window first. `pastes` as
+/// for `snippet_template_hint`.
+#[must_use]
+pub fn snippet_settings(enter_and_tab: bool, pastes: bool) -> Vec<SettingSpec> {
+    let keys = if enter_and_tab { "пробела, знака, Enter или Tab" } else { "пробела или знака" };
+    let text = if pastes { "в том числе из нескольких строк, с датой и текстом из буфера обмена" } else { "с датой и временем" };
+    vec![spec(
+        GENERAL_SNIPPETS.path(),
+        "Раскрывать сокращения",
+        &format!(
+            "Набранное сокращение после {keys} заменяется своим текстом, {text}. Сокращение узнаётся и набранное в другой \
+             раскладке (;sig как жышп), но только с теми же заглавными буквами; внутри слова оно не раскрывается."
+        ),
+        Bool,
+    )]
+}
+
 /// Shown with the list of switching rules.
 #[must_use]
 pub fn rule_settings() -> Vec<SettingSpec> {
@@ -961,6 +997,82 @@ pub fn rule_row(rule: &LearnedRule) -> [String; 4] {
 #[must_use]
 pub fn learning_count_text(count: usize) -> String {
     if count > 0 { format!("Правил: {count}") } else { "Правил пока нет".to_owned() }
+}
+
+#[must_use]
+pub fn snippet_count_text(count: usize) -> String {
+    if count > 0 { format!("Сокращений: {count}") } else { "Сокращений пока нет".to_owned() }
+}
+
+/// The text of an abbreviation in one row: its lines joined with ↵, cut short at `SNIPPET_PREVIEW_MAX_CHARACTERS`.
+#[must_use]
+pub fn snippet_preview(replacement: &str) -> String {
+    let single = normalize_newlines(replacement).replace('\n', " ↵ ");
+    if pystr::len(&single) > SNIPPET_PREVIEW_MAX_CHARACTERS {
+        let head: String = single.chars().take(SNIPPET_PREVIEW_MAX_CHARACTERS - 1).collect();
+        format!("{head}…")
+    } else {
+        single
+    }
+}
+
+/// A row of the snippets list: trigger and single-line preview of its replacement.
+#[must_use]
+pub fn snippet_row(snippet: &Snippet) -> [String; 2] {
+    [snippet.trigger.clone(), snippet_preview(&snippet.replacement)]
+}
+
+/// What the editor of abbreviations in the settings window works on, the same on every system: an abbreviation of the
+/// list put in it, which «Сохранить» changes (under a new name too), or a new one. «Новое», a save that went through and
+/// the edited one leaving the list start a new one. Saving never overwrites another abbreviation of the list: the store
+/// refuses that (`SnippetStore::save`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SnippetEditor {
+    editing: Option<String>,
+}
+
+impl SnippetEditor {
+    /// `trigger` of the list put in the editor.
+    pub fn edit(&mut self, trigger: &str) {
+        self.editing = Some(trigger.to_owned());
+    }
+
+    /// The abbreviation the user named put in the editor, where the list is no list to pick from (macOS): it, or why not.
+    pub fn open<'a>(&mut self, snippets: &'a [Snippet], trigger: &str) -> Result<&'a Snippet, String> {
+        let name = trigger.trim();
+        let Some(found) = snippets.iter().find(|snippet| snippet.trigger == name) else {
+            return Err(if name.is_empty() { "Укажите сокращение из списка".to_owned() } else { format!("Сокращения «{name}» нет в списке") });
+        };
+        self.edit(&found.trigger);
+        Ok(found)
+    }
+
+    /// «Новое», or a save that went through: what the editor holds next is a new abbreviation.
+    pub fn start_new(&mut self) {
+        self.editing = None;
+    }
+
+    /// The list as it is now: an abbreviation that left it is edited no longer.
+    pub fn list_changed(&mut self, snippets: &[Snippet]) {
+        if self.editing.as_ref().is_some_and(|edited| !snippets.iter().any(|snippet| snippet.trigger == *edited)) {
+            self.editing = None;
+        }
+    }
+
+    /// The abbreviation «Сохранить» changes, if any: `previous` of `SnippetStore::save`.
+    #[must_use]
+    pub fn editing(&self) -> Option<&str> {
+        self.editing.as_deref()
+    }
+
+    /// What the window shows above the editor.
+    #[must_use]
+    pub fn status(&self) -> String {
+        match &self.editing {
+            Some(trigger) => format!("Изменяется «{trigger}»: «Сохранить» заменит его, «Новое» начнёт другое сокращение"),
+            None => "Новое сокращение: «Сохранить» добавит его в список".to_owned(),
+        }
+    }
 }
 
 /// `_refresh_log_state`: whether the journal is really being written, and how large. `status` is `log_status()`.
@@ -1408,6 +1520,7 @@ mod tests {
             system_settings(),
             update_settings(),
             rule_settings(),
+            snippet_settings(true, true),
             diagnostic_settings(),
             application_settings(),
             vec![windows_backdrop_setting()],
@@ -1419,7 +1532,54 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 18 + 1 + 6 + 10 + 12 + 2 + 1 + 1 + 1 + 1);
+        assert_eq!(count, 18 + 1 + 6 + 10 + 12 + 2 + 1 + 1 + 1 + 1 + 1);
+    }
+
+    #[test]
+    fn snippet_helpers_format_counts_and_multiline_previews() {
+        assert_eq!(snippet_count_text(0), "Сокращений пока нет");
+        assert_eq!(snippet_count_text(2), "Сокращений: 2");
+        assert_eq!(snippet_preview("Строка 1\nСтрока 2"), "Строка 1 ↵ Строка 2");
+        let long = "а".repeat(80);
+        let truncated = snippet_preview(&long);
+        assert!(truncated.ends_with('…') && truncated.chars().count() == 60);
+        assert_eq!(snippet_preview("а\r\nб\rв"), "а ↵ б ↵ в");
+        assert_eq!(snippet_preview(&"а".repeat(SNIPPET_PREVIEW_MAX_CHARACTERS)), "а".repeat(SNIPPET_PREVIEW_MAX_CHARACTERS));
+        let row = snippet_row(&Snippet::new(";sig", "С уважением,\nКоманда"));
+        assert_eq!(row, [";sig".to_owned(), "С уважением, ↵ Команда".to_owned()]);
+        // Enter and Tab end an abbreviation only where the hook keeps them back.
+        assert!(snippet_settings(true, true)[0].description.contains("Enter или Tab"));
+        assert!(!snippet_settings(false, true)[0].description.contains("Enter"));
+        // Where nothing can be pasted, neither the setting nor the hint promises lines or the clipboard.
+        assert!(snippet_settings(true, true)[0].description.contains("из нескольких строк"));
+        assert!(!snippet_settings(true, false)[0].description.contains("из нескольких строк"));
+        assert!(snippet_template_hint(true).contains("{date:YYYY-MM-DD}") && snippet_template_hint(true).contains("{{ и }}"));
+        assert!(snippet_template_hint(true).ends_with("прежнее содержимое назад."));
+        assert!(snippet_template_hint(false).contains("Wayland"));
+    }
+
+    #[test]
+    fn the_snippet_editor_says_what_it_changes_and_starts_a_new_one() {
+        let list = [Snippet::new(";sig", "Подпись"), Snippet::new(";addr", "Адрес")];
+        let mut editor = SnippetEditor::default();
+        assert_eq!((editor.editing(), editor.status()), (None, "Новое сокращение: «Сохранить» добавит его в список".to_owned()));
+        editor.edit(";sig");
+        assert_eq!(editor.editing(), Some(";sig"));
+        assert_eq!(editor.status(), "Изменяется «;sig»: «Сохранить» заменит его, «Новое» начнёт другое сокращение");
+        // «Новое»: what is saved next is added, and renames nothing.
+        editor.start_new();
+        assert_eq!(editor.editing(), None);
+        // Named where the list is a text.
+        assert_eq!(editor.open(&list, " ;addr ").map(|snippet| snippet.replacement.as_str()), Ok("Адрес"));
+        assert_eq!(editor.editing(), Some(";addr"));
+        assert_eq!(editor.open(&list, ";none"), Err("Сокращения «;none» нет в списке".to_owned()));
+        assert_eq!(editor.open(&list, " "), Err("Укажите сокращение из списка".to_owned()));
+        assert_eq!(editor.editing(), Some(";addr"), "a name not found leaves the editor as it was");
+        // Still on the list, it stays edited; gone from it, the editor holds a new one.
+        editor.list_changed(&list);
+        assert_eq!(editor.editing(), Some(";addr"));
+        editor.list_changed(&list[..1]);
+        assert_eq!(editor.editing(), None);
     }
 
     #[test]

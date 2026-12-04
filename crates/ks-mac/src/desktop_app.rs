@@ -538,6 +538,7 @@ pub fn run(hidden: bool, no_engine: bool) -> i32 {
             return 1;
         }
     };
+    let snippets = Arc::new(ks_config::snippets::SnippetStore::open(ks_config::snippets::SnippetStore::default_path()));
     let backend = match MacBackend::new(None) {
         Ok(backend) => Arc::new(backend),
         Err(error) => {
@@ -550,15 +551,17 @@ pub fn run(hidden: bool, no_engine: bool) -> i32 {
     let input: Arc<dyn InputBackend> = backend.clone();
     let resources = ks_lang::Resources::new(resource_dir());
     let build: Build = {
-        let (settings, history, learning, input) = (settings.clone(), history.clone(), learning.clone(), input.clone());
+        let (settings, history, learning, snippets, input) = (settings.clone(), history.clone(), learning.clone(), snippets.clone(), input.clone());
         Box::new(move || {
             let factory: ReaderFactory = Arc::new(|| Ok(Box::new(MacFieldReader::new(NativeAccessibility::new()))));
             KeySwitchEngine::new(settings, history, input, Some(learning), BACKEND_LABEL, None, Some(factory), &resources, ks_context::input_context::monotonic_clock())
+                .map(|engine| engine.with_snippets(snippets))
         })
     };
     let post: Post = Arc::new(run_on_main);
     let enabled = setting_bool(&settings, "enabled", true);
-    let engine = DeferredEngine::new(build, learning.clone(), enabled, post, true);
+    let engine = DeferredEngine::with_snippets(build, learning.clone(), snippets.clone(), enabled, post, true);
+    snippets.subscribe(Arc::new(|_| run_on_main(Box::new(settings_window::refresh_snippets))));
     // The real path of the program: the bundle an update replaces is the one it runs from.
     let executable = std::env::current_exe().and_then(std::fs::canonicalize).unwrap_or_default();
     let files = UpdateFiles::new(&ks_config::history::data_dir());

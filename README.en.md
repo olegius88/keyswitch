@@ -38,6 +38,8 @@ of the release in [RELEASE_NOTES.md](RELEASE_NOTES.md).
   or the selection, and both `Shift` keys together turn automatic switching off and on.
 - **TWo capitals:** `ПРивет` becomes `Привет`.
 - **Undo** of the last correction within 10 seconds, even when more words have been typed after it.
+- **Abbreviations.** A short word such as `;sig`, followed by a space or a sign, is replaced with its text, which may
+  have several lines, today's date (`{date}`) or the text on the clipboard (`{clipboard}`).
 - **Switching rules.** A double press of `Pause` after a word offers a rule to convert it or to keep it. A word erased
   after a correction and typed again as it was is remembered by itself.
 - **Exclusions.** Applications KeySwitch stays out of: picked by aiming at a window, from the list of installed

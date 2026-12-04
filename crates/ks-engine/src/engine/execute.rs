@@ -3,7 +3,8 @@
 use super::logging::technical_event;
 use super::shared::QueueItem;
 use super::*;
-use ks_backend::{BackendError, Injection};
+use crate::constants::SNIPPET_PLAN_MODE;
+use ks_backend::{BackendError, Injection, TextExpansion};
 use ks_context::context_policy::{caret_lag, ends_with_typed, typed_short_of};
 use ks_context::input_context::CONTEXT_TTL;
 use std::sync::atomic::Ordering;
@@ -558,7 +559,8 @@ impl EngineCore {
         }
         let application_excluded = self.application_excluded(&plan.application);
         let logged_original = if application_excluded { "<redacted>".to_owned() } else { plan.original.clone() };
-        let logged_replacement = if application_excluded { "<redacted>".to_owned() } else { plan.replacement.clone() };
+        // The text of an abbreviation is the user's own, and may hold what was on the clipboard: never in the log.
+        let logged_replacement = if application_excluded || plan.mode == SNIPPET_PLAN_MODE { "<redacted>".to_owned() } else { plan.replacement.clone() };
         let previous_group = self.shared.current_group();
         let started = self.monotonic();
         let typed_before = self.shared.typed_events.load(Ordering::Relaxed);
@@ -630,12 +632,11 @@ impl EngineCore {
             self.note_unconfirmed_switch(&error);
             self.early_switch_origin = None;
             self.early_switch_at = None;
+            self.snippet_reset(false);
             self.clear_word(None, "injection_failed");
-            self.shared.update(Update {
-                last_error: Some(error.to_string()),
-                last_action: Some("Ошибка замены · проверьте текст в приложении".to_owned()),
-                ..Update::default()
-            });
+            // A refusal changed nothing on screen, and says why (a text of several lines for a terminal).
+            let action = if matches!(error, BackendError::Refused(_)) { "Сокращение не раскрыто" } else { "Ошибка замены · проверьте текст в приложении" };
+            self.shared.update(Update { last_error: Some(error.to_string()), last_action: Some(action.to_owned()), ..Update::default() });
             return false;
         }
         if unsafe_input {
@@ -644,6 +645,7 @@ impl EngineCore {
             return false;
         }
         let late = late.unwrap_or_default();
+        self.snippet_after_injection(&plan);
         if self.shared.waits_behind() {
             // The letters are typed: the time they have to come back starts now, not while the layout was switched.
             self.behind_late_until = Some(self.monotonic() + LATE_KEYS_RETURN_SECONDS);
@@ -713,6 +715,10 @@ impl EngineCore {
             "confidence": logged(plan.confidence),
             "boundary": plan.boundary.as_ref().map(|boundary| boundary.key_name.as_str()),
         );
+        if plan.mode == SNIPPET_PLAN_MODE {
+            self.snippet_applied(&plan);
+            return true;
+        }
         if plan.mode == "undo" && !plan.replaced_strokes.is_empty() {
             // A typo correction typed other keys than the user's: its undo typed those back (undo_of), and the word is
             // the user's own from now on (personal_words). Not before the undo lands: one given up (a modifier still
@@ -858,6 +864,18 @@ impl EngineCore {
     /// The backend's injection for this plan.
     fn inject_inner(&mut self, plan: &CorrectionPlan, late: &[Stroke]) -> Result<i32, BackendError> {
         let late = owned(late);
+        if plan.mode == SNIPPET_PLAN_MODE {
+            // The abbreviation's keys are erased, not typed again: in their place goes its text.
+            let boundary = plan.boundary.as_ref().map(|boundary| (**boundary).clone());
+            return self.backend.inject_text_expansion(TextExpansion {
+                erase: plan.strokes.len(),
+                typed: &plan.original,
+                text: &plan.replacement,
+                boundary: boundary.as_ref(),
+                late: &late,
+                paste: plan.paste,
+            });
+        }
         let source = Some(plan.source_group.to::<i32>());
         if plan.mode == "sign" {
             // Every key of the token, the signs after it and its boundary go out as literals of the layout the

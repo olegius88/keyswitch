@@ -58,7 +58,6 @@ pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана �
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;
 pub const KEPT_WORDS_TAKEN_ALONG: usize = 2;
 pub const MAX_REMEMBERED_APPLICATION_CONTEXTS: usize = 32;
-pub const MAX_WORD_STROKES: usize = 256;
 pub const NATURAL_SOURCE_BOUNDARY_MIN_CHARACTERS: usize = 4;
 /// A token whose end the boundary model could not split is taken as a word and its signs when the other layout spells a
 /// known word of at least this many letters. Shorter ones are as often a word and a sign (`vs.` is `мыю`).
@@ -94,6 +93,8 @@ pub const HOOK_SILENCE_MS: i64 = 10000;
 pub const INPUT_DELAY_REPORT_INTERVAL_SECONDS: f64 = 60.0;
 /// The mode of a plan made on the first letters of a word, before the word is over.
 pub const EARLY_PLAN_MODE: &str = "early";
+/// The mode of a plan that replaces an abbreviation with its text (`engine/snippet.rs`): no correction, nothing to undo.
+pub const SNIPPET_PLAN_MODE: &str = "snippet";
 /// How long an Enter or Tab the hook keeps back waits behind the letters a correction types again for those letters to
 /// come back through the hook, counted from the moment the correction has typed them. On Windows and Wayland they are
 /// back by then; on macOS the event tap reports them a moment later. Letters that have not come back by then are not

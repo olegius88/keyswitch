@@ -96,3 +96,6 @@ pub const AUTO_SWITCH_NOTICE_SECONDS: f64 = 2.0;
 pub const REMEMBERED_WORD_VERSION: &str = "0.75.0";
 /// The longest word the notice of a remembered word names whole; a longer one is cut short with an ellipsis.
 pub const REMEMBERED_WORD_SHOWN_MAX_CHARACTERS: usize = 24;
+/// The longest text of an abbreviation the list of abbreviations shows in its row, its lines joined; a longer one is cut
+/// short with an ellipsis.
+pub const SNIPPET_PREVIEW_MAX_CHARACTERS: usize = 60;

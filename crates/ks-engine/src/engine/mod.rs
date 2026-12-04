@@ -22,6 +22,7 @@ mod pause;
 mod retyped;
 mod selection;
 mod shared;
+mod snippet;
 mod state;
 mod types;
 mod word_parts;
@@ -36,12 +37,14 @@ pub use layout_tap::{
 pub use shared::{Command, QueueItem, RememberedWord, Shared};
 pub use types::*;
 
-use crate::constants::{WHOLE_TOKEN_WORD_MIN_LETTERS, DOUBLE_CAPITALS, DOUBLE_CAPITALS_MIN_LETTERS, DOUBLE_CAPITALS_LEXICON_MIN_LETTERS, DOUBLE_CAPITALS_SHORT_WORD_PROSE_MIN_COUNT, UNSCORED_CORRECTION_CONFIDENCE, STRANDED_TERM_MAX_WORDS, MAX_REMEMBERED_APPLICATION_CONTEXTS, DEFAULT_EARLY_SWITCH_MIN_LENGTH, EARLY_SWITCH_MIN_LENGTH_SETTING_MIN, EARLY_SWITCH_MIN_LENGTH_SETTING_MAX, EARLY_SWITCH_CONFIDENCE, PREFIX_MIN_CHARACTERS, PREFIX_MAX_CHARACTERS, EARLY_PLAN_MODE, LATE_KEYS_OWED_SECONDS, LATE_KEYS_RETURN_SECONDS, LATE_STROKE_GRACE_SECONDS, TYPO_ENGLISH_LOCALE, UNDO_AVAILABLE_WINDOW_SECONDS, UNDO_REACH_MAX_KEYS, UNDO_REACH_SIGNS, TYPO_PLAN_MODE, ERASE_UNSEEN_SECONDS, DEFAULT_FIELD_CATCH_UP, FIELD_CATCH_UP_CHOICES, FIELD_CATCH_UP_OFF, MILLISECONDS_PER_SECOND, HOOK_SILENCE_MS, INPUT_DELAY_REPORT_INTERVAL_SECONDS, INPUT_DELAY_LATE_MS, INPUT_DELAY_SLOW_CALLBACK_MS, INPUT_DELAY_UNSTAMPED_MS, HOOK_GAP_MS, SELECTION_HOTKEYS, MENTION_FOLLOWERS, ACTION_TIMEOUT_SECONDS, MAX_WORD_STROKES, BASIC_MULTILINGUAL_PLANE_MAX_CODEPOINT, MANUAL_RELEASE_TIMEOUT_SECONDS, PAUSE_CORRECTION_AGREEMENT_SECONDS, DOUBLE_CONVERT_PRESS_WINDOW_SECONDS, TRUSTED_SHORT_WORD_MAX_LENGTH, CONTEXT_ACTION_FEATURE_VERSION, KEPT_CONTEXT_WORD_MAX_CHARACTERS, PLANNED_CONTEXT_WORD_MAX_CHARACTERS, KEPT_WORDS_TAKEN_ALONG, CONTEXT_WAIT_SETTLE_MIN_SECONDS, STALE_PRESS_SECONDS, ENGINE_SWITCH_GRACE_SECONDS, NATURAL_SOURCE_BOUNDARY_MIN_CHARACTERS, NATURAL_SOURCE_BOUNDARY_NGRAM_FLOOR, JOINED_PART_MIN_LETTERS, REPLAYED_SIGNS_MIN_STEM_LETTERS, PAUSE_WORD_START_LETTERS, PAUSE_WORD_START_MAX_LETTERS, PAUSE_WORD_START_MIN_WORDS, PAUSE_WORD_START_PROSE_MIN_COUNT, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, PAUSE_TRAILING_MAX_KEYS, KEPT_WORD_PROSE_MIN_COUNT, DEFAULT_PAUSE_DELAY_SECONDS, PAUSE_DELAY_SETTING_MIN_SECONDS, PAUSE_DELAY_SETTING_MAX_SECONDS, DEFAULT_CONFIDENCE_THRESHOLD, CONFIDENCE_SETTING_MIN, CONFIDENCE_SETTING_MAX, DEFAULT_MINIMUM_WORD_LENGTH, MINIMUM_WORD_LENGTH_SETTING_MIN, MINIMUM_WORD_LENGTH_SETTING_MAX, LEGACY_RULE_CONFIRMATIONS_REQUIRED, LOGGED_SCORE_DECIMALS};
+use crate::constants::{WHOLE_TOKEN_WORD_MIN_LETTERS, DOUBLE_CAPITALS, DOUBLE_CAPITALS_MIN_LETTERS, DOUBLE_CAPITALS_LEXICON_MIN_LETTERS, DOUBLE_CAPITALS_SHORT_WORD_PROSE_MIN_COUNT, UNSCORED_CORRECTION_CONFIDENCE, STRANDED_TERM_MAX_WORDS, MAX_REMEMBERED_APPLICATION_CONTEXTS, DEFAULT_EARLY_SWITCH_MIN_LENGTH, EARLY_SWITCH_MIN_LENGTH_SETTING_MIN, EARLY_SWITCH_MIN_LENGTH_SETTING_MAX, EARLY_SWITCH_CONFIDENCE, PREFIX_MIN_CHARACTERS, PREFIX_MAX_CHARACTERS, EARLY_PLAN_MODE, LATE_KEYS_OWED_SECONDS, LATE_KEYS_RETURN_SECONDS, LATE_STROKE_GRACE_SECONDS, TYPO_ENGLISH_LOCALE, UNDO_AVAILABLE_WINDOW_SECONDS, UNDO_REACH_MAX_KEYS, UNDO_REACH_SIGNS, TYPO_PLAN_MODE, ERASE_UNSEEN_SECONDS, DEFAULT_FIELD_CATCH_UP, FIELD_CATCH_UP_CHOICES, FIELD_CATCH_UP_OFF, MILLISECONDS_PER_SECOND, HOOK_SILENCE_MS, INPUT_DELAY_REPORT_INTERVAL_SECONDS, INPUT_DELAY_LATE_MS, INPUT_DELAY_SLOW_CALLBACK_MS, INPUT_DELAY_UNSTAMPED_MS, HOOK_GAP_MS, SELECTION_HOTKEYS, MENTION_FOLLOWERS, ACTION_TIMEOUT_SECONDS, BASIC_MULTILINGUAL_PLANE_MAX_CODEPOINT, MANUAL_RELEASE_TIMEOUT_SECONDS, PAUSE_CORRECTION_AGREEMENT_SECONDS, DOUBLE_CONVERT_PRESS_WINDOW_SECONDS, TRUSTED_SHORT_WORD_MAX_LENGTH, CONTEXT_ACTION_FEATURE_VERSION, KEPT_CONTEXT_WORD_MAX_CHARACTERS, PLANNED_CONTEXT_WORD_MAX_CHARACTERS, KEPT_WORDS_TAKEN_ALONG, CONTEXT_WAIT_SETTLE_MIN_SECONDS, STALE_PRESS_SECONDS, ENGINE_SWITCH_GRACE_SECONDS, NATURAL_SOURCE_BOUNDARY_MIN_CHARACTERS, NATURAL_SOURCE_BOUNDARY_NGRAM_FLOOR, JOINED_PART_MIN_LETTERS, REPLAYED_SIGNS_MIN_STEM_LETTERS, PAUSE_WORD_START_LETTERS, PAUSE_WORD_START_MAX_LETTERS, PAUSE_WORD_START_MIN_WORDS, PAUSE_WORD_START_PROSE_MIN_COUNT, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, PAUSE_TRAILING_MAX_KEYS, KEPT_WORD_PROSE_MIN_COUNT, DEFAULT_PAUSE_DELAY_SECONDS, PAUSE_DELAY_SETTING_MIN_SECONDS, PAUSE_DELAY_SETTING_MAX_SECONDS, DEFAULT_CONFIDENCE_THRESHOLD, CONFIDENCE_SETTING_MIN, CONFIDENCE_SETTING_MAX, DEFAULT_MINIMUM_WORD_LENGTH, MINIMUM_WORD_LENGTH_SETTING_MIN, MINIMUM_WORD_LENGTH_SETTING_MAX, LEGACY_RULE_CONFIRMATIONS_REQUIRED, LOGGED_SCORE_DECIMALS};
 use ks_backend::{FieldContext, FieldReader, InputBackend, KeyEvent};
 use ks_config::config::SettingsStore;
 use ks_config::history::HistoryStore;
 use ks_config::learning::LearningStore;
 use ks_config::personal_words::PersonalWords;
+use ks_config::constants::MAX_WORD_STROKES;
+use ks_config::snippets::SnippetStore;
 use ks_config::pycompat::truthy;
 use ks_context::{ContextPolicy, ContextResult, KeyTemplates, TermTables, TypoCorrector, VersionedPrefixModel};
 use ks_lang::boundary_policy::BoundaryPolicy;
@@ -97,6 +100,8 @@ pub struct EngineCore {
     pub backend: Arc<dyn InputBackend>,
     pub backend_label: String,
     pub learning: Arc<LearningStore>,
+    /// The abbreviations of the text expander (`snippet.rs`); an empty list until the program gives the user's.
+    pub snippets: Arc<SnippetStore>,
     pub context_policy: ContextPolicy,
     pub platform_reader: Option<Arc<crate::context_access::PlatformFieldReader>>,
     pub resource_dir: PathBuf,
@@ -155,6 +160,16 @@ pub struct EngineCore {
     pub character_before_key: String,
     pub position_unknown: bool,
     pub insertion: Option<InsertionPoint>,
+    /// The keys typed since the last space, Enter or Tab, as the window shows them, for the abbreviations of the text
+    /// expander (`snippet.rs`): kept apart from the word, whose boundaries they do not change. Empty while there is no
+    /// abbreviation.
+    pub snippet_keys: Vec<Stroke>,
+    /// What stands before the first of `snippet_keys` is known to be no letter and no digit: a space, an Enter or a sign
+    /// typed or retyped there. After a click, a move of the caret or another window it is not known.
+    pub snippet_start: bool,
+    /// The space, Enter or Tab typed right before the first of `snippet_keys`: a word that waits for its next word
+    /// (`context_waiting`) and ended at it is decided together with the abbreviation (`snippet_waiting_word`).
+    pub snippet_after: Option<Stroke>,
     pub last_committed_stale: bool,
     pub caret_moved: bool,
     pub early_switch_origin: Option<i64>,
@@ -318,6 +333,7 @@ impl EngineCore {
             backend,
             backend_label,
             learning,
+            snippets: Arc::new(SnippetStore::in_memory()),
             context_policy,
             platform_reader,
             resource_dir,
@@ -362,6 +378,9 @@ impl EngineCore {
             character_before_key: String::new(),
             position_unknown: true,
             insertion: None,
+            snippet_keys: Vec::new(),
+            snippet_start: false,
+            snippet_after: None,
             last_committed_stale: false,
             caret_moved: false,
             early_switch_origin: None,

@@ -9,6 +9,8 @@ pub mod keysym_names;
 pub mod keysym_table;
 pub mod x11_backend;
 pub mod x11_native;
+pub mod x11_clipboard;
+pub mod x11_clipboard_native;
 pub mod cinnamon_native;
 pub mod xkb_keymap;
 pub mod atspi_bus;

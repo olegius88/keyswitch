@@ -24,12 +24,15 @@ pub enum BackendError {
     /// The request stays posted: the layout may still arrive, and when it does it is the
     /// engine's switch, not the user's.
     LayoutSwitchUnconfirmed { message: String, group: i32 },
+    /// Nothing was done, on purpose: the message says why, to the user (a text of several lines for a terminal, a
+    /// clipboard that cannot be read).
+    Refused(String),
 }
 
 impl std::fmt::Display for BackendError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            BackendError::Failed(message) | BackendError::LayoutSwitchUnconfirmed { message, .. } => {
+            BackendError::Failed(message) | BackendError::LayoutSwitchUnconfirmed { message, .. } | BackendError::Refused(message) => {
                 formatter.write_str(message)
             }
         }
@@ -163,6 +166,25 @@ pub struct Injection<'a> {
     pub mode: &'static str,
 }
 
+/// The text an abbreviation expands into, to put in its place (`InputBackend::inject_text_expansion`).
+#[derive(Clone, Copy, Debug)]
+pub struct TextExpansion<'a> {
+    /// The characters before the caret that the text replaces: the abbreviation, one per key.
+    pub erase: usize,
+    /// Those characters as the field shows them, for a backend that checks the field before it replaces anything.
+    pub typed: &'a str,
+    /// One or more lines, a line feed between two, and no other control character (`ks_config::snippets::without_controls`).
+    pub text: &'a str,
+    /// The key that ended the abbreviation, when the window has it: erased with it and typed again after the text. An
+    /// Enter or Tab held back is not here: it goes to the window after the text, as after a correction.
+    pub boundary: Option<&'a KeyEvent>,
+    /// Keys typed after the boundary that the window already shows: erased with it and typed again after it.
+    pub late: &'a [KeyEvent],
+    /// The text holds what the clipboard held (`{clipboard}`): pasted, never typed, even a line the layout can type, so
+    /// that the window's completion and auto-indent do not change it and a long text does not take seconds.
+    pub paste: bool,
+}
+
 /// Operations required by the correction engine and diagnostics UI.
 pub trait InputBackend: Send + Sync {
     fn start(&self, listener: KeyListener) -> Result<(), BackendError>;
@@ -274,5 +296,21 @@ pub trait InputBackend: Send + Sync {
     /// chord to it (`detection.both_shifts_toggle`). Windows and macOS have no such option.
     fn system_takes_both_shifts(&self) -> bool {
         false
+    }
+
+    /// The text on the clipboard, for `{clipboard}` in the text of an abbreviation: plain text only, no longer than
+    /// `limit` characters. A clipboard that holds no text gives an empty one; one that cannot be read in time, or holds
+    /// more, is refused with the reason, and the abbreviation stays as typed.
+    fn read_clipboard_text(&self, _limit: usize) -> Result<String, BackendError> {
+        Err(BackendError::Refused("Буфер обмена здесь не читается".to_owned()))
+    }
+
+    /// Replace the abbreviation before the caret with `expansion.text`, as `TextExpansion` says; how many keys held back
+    /// meanwhile were let go, as `release_input` counts them.
+    ///
+    /// Each backend types a line it can type in the current layout, and pastes the rest through the clipboard, which it
+    /// gives back afterwards. A refusal (`BackendError::Refused`) has changed nothing on screen.
+    fn inject_text_expansion(&self, _expansion: TextExpansion<'_>) -> Result<i32, BackendError> {
+        Err(BackendError::Refused("Подстановка текста здесь не поддерживается".to_owned()))
     }
 }

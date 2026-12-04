@@ -771,6 +771,7 @@ fn engine_builder(
     history: Arc<HistoryStore>,
     backend: Arc<WindowsBackend>,
     learning: Arc<ks_config::learning::LearningStore>,
+    snippets: Arc<ks_config::snippets::SnippetStore>,
 ) -> Build {
     let resources = ks_lang::Resources::new(resource_dir());
     Box::new(move || {
@@ -787,7 +788,8 @@ fn engine_builder(
             Some(factory),
             &resources,
             ks_context::input_context::monotonic_clock(),
-        );
+        )
+        .map(|engine| engine.with_snippets(snippets));
         release_free_heap();
         built
     })
@@ -834,10 +836,19 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
             return 1;
         }
     };
+    let snippets = Arc::new(ks_config::snippets::SnippetStore::open(ks_config::snippets::SnippetStore::default_path()));
     let enabled = setting_bool(&settings, "enabled", true);
     let post_fn: Post = Arc::new(post);
     // The engine loads its models on a background thread while the window and the tray come up.
-    let engine = DeferredEngine::new(engine_builder(settings.clone(), history.clone(), backend.clone(), learning.clone()), learning, enabled, post_fn, true);
+    let engine = DeferredEngine::with_snippets(
+        engine_builder(settings.clone(), history.clone(), backend.clone(), learning.clone(), snippets.clone()),
+        learning,
+        snippets.clone(),
+        enabled,
+        post_fn,
+        true,
+    );
+    snippets.subscribe(Arc::new(|_| post(Box::new(settings_window::refresh_snippets))));
     let autostart = match WindowsAutostartManager::new(None, None, None) {
         Ok(manager) => Some(manager),
         Err(error) => {
