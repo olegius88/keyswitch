@@ -1,5 +1,6 @@
 //! The program as a terminal starts it, with no desktop: what it says, the code it ends with, and how it stops when told.
 
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -85,17 +86,32 @@ fn the_keyboard_access_commands_refuse_an_ordinary_user() {
     }
 }
 
+/// The code the program ends with: told to stop by SIGTERM once it says it is ready, or its own if it ends before. Never
+/// told while its models load: a thread cut off half way through a function leaves the coverage counters of that function
+/// out of step with each other, and a branch that another test ran once can then read as never run.
 fn stopped_by_signal(name: &str, arguments: &[&str]) -> Option<i32> {
     let folder = Folder::new(name);
     let mut child = program(&folder, arguments).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().expect("it starts");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    std::thread::sleep(Duration::from_millis(500));
-    let _ = Command::new("kill").args(["-TERM", &child.id().to_string()]).status();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let (ready, said_ready) = std::sync::mpsc::channel();
+    let said = child.stderr.take().expect("its standard error");
+    std::thread::spawn(move || {
+        for line in BufReader::new(said).lines().map_while(Result::ok) {
+            if line.contains("keyswitch: ready") {
+                let _ = ready.send(());
+            }
+        }
+    });
+    let mut told = false;
     loop {
         if let Some(status) = child.try_wait().expect("it can be waited for") {
             return status.code();
         }
-        assert!(Instant::now() < deadline, "it did not stop");
+        if !told && said_ready.try_recv().is_ok() {
+            let _ = Command::new("kill").args(["-TERM", &child.id().to_string()]).status();
+            told = true;
+        }
+        assert!(Instant::now() < deadline, "{}", if told { "it did not stop" } else { "it did not say it was ready" });
         std::thread::sleep(Duration::from_millis(20));
     }
 }

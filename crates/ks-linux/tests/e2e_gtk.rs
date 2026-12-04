@@ -205,6 +205,19 @@ fn pump(milliseconds: u64) {
     }
 }
 
+/// The main loop run until the idle callbacks added so far have run: GLib runs those of one priority in the order they were
+/// added, so the one added here runs after them.
+fn run_idles() {
+    let done = Rc::new(Cell::new(false));
+    let flag = done.clone();
+    glib::idle_add_local_once(move || flag.set(true));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done.get() && Instant::now() < deadline {
+        pump(5);
+    }
+    assert!(done.get(), "the main loop did not reach its idle callbacks");
+}
+
 /// Closes what the buttons opened: alert dialogs answer with each of their responses in turn over the runs.
 fn close_dialogs(window: &gtk::Widget, answer: &str) {
     let mut found = Vec::new();
@@ -629,7 +642,9 @@ fn offers(app: &Rc<gtk_app::App>) {
     if let Some(window) = &gone {
         window.destroy();
     }
-    pump(5);
+    // Held until the placing has run, however busy the machine: five milliseconds of the main loop were not always enough
+    // for it, and the branch for a window gone read as never run.
+    run_idles();
     drop(gone);
     // The engine's own calls.
     if let Ok(engine) = app.services.engine.engine() {
@@ -1265,8 +1280,8 @@ fn child(kind: &str) -> i32 {
                     app.schedule_update_checks();
                     app.show_window();
                     app.show_page("diagnostics");
-                    app.tray_action(TrayAction::Quit);
                 });
+                quit_once_loaded();
             });
             gtk_app::run(kind == "hidden", kind != "wayland")
         }
@@ -1275,6 +1290,23 @@ fn child(kind: &str) -> i32 {
             5
         }
     }
+}
+
+/// The program ended from its tray once its models are loaded, or could not be: not while they load, as a thread cut off
+/// half way through a function leaves the coverage counters of that function out of step with each other, and a branch
+/// that another test ran once can then read as never run.
+fn quit_once_loaded() {
+    glib::timeout_add_local(Duration::from_millis(50), || {
+        let mut loaded = true;
+        gtk_app::with_app(|app| {
+            let engine = &app.services.engine;
+            loaded = engine.ready() || !engine.snapshot().last_error.is_empty();
+            if loaded {
+                app.tray_action(TrayAction::Quit);
+            }
+        });
+        if loaded { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+    });
 }
 
 fn run_child(kind: &str, folder: &Path, change: impl FnOnce(&mut std::process::Command, &Path)) {
