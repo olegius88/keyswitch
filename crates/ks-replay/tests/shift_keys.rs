@@ -123,7 +123,7 @@ fn new_keys(settings: &SettingsStore) {
 /// in bursts here, and a word converted while the taps wait would be converted by neither) and the technical log on, so
 /// that every record of the keys is written.
 fn session(bundle: &mut Bundle) -> Session {
-    let mut session = bundle.session("firefox", 0, Vec::new());
+    let session = bundle.session("firefox", 0, Vec::new());
     quiet(&session);
     session.core.settings.set("diagnostics.technical_logging", json!(true), false).expect("in memory");
     new_keys(&session.core.settings);

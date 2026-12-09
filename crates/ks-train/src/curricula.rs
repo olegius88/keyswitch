@@ -1142,10 +1142,24 @@ pub fn letter_curriculum(tools: &Tools, source_rows: &[CorpusRow], options: &Val
             rows.push(pause_frame(format!("{identifier}:pause-keep"), word, 1, &before, Keep, "letter_term_kept"));
             let upper = pystr::upper(&keys);
             if variant_choice(&identifier, "upper-keep", 3) == 0 {
-                rows.push(frame(format!("{identifier}:upper-own"), &upper, 0, &before, "", Keep, "letter_upper_kept", NoOrigin));
+                // Mid-sentence uppercase trusted-key letter (`View C без`, `to C runtime`) waits at its own space,
+                // stays Latin beside a kept next word, and converts when the following Russian word also converted
+                // (`MySQL 5.5 D принципе`, `devuser E автора`).
+                rows.push(frame(format!("{identifier}:upper-own"), &upper, 0, &before, "", Wait, "letter_upper_kept", NoOrigin));
+                rows.push(pause_frame(format!("{identifier}:upper-pause"), &upper, 0, &before, Wait, "letter_upper_kept"));
                 rows.push(frame(format!("{identifier}:upper-kept"), &upper, 0, &before, other.as_str(), Keep, "letter_upper_kept", KeptNextWord));
                 rows.push(frame(format!("{identifier}:upper-kept-ru"), &upper, 0, &before, after, Keep, "letter_upper_kept", KeptNextWord));
-                rows.push(frame(format!("{identifier}:upper-planned"), &upper, 0, &before, after, Keep, "letter_upper_kept", PlannedNextConversion));
+                rows.push(frame(format!("{identifier}:upper-planned"), &upper, 0, &before, after, Convert, "letter_upper_planned", PlannedNextConversion));
+                // New Russian sentence opened with a capital single-letter word after a sentence-ending Latin token
+                // (`Oracle. С ним`, `Linux? А если`, `data-name. В Jquery`).
+                let end_before = if start { format!("{term}. ") } else { format!("{prose}{term}. ") };
+                let upper_ru = pystr::upper(word);
+                rows.push(frame(format!("{identifier}:upper-end-own"), &upper, 0, &end_before, "", Wait, "letter_upper_end", NoOrigin));
+                rows.push(pause_frame(format!("{identifier}:upper-end-pause"), &upper, 0, &end_before, Wait, "letter_upper_end"));
+                rows.push(frame(format!("{identifier}:upper-end-planned"), &upper, 0, &end_before, after, Convert, "letter_upper_end", PlannedNextConversion));
+                rows.push(frame(format!("{identifier}:upper-end-kept-ru"), &upper, 0, &end_before, after, Convert, "letter_upper_end", KeptNextWord));
+                rows.push(frame(format!("{identifier}:upper-end-kept"), &upper, 0, &end_before, other.as_str(), Convert, "letter_upper_end", KeptNextWord));
+                rows.push(frame(format!("{identifier}:upper-end-ru-keep"), &upper_ru, 1, &end_before, "", Keep, "letter_upper_end_kept", NoOrigin));
             }
             if variant_choice(&identifier, "punct-keep", 5) == 0 {
                 let mut punct = frame(format!("{identifier}:punct-keep"), &keys, 0, &before, "", Keep, "letter_punct_kept", NoOrigin);
@@ -1214,7 +1228,7 @@ pub fn letter_curriculum(tools: &Tools, source_rows: &[CorpusRow], options: &Val
             }
             let upper = pystr::upper(letter);
             if variant_choice(&identifier, "en-upper", 6) == 0 {
-                rows.push(frame(format!("{identifier}:u-own"), &upper, 0, &ver_before, "", Keep, "letter_english_upper", NoOrigin));
+                rows.push(frame(format!("{identifier}:u-own"), &upper, 0, &ver_before, "", Wait, "letter_english_upper", NoOrigin));
                 rows.push(frame(format!("{identifier}:u-kept"), &upper, 0, &ver_before, after, Keep, "letter_english_upper", KeptNextWord));
             }
             // All-caps identifier pairs opening a line (`FOO c BAR`) without preceding Cyrillic stay Latin.

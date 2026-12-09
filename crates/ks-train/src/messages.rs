@@ -1579,7 +1579,21 @@ const LETTER_MANIFEST_COLUMNS: [&str; 22] = [
 const LETTER_SO_ORIGIN: &str = "ru.stackoverflow.com questions, answers and comments (so-train / so-dev of research-2026-09-29, every developer-chat question left out; dev split takes the half whose letter-dev-holdout SHA-256 begins with 0..7)";
 const LETTER_SO_LICENSE: &str = "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)";
 const LETTER_CODE_ORIGIN: &str = "ru.stackoverflow.com fenced code blocks (code-train / code-dev of research-2026-09-29)";
-const LETTER_RU_STRATA: [&str; 9] = ["ver_next_lat", "ver_next_ru", "lat_ver_lat", "rare_next_lat", "rare_next_ru", "oov_next_lat", "freq_next_lat", "start_next_lat", "start_next_ru"];
+const LETTER_RU_STRATA: [&str; 13] = [
+    "ver_next_lat",
+    "ver_next_ru",
+    "lat_ver_lat",
+    "rare_next_lat",
+    "rare_next_ru",
+    "oov_next_lat",
+    "freq_next_lat",
+    "start_next_lat",
+    "start_next_ru",
+    "freq_next_ru",
+    "upper_end_ru",
+    "upper_mid_ru",
+    "upper_end_lat",
+];
 const LETTER_LAT_STRATA: [&str; 4] = ["upper", "en_ai", "other_lower", "comma_or_code"];
 
 struct LetterFrameRow {
@@ -1717,20 +1731,22 @@ fn letter_dev_in_fit(question: i64) -> bool {
     matches!(digest.as_bytes().first().expect("SHA-256 hex digest is non-empty"), b'0'..=b'7')
 }
 
-fn emit_russian_letter(out: &mut Vec<LetterFrameRow>, before: &str, ru_word: &str, en_keys: &str, next_word: &str, keep_cyr: bool) {
+fn emit_russian_letter(out: &mut Vec<LetterFrameRow>, before: &str, ru_word: &str, en_keys: &str, next_word: &str, keep_cyr: bool, convert_kept: bool) {
     let before_win = tail_chars(before, LETTER_BEFORE_WINDOW_CHARS);
     out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "wait" });
     out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "wait" });
     if has_cyrillic(next_word) {
         out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
-        if kept_context_reachable(en_keys, "space", " ", next_word) {
-            out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
+        if convert_kept {
+            if kept_context_reachable(en_keys, "space", " ", next_word) {
+                out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
+            }
+            if TRUSTED_SINGLE_LETTER_WORDS.contains(&next_word) {
+                let next_en = crate::physical::translated(next_word, 1).expect("trusted Russian single-letter word translates");
+                out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_en, role: "text", label: "convert" });
+            }
         }
-        if TRUSTED_SINGLE_LETTER_WORDS.contains(&next_word) {
-            let next_en = crate::physical::translated(next_word, 1).expect("trusted Russian single-letter word translates");
-            out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_en, role: "text", label: "convert" });
-        }
-    } else if kept_context_reachable(en_keys, "space", " ", next_word) {
+    } else if convert_kept && kept_context_reachable(en_keys, "space", " ", next_word) {
         out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
     }
     if keep_cyr {
@@ -1747,13 +1763,15 @@ fn emit_russian_letter(out: &mut Vec<LetterFrameRow>, before: &str, ru_word: &st
     }
 }
 
-fn emit_latin_keep(out: &mut Vec<LetterFrameRow>, before: &str, lat_word: &str, ru_alt: &str, next_word: &str, role: &'static str, wait_at_space: bool) {
+fn emit_latin_keep(out: &mut Vec<LetterFrameRow>, before: &str, lat_word: &str, ru_alt: &str, next_word: &str, role: &'static str, wait_at_space: bool, emit_planned: bool) {
     let before_win = tail_chars(before, LETTER_BEFORE_WINDOW_CHARS);
     let own_label = if wait_at_space { "wait" } else { "keep" };
     out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: own_label });
     out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: own_label });
     if has_cyrillic(next_word) {
-        out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role, label: "keep" });
+        if emit_planned {
+            out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role, label: "keep" });
+        }
         if kept_context_reachable(lat_word, "space", " ", next_word) {
             out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role, label: "keep" });
         }
@@ -1794,15 +1812,31 @@ fn classify_ru_letter(toks: &[(usize, &str)], idx: usize, tables: &TermTables) -
         Some(4)
     } else if next_lat_or_ver {
         Some(6)
+    } else if next_cyr {
+        Some(9)
     } else {
         None
     }
 }
 
+fn classify_upper_ru_letter(toks: &[(usize, &str)], idx: usize) -> Option<usize> {
+    let prev = toks[idx - 1].1;
+    let next = toks[idx + 1].1;
+    let prev2 = if idx >= 2 { toks[idx - 2].1 } else { "" };
+    let next_cyr = has_cyrillic(next);
+    let next_lat_or_ver = is_ascii_word(next) || version_term_token(next);
+    if is_ascii_word(prev) && prev.ends_with(['.', '!', '?', '…']) {
+        return if next_cyr { Some(10) } else if next_lat_or_ver { Some(12) } else { None };
+    }
+    let after_latin_or_ver = is_ascii_word(prev)
+        || (version_term_token(prev) && idx >= 2 && is_ascii_word(prev2) && !prev2.ends_with(['.', '!', '?', '…']));
+    if after_latin_or_ver && next_cyr { Some(11) } else { None }
+}
+
 fn collect_so_letter_strata(
     path: &Path, split: &str, holdout_dev: bool, excluded: &HashSet<i64>, trusted_en: &HashSet<String>, tables: &TermTables,
-) -> Result<([Vec<RankedLetterItem>; 9], [Vec<RankedLetterItem>; 4], usize, usize), String> {
-    let mut ru_strata: [Vec<RankedLetterItem>; 9] = Default::default();
+) -> Result<([Vec<RankedLetterItem>; 13], [Vec<RankedLetterItem>; 4], usize, usize), String> {
+    let mut ru_strata: [Vec<RankedLetterItem>; 13] = Default::default();
     let mut lat_strata: [Vec<RankedLetterItem>; 4] = Default::default();
     let mut skipped_devchat = 0_usize;
     let mut skipped_holdout = 0_usize;
@@ -1829,24 +1863,29 @@ fn collect_so_letter_strata(
             let before = text.get(..cur_start).expect("char boundary from token_offsets");
             let prev = toks[idx - 1].1;
             let next = toks[idx + 1].1;
-            if !picked_ru
-                && TRUSTED_SINGLE_LETTER_WORDS.contains(&cur)
-                && let Some(slot) = classify_ru_letter(&toks, idx, tables)
-            {
-                let en = crate::physical::translated(cur, 1).expect("trusted Russian single-letter word translates");
-                if letter_question(&en, cur, before) {
-                    let key = hex_digest(&format!("so-ru:{split}:{slot}:{text}"));
-                    let keep_cyr = key.as_bytes().first().expect("SHA-256 hex digest is non-empty").is_multiple_of(3);
-                    ru_strata[slot].push((key, (tail_chars(before, LETTER_BEFORE_WINDOW_CHARS), cur.to_owned(), en, next.to_owned(), keep_cyr)));
-                    picked_ru = true;
+            let cur_fold = pystr::casefold(cur);
+            if !picked_ru && TRUSTED_SINGLE_LETTER_WORDS.contains(&cur_fold.as_str()) {
+                let slot = if pystr::isupper(cur) { classify_upper_ru_letter(&toks, idx) } else { classify_ru_letter(&toks, idx, tables) };
+                if let Some(slot) = slot {
+                    let en = crate::physical::translated(cur, 1).expect("trusted Russian single-letter word translates");
+                    if letter_question(&en, cur, before) {
+                        let key = hex_digest(&format!("so-ru:{split}:{slot}:{text}"));
+                        let keep_cyr = key.as_bytes().first().expect("SHA-256 hex digest is non-empty").is_multiple_of(3);
+                        ru_strata[slot].push((key, (tail_chars(before, LETTER_BEFORE_WINDOW_CHARS), cur.to_owned(), en, next.to_owned(), keep_cyr)));
+                        picked_ru = true;
+                    }
                 }
             } else if !picked_lat && cur.len() == 1 && cur.as_bytes()[0].is_ascii_alphabetic() {
                 let fold = pystr::casefold(cur);
+                let is_trusted = trusted_en.contains(&fold);
                 let slot = if cur.as_bytes()[0].is_ascii_uppercase() {
-                    Some((0_usize, false))
+                    // Sentence-ending punctuation before a trusted-key uppercase letter in ru.stackoverflow is almost
+                    // always a mistyped Russian sentence opener (`downcast. B и` for `В`).
+                    if is_trusted && prev.ends_with(['.', '!', '?', '…']) { None } else { Some((0_usize, is_trusted)) }
                 } else if matches!(fold.as_str(), "a" | "i") {
-                    Some((1, false))
-                } else if !trusted_en.contains(&fold) {
+                    // Russian homograph `a` before Cyrillic (`..., a просто`) is not the English article `a`.
+                    if fold == "a" && has_cyrillic(next) { None } else { Some((1, false)) }
+                } else if !is_trusted {
                     Some((2, false))
                 } else if (prev.ends_with(',') && prev.trim_end_matches(',').chars().count() == 1)
                     || (!has_cyrillic(next) && prev.chars().any(|ch| LETTER_CODE_OPERATOR_SIGNS.contains(ch)))
@@ -1872,7 +1911,7 @@ fn collect_so_letter_strata(
     Ok((ru_strata, lat_strata, skipped_devchat, skipped_holdout))
 }
 
-fn collect_code_letter_frames(path: &Path, split: &str, cap: usize) -> Result<(usize, usize, Vec<LetterFrameRow>), String> {
+fn collect_code_letter_frames(path: &Path, split: &str, cap: usize, trusted_en: &HashSet<String>) -> Result<(usize, usize, Vec<LetterFrameRow>), String> {
     let mut items: Vec<(String, (String, String, String, String))> = Vec::new();
     let file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
     for line in BufReader::new(MultiGzDecoder::new(file)).lines() {
@@ -1898,7 +1937,8 @@ fn collect_code_letter_frames(path: &Path, split: &str, cap: usize) -> Result<(u
     items.truncate(cap);
     let mut frames = Vec::new();
     for (_, (before, cur, ru_alt, next)) in &items {
-        emit_latin_keep(&mut frames, before, cur, ru_alt, next, "code", false);
+        let wait_at_space = trusted_en.contains(&pystr::casefold(cur));
+        emit_latin_keep(&mut frames, before, cur, ru_alt, next, "code", wait_at_space, true);
     }
     Ok((avail, items.len(), frames))
 }
@@ -1911,9 +1951,9 @@ pub fn build_letter_frames(messages: &Path, members: &[PathBuf], tables: &TermTa
     let trusted_en: HashSet<String> = TRUSTED_SINGLE_LETTER_WORDS.iter().filter_map(|word| crate::physical::translated(word, 1).ok()).collect();
     let mut sources = Vec::new();
     let mut splits = BTreeMap::new();
-    let specs: [(&str, bool, &str, &str, [usize; 9], [usize; 4], usize); 2] = [
-        ("train", false, "so-train.jsonl.gz", "code-train.txt.gz", [2000, 1500, 1500, 2000, 1000, 2000, 1500, 2000, 800], [3000, 2000, 1500, 1500], 1500),
-        ("dev", true, "so-dev.jsonl.gz", "code-dev.txt.gz", [400, 250, 250, 300, 150, 300, 250, 300, 150], [500, 300, 250, 250], 250),
+    let specs: [(&str, bool, &str, &str, [usize; 13], [usize; 4], usize); 2] = [
+        ("train", false, "so-train.jsonl.gz", "code-train.txt.gz", [2000, 1500, 1500, 2000, 1000, 2000, 1500, 2000, 800, 2000, 2000, 2000, 1000], [3000, 2000, 1500, 1500], 1500),
+        ("dev", true, "so-dev.jsonl.gz", "code-dev.txt.gz", [400, 250, 250, 300, 150, 300, 250, 300, 150, 300, 300, 300, 150], [500, 300, 250, 250], 250),
     ];
     for (split, holdout_dev, so_file, code_file, ru_caps, lat_caps, code_cap) in specs {
         let (mut ru_strata, mut lat_strata, skipped_devchat, skipped_holdout) = collect_so_letter_strata(&messages.join(so_file), split, holdout_dev, &excluded, &trusted_en, tables)?;
@@ -1923,8 +1963,9 @@ pub fn build_letter_frames(messages: &Path, members: &[PathBuf], tables: &TermTa
             bucket.sort_by(|left, right| left.0.cmp(&right.0));
             bucket.truncate(ru_caps[slot]);
             ru_counts.insert(LETTER_RU_STRATA[slot].to_owned(), LetterStratumCount { available, kept: bucket.len() });
+            let convert_kept = slot != 11;
             for (_, (before, cur, en_keys, next, keep_cyr)) in bucket.iter() {
-                emit_russian_letter(&mut ru_frames, before, cur, en_keys, next, *keep_cyr);
+                emit_russian_letter(&mut ru_frames, before, cur, en_keys, next, *keep_cyr, convert_kept);
             }
         }
         let ru_name = format!("so-letter-russian-{split}.jsonl.xz");
@@ -1942,7 +1983,8 @@ pub fn build_letter_frames(messages: &Path, members: &[PathBuf], tables: &TermTa
             bucket.truncate(lat_caps[slot]);
             lat_counts.insert(LETTER_LAT_STRATA[slot].to_owned(), LetterStratumCount { available, kept: bucket.len() });
             for (_, (before, cur, ru_alt, next, wait_space)) in bucket.iter() {
-                emit_latin_keep(&mut lat_frames, before, cur, ru_alt, next, "text", *wait_space);
+                let emit_planned = !(slot == 0 && *wait_space);
+                emit_latin_keep(&mut lat_frames, before, cur, ru_alt, next, "text", *wait_space, emit_planned);
             }
         }
         let lat_name = format!("so-letter-latin-{split}.jsonl.xz");
@@ -1953,7 +1995,7 @@ pub fn build_letter_frames(messages: &Path, members: &[PathBuf], tables: &TermTa
             strata: Some(lat_counts), available: None, kept: None, sha256: lat_sha, rows: lat_rows, unique: lat_uniq,
         });
 
-        let (code_avail, code_kept, code_frames) = collect_code_letter_frames(&messages.join(code_file), split, code_cap)?;
+        let (code_avail, code_kept, code_frames) = collect_code_letter_frames(&messages.join(code_file), split, code_cap, &trusted_en)?;
         let code_name = format!("code-letter-{split}.jsonl.xz");
         let (code_sha, code_rows, code_uniq) = write_letter_xz(&out.join(&code_name), &code_frames)?;
         sources.push(LetterSourceEntry {
@@ -2071,19 +2113,21 @@ mod letter_tests {
         let kept_qid = (1_i64..200).find(|&q| letter_dev_in_fit(q)).unwrap();
         let held_qid = (1_i64..200).find(|&q| !letter_dev_in_fit(q)).unwrap();
 
-        // Direct `emit_russian_letter` and `emit_latin_keep` coverage (all keep/wait/cyr/non-cyr/unreachable branches).
+        // Direct `emit_russian_letter` and `emit_latin_keep` coverage (all keep/wait/cyr/non-cyr/unreachable/convert_kept branches).
         let long_ru = "а".repeat(80);
         let long_en = "a".repeat(80);
         let mut out = Vec::new();
-        emit_russian_letter(&mut out, "docker ", "в", "d", "дом", true);
-        emit_russian_letter(&mut out, "docker ", "в", "d", "и", false);
-        emit_russian_letter(&mut out, "docker ", "в", "d", &long_ru, true);
-        emit_russian_letter(&mut out, "docker ", "в", "d", "git", true);
-        emit_russian_letter(&mut out, "docker ", "в", "d", &long_en, true);
-        emit_latin_keep(&mut out, "docker ", "x", "ч", "дом", "text", false);
-        emit_latin_keep(&mut out, "docker ", "x", "ч", &long_ru, "text", true);
-        emit_latin_keep(&mut out, "docker ", "x", "ч", "git", "code", false);
-        emit_latin_keep(&mut out, "docker ", "x", "ч", &long_en, "code", true);
+        emit_russian_letter(&mut out, "docker ", "в", "d", "дом", true, true);
+        emit_russian_letter(&mut out, "docker ", "в", "d", "и", false, true);
+        emit_russian_letter(&mut out, "docker ", "в", "d", &long_ru, true, true);
+        emit_russian_letter(&mut out, "docker ", "в", "d", "дом", true, false);
+        emit_russian_letter(&mut out, "docker ", "в", "d", "git", false, false);
+        emit_russian_letter(&mut out, "docker ", "в", "d", "git", true, true);
+        emit_russian_letter(&mut out, "docker ", "в", "d", &long_en, true, true);
+        emit_latin_keep(&mut out, "docker ", "x", "ч", "дом", "text", false, true);
+        emit_latin_keep(&mut out, "docker ", "x", "ч", &long_ru, "text", true, false);
+        emit_latin_keep(&mut out, "docker ", "x", "ч", "git", "code", false, true);
+        emit_latin_keep(&mut out, "docker ", "x", "ч", &long_en, "code", true, true);
         assert!(!out.is_empty());
 
         // Find a rare Latin term (`0 < count < 50`) and use a known frequent Latin term (`>= 50`).
@@ -2097,10 +2141,15 @@ mod letter_tests {
         let freq = "docker";
         assert!(tables.term("latin").count(freq) >= LETTER_RARE_TERM_MAX_COUNT);
 
-        // Direct `classify_ru_letter` across all 9 strata (0..=8) plus all None exits.
+        // Direct `classify_ru_letter` across all lowercase strata (0..=9) plus all None exits,
+        // and `classify_upper_ru_letter` across uppercase strata (10..=12) plus None exits.
         let classify = |s: &str, idx: usize| {
             let toks = token_offsets(s);
             classify_ru_letter(&toks, idx, &tables)
+        };
+        let classify_upper = |s: &str, idx: usize| {
+            let toks = token_offsets(s);
+            classify_upper_ru_letter(&toks, idx)
         };
         assert_eq!(classify("python 3.12 в git", 2), Some(0)); // ver_next_lat
         assert_eq!(classify("python 3.12 в дом", 2), Some(1)); // ver_next_ru
@@ -2121,8 +2170,19 @@ mod letter_tests {
         assert_eq!(classify(&format!("текст {rare} в {freq}"), 2), Some(3)); // rare_next_lat
         assert_eq!(classify(&format!("текст {rare} в дом"), 2), Some(4)); // rare_next_ru
         assert_eq!(classify(&format!("текст {freq} в {freq}"), 2), Some(6)); // freq_next_lat
-        assert_eq!(classify(&format!("текст {freq} в дом"), 2), None); // freq + ru
+        assert_eq!(classify(&format!("текст {freq} в дом"), 2), Some(9)); // freq_next_ru
         assert_eq!(classify(&format!("текст {rare} в !!!"), 2), None); // rare + punct
+        assert_eq!(classify_upper("Oracle. С ним", 1), Some(10)); // upper_end_ru
+        assert_eq!(classify_upper("Oracle. В Jquery", 1), Some(12)); // upper_end_lat
+        assert_eq!(classify_upper("Oracle. В 3.12", 1), Some(12)); // upper_end_lat via version
+        assert_eq!(classify_upper("Oracle. В !!!", 1), None); // upper_end + punct
+        assert_eq!(classify_upper("MySQL 5.5 В принципе", 2), Some(11)); // upper_mid_ru after version
+        assert_eq!(classify_upper("5.5 В принципе", 1), None); // idx < 2 version
+        assert_eq!(classify_upper("дом 5.5 В принципе", 2), None); // non-ascii before version
+        assert_eq!(classify_upper("MySQL. 5.5 В принципе", 2), None); // sentence-end before version
+        assert_eq!(classify_upper("devuser У автора", 1), Some(11)); // upper_mid_ru after ascii
+        assert_eq!(classify_upper("devuser У git", 1), None); // upper_mid + lat
+        assert_eq!(classify_upper("дом В дом", 1), None); // upper after cyr
 
         // End-to-end `build_letter_frames` + `command("letter-frames")` covering all SO/code branches.
         let dir = std::env::temp_dir().join(format!("ks-letter-frames-{}", std::process::id()));
@@ -2150,6 +2210,10 @@ mod letter_tests {
             r#"{"qid": 13, "text": "дом в лес"}"#.to_owned(), // trusted RU failing classify_ru_letter
             r#"{"qid": 14, "text": "docker A foo B bar"}"#.to_owned(), // second Latin single letter after picked_lat
             r#"{"qid": 15, "text": "docker, b git"}"#.to_owned(), // multi-char comma prefix before trusted lower
+            r#"{"qid": 16, "text": "Oracle. С ним и foo. D бар"}"#.to_owned(), // upper RU slot 10 + skipped upper Latin trusted after sentence-end
+            r#"{"qid": 17, "text": "devuser У автора и foo, a просто"}"#.to_owned(), // upper RU slot 11 + skipped homograph `a` before cyr
+            r#"{"qid": 18, "text": "View C без этого"}"#.to_owned(), // upper Latin trusted mid-sentence (wait_space=true, emit_planned=false)
+            r#"{"qid": 19, "text": "foo i дом"}"#.to_owned(), // Latin `i` before cyr (not skipped homograph `a`)
         ];
         // Add extra RU messages so `key[0] % 3 == 0` hits both `keep_cyr == true` and `false`.
         for i in 0..12 {
@@ -2161,7 +2225,8 @@ mod letter_tests {
         ];
         let code_lines = vec![
             "let x = 1; // кириллица".to_owned(), // skipped (has_cyrillic)
-            "const value a = 1;".to_owned(), // multi-char token skipped before `a` is picked
+            "const value a = 1;".to_owned(), // multi-char token skipped before `a` (non-trusted) is picked
+            "const value c = 1;".to_owned(), // trusted-key letter `c` (`wait_at_space = true`)
             "123 a 456".to_owned(), // single ascii failing letter_question
             "foo ! bar".to_owned(), // non-ascii-alpha single char
         ];
@@ -2192,7 +2257,7 @@ mod letter_tests {
         let bad_so = dir.join("bad-so.jsonl.gz");
         gz_write(&bad_so, &["not json".to_owned()]);
         assert!(collect_so_letter_strata(&bad_so, "train", false, &HashSet::new(), &HashSet::new(), &tables).is_err());
-        assert!(collect_code_letter_frames(&dir.join("missing.txt.gz"), "train", 10).is_err());
+        assert!(collect_code_letter_frames(&dir.join("missing.txt.gz"), "train", 10, &HashSet::new()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -96,8 +96,8 @@ impl EngineCore {
             let texts: Vec<(i64, &str)> = alternatives.iter().map(|(group, text)| (*group, text.as_str())).collect();
             early_switch_decision(&indexes, &scorers, &original, &texts, source_group, &baseline_policy)
         };
-        let returning = returning_to == Some(decision.target_group);
-        if returning_to.is_some() && (!returning || decision.target_evidence.is_none()) {
+        let returning = returning_to.is_some();
+        if returning && decision.target_evidence.is_none() {
             return Ok(());
         }
         let application = self.backend.active_application();

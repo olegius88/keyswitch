@@ -295,25 +295,22 @@ pub fn load_word_parents(directory: &Path, split: &str) -> Result<Vec<ParentWord
     if !FITTING_SPLITS.contains(&split) && split != crate::prefix_words::FORMER_ACCEPTANCE_SPLIT {
         return Err("prefix-v2 may read only exposed train/development/calibration splits and a former acceptance split".to_owned());
     }
-    let mut parents: Vec<ParentWord> = crate::prefix_words::read_split(directory, split)?
-        .into_iter()
-        .enumerate()
-        .map(|(index, row)| {
-            Ok(ParentWord {
-                original: row.text,
-                group: row.group,
-                family: row.family,
-                before: row.before,
-                identifier: format!("prefix-words:{split}:{index}"),
-                category: row.class.as_str().to_owned(),
-                application: WORD_CORPUS_APPLICATION.to_owned(),
-                role: role_named(&row.role)?,
-                paired: row.paired,
-                own_context: true,
-                hard: row.hard || row.class.hard(row.group),
-            })
-        })
-        .collect::<Result<_, String>>()?;
+    let mut parents = Vec::new();
+    for (index, row) in crate::prefix_words::read_split(directory, split)?.into_iter().enumerate() {
+        parents.push(ParentWord {
+            original: row.text,
+            group: row.group,
+            family: row.family,
+            before: row.before,
+            identifier: format!("prefix-words:{split}:{index}"),
+            category: row.class.as_str().to_owned(),
+            application: WORD_CORPUS_APPLICATION.to_owned(),
+            role: role_named(&row.role)?,
+            paired: row.paired,
+            own_context: true,
+            hard: row.hard || row.class.hard(row.group),
+        });
+    }
     if split == TRAIN {
         parents.sort_by_cached_key(|parent| {
             (

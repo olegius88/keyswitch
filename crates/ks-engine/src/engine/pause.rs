@@ -209,7 +209,7 @@ impl EngineCore {
             trailing = Vec::new();
             segmentation_certain = true;
         }
-        if !trailing.is_empty() && segmentation_certain && self.pause_trailing_continues_target(&strokes, &trailing, source_group) {
+        if !trailing.is_empty() && self.pause_trailing_continues_target(&strokes, &trailing, source_group) {
             // A pause mid-word right after a layout-letter key (`gtht[` = `перех…`) must not strand that key as
             // literal punctuation (`пере[`) when the whole reading continues more frequent words in the target layout.
             strokes.append(&mut trailing);

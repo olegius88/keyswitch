@@ -342,12 +342,16 @@ fn a_word_converted_while_it_is_typed_is_remembered_whole() {
     assert!(keeps(&session, 1, "руддщ"), "remembered after a pause");
     done(&mut bundle, session);
 
-    // The early switch converts `ghbd` as it is typed, and the word goes on in the other layout: `ет` is `tn` there.
+    // The early switch converts the keys of `ghbdtn` while they are typed, and the remaining keys go on in the new layout.
     let mut session = bundle.session("app", 0, Vec::new());
-    type_text(&mut session, "ghbd");
-    assert_eq!(shown(&session), "прив", "switched while typed");
-    type_text(&mut session, "ет");
-    assert_eq!(shown(&session), "привет");
+    for english in "ghbdtn".chars() {
+        let key = KEYS.iter().find(|key| key.characters[0] == english).expect("a key of the US layout");
+        let group = session.backend.group();
+        let character = key.characters[usize::try_from(group).expect("two layouts")];
+        press_as_laid_out(&mut session, character);
+    }
+    assert_eq!(shown(&session), "привет", "switched while typed");
+    assert_eq!(session.backend.group(), 1);
     session.idle(1.0);
     erase(&mut session, "привет".chars().count());
     type_text(&mut session, "ghbdtn ");
