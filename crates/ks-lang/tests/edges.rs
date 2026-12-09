@@ -1,7 +1,7 @@
 //! What the language files and the decisions meet outside the shipped data.
 #![expect(clippy::unwrap_used, reason = "a test stops on what it did not expect")]
-#![expect(clippy::disallowed_types, clippy::disallowed_macros, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,6 +16,9 @@ use ks_lang::short_words::trusted_short_word_decision;
 use ks_lang::tables::WordTable;
 use ks_lang::word_decision::opening_letter_decision;
 use ks_lang::Resources;
+use ks_text::JsonOptions;
+use ks_text::json::{Kept, dumps, loads};
+use serde::{Deserialize, Serialize};
 
 fn folder(name: &str) -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -162,29 +165,45 @@ fn a_dictionary_with_no_words_adds_none_to_the_index() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[derive(Deserialize, Serialize)]
+struct OrthoArtifact {
+    schema_version: i64,
+    models: BTreeMap<String, Kept>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_models: Option<BTreeMap<String, Kept>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gated_features: Option<Vec<String>>,
+    feature_centres: Kept,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target_centres: Option<Kept>,
+    features: BTreeMap<String, BTreeMap<String, Kept>>,
+    #[serde(flatten)]
+    rest: BTreeMap<String, Kept>,
+}
+
 /// The shipped artifact with one thing changed, as a file.
-fn ortho_with(root: &Path, change: impl FnOnce(&mut serde_json::Value)) -> (Option<OrthoModel>, String) {
-    let mut artifact: serde_json::Value = serde_json::from_slice(&std::fs::read(resources().join("models/ortho_v1.json")).unwrap()).unwrap();
+fn ortho_with(root: &Path, change: impl FnOnce(&mut OrthoArtifact)) -> (Option<OrthoModel>, String) {
+    let mut artifact: OrthoArtifact = loads(std::fs::read(resources().join("models/ortho_v1.json")).unwrap()).unwrap();
     change(&mut artifact);
     let path = root.join("ortho.json");
-    std::fs::write(&path, serde_json::to_vec(&artifact).unwrap()).unwrap();
+    std::fs::write(&path, dumps(&artifact, &JsonOptions::default())).unwrap();
     OrthoModel::try_load(&path, None)
 }
 
 #[test]
 fn an_orthotactic_artifact_carries_both_scripts_and_only_those() {
     let root = folder("ortho-scripts");
-    let refused = |change: fn(&mut serde_json::Value)| ortho_with(&root, change).0.is_none();
+    let refused = |change: fn(&mut OrthoArtifact)| ortho_with(&root, change).0.is_none();
     assert!(refused(|artifact| {
-        artifact["models"].as_object_mut().unwrap().remove("en");
+        artifact.models.remove("en");
     }));
     assert!(refused(|artifact| {
-        let en = artifact["models"]["en"].clone();
-        artifact["models"]["de"] = en;
+        let en = artifact.models.get("en").unwrap().clone();
+        artifact.models.insert("de".to_owned(), en);
     }));
     assert!(refused(|artifact| {
-        let en = artifact["models"]["en"].clone();
-        artifact["source_models"] = serde_json::json!({"de": en});
+        let en = artifact.models.get("en").unwrap().clone();
+        artifact.source_models = Some(BTreeMap::from([("de".to_owned(), en)]));
     }));
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -192,15 +211,15 @@ fn an_orthotactic_artifact_carries_both_scripts_and_only_those() {
 #[test]
 fn a_gated_feature_counts_only_for_a_reading_that_is_noise() {
     let root = folder("ortho-gated");
+    let zero: Kept = loads("0").unwrap();
     let (model, status) = ortho_with(&root, |artifact| {
-        artifact["schema_version"] = serde_json::json!(ks_lang::constants::ORTHO_PLAUSIBILITY_ARTIFACT_SCHEMA_VERSION);
-        artifact["gated_features"] = serde_json::json!(["ident"]);
-        artifact["target_centres"] = artifact["feature_centres"].clone();
+        artifact.schema_version = ks_lang::constants::ORTHO_PLAUSIBILITY_ARTIFACT_SCHEMA_VERSION;
+        artifact.gated_features = Some(vec!["ident".to_owned()]);
+        artifact.target_centres = Some(artifact.feature_centres.clone());
         for script in ["en", "ru"] {
+            let entries = artifact.features.get_mut(script).unwrap();
             for name in FEATURES {
-                if artifact["features"][script].get(name).is_none() {
-                    artifact["features"][script][name] = serde_json::json!(0);
-                }
+                entries.entry(name.to_owned()).or_insert_with(|| zero.clone());
             }
         }
     });

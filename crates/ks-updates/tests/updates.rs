@@ -1,8 +1,10 @@
 //! The behaviour contract of the updater, over a fake opener (the cases of the Python tests that matter).
 
 #![expect(clippy::unwrap_used, reason = "a test or a probe stops on what it did not expect")]
-#![expect(clippy::disallowed_types, clippy::disallowed_macros, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
 use ks_cast::To as _;
+use ks_text::JsonOptions;
+use ks_text::json::dumps;
+use serde::Serialize;
 use std::collections::VecDeque;
 use std::fmt::Display;
 use std::io;
@@ -13,7 +15,6 @@ use std::time::Duration;
 
 use ks_updates::constants::MAX_ASSET_BYTES;
 use ks_updates::*;
-use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 const DOWNLOAD_URL: &str = "https://release-assets.githubusercontent.com/github-production-release-asset/1/file";
@@ -88,32 +89,71 @@ fn sha_hex(content: &[u8]) -> String {
     Sha256::digest(content).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn release_payload(version: &str, target: UpdateTarget, content: &[u8]) -> Value {
+#[derive(Clone, Serialize)]
+struct AssetFixture {
+    name: String,
+    state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    digest: Option<String>,
+    browser_download_url: String,
+}
+
+#[derive(Clone, Serialize)]
+struct ReleaseFixture {
+    tag_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    draft: Option<bool>,
+    prerelease: bool,
+    html_url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    body: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assets: Option<Vec<AssetFixture>>,
+}
+
+impl ReleaseFixture {
+    fn to_json(&self) -> String {
+        dumps(self, &JsonOptions::default())
+    }
+}
+
+fn release_payload(version: &str, target: UpdateTarget, content: &[u8]) -> ReleaseFixture {
     let parsed = SemanticVersion::parse(version).unwrap();
     let name = target.asset_name(parsed);
-    json!({
-        "tag_name": format!("v{version}"),
-        "draft": false,
-        "prerelease": false,
-        "html_url": format!("https://github.com/olegius88/keyswitch/releases/tag/v{version}"),
-        "body": "notes",
-        "assets": [{
-            "name": name,
-            "state": "uploaded",
-            "size": content.len(),
-            "digest": format!("sha256:{}", sha_hex(content)),
-            "browser_download_url": format!("https://github.com/olegius88/keyswitch/releases/download/v{version}/{name}"),
-        }],
-    })
+    ReleaseFixture {
+        tag_name: format!("v{version}"),
+        draft: Some(false),
+        prerelease: false,
+        html_url: format!("https://github.com/olegius88/keyswitch/releases/tag/v{version}"),
+        body: Some("notes".to_owned()),
+        assets: Some(vec![AssetFixture {
+            name: name.clone(),
+            state: "uploaded".to_owned(),
+            size: Some(content.len().to::<u64>()),
+            digest: Some(format!("sha256:{}", sha_hex(content))),
+            browser_download_url: format!("https://github.com/olegius88/keyswitch/releases/download/v{version}/{name}"),
+        }]),
+    }
 }
 
 #[expect(clippy::unnecessary_wraps, reason = "the signature a fake response has")]
-fn json_response(value: &Value) -> io::Result<FakeResponse> {
-    Ok(FakeResponse::new(value.to_string().as_bytes(), LATEST_RELEASE_URL).0)
+fn raw_json_response(text: &str) -> io::Result<FakeResponse> {
+    Ok(FakeResponse::new(text.as_bytes(), LATEST_RELEASE_URL).0)
 }
 
-fn latest(payload: &Value) -> Result<UpdateRelease, UpdateError> {
+fn json_response(value: &ReleaseFixture) -> io::Result<FakeResponse> {
+    raw_json_response(&value.to_json())
+}
+
+fn latest(payload: &ReleaseFixture) -> Result<UpdateRelease, UpdateError> {
     let opener = FakeOpener::with(vec![json_response(payload)]);
+    GitHubReleaseClient::new("0.4.0", opener).latest_release(UpdateTarget::WindowsX64)
+}
+
+fn latest_raw(text: &str) -> Result<UpdateRelease, UpdateError> {
+    let opener = FakeOpener::with(vec![raw_json_response(text)]);
     GitHubReleaseClient::new("0.4.0", opener).latest_release(UpdateTarget::WindowsX64)
 }
 
@@ -129,7 +169,7 @@ fn checked_release(version: &str, target: UpdateTarget, content: &[u8]) -> Updat
     latest_for(&release_payload(version, target, content), target).unwrap()
 }
 
-fn latest_for(payload: &Value, target: UpdateTarget) -> Result<UpdateRelease, UpdateError> {
+fn latest_for(payload: &ReleaseFixture, target: UpdateTarget) -> Result<UpdateRelease, UpdateError> {
     let opener = FakeOpener::with(vec![json_response(payload)]);
     GitHubReleaseClient::new("0.4.0", opener).latest_release(target)
 }
@@ -197,14 +237,15 @@ fn a_release_without_the_asset_of_this_architecture_is_reported() {
     let error = latest_for(&payload, UpdateTarget::WindowsArm64).unwrap_err();
     assert_eq!(error.0, "В выпуске отсутствует единственный файл KeySwitch-Setup-1.0.0-arm64.exe");
     let mut doubled = payload.clone();
-    let asset = doubled["assets"][0].clone();
-    doubled["assets"].as_array_mut().unwrap().push(asset);
+    let assets = doubled.assets.as_mut().unwrap();
+    let asset = assets[0].clone();
+    assets.push(asset);
     assert!(latest(&doubled).is_err());
 }
 
 #[test]
 fn transport_encoding_and_response_limits_fail_closed() {
-    let wrong_url = FakeResponse::new(release_payload("1.0.0", UpdateTarget::WindowsX64, b"x").to_string().as_bytes(), "https://example.invalid/latest").0;
+    let wrong_url = FakeResponse::new(release_payload("1.0.0", UpdateTarget::WindowsX64, b"x").to_json().as_bytes(), "https://example.invalid/latest").0;
     let oversized = vec![b'x'; constants::MAX_RELEASE_JSON_BYTES + 1];
     let cases: Vec<(io::Result<FakeResponse>, bool)> = vec![
         (Err(io::Error::other("offline")), false),
@@ -228,40 +269,49 @@ fn transport_encoding_and_response_limits_fail_closed() {
 fn release_and_asset_schema_rejections() {
     let base = release_payload("1.0.0", UpdateTarget::WindowsX64, b"package");
     assert!(latest(&base).is_ok());
-    let edits: Vec<(&str, Box<dyn Fn(&mut Value)>)> = vec![
-        ("not an object", Box::new(|v| *v = json!([]))),
-        ("draft", Box::new(|v| v["draft"] = json!(true))),
-        ("draft missing", Box::new(|v| { v.as_object_mut().unwrap().remove("draft"); })),
-        ("prerelease", Box::new(|v| v["prerelease"] = json!(true))),
-        ("tag without v", Box::new(|v| v["tag_name"] = json!("1.0.0"))),
-        ("tag with suffix", Box::new(|v| v["tag_name"] = json!("v1.0.0-rc1"))),
-        ("tag not a string", Box::new(|v| v["tag_name"] = json!(7))),
-        ("page of another repository", Box::new(|v| v["html_url"] = json!("https://github.com/evil/keyswitch/releases/tag/v1.0.0"))),
-        ("assets not a list", Box::new(|v| v["assets"] = json!({}))),
-        ("asset not an object", Box::new(|v| v["assets"] = json!([1]))),
-        ("not uploaded", Box::new(|v| v["assets"][0]["state"] = json!("starter"))),
-        ("foreign download address", Box::new(|v| v["assets"][0]["browser_download_url"] = json!("https://example.invalid/a.exe"))),
-        ("no digest", Box::new(|v| { v["assets"][0].as_object_mut().unwrap().remove("digest"); })),
-        ("short digest", Box::new(|v| v["assets"][0]["digest"] = json!("sha256:abc"))),
-        ("upper-case digest", Box::new(|v| v["assets"][0]["digest"] = json!(format!("sha256:{}", "A".repeat(64))))),
-        ("sha1 digest", Box::new(|v| v["assets"][0]["digest"] = json!(format!("sha1:{}", "a".repeat(64))))),
-        ("size true", Box::new(|v| v["assets"][0]["size"] = json!(true))),
-        ("size text", Box::new(|v| v["assets"][0]["size"] = json!("3"))),
-        ("size zero", Box::new(|v| v["assets"][0]["size"] = json!(0))),
-        ("size float", Box::new(|v| v["assets"][0]["size"] = json!(3.0))),
-        ("size over the limit", Box::new(|v| v["assets"][0]["size"] = json!(MAX_ASSET_BYTES + 1))),
+    let edits: Vec<(&str, Box<dyn Fn(&mut ReleaseFixture)>)> = vec![
+        ("draft", Box::new(|v| v.draft = Some(true))),
+        ("draft missing", Box::new(|v| v.draft = None)),
+        ("prerelease", Box::new(|v| v.prerelease = true)),
+        ("tag without v", Box::new(|v| v.tag_name = "1.0.0".to_owned())),
+        ("tag with suffix", Box::new(|v| v.tag_name = "v1.0.0-rc1".to_owned())),
+        ("page of another repository", Box::new(|v| v.html_url = "https://github.com/evil/keyswitch/releases/tag/v1.0.0".to_owned())),
+        ("assets missing", Box::new(|v| v.assets = None)),
+        ("not uploaded", Box::new(|v| v.assets.as_mut().unwrap()[0].state = "starter".to_owned())),
+        ("foreign download address", Box::new(|v| v.assets.as_mut().unwrap()[0].browser_download_url = "https://example.invalid/a.exe".to_owned())),
+        ("no digest", Box::new(|v| v.assets.as_mut().unwrap()[0].digest = None)),
+        ("short digest", Box::new(|v| v.assets.as_mut().unwrap()[0].digest = Some("sha256:abc".to_owned()))),
+        ("upper-case digest", Box::new(|v| v.assets.as_mut().unwrap()[0].digest = Some(format!("sha256:{}", "A".repeat(64))))),
+        ("sha1 digest", Box::new(|v| v.assets.as_mut().unwrap()[0].digest = Some(format!("sha1:{}", "a".repeat(64))))),
+        ("size missing", Box::new(|v| v.assets.as_mut().unwrap()[0].size = None)),
+        ("size zero", Box::new(|v| v.assets.as_mut().unwrap()[0].size = Some(0))),
+        ("size over the limit", Box::new(|v| v.assets.as_mut().unwrap()[0].size = Some(MAX_ASSET_BYTES + 1))),
     ];
     for (label, edit) in edits {
         let mut payload = base.clone();
         edit(&mut payload);
         assert!(latest(&payload).is_err(), "{label}");
     }
+    let base_json = base.to_json();
+    for (label, raw) in [
+        ("not an object", "[]".to_owned()),
+        ("tag not a string", base_json.replace("\"v1.0.0\"", "7")),
+        ("assets not a list", r#"{"draft":false,"prerelease":false,"tag_name":"v1.0.0","html_url":"https://github.com/olegius88/keyswitch/releases/tag/v1.0.0","assets":{}}"#.to_owned()),
+        ("asset not an object", r#"{"draft":false,"prerelease":false,"tag_name":"v1.0.0","html_url":"https://github.com/olegius88/keyswitch/releases/tag/v1.0.0","assets":[1]}"#.to_owned()),
+        ("size true", base_json.replace("\"size\": 7", "\"size\": true")),
+        ("size text", base_json.replace("\"size\": 7", "\"size\": \"3\"")),
+        ("size float", base_json.replace("\"size\": 7", "\"size\": 3.0")),
+    ] {
+        assert!(latest_raw(&raw).is_err(), "{label}");
+    }
     let mut long_notes = base.clone();
-    long_notes["body"] = json!("я".repeat(5000));
+    long_notes.body = Some("я".repeat(5000));
     assert_eq!(latest(&long_notes).unwrap().notes.chars().count(), 4000);
-    let mut no_notes = base;
-    no_notes["body"] = json!(5);
-    assert_eq!(latest(&no_notes).unwrap().notes, "");
+    let mut missing_notes = base.clone();
+    missing_notes.body = None;
+    assert_eq!(latest(&missing_notes).unwrap().notes, "");
+    let non_string_notes = base_json.replace("\"body\": \"notes\"", "\"body\": 5");
+    assert_eq!(latest_raw(&non_string_notes).unwrap().notes, "");
 }
 
 #[test]
@@ -337,7 +387,7 @@ fn a_download_removes_the_installers_of_earlier_updates() {
     }
     for name in kept {
         // On Windows and on a Mac the capital letters name the same file as the installer that goes.
-        assert!(directory.join(name).exists() || (cfg!(any(windows, target_os = "macos")) && name == "KeySwitch-Setup-0.9.0-x64.EXE"), "{name}");
+        assert!(directory.join(name).exists() || (cfg!(any(windows, target_os = "macos")) && matches!(name, "KeySwitch-Setup-0.9.0-x64.EXE")), "{name}");
     }
     assert!(directory.join(&release.asset.name).exists());
     std::fs::remove_dir_all(directory).unwrap();
@@ -807,7 +857,7 @@ fn every_phase_has_its_name_and_the_target_is_kept() {
 #[test]
 fn an_empty_field_of_a_release_is_refused() {
     let mut payload = release_payload("9.0.0", UpdateTarget::UbuntuAmd64, b"x");
-    payload["tag_name"] = json!("");
+    payload.tag_name.clear();
     assert!(latest_for(&payload, UpdateTarget::UbuntuAmd64).is_err());
 }
 

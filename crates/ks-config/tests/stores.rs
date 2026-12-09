@@ -94,7 +94,7 @@ fn the_data_folder_comes_from_the_environment_or_the_home() {
     assert_eq!(data_dir_from(true, &home, &over), PathBuf::from("/over"));
     let nothing = |_: &str| None;
     assert_eq!(data_dir_from(true, &home, &nothing), home.join("AppData").join("Local").join("KeySwitch"));
-    let local = |name: &str| (name == "LOCALAPPDATA").then(|| "/local".to_owned());
+    let local = |name: &str| matches!(name, "LOCALAPPDATA").then(|| "/local".to_owned());
     assert_eq!(data_dir_from(true, &home, &local), PathBuf::from("/local").join("KeySwitch"));
 }
 

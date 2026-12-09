@@ -9,7 +9,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use serde_json::{Map, Value};
+use ks_text::json::{self, ObjectOf};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::constants::{
@@ -154,26 +155,21 @@ impl UpdateTarget {
 #[must_use]
 pub fn detect_update_target(system: &str, machine: &str, build_platform: &str) -> Option<UpdateTarget> {
     let operating_system = system.to_lowercase();
-    if operating_system == "windows" {
-        return match build_platform {
+    match operating_system.as_str() {
+        "windows" => match build_platform {
             "win-amd64" => Some(UpdateTarget::WindowsX64),
             "win-arm64" => Some(UpdateTarget::WindowsArm64),
             "win32" => Some(UpdateTarget::WindowsX86),
             _ => None,
-        };
-    }
-    let architecture = machine.to_lowercase();
-    if matches!(operating_system.as_str(), "macos" | "darwin") {
-        return match architecture.as_str() {
+        },
+        "macos" | "darwin" => match machine.to_lowercase().as_str() {
             "aarch64" | "arm64" => Some(UpdateTarget::MacArm64),
             "x86_64" => Some(UpdateTarget::MacX86_64),
             _ => None,
-        };
+        },
+        "linux" if matches!(machine.to_lowercase().as_str(), "amd64" | "x86_64") => Some(UpdateTarget::UbuntuAmd64),
+        _ => None,
     }
-    if operating_system == "linux" && (architecture == "amd64" || architecture == "x86_64") {
-        return Some(UpdateTarget::UbuntuAmd64);
-    }
-    None
 }
 
 /// The target of this very build.
@@ -227,30 +223,54 @@ pub trait ResponseOpener: Send + Sync {
     fn open(&self, request: &UpdateRequest, timeout: Duration) -> io::Result<Box<dyn UpdateResponse>>;
 }
 
-fn object_mapping<'a>(value: &'a Value, label: &str) -> Result<&'a Map<String, Value>, UpdateError> {
-    match value {
-        Value::Object(map) => Ok(map),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => fail(format!("GitHub вернул некорректное поле {label}")),
-    }
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OptionalText {
+    Text(String),
+    Other(serde::de::IgnoredAny),
 }
 
-fn required_string(mapping: &Map<String, Value>, key: &str) -> Result<String, UpdateError> {
-    match mapping.get(key) {
-        Some(Value::String(value)) if !value.is_empty() => Ok(value.clone()),
+#[derive(Deserialize)]
+struct GitHubAssetPayload {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    browser_download_url: Option<String>,
+    #[serde(default)]
+    digest: Option<String>,
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct GitHubReleasePayload {
+    #[serde(default)]
+    draft: Option<bool>,
+    #[serde(default)]
+    prerelease: Option<bool>,
+    #[serde(default)]
+    tag_name: Option<String>,
+    #[serde(default)]
+    html_url: Option<String>,
+    #[serde(default)]
+    body: Option<OptionalText>,
+    #[serde(default)]
+    assets: Option<Vec<ObjectOf<GitHubAssetPayload>>>,
+}
+
+fn required_text<'a>(value: Option<&'a str>, key: &str) -> Result<&'a str, UpdateError> {
+    match value {
+        Some(text) if !text.is_empty() => Ok(text),
         _ => fail(format!("GitHub не вернул строковое поле {key}")),
     }
 }
 
-fn required_size(mapping: &Map<String, Value>) -> Result<u64, UpdateError> {
-    let Some(Value::Number(number)) = mapping.get("size") else {
-        return fail("GitHub не вернул размер файла обновления");
-    };
-    if number.is_f64() {
-        return fail("GitHub не вернул размер файла обновления");
-    }
-    match number.as_u64() {
-        Some(value) if value > 0 && value <= MAX_ASSET_BYTES => Ok(value),
-        _ => fail(format!("Недопустимый размер файла обновления: {number}")),
+fn required_size(value: Option<u64>) -> Result<u64, UpdateError> {
+    match value {
+        Some(size) if size > 0 && size <= MAX_ASSET_BYTES => Ok(size),
+        _ => fail("Недопустимый размер файла обновления"),
     }
 }
 
@@ -298,8 +318,7 @@ fn split_url(value: &str) -> Option<(String, String, &str)> {
 fn validate_download_response_url(value: &str) -> Result<(), UpdateError> {
     let trusted = match split_url(value) {
         Some((scheme, host, path)) => {
-            scheme == "https"
-                && host == "release-assets.githubusercontent.com"
+            matches!((scheme.as_str(), host.as_str()), ("https", "release-assets.githubusercontent.com"))
                 && path.starts_with("/github-production-release-asset/")
         }
         None => false,
@@ -376,7 +395,7 @@ impl GitHubReleaseClient {
         Self { current_version: current_version.to_string(), opener, timeout: UPDATE_REQUEST_TIMEOUT }
     }
 
-    fn fetch_release_json(&self) -> Result<Value, UpdateError> {
+    fn fetch_release(&self) -> Result<GitHubReleasePayload, UpdateError> {
         let request = UpdateRequest {
             url: LATEST_RELEASE_URL.to_string(),
             headers: vec![
@@ -391,7 +410,7 @@ impl GitHubReleaseClient {
         let raw = read_limited(response.as_mut(), MAX_RELEASE_JSON_BYTES).map_err(|error| read_failed(&error))??;
         drop(response);
         let text = String::from_utf8(raw).map_err(|error| read_failed(&error))?;
-        serde_json::from_str(&text).map_err(|error| read_failed(&error))
+        json::loads::<ObjectOf<GitHubReleasePayload>>(&text).map(|ObjectOf(payload)| payload).map_err(|error| read_failed(&error))
     }
 
     fn download_to(
@@ -439,54 +458,51 @@ impl GitHubReleaseClient {
 
 impl ReleaseClient for GitHubReleaseClient {
     fn latest_release(&self, target: UpdateTarget) -> Result<UpdateRelease, UpdateError> {
-        let decoded = self.fetch_release_json()?;
-        let payload = object_mapping(&decoded, "release")?;
-        if payload.get("draft") != Some(&Value::Bool(false)) || payload.get("prerelease") != Some(&Value::Bool(false)) {
+        let payload = self.fetch_release()?;
+        if payload.draft != Some(false) || payload.prerelease != Some(false) {
             return fail("GitHub вернул черновик или предварительный выпуск");
         }
-        let tag = required_string(payload, "tag_name")?;
+        let tag = required_text(payload.tag_name.as_deref(), "tag_name")?.to_owned();
         let version = SemanticVersion::parse(&tag)?;
         if tag != format!("v{version}") {
             return fail(format!("Некорректный тег выпуска: {tag}"));
         }
-        let page_url = required_string(payload, "html_url")?;
+        let page_url = required_text(payload.html_url.as_deref(), "html_url")?.to_owned();
         if page_url != format!("{RELEASE_PAGE_PREFIX}{}", quote(&tag)) {
             return fail("Страница выпуска не относится к репозиторию KeySwitch");
         }
 
         let expected_name = target.asset_name(version);
-        let Some(Value::Array(assets)) = payload.get("assets") else {
+        let Some(assets) = payload.assets else {
             return fail("GitHub не вернул список файлов выпуска");
         };
-        let mut matching = Vec::new();
-        for item in assets {
-            let asset = object_mapping(item, "asset")?;
-            if asset.get("name") == Some(&Value::String(expected_name.clone())) {
-                matching.push(asset);
-            }
-        }
+        let matching: Vec<&GitHubAssetPayload> = assets
+            .iter()
+            .map(|ObjectOf(asset)| asset)
+            .filter(|asset| asset.name.as_deref() == Some(expected_name.as_str()))
+            .collect();
         if matching.len() != 1 {
             return fail(format!("В выпуске отсутствует единственный файл {expected_name}"));
         }
 
         let asset_payload = matching[0];
-        if asset_payload.get("state") != Some(&Value::String("uploaded".into())) {
+        if !matches!(asset_payload.state.as_deref(), Some("uploaded")) {
             return fail("Файл обновления ещё не опубликован полностью");
         }
-        let asset_url = required_string(asset_payload, "browser_download_url")?;
+        let asset_url = required_text(asset_payload.browser_download_url.as_deref(), "browser_download_url")?.to_owned();
         let expected_url = format!("{RELEASE_DOWNLOAD_PREFIX}{}/{}", quote(&tag), quote(&expected_name));
         if asset_url != expected_url {
             return fail("Файл обновления ссылается на недоверенный адрес");
         }
-        let digest = required_string(asset_payload, "digest")?;
-        let Some(sha256) = is_digest(&digest) else {
+        let digest = required_text(asset_payload.digest.as_deref(), "digest")?;
+        let Some(sha256) = is_digest(digest) else {
             return fail("GitHub не вернул обязательную контрольную сумму SHA-256");
         };
-        let notes = match payload.get("body") {
-            Some(Value::String(body)) => body.chars().take(MAX_RELEASE_NOTES_CHARACTERS).collect(),
-            _ => String::new(),
+        let notes = match payload.body {
+            Some(OptionalText::Text(body)) => body.chars().take(MAX_RELEASE_NOTES_CHARACTERS).collect(),
+            Some(OptionalText::Other(_)) | None => String::new(),
         };
-        let size = required_size(asset_payload)?;
+        let size = required_size(asset_payload.size)?;
         Ok(UpdateRelease {
             version,
             tag,

@@ -1,5 +1,4 @@
 //! The model files as a loader may find them: damaged, cut, or written for another schema. Every such file is refused with its reason.
-#![expect(clippy::disallowed_types, clippy::disallowed_macros, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -14,8 +13,18 @@ use ks_context::constants::{COMMON_FEATURE_PREFIX, MAX_CONTEXT_CAPITALS_FREQUENC
 use ks_context::flat_table::{WeightSpec, load_artifact};
 use ks_context::prefix_schema::{VersionedPrefixModel, prefix_diagnostics};
 use ks_context::typo_correction::{TypoLexicon, keyboard_neighbours, packaged_lexicon};
-use serde_json::{Value, json};
+use ks_text::JsonOptions;
+use ks_text::json::{Kept, dumps, loads};
+use serde::Serialize;
 use sha2::{Digest as _, Sha256};
+
+fn kept(value: &impl Serialize) -> Kept {
+    loads(dumps(value, &JsonOptions::default())).expect("typed json")
+}
+
+fn raw_kept(json_text: &str) -> Kept {
+    loads(json_text).expect("valid json")
+}
 
 fn models() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/models"))
@@ -31,7 +40,11 @@ fn written(text: &[u8]) -> PathBuf {
 }
 
 /// The checksum a table of weights has, as the loader computes it.
-fn digest(weights: &impl serde::Serialize) -> String {
+fn digest(weights: &impl Serialize) -> String {
+    #[derive(Serialize)]
+    struct Wrapped<'a, T: Serialize + ?Sized> {
+        weights: &'a T,
+    }
     let spec = WeightSpec {
         max_entries: usize::MAX,
         max_name_characters: usize::MAX,
@@ -41,33 +54,46 @@ fn digest(weights: &impl serde::Serialize) -> String {
         weight_error: "weight",
         table_error: "table",
     };
-    let path = written(json!({"weights": weights}).to_string().as_bytes());
+    let path = written(dumps(&Wrapped { weights }, &JsonOptions::default()).as_bytes());
     let (artifact, _) = load_artifact(&path, usize::MAX, "too large", &spec).expect("it reads");
     artifact.and_then(|artifact| artifact.weights).expect("weights").digest
 }
 
-fn weights_of(count: usize) -> Value {
-    Value::Object((0..count).map(|index| (format!("f{index}"), json!([0.5, -0.5, 0.0, 0.0]))).collect())
+fn weights_of(count: usize) -> BTreeMap<String, [f64; 4]> {
+    (0..count).map(|index| (format!("f{index}"), [0.5, -0.5, 0.0, 0.0])).collect()
 }
 
-fn context_artifact() -> Value {
+#[derive(Serialize)]
+struct ContextFixture {
+    feature_version: Kept,
+    actions: Kept,
+    weights: Kept,
+    weights_sha256: String,
+    version: String,
+    conversion_threshold: Kept,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    padding: Option<String>,
+}
+
+fn context_artifact() -> ContextFixture {
     let weights = weights_of(2);
-    json!({
-        "feature_version": 3,
-        "actions": ["keep", "convert", "wait", "suggest"],
-        "weights": weights,
-        "weights_sha256": digest(&weights),
-        "version": "context-v3-test",
-        "conversion_threshold": 0.99,
-    })
+    ContextFixture {
+        feature_version: kept(&3_i64),
+        actions: kept(&["keep", "convert", "wait", "suggest"]),
+        weights_sha256: digest(&weights),
+        weights: kept(&weights),
+        version: "context-v3-test".to_owned(),
+        conversion_threshold: kept(&0.99_f64),
+        padding: None,
+    }
 }
 
-fn load_context(artifact: &Value) -> Result<ContextModel, String> {
-    let path = written(artifact.to_string().as_bytes());
+fn load_context(artifact: &ContextFixture) -> Result<ContextModel, String> {
+    let path = written(dumps(artifact, &JsonOptions::default()).as_bytes());
     ContextModel::load_artifact(&path, &models()).map_err(|error| error.message)
 }
 
-fn context_refusal(change: impl FnOnce(&mut Value)) -> String {
+fn context_refusal(change: impl FnOnce(&mut ContextFixture)) -> String {
     let mut artifact = context_artifact();
     change(&mut artifact);
     load_context(&artifact).err().expect("refused")
@@ -83,20 +109,20 @@ fn a_context_model_of_the_right_shape_loads() {
 
 #[test]
 fn a_context_model_of_another_shape_is_refused() {
-    assert_eq!(context_refusal(|a| a["feature_version"] = json!(9)), "incompatible context model");
-    assert_eq!(context_refusal(|a| a["feature_version"] = json!("3")), "incompatible context model");
-    assert_eq!(context_refusal(|a| a["actions"] = json!(["keep"])), "incompatible context model");
-    assert_eq!(context_refusal(|a| a["actions"] = json!(["keep", "convert", "suggest", "wait"])), "incompatible context model");
-    assert_eq!(context_refusal(|a| a["weights"] = json!({})), "invalid context weights");
-    assert_eq!(context_refusal(|a| a["weights"] = json!(1)), "invalid context weights");
-    assert_eq!(context_refusal(|a| a["weights"] = json!({"f": [1.0]})), "invalid context feature");
-    assert_eq!(context_refusal(|a| a["weights"] = json!({"f": [1e9, 0.0, 0.0, 0.0]})), "invalid context weight");
-    assert_eq!(context_refusal(|a| a["weights_sha256"] = json!("0")), "context model checksum mismatch");
-    assert_eq!(context_refusal(|a| a["version"] = json!("other")), "invalid context version");
-    assert_eq!(context_refusal(|a| a["version"] = json!(format!("context-v3-{}", "x".repeat(100)))), "invalid context version");
-    assert_eq!(context_refusal(|a| a["conversion_threshold"] = json!(0.1)), "unsafe context threshold");
-    assert_eq!(context_refusal(|a| a["conversion_threshold"] = json!(1.5)), "unsafe context threshold");
-    assert_eq!(context_refusal(|a| a["conversion_threshold"] = json!("x")), "unsafe context threshold");
+    assert_eq!(context_refusal(|a| a.feature_version = kept(&9_i64)), "incompatible context model");
+    assert_eq!(context_refusal(|a| a.feature_version = kept(&"3")), "incompatible context model");
+    assert_eq!(context_refusal(|a| a.actions = kept(&["keep"])), "incompatible context model");
+    assert_eq!(context_refusal(|a| a.actions = kept(&["keep", "convert", "suggest", "wait"])), "incompatible context model");
+    assert_eq!(context_refusal(|a| a.weights = raw_kept("{}")), "invalid context weights");
+    assert_eq!(context_refusal(|a| a.weights = kept(&1_i64)), "invalid context weights");
+    assert_eq!(context_refusal(|a| a.weights = raw_kept(r#"{"f": [1.0]}"#)), "invalid context feature");
+    assert_eq!(context_refusal(|a| a.weights = raw_kept(r#"{"f": [1e9, 0.0, 0.0, 0.0]}"#)), "invalid context weight");
+    assert_eq!(context_refusal(|a| a.weights_sha256 = "0".to_owned()), "context model checksum mismatch");
+    assert_eq!(context_refusal(|a| a.version = "other".to_owned()), "invalid context version");
+    assert_eq!(context_refusal(|a| a.version = format!("context-v3-{}", "x".repeat(100))), "invalid context version");
+    assert_eq!(context_refusal(|a| a.conversion_threshold = kept(&0.1_f64)), "unsafe context threshold");
+    assert_eq!(context_refusal(|a| a.conversion_threshold = kept(&1.5_f64)), "unsafe context threshold");
+    assert_eq!(context_refusal(|a| a.conversion_threshold = kept(&"x")), "unsafe context threshold");
 }
 
 #[test]
@@ -104,16 +130,16 @@ fn the_baseline_schema_has_its_own_namespace_and_budget() {
     let baseline = |count: usize| {
         let weights = weights_of(count);
         let mut artifact = context_artifact();
-        artifact["feature_version"] = json!(2);
-        artifact["version"] = json!("context-v1-test");
-        artifact["weights_sha256"] = json!(digest(&weights));
-        artifact["weights"] = weights;
+        artifact.feature_version = kept(&2_i64);
+        artifact.version = "context-v1-test".to_owned();
+        artifact.weights_sha256 = digest(&weights);
+        artifact.weights = kept(&weights);
         artifact
     };
     assert!(load_context(&baseline(1)).is_ok());
     assert_eq!(load_context(&baseline(MAX_CONTEXT_MODEL_FEATURES + 1)).err().as_deref(), Some("invalid context weights"));
     let mut wrong = baseline(1);
-    wrong["version"] = json!("context-v3-test");
+    wrong.version = "context-v3-test".to_owned();
     assert_eq!(load_context(&wrong).err().as_deref(), Some("invalid context version"));
 }
 
@@ -121,34 +147,47 @@ fn the_baseline_schema_has_its_own_namespace_and_budget() {
 fn a_context_model_over_its_limits_is_refused() {
     let many = weights_of(MAX_CONTEXT_ACTION_MODEL_FEATURES + 1);
     let mut artifact = context_artifact();
-    artifact["weights"] = many;
+    artifact.weights = kept(&many);
     assert_eq!(load_context(&artifact).err().as_deref(), Some("invalid context weights"));
 
     let mut text = context_artifact();
-    text["feature_version"] = json!(2);
-    text["padding"] = json!(" ".repeat(MAX_CONTEXT_MODEL_BYTES));
+    text.feature_version = kept(&2_i64);
+    text.padding = Some(" ".repeat(MAX_CONTEXT_MODEL_BYTES));
     assert_eq!(load_context(&text).err().as_deref(), Some("context model is too large"));
 }
 
-fn prefix_artifact() -> Value {
-    let weights = weights_of(1);
-    let sum = digest(&weights);
-    json!({
-        "kind": "keyswitch.prefix-policy",
-        "actions": ["keep", "convert", "wait", "suggest"],
-        "feature_version": 2,
-        "prefix_feature_version": 2,
-        "weights": weights,
-        "weights_sha256": sum,
-        "version": format!("prefix-v2-{}", sum.get(..12).expect("a hash")),
-        "conversion_threshold": 0.99,
-    })
+#[derive(Serialize)]
+struct PrefixFixture {
+    kind: String,
+    actions: [&'static str; 4],
+    feature_version: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prefix_feature_version: Option<i64>,
+    weights: Kept,
+    weights_sha256: String,
+    version: String,
+    conversion_threshold: Kept,
 }
 
-fn prefix_refusal(change: impl FnOnce(&mut Value)) -> Option<String> {
+fn prefix_artifact() -> PrefixFixture {
+    let weights = weights_of(1);
+    let sum = digest(&weights);
+    PrefixFixture {
+        kind: "keyswitch.prefix-policy".to_owned(),
+        actions: ["keep", "convert", "wait", "suggest"],
+        feature_version: 2,
+        prefix_feature_version: Some(2),
+        weights: kept(&weights),
+        version: format!("prefix-v2-{}", sum.get(..12).expect("a hash")),
+        weights_sha256: sum,
+        conversion_threshold: kept(&0.99_f64),
+    }
+}
+
+fn prefix_refusal(change: impl FnOnce(&mut PrefixFixture)) -> Option<String> {
     let mut artifact = prefix_artifact();
     change(&mut artifact);
-    VersionedPrefixModel::load(&written(artifact.to_string().as_bytes())).err().map(|error| error.message)
+    VersionedPrefixModel::load(&written(dumps(&artifact, &JsonOptions::default()).as_bytes())).err().map(|error| error.message)
 }
 
 #[test]
@@ -158,21 +197,21 @@ fn prefix_models_of_every_shape() {
     assert_eq!(prefix_diagnostics(&models()).1, base.version());
     assert_eq!(prefix_diagnostics(Path::new("/nonexistent")), (false, String::new()));
 
-    let with_kind = |change: &dyn Fn(&mut Value)| prefix_refusal(change);
+    let with_kind = |change: &dyn Fn(&mut PrefixFixture)| prefix_refusal(change);
     assert_eq!(with_kind(&|_| {}), None);
-    assert_eq!(with_kind(&|a| a["feature_version"] = json!(9)).as_deref(), Some("unsupported prefix model"));
-    assert_eq!(with_kind(&|a| a["kind"] = json!("other")).as_deref(), Some("unsupported prefix model"));
-    assert_eq!(with_kind(&|a| a["prefix_feature_version"] = json!(1)).as_deref(), Some("inconsistent prefix features"));
-    assert_eq!(with_kind(&|a| drop(a.as_object_mut().expect("an object").remove("prefix_feature_version"))).as_deref(), Some("inconsistent prefix features"));
-    assert_eq!(with_kind(&|a| a["version"] = json!("prefix-v2-short")).as_deref(), Some("invalid prefix version"));
-    assert_eq!(with_kind(&|a| a["conversion_threshold"] = json!(0.1)).as_deref(), Some("unsafe prefix threshold"));
-    assert_eq!(with_kind(&|a| a["conversion_threshold"] = json!("x")).as_deref(), Some("unsafe prefix threshold"));
-    assert_eq!(with_kind(&|a| a["weights"] = json!({})).as_deref(), Some("invalid prefix weights"));
-    assert_eq!(with_kind(&|a| a["weights"] = json!(1)).as_deref(), Some("invalid prefix weights"));
-    assert_eq!(with_kind(&|a| a["weights"] = weights_of(MAX_PREFIX_WEIGHTS + 1)).as_deref(), Some("invalid prefix weights"));
-    assert_eq!(with_kind(&|a| a["weights"] = json!({"f": [1.0]})).as_deref(), Some("invalid prefix coefficient"));
-    assert_eq!(with_kind(&|a| a["weights_sha256"] = json!("0")).as_deref(), Some("prefix checksum mismatch"));
-    assert_eq!(with_kind(&|a| a["version"] = json!("prefix-v2-000000000000")).as_deref(), Some("prefix checksum mismatch"));
+    assert_eq!(with_kind(&|a| a.feature_version = 9).as_deref(), Some("unsupported prefix model"));
+    assert_eq!(with_kind(&|a| a.kind = "other".to_owned()).as_deref(), Some("unsupported prefix model"));
+    assert_eq!(with_kind(&|a| a.prefix_feature_version = Some(1)).as_deref(), Some("inconsistent prefix features"));
+    assert_eq!(with_kind(&|a| a.prefix_feature_version = None).as_deref(), Some("inconsistent prefix features"));
+    assert_eq!(with_kind(&|a| a.version = "prefix-v2-short".to_owned()).as_deref(), Some("invalid prefix version"));
+    assert_eq!(with_kind(&|a| a.conversion_threshold = kept(&0.1_f64)).as_deref(), Some("unsafe prefix threshold"));
+    assert_eq!(with_kind(&|a| a.conversion_threshold = kept(&"x")).as_deref(), Some("unsafe prefix threshold"));
+    assert_eq!(with_kind(&|a| a.weights = raw_kept("{}")).as_deref(), Some("invalid prefix weights"));
+    assert_eq!(with_kind(&|a| a.weights = kept(&1_i64)).as_deref(), Some("invalid prefix weights"));
+    assert_eq!(with_kind(&|a| a.weights = kept(&weights_of(MAX_PREFIX_WEIGHTS + 1))).as_deref(), Some("invalid prefix weights"));
+    assert_eq!(with_kind(&|a| a.weights = raw_kept(r#"{"f": [1.0]}"#)).as_deref(), Some("invalid prefix coefficient"));
+    assert_eq!(with_kind(&|a| a.weights_sha256 = "0".to_owned()).as_deref(), Some("prefix checksum mismatch"));
+    assert_eq!(with_kind(&|a| a.version = "prefix-v2-000000000000".to_owned()).as_deref(), Some("prefix checksum mismatch"));
     assert!(VersionedPrefixModel::load(&written(b"[1]")).is_err());
     assert!(VersionedPrefixModel::load(&written(b"7")).is_err());
     assert!(VersionedPrefixModel::load(&written(b"\"x\"")).is_err());
@@ -188,21 +227,45 @@ fn zlib(bytes: &[u8]) -> Vec<u8> {
     encoder.finish().expect("in memory")
 }
 
+#[derive(Serialize)]
+struct TypoSections {
+    forms: usize,
+    weights: usize,
+    seen: usize,
+}
+
+#[derive(Serialize)]
+struct TypoSeen {
+    bits: i64,
+    hashes: i64,
+}
+
+#[derive(Serialize)]
+struct TypoHeaderFixture {
+    schema_version: Kept,
+    locale: String,
+    alphabet: String,
+    count_log_scale: usize,
+    payload_sha256: String,
+    sections: Kept,
+    seen: Kept,
+}
+
 /// A file of word counts: the words `абв` and `г` and a filter that holds nothing.
-fn typo_file(change: &dyn Fn(&mut Value), parts: [&[u8]; 3]) -> Vec<u8> {
+fn typo_file(change: &dyn Fn(&mut TypoHeaderFixture), parts: [&[u8]; 3]) -> Vec<u8> {
     let (forms, weights) = (zlib(parts[0]), zlib(parts[1]));
     let payload = [forms.as_slice(), weights.as_slice(), parts[2]].concat();
-    let mut header = json!({
-        "schema_version": TYPO_FREQUENCY_SCHEMA_VERSION,
-        "locale": "ru_RU",
-        "alphabet": TYPO_ALPHABETS.iter().find(|entry| entry.0 == "ru_RU").expect("Russian").1,
-        "count_log_scale": TYPO_COUNT_LOG_SCALE,
-        "payload_sha256": Sha256::digest(&payload).iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
-        "sections": {"forms": forms.len(), "weights": weights.len(), "seen": parts[2].len()},
-        "seen": {"bits": 8, "hashes": 1},
-    });
+    let mut header = TypoHeaderFixture {
+        schema_version: kept(&TYPO_FREQUENCY_SCHEMA_VERSION),
+        locale: "ru_RU".to_owned(),
+        alphabet: TYPO_ALPHABETS.iter().find(|entry| entry.0 == "ru_RU").expect("Russian").1.to_owned(),
+        count_log_scale: TYPO_COUNT_LOG_SCALE,
+        payload_sha256: Sha256::digest(&payload).iter().map(|byte| format!("{byte:02x}")).collect(),
+        sections: kept(&TypoSections { forms: forms.len(), weights: weights.len(), seen: parts[2].len() }),
+        seen: kept(&TypoSeen { bits: 8, hashes: 1 }),
+    };
     change(&mut header);
-    let mut bytes = header.to_string().into_bytes();
+    let mut bytes = dumps(&header, &JsonOptions::default()).into_bytes();
     bytes.push(b'\n');
     bytes.extend_from_slice(&payload);
     bytes
@@ -254,35 +317,35 @@ fn a_damaged_list_of_word_counts_is_refused() {
     assert!(TypoLexicon::load(&written(b"{\n"), "ru_RU").is_err());
     let invalid_header = "invalid typo frequency header";
     assert_eq!(typo_refusal(b"[1]\n"), invalid_header);
-    let refusal = |change: &dyn Fn(&mut Value)| typo_refusal(&typo_file(change, GOOD));
+    let refusal = |change: &dyn Fn(&mut TypoHeaderFixture)| typo_refusal(&typo_file(change, GOOD));
     assert_eq!(refusal(&|_| {}), "loaded");
-    assert_eq!(refusal(&|h| h["schema_version"] = json!(true)), "loaded");
-    let changes: [fn(&mut Value); 9] = [
-        |h| h["schema_version"] = json!(99),
-        |h| h["schema_version"] = json!(false),
-        |h| h["schema_version"] = json!("x"),
-        |h| h["locale"] = json!("en_US"),
-        |h| h["alphabet"] = json!("abc"),
-        |h| h["count_log_scale"] = json!(1),
-        |h| h["payload_sha256"] = json!("0"),
-        |h| h["sections"] = json!(1),
-        |h| h["seen"] = json!(1),
+    assert_eq!(refusal(&|h| h.schema_version = kept(&true)), "loaded");
+    let changes: [fn(&mut TypoHeaderFixture); 9] = [
+        |h| h.schema_version = kept(&99_i64),
+        |h| h.schema_version = kept(&false),
+        |h| h.schema_version = kept(&"x"),
+        |h| h.locale = "en_US".to_owned(),
+        |h| h.alphabet = "abc".to_owned(),
+        |h| h.count_log_scale = 1,
+        |h| h.payload_sha256 = "0".to_owned(),
+        |h| h.sections = kept(&1_i64),
+        |h| h.seen = kept(&1_i64),
     ];
     for change in changes {
         assert_eq!(refusal(&change), invalid_header);
     }
     let sections = "invalid typo frequency sections";
-    assert_eq!(refusal(&|h| h["seen"] = json!({"bits": 8})), sections);
-    assert_eq!(refusal(&|h| h["seen"] = json!({"hashes": 1})), sections);
-    assert_eq!(refusal(&|h| h["seen"] = json!({"bits": 0, "hashes": 1})), sections);
-    assert_eq!(refusal(&|h| h["seen"] = json!({"bits": 8, "hashes": 0})), sections);
-    assert_eq!(refusal(&|h| h["sections"] = json!({"forms": 1})), sections);
-    assert_eq!(refusal(&|h| h["sections"] = json!({"forms": 1, "weights": 1, "seen": 1})), sections);
+    assert_eq!(refusal(&|h| h.seen = raw_kept(r#"{"bits": 8}"#)), sections);
+    assert_eq!(refusal(&|h| h.seen = raw_kept(r#"{"hashes": 1}"#)), sections);
+    assert_eq!(refusal(&|h| h.seen = kept(&TypoSeen { bits: 0, hashes: 1 })), sections);
+    assert_eq!(refusal(&|h| h.seen = kept(&TypoSeen { bits: 8, hashes: 0 })), sections);
+    assert_eq!(refusal(&|h| h.sections = raw_kept(r#"{"forms": 1}"#)), sections);
+    assert_eq!(refusal(&|h| h.sections = kept(&TypoSections { forms: 1, weights: 1, seen: 1 })), sections);
     assert!(TypoLexicon::load(&written(&typo_file(&|_| {}, GOOD)), "de_DE").is_err());
     let payload = "invalid typo frequency payload";
     assert_eq!(typo_refusal(&typo_file(&|_| {}, [&[1, 0], &[5, 6], &[0]])), payload);
     assert_eq!(typo_refusal(&typo_file(&|_| {}, [&[1], &[], &[0]])), payload);
-    assert_eq!(typo_refusal(&typo_file(&|h| h["seen"] = json!({"bits": 16, "hashes": 1}), GOOD)), payload);
+    assert_eq!(typo_refusal(&typo_file(&|h| h.seen = kept(&TypoSeen { bits: 16, hashes: 1 }), GOOD)), payload);
     assert_eq!(typo_refusal(&typo_file(&|_| {}, [&[], &[], &[0]])), "loaded");
     let mut broken = typo_file(&|_| {}, GOOD);
     let length = broken.len();
@@ -336,9 +399,9 @@ fn a_prefix_model_says_which_features_it_reads() {
 #[test]
 fn a_prefix_artifact_of_the_first_schema_need_not_say_so() {
     let mut artifact = prefix_artifact();
-    artifact["feature_version"] = json!(1);
-    artifact.as_object_mut().expect("an object").remove("prefix_feature_version");
-    let _ = VersionedPrefixModel::load(&written(artifact.to_string().as_bytes()));
+    artifact.feature_version = 1;
+    artifact.prefix_feature_version = None;
+    let _ = VersionedPrefixModel::load(&written(dumps(&artifact, &JsonOptions::default()).as_bytes()));
 }
 
 #[test]
@@ -348,8 +411,7 @@ fn a_list_of_word_counts_is_refused_past_its_size_and_for_a_language_it_has_no_l
     std::fs::File::options().write(true).open(&path).expect("the file").set_len(u64::try_from(TYPO_FREQUENCY_MAX_BYTES).expect("small") + 1).expect("sparse");
     assert!(TypoLexicon::load(&path, "ru_RU").is_err());
     std::fs::remove_file(&path).expect("removed");
-    let header = json!({"schema_version": 1, "locale": "de_DE", "alphabet": "abc"});
-    let path = written(format!("{header}\n").as_bytes());
+    let path = written(b"{\"schema_version\": 1, \"locale\": \"de_DE\", \"alphabet\": \"abc\"}\n");
     assert!(TypoLexicon::load(&path, "de_DE").is_err());
     assert!(ks_context::typo_correction::locale_keys("de_DE").is_none());
     assert!(ks_context::typo_correction::locale_keys("en_US").is_some());
@@ -424,7 +486,7 @@ fn capitals_table(change: impl FnOnce(&mut CapitalsTable)) -> PathBuf {
         extra: None,
     };
     change(&mut table);
-    written(ks_text::json::dumps(&table, &ks_text::JsonOptions::default()).as_bytes())
+    written(dumps(&table, &JsonOptions::default()).as_bytes())
 }
 
 #[test]
@@ -475,7 +537,7 @@ fn double_capitals_table(change: impl FnOnce(&mut DoubleCapitalsTable)) -> PathB
         tokens: BTreeMap::from([("ВКонтакте".to_owned(), counts(4350, 495)), ("CMake".to_owned(), counts(14, 1)), ("IPad".to_owned(), counts(6, 6))]),
     };
     change(&mut table);
-    written(ks_text::json::dumps(&table, &ks_text::JsonOptions::default()).as_bytes())
+    written(dumps(&table, &JsonOptions::default()).as_bytes())
 }
 
 /// The table with the counts of `token` set.
@@ -552,13 +614,13 @@ fn a_model_with_the_upper_case_head_reads_its_table_before_the_first_word() {
         version: "context-v3-test",
         conversion_threshold: 0.99,
     };
-    let path = written(ks_text::json::dumps(&artifact, &ks_text::JsonOptions::default()).as_bytes());
+    let path = written(dumps(&artifact, &JsonOptions::default()).as_bytes());
     let good = models_with_capitals(Some(&capitals_table(|_| ())));
     assert!(ContextModel::load_artifact(&path, &good).is_ok());
     let missing = models_with_capitals(None);
     assert_eq!(ContextModel::load_artifact(&path, &missing).err().expect("refused").name, "FileNotFoundError");
     // A model without the head reads the table on the first token in capitals, and a table that does not load is no answer.
-    assert!(ContextModel::load_artifact(&written(context_artifact().to_string().as_bytes()), &missing).is_ok());
+    assert!(ContextModel::load_artifact(&written(dumps(&context_artifact(), &JsonOptions::default()).as_bytes()), &missing).is_ok());
     let tables = TermTables::load(&missing).expect("the term tables");
     assert!(tables.capitals().is_err());
 }
@@ -574,7 +636,7 @@ fn a_model_with_the_common_reading_head_reads_the_short_token_table_before_the_f
         version: "context-v3-test",
         conversion_threshold: 0.99,
     };
-    let path = written(ks_text::json::dumps(&artifact, &ks_text::JsonOptions::default()).as_bytes());
+    let path = written(dumps(&artifact, &JsonOptions::default()).as_bytes());
     assert!(ContextModel::load_artifact(&path, &models_with_capitals(None)).is_ok());
     let without = models_with_capitals(None);
     std::fs::remove_file(without.join("context-short-frequency.json")).expect("the short-token table removed");
@@ -599,7 +661,7 @@ fn direction_artifact(bias: [f64; 4], thresholds: &str, scalar: f64) -> PathBuf 
     let sum = digest(&weights);
     let version = format!("prefix-v2-{}", sum.get(..12).expect("a hash"));
     let artifact = Artifact { kind: "keyswitch.prefix-policy", actions: ["keep", "convert", "wait", "suggest"], feature_version: 2, prefix_feature_version: 2, weights, weights_sha256: sum, version, conversion_threshold: scalar };
-    let text = ks_text::json::dumps(&artifact, &ks_text::JsonOptions::default());
+    let text = dumps(&artifact, &JsonOptions::default());
     let text = if thresholds.is_empty() { text } else { text.replacen('{', &format!("{{\"conversion_thresholds\": {thresholds}, "), 1) };
     written(text.as_bytes())
 }

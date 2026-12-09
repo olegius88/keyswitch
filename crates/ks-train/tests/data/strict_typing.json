@@ -32,17 +32,14 @@
      "expect_roots": 1,
      "string_key_index": 126,
      "value_tokens": 145
-    },
-    "tests/stores.rs": {
-     "literal_compares": 1
     }
    },
-   "literal_compares": 1,
+   "literal_compares": 0,
    "string_key_index": 126,
    "value_tokens": 145
   },
   "ks-context": {
-   "expect_roots": 4,
+   "expect_roots": 2,
    "files": {
     "src/context_action_features.rs": {
      "literal_compares": 17
@@ -72,26 +69,16 @@
     "src/typo_correction.rs": {
      "value_tokens": 14
     },
-    "tests/baseline_features.rs": {
-     "expect_roots": 1,
-     "string_key_index": 5,
-     "value_tokens": 3
-    },
     "tests/golden_context.rs": {
      "expect_roots": 1,
      "literal_compares": 2,
      "string_key_index": 77,
      "value_tokens": 127
-    },
-    "tests/loaders.rs": {
-     "expect_roots": 1,
-     "string_key_index": 52,
-     "value_tokens": 67
     }
    },
    "literal_compares": 28,
-   "string_key_index": 134,
-   "value_tokens": 236
+   "string_key_index": 77,
+   "value_tokens": 166
   },
   "ks-engine": {
    "expect_roots": 1,
@@ -168,7 +155,7 @@
    "value_tokens": 0
   },
   "ks-lang": {
-   "expect_roots": 4,
+   "expect_roots": 3,
    "files": {
     "src/boundary_model.rs": {
      "value_tokens": 6
@@ -209,11 +196,6 @@
     "src/resources.rs": {
      "literal_compares": 1
     },
-    "tests/edges.rs": {
-     "expect_roots": 1,
-     "string_key_index": 14,
-     "value_tokens": 9
-    },
     "tests/golden_decide.rs": {
      "expect_roots": 1,
      "literal_compares": 1,
@@ -228,8 +210,8 @@
     }
    },
    "literal_compares": 15,
-   "string_key_index": 164,
-   "value_tokens": 274
+   "string_key_index": 150,
+   "value_tokens": 265
   },
   "ks-linux": {
    "expect_roots": 6,
@@ -428,7 +410,7 @@
    "value_tokens": 603
   },
   "ks-text": {
-   "expect_roots": 2,
+   "expect_roots": 0,
    "files": {
     "src/json.rs": {
      "value_tokens": 13
@@ -438,20 +420,11 @@
     },
     "src/pyjson.rs": {
      "value_tokens": 11
-    },
-    "tests/edges.rs": {
-     "expect_roots": 1,
-     "value_tokens": 4
-    },
-    "tests/golden_text.rs": {
-     "expect_roots": 1,
-     "string_key_index": 52,
-     "value_tokens": 17
     }
    },
    "literal_compares": 4,
-   "string_key_index": 52,
-   "value_tokens": 21
+   "string_key_index": 0,
+   "value_tokens": 0
   },
   "ks-train": {
    "expect_roots": 37,
@@ -921,25 +894,11 @@
    "value_tokens": 40
   },
   "ks-updates": {
-   "expect_roots": 2,
-   "files": {
-    "src/lib.rs": {
-     "expect_roots": 1
-    },
-    "src/updates.rs": {
-     "literal_compares": 6,
-     "value_tokens": 24
-    },
-    "tests/updates.rs": {
-     "expect_roots": 1,
-     "literal_compares": 1,
-     "string_key_index": 34,
-     "value_tokens": 29
-    }
-   },
-   "literal_compares": 7,
-   "string_key_index": 34,
-   "value_tokens": 53
+   "expect_roots": 0,
+   "files": {},
+   "literal_compares": 0,
+   "string_key_index": 0,
+   "value_tokens": 0
   },
   "ks-win": {
    "expect_roots": 2,

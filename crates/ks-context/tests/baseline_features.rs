@@ -1,11 +1,23 @@
 //! The frozen baseline model of the sealed tests answers as the trainer that fitted it wrote its features.
-#![expect(clippy::disallowed_types, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
 use ks_cast::To as _;
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::context_action_features::extract_baseline_features;
 use ks_context::context_model::{ContextEvidence, ContextModel};
-use serde_json::Value;
+use ks_text::json::loads;
+use serde::Deserialize;
 use std::path::Path;
+
+#[derive(Deserialize)]
+struct BaselineInput(String, String, i64, String, String, String, String, bool, bool, bool, f64, String);
+
+#[derive(Deserialize)]
+struct BaselineCase {
+    case: BaselineInput,
+    features: Vec<(String, String)>,
+    action: String,
+    supported: bool,
+    probabilities: Vec<String>,
+}
 
 fn role(name: &str) -> FieldRole {
     match name {
@@ -30,37 +42,35 @@ fn float_of_hex(text: &str) -> f64 {
 #[test]
 fn features_and_predictions_match_the_python_ones() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let golden: Value = serde_json::from_str(include_str!("data/baseline-features.json")).expect("the golden file");
+    let golden: Vec<BaselineCase> = loads(include_str!("data/baseline-features.json")).expect("the golden file");
     let model = ContextModel::load_artifact(&root.join("model/context_v3/baseline-context-v1.json"), &root.join("resources/models")).expect("the baseline model");
-    for case in golden.as_array().expect("cases") {
-        let values = case["case"].as_array().expect("a case");
-        let text = |index: usize| values[index].as_str().expect("a text");
-        let mut field = FieldContext::new(text(11), "f");
-        field.before = text(3).to_owned();
-        field.after = text(4).to_owned();
-        field.role = role(text(5));
-        let mut item = ContextEvidence::new(text(0), text(1), values[2].as_i64().expect("a group"), field);
-        item.trigger = text(6).to_owned();
-        item.baseline_convert = values[7].as_bool().expect("a flag");
-        item.source_known = values[8].as_bool().expect("a flag");
-        item.target_known = values[9].as_bool().expect("a flag");
-        item.score_delta = values[10].as_f64().expect("a number");
+    for case in &golden {
+        let input = &case.case;
+        let mut field = FieldContext::new(&input.11, "f");
+        field.before.clone_from(&input.3);
+        field.after.clone_from(&input.4);
+        field.role = role(&input.5);
+        let mut item = ContextEvidence::new(&input.0, &input.1, input.2, field);
+        item.trigger.clone_from(&input.6);
+        item.baseline_convert = input.7;
+        item.source_known = input.8;
+        item.target_known = input.9;
+        item.score_delta = input.10;
         let item = item.finished();
         let features = extract_baseline_features(&item);
-        let expected = case["features"].as_array().expect("features");
-        let wanted: Vec<&str> = expected.iter().filter_map(|pair| pair[0].as_str()).collect();
+        let wanted: Vec<&str> = case.features.iter().map(|(name, _)| name.as_str()).collect();
         let extra: Vec<&String> = features.keys().filter(|name| !wanted.contains(&name.as_str())).collect();
         let missing: Vec<&&str> = wanted.iter().filter(|name| !features.contains_key(**name)).collect();
-        assert!(extra.is_empty() && missing.is_empty(), "{}: extra {extra:?}, missing {missing:?}", text(0));
-        for ((name, value), pair) in features.iter().zip(expected) {
-            assert_eq!(Some(name.as_str()), pair[0].as_str(), "the order of the features of {}", text(0));
-            assert_eq!(value.to_bits(), float_of_hex(pair[1].as_str().expect("a hex float")).to_bits(), "{name} of {}", text(0));
+        assert!(extra.is_empty() && missing.is_empty(), "{}: extra {extra:?}, missing {missing:?}", input.0);
+        for ((name, value), (expected_name, expected_hex)) in features.iter().zip(&case.features) {
+            assert_eq!(name.as_str(), expected_name.as_str(), "the order of the features of {}", input.0);
+            assert_eq!(value.to_bits(), float_of_hex(expected_hex).to_bits(), "{name} of {}", input.0);
         }
         let prediction = model.predict(&item);
-        assert_eq!(Some(prediction.action.as_str()), case["action"].as_str(), "{}", text(0));
-        assert_eq!(Some(prediction.supported), case["supported"].as_bool(), "{}", text(0));
-        for (value, wanted) in prediction.probabilities.iter().zip(case["probabilities"].as_array().expect("probabilities")) {
-            assert_eq!(value.to_bits(), float_of_hex(wanted.as_str().expect("a hex float")).to_bits(), "{}", text(0));
+        assert_eq!(prediction.action.as_str(), case.action.as_str(), "{}", input.0);
+        assert_eq!(prediction.supported, case.supported, "{}", input.0);
+        for (value, wanted) in prediction.probabilities.iter().zip(&case.probabilities) {
+            assert_eq!(value.to_bits(), float_of_hex(wanted).to_bits(), "{}", input.0);
         }
     }
 }

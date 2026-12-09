@@ -3,12 +3,12 @@
 //! The files live in `$KS_GOLDEN_DIR/text` (default: the `golden` folder of the private work tree); a test
 //! skips with a message when its file is absent. Floats are compared by their bits (a NaN only has to be a NaN).
 
-#![expect(clippy::unreachable, clippy::unwrap_used, reason = "a test or a probe stops on what it did not expect")]
-#![expect(clippy::disallowed_types, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
 use ks_cast::To as _;
 use flate2::read::GzDecoder;
+use ks_text::json::{Kept, dumps, loads};
 use ks_text::{layouts, normalize, pyjson, pynum, pystr, russian_text, ucd};
-use serde_json::Value;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 
@@ -24,10 +24,10 @@ fn golden(name: &str) -> Option<PathBuf> {
     }
 }
 
-fn lines(name: &str) -> Option<impl Iterator<Item = Value>> {
+fn lines<T: DeserializeOwned>(name: &str) -> Option<impl Iterator<Item = T>> {
     let path = golden(name)?;
     let reader = BufReader::new(GzDecoder::new(std::fs::File::open(path).expect("open")));
-    Some(reader.lines().map(|l| serde_json::from_str(&l.expect("line")).expect("json line")))
+    Some(reader.lines().map(|l| loads(l.expect("line")).expect("json line")))
 }
 
 fn float(hex: &str) -> f64 {
@@ -38,8 +38,8 @@ fn same_float(got: f64, want: f64) -> bool {
     if want.is_nan() { got.is_nan() } else { got.to_bits() == want.to_bits() }
 }
 
-fn text(cps: &Value) -> String {
-    cps.as_array().expect("array").iter().map(|c| char::from_u32(c.as_u64().expect("cp").low::<u32>()).expect("scalar")).collect()
+fn text(cps: &[u32]) -> String {
+    cps.iter().map(|&cp| char::from_u32(cp).expect("scalar")).collect()
 }
 
 #[derive(Default)]
@@ -95,11 +95,10 @@ fn predicates_for_every_code_point() {
 
 #[test]
 fn case_mapping_for_every_code_point() {
-    let Some(rows) = lines("case.jsonl.gz") else { return };
+    let Some(rows) = lines::<(u32, Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>)>("case.jsonl.gz") else { return };
     let mut table = std::collections::HashMap::new();
-    for row in rows {
-        let r = row.as_array().unwrap();
-        table.insert(r[0].as_u64().unwrap().low::<u32>(), [text(&r[1]), text(&r[2]), text(&r[3]), text(&r[4])]);
+    for (cp, lower, upper, casefold, title) in rows {
+        table.insert(cp, [text(&lower), text(&upper), text(&casefold), text(&title)]);
     }
     let mut failures = Failures::default();
     for cp in 0..0x0011_0000_u32 {
@@ -118,11 +117,10 @@ fn case_mapping_for_every_code_point() {
 
 #[test]
 fn normalisation_for_every_code_point() {
-    let Some(rows) = lines("norm.jsonl.gz") else { return };
+    let Some(rows) = lines::<(u32, Vec<u32>, Vec<u32>, u8)>("norm.jsonl.gz") else { return };
     let mut table = std::collections::HashMap::new();
-    for row in rows {
-        let r = row.as_array().unwrap();
-        table.insert(r[0].as_u64().unwrap().low::<u32>(), (text(&r[1]), text(&r[2]), r[3].as_u64().unwrap().low::<u8>()));
+    for (cp, nfc_cps, nfd_cps, ccc) in rows {
+        table.insert(cp, (text(&nfc_cps), text(&nfd_cps), ccc));
     }
     let mut failures = Failures::default();
     for cp in 0..0x0011_0000_u32 {
@@ -137,100 +135,116 @@ fn normalisation_for_every_code_point() {
     failures.finish("normalisation");
 }
 
-fn strs(v: &Value) -> Vec<&str> {
-    v.as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect()
+#[derive(Deserialize)]
+struct StringRow {
+    s: String,
+    o: StringOutputs,
 }
 
-fn opt(v: &Value) -> Option<i64> {
-    v.as_i64()
+#[derive(Deserialize)]
+struct StringOutputs {
+    lower: String,
+    upper: String,
+    casefold: String,
+    capitalize: String,
+    title: String,
+    swapcase: String,
+    strip: String,
+    lstrip: String,
+    rstrip: String,
+    split: Vec<String>,
+    splitlines: Vec<String>,
+    splitlines_keep: Vec<String>,
+    is: Vec<bool>,
+    nfc: String,
+    nfd: String,
+    len: u64,
+    strip_chars: Option<(String, String, String, String)>,
+    split_max: Option<(i64, Vec<String>)>,
+    split_sep: Option<(String, i64, Vec<String>, Vec<String>)>,
+    slice: Option<Vec<(Option<i64>, Option<i64>, String)>>,
+    slice_step: Option<Vec<(Option<i64>, Option<i64>, i64, String)>>,
+    char_at: Option<Vec<(i64, Option<String>)>>,
+    find: Option<(String, Option<i64>, Option<i64>, i64, i64, i64)>,
+    pad: Option<(u64, String, String, String, String, String)>,
+}
+
+fn strs(items: &[String]) -> Vec<&str> {
+    items.iter().map(String::as_str).collect()
 }
 
 #[test]
 fn string_operations_over_the_sample() {
-    let Some(rows) = lines("strings.jsonl.gz") else { return };
+    let Some(rows) = lines::<StringRow>("strings.jsonl.gz") else { return };
     let mut failures = Failures::default();
     let mut strings = 0usize;
     for row in rows {
         strings += 1;
-        let s = row["s"].as_str().unwrap();
-        let o = &row["o"];
-        let st = |k: &str| o[k].as_str().unwrap().to_string();
-        failures.check("lower", s, pystr::lower(s), st("lower"));
-        failures.check("upper", s, pystr::upper(s), st("upper"));
-        failures.check("casefold", s, pystr::casefold(s), st("casefold"));
-        failures.check("capitalize", s, pystr::capitalize(s), st("capitalize"));
-        failures.check("title", s, pystr::title(s), st("title"));
-        failures.check("swapcase", s, pystr::swapcase(s), st("swapcase"));
-        failures.check("strip", s, pystr::strip(s).to_string(), st("strip"));
-        failures.check("lstrip", s, pystr::lstrip(s).to_string(), st("lstrip"));
-        failures.check("rstrip", s, pystr::rstrip(s).to_string(), st("rstrip"));
-        failures.check("split", s, pystr::split(s), strs(&o["split"]));
-        failures.check("splitlines", s, pystr::splitlines(s, false), strs(&o["splitlines"]));
-        failures.check("splitlines_keep", s, pystr::splitlines(s, true), strs(&o["splitlines_keep"]));
-        let is = o["is"].as_array().unwrap().iter().map(|b| b.as_bool().unwrap()).collect::<Vec<_>>();
+        let s = row.s.as_str();
+        let o = &row.o;
+        failures.check("lower", s, pystr::lower(s), o.lower.clone());
+        failures.check("upper", s, pystr::upper(s), o.upper.clone());
+        failures.check("casefold", s, pystr::casefold(s), o.casefold.clone());
+        failures.check("capitalize", s, pystr::capitalize(s), o.capitalize.clone());
+        failures.check("title", s, pystr::title(s), o.title.clone());
+        failures.check("swapcase", s, pystr::swapcase(s), o.swapcase.clone());
+        failures.check("strip", s, pystr::strip(s).to_string(), o.strip.clone());
+        failures.check("lstrip", s, pystr::lstrip(s).to_string(), o.lstrip.clone());
+        failures.check("rstrip", s, pystr::rstrip(s).to_string(), o.rstrip.clone());
+        failures.check("split", s, pystr::split(s), strs(&o.split));
+        failures.check("splitlines", s, pystr::splitlines(s, false), strs(&o.splitlines));
+        failures.check("splitlines_keep", s, pystr::splitlines(s, true), strs(&o.splitlines_keep));
         let got = vec![
             pystr::isalpha(s), pystr::isalnum(s), pystr::isdecimal(s), pystr::isdigit(s), pystr::isnumeric(s),
             pystr::isspace(s), pystr::isupper(s), pystr::islower(s), pystr::istitle(s), pystr::isprintable(s),
             pystr::isascii(s),
         ];
-        failures.check("is*", s, got, is);
-        failures.check("nfc", s, normalize::nfc(s), st("nfc"));
-        failures.check("nfd", s, normalize::nfd(s), st("nfd"));
-        failures.check("len", s, pystr::len(s).to::<u64>(), o["len"].as_u64().unwrap());
-        if o.get("strip_chars").is_none() {
+        failures.check("is*", s, got, o.is.clone());
+        failures.check("nfc", s, normalize::nfc(s), o.nfc.clone());
+        failures.check("nfd", s, normalize::nfd(s), o.nfd.clone());
+        failures.check("len", s, pystr::len(s).to::<u64>(), o.len);
+        let Some((cs, stripped, lstripped, rstripped)) = o.strip_chars.as_ref() else {
             continue;
+        };
+        failures.check("strip_chars", s, pystr::strip_chars(s, cs), stripped.as_str());
+        failures.check("lstrip_chars", s, pystr::lstrip_chars(s, cs), lstripped.as_str());
+        failures.check("rstrip_chars", s, pystr::rstrip_chars(s, cs), rstripped.as_str());
+        let (mx, ref sm) = *o.split_max.as_ref().unwrap();
+        failures.check("split_max", s, pystr::split_max(s, mx), strs(sm));
+        let (ref sep, mx, ref split_out, ref rsplit_out) = *o.split_sep.as_ref().unwrap();
+        failures.check("split_sep", s, pystr::split_sep(s, sep, mx).unwrap(), strs(split_out));
+        failures.check("rsplit_sep", s, pystr::rsplit_sep(s, sep, mx).unwrap(), strs(rsplit_out));
+        for (a, b, want) in o.slice.as_ref().unwrap() {
+            failures.check("slice", s, pystr::slice(s, *a, *b).to_string(), want.clone());
         }
-        let sc = o["strip_chars"].as_array().unwrap();
-        let cs = sc[0].as_str().unwrap();
-        failures.check("strip_chars", s, pystr::strip_chars(s, cs), sc[1].as_str().unwrap());
-        failures.check("lstrip_chars", s, pystr::lstrip_chars(s, cs), sc[2].as_str().unwrap());
-        failures.check("rstrip_chars", s, pystr::rstrip_chars(s, cs), sc[3].as_str().unwrap());
-        let sm = o["split_max"].as_array().unwrap();
-        failures.check("split_max", s, pystr::split_max(s, sm[0].as_i64().unwrap()), strs(&sm[1]));
-        let ss = o["split_sep"].as_array().unwrap();
-        let (sep, mx) = (ss[0].as_str().unwrap(), ss[1].as_i64().unwrap());
-        failures.check("split_sep", s, pystr::split_sep(s, sep, mx).unwrap(), strs(&ss[2]));
-        failures.check("rsplit_sep", s, pystr::rsplit_sep(s, sep, mx).unwrap(), strs(&ss[3]));
-        for sl in o["slice"].as_array().unwrap() {
-            let sl = sl.as_array().unwrap();
-            failures.check("slice", s, pystr::slice(s, opt(&sl[0]), opt(&sl[1])).to_string(), sl[2].as_str().unwrap().to_string());
+        for (a, b, step, want) in o.slice_step.as_ref().unwrap() {
+            failures.check("slice_step", s, pystr::slice_step(s, *a, *b, *step).unwrap(), want.clone());
         }
-        for sl in o["slice_step"].as_array().unwrap() {
-            let sl = sl.as_array().unwrap();
-            failures.check(
-                "slice_step",
-                s,
-                pystr::slice_step(s, opt(&sl[0]), opt(&sl[1]), sl[2].as_i64().unwrap()).unwrap(),
-                sl[3].as_str().unwrap().to_string(),
-            );
+        for (idx, want) in o.char_at.as_ref().unwrap() {
+            let want = want.as_deref().map(|x| x.chars().next().unwrap());
+            failures.check("char_at", s, pystr::char_at(s, *idx), want);
         }
-        for ca in o["char_at"].as_array().unwrap() {
-            let ca = ca.as_array().unwrap();
-            let want = ca[1].as_str().map(|x| x.chars().next().unwrap());
-            failures.check("char_at", s, pystr::char_at(s, ca[0].as_i64().unwrap()), want);
-        }
-        let f = o["find"].as_array().unwrap();
-        let (sub, a, b) = (f[0].as_str().unwrap(), opt(&f[1]), opt(&f[2]));
-        failures.check("find", s, pystr::find(s, sub, a, b), f[3].as_i64().unwrap());
-        failures.check("rfind", s, pystr::rfind(s, sub, a, b), f[4].as_i64().unwrap());
-        failures.check("count", s, pystr::count(s, sub, a, b).to::<i64>(), f[5].as_i64().unwrap());
-        let p = o["pad"].as_array().unwrap();
-        let (w, fill) = (p[0].as_u64().unwrap().to::<usize>(), p[1].as_str().unwrap().chars().next().unwrap());
-        failures.check("ljust", s, pystr::ljust(s, w, fill), p[2].as_str().unwrap().to_string());
-        failures.check("rjust", s, pystr::rjust(s, w, fill), p[3].as_str().unwrap().to_string());
-        failures.check("center", s, pystr::center(s, w, fill), p[4].as_str().unwrap().to_string());
-        failures.check("zfill", s, pystr::zfill(s, w), p[5].as_str().unwrap().to_string());
+        let (sub, a, b, found, rfound, counted) = o.find.as_ref().unwrap();
+        failures.check("find", s, pystr::find(s, sub, *a, *b), *found);
+        failures.check("rfind", s, pystr::rfind(s, sub, *a, *b), *rfound);
+        failures.check("count", s, pystr::count(s, sub, *a, *b).to::<i64>(), *counted);
+        let (width, fill_str, ljust_want, rjust_want, center_want, zfill_want) = o.pad.as_ref().unwrap();
+        let (w, fill) = (width.to::<usize>(), fill_str.chars().next().unwrap());
+        failures.check("ljust", s, pystr::ljust(s, w, fill), ljust_want.clone());
+        failures.check("rjust", s, pystr::rjust(s, w, fill), rjust_want.clone());
+        failures.check("center", s, pystr::center(s, w, fill), center_want.clone());
+        failures.check("zfill", s, pystr::zfill(s, w), zfill_want.clone());
     }
     assert!(strings >= 200_000, "only {strings} strings in the sample");
     failures.finish("string operations");
 }
 
-fn bitvec(v: &Value) -> Vec<f64> {
-    v.as_array().unwrap().iter().map(|x| float(x.as_str().unwrap())).collect()
+fn bitvec(items: &[String]) -> Vec<f64> {
+    items.iter().map(|x| float(x)).collect()
 }
 
-fn result_float(r: &Value) -> Option<f64> {
-    match r.as_str().unwrap() {
+fn result_float(r: &str) -> Option<f64> {
+    match r {
         "err" => None,
         h => Some(float(h)),
     }
@@ -244,22 +258,73 @@ fn same_opt(got: Option<f64>, want: Option<f64>) -> bool {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "k")]
+enum NumberRow {
+    #[serde(rename = "round")]
+    Round { x: String, r: String, f: Option<String> },
+    #[serde(rename = "roundn")]
+    RoundN { x: String, n: i64, r: String },
+    #[serde(rename = "repr")]
+    Repr { x: String, r: String },
+    #[serde(rename = "float")]
+    Float { s: String, r: Option<String> },
+    #[serde(rename = "int")]
+    Int { s: String, r: Option<String> },
+    #[serde(rename = "fsum")]
+    Fsum { xs: Vec<String>, r: String },
+    #[serde(rename = "fmean")]
+    Fmean { xs: Vec<String>, r: String },
+    #[serde(rename = "pstdev")]
+    Pstdev { xs: Vec<String>, r: String },
+    #[serde(rename = "log")]
+    Log { x: String, r: String },
+    #[serde(rename = "log2")]
+    Log2 { x: String, r: String },
+    #[serde(rename = "exp")]
+    Exp { x: String, r: String },
+    #[serde(rename = "sqrt")]
+    Sqrt { x: String, r: String },
+    #[serde(rename = "logb")]
+    LogB { x: String, b: String, r: String },
+}
+
+impl NumberRow {
+    fn kind_name(&self) -> &'static str {
+        match self {
+            Self::Round { .. } => "round",
+            Self::RoundN { .. } => "roundn",
+            Self::Repr { .. } => "repr",
+            Self::Float { .. } => "float",
+            Self::Int { .. } => "int",
+            Self::Fsum { .. } => "fsum",
+            Self::Fmean { .. } => "fmean",
+            Self::Pstdev { .. } => "pstdev",
+            Self::Log { .. } => "log",
+            Self::Log2 { .. } => "log2",
+            Self::Exp { .. } => "exp",
+            Self::Sqrt { .. } => "sqrt",
+            Self::LogB { .. } => "logb",
+        }
+    }
+}
+
 #[test]
 fn numbers() {
-    let Some(rows) = lines("numbers.jsonl.gz") else { return };
+    let Some(rows) = lines::<NumberRow>("numbers.jsonl.gz") else { return };
     let mut failures = Failures::default();
-    let mut seen = std::collections::BTreeMap::<String, usize>::new();
+    let mut seen = std::collections::BTreeMap::<&'static str, usize>::new();
     for row in rows {
-        let k = row["k"].as_str().unwrap().to_string();
-        *seen.entry(k.clone()).or_default() += 1;
-        match k.as_str() {
-            "round" => {
-                let x = float(row["x"].as_str().unwrap());
+        let k = row.kind_name();
+        *seen.entry(k).or_default() += 1;
+        match row {
+            NumberRow::Round { x, r, f } => {
+                let x = float(&x);
                 let input = format!("{x:e}");
-                match row["r"].as_str().unwrap() {
+                match r.as_str() {
                     "err" => failures.check("round_to_int", &input, pynum::py_round_to_int(x), None),
                     r => {
-                        let want = float(row["f"].as_str().unwrap());
+                        let want = float(f.as_deref().unwrap());
                         failures.check("py_round", &input, same_float(pynum::py_round(x), want), true);
                         match r.parse::<i128>() {
                             Ok(v) if v.unsigned_abs() < 170_000_000_000_000_000_000_000_000_000_000_000_000 => {
@@ -270,132 +335,149 @@ fn numbers() {
                     }
                 }
             }
-            "roundn" => {
-                let x = float(row["x"].as_str().unwrap());
-                let n = row["n"].as_i64().unwrap();
+            NumberRow::RoundN { x, n, r } => {
+                let x = float(&x);
                 let got = pynum::py_round_ndigits(x, n);
-                let want = result_float(&row["r"]);
+                let want = result_float(&r);
                 failures.check("round_ndigits", &format!("{x:e},{n}"), same_opt(got, want), true);
             }
-            "repr" => {
-                let x = float(row["x"].as_str().unwrap());
-                failures.check("repr", &format!("{:016x}", x.to_bits()), pynum::float_repr(x), row["r"].as_str().unwrap().to_string());
+            NumberRow::Repr { x, r } => {
+                let x = float(&x);
+                failures.check("repr", &format!("{:016x}", x.to_bits()), pynum::float_repr(x), r);
             }
-            "float" => {
-                let s = row["s"].as_str().unwrap();
-                let want = row["r"].as_str().map(float);
-                failures.check("py_float", s, same_opt(pynum::py_float(s), want), true);
+            NumberRow::Float { s, r } => {
+                let want = r.as_deref().map(float);
+                failures.check("py_float", &s, same_opt(pynum::py_float(&s), want), true);
             }
-            "int" => {
-                let s = row["s"].as_str().unwrap();
-                let want = match row["r"].as_str() {
+            NumberRow::Int { s, r } => {
+                let want = match r.as_deref() {
                     None | Some("big") => None,
                     Some(v) => Some(v.parse::<i128>().unwrap()),
                 };
-                failures.check("py_int", s, pynum::py_int(s), want);
+                failures.check("py_int", &s, pynum::py_int(&s), want);
             }
-            "fsum" => {
-                let xs = bitvec(&row["xs"]);
-                let want = match row["r"].as_str().unwrap() {
-                    "err" => None,
-                    h => Some(float(h)),
-                };
+            NumberRow::Fsum { xs, r } => {
+                let xs = bitvec(&xs);
+                let want = result_float(&r);
                 let got = pynum::fsum(&xs).ok();
                 failures.check("fsum", &format!("{} values", xs.len()), same_opt(got, want), true);
             }
-            "fmean" => {
-                let xs = bitvec(&row["xs"]);
-                let want = result_float(&row["r"]);
+            NumberRow::Fmean { xs, r } => {
+                let xs = bitvec(&xs);
+                let want = result_float(&r);
                 failures.check("fmean", &format!("{} values", xs.len()), same_opt(pynum::fmean(&xs), want), true);
             }
-            "pstdev" => {
-                let xs = bitvec(&row["xs"]);
-                let want = result_float(&row["r"]);
+            NumberRow::Pstdev { xs, r } => {
+                let xs = bitvec(&xs);
+                let want = result_float(&r);
                 failures.check("pstdev", &format!("{:?}", &xs[..xs.len().min(4)]), same_opt(pynum::pstdev(&xs), want), true);
             }
-            "log" | "log2" | "exp" | "sqrt" => {
-                let x = float(row["x"].as_str().unwrap());
-                let got = match k.as_str() {
-                    "log" => pynum::log(x),
-                    "log2" => pynum::log2(x),
-                    "exp" => pynum::exp(x),
-                    _ => pynum::sqrt(x),
-                };
-                failures.check(&k, &format!("{x:e}"), same_opt(got, result_float(&row["r"])), true);
+            NumberRow::Log { x, r } => {
+                let x = float(&x);
+                failures.check("log", &format!("{x:e}"), same_opt(pynum::log(x), result_float(&r)), true);
             }
-            "logb" => {
-                let x = float(row["x"].as_str().unwrap());
-                let b = float(row["b"].as_str().unwrap());
-                failures.check("log_base", &format!("{x:e},{b:e}"), same_opt(pynum::log_base(x, b), result_float(&row["r"])), true);
+            NumberRow::Log2 { x, r } => {
+                let x = float(&x);
+                failures.check("log2", &format!("{x:e}"), same_opt(pynum::log2(x), result_float(&r)), true);
             }
-            other => panic!("unknown kind {other}"),
+            NumberRow::Exp { x, r } => {
+                let x = float(&x);
+                failures.check("exp", &format!("{x:e}"), same_opt(pynum::exp(x), result_float(&r)), true);
+            }
+            NumberRow::Sqrt { x, r } => {
+                let x = float(&x);
+                failures.check("sqrt", &format!("{x:e}"), same_opt(pynum::sqrt(x), result_float(&r)), true);
+            }
+            NumberRow::LogB { x, b, r } => {
+                let (x, b) = (float(&x), float(&b));
+                failures.check("log_base", &format!("{x:e},{b:e}"), same_opt(pynum::log_base(x, b), result_float(&r)), true);
+            }
         }
     }
     eprintln!("numbers by kind: {seen:?}");
     failures.finish("numbers");
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum JsonIndent {
+    Spaces(u64),
+    Text(String),
+}
+
+#[derive(Deserialize)]
+struct JsonCaseOptions(bool, Option<JsonIndent>, Option<(String, String)>, bool);
+
+#[derive(Deserialize)]
+struct JsonRow {
+    v: String,
+    c: Vec<(JsonCaseOptions, String)>,
+}
+
 #[test]
 fn json_dumps_byte_for_byte() {
-    let Some(rows) = lines("json.jsonl.gz") else { return };
+    let Some(rows) = lines::<JsonRow>("json.jsonl.gz") else { return };
     let mut failures = Failures::default();
     for row in rows {
-        let text = row["v"].as_str().unwrap();
-        let value: Value = serde_json::from_str(text).unwrap();
-        for case in row["c"].as_array().unwrap() {
-            let case = case.as_array().unwrap();
-            let o = case[0].as_array().unwrap();
-            let indent = match &o[1] {
-                Value::Null => None,
-                Value::Number(n) => Some(pyjson::Indent::Spaces(n.as_u64().unwrap().to::<usize>())),
-                Value::String(s) => Some(pyjson::Indent::Text(s.clone())),
-                Value::Bool(_) | Value::Array(_) | Value::Object(_) => unreachable!(),
+        let value: Kept = loads(&row.v).unwrap();
+        for (o, want) in row.c {
+            let indent = match o.1 {
+                None => None,
+                Some(JsonIndent::Spaces(n)) => Some(pyjson::Indent::Spaces(n.to::<usize>())),
+                Some(JsonIndent::Text(s)) => Some(pyjson::Indent::Text(s)),
             };
-            let separators = o[2].as_array().map(|a| (a[0].as_str().unwrap().to_string(), a[1].as_str().unwrap().to_string()));
-            let options = pyjson::JsonOptions { ensure_ascii: o[0].as_bool().unwrap(), indent, separators, sort_keys: o[3].as_bool().unwrap() };
-            failures.check("json_dumps", &format!("{text} {options:?}"), pyjson::json_dumps(&value, &options), case[1].as_str().unwrap().to_string());
+            let options = pyjson::JsonOptions { ensure_ascii: o.0, indent, separators: o.2, sort_keys: o.3 };
+            failures.check("json_dumps", &format!("{} {options:?}", row.v), dumps(&value, &options), want);
         }
     }
     failures.finish("json_dumps");
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "k")]
+enum MiscRow {
+    #[serde(rename = "maps")]
+    Maps { us_to_ru: Vec<(String, String)>, ru_to_us: Vec<(String, String)> },
+    #[serde(rename = "tr")]
+    Translate { s: String, us_ru: String, ru_us: String },
+    #[serde(rename = "q")]
+    Quantity { v: String, f: String, r: Option<String> },
+    #[serde(rename = "n")]
+    Number { v: String, r: String },
+}
+
 #[test]
 fn layouts_and_russian_text() {
-    let Some(rows) = lines("misc.jsonl.gz") else { return };
+    let Some(rows) = lines::<MiscRow>("misc.jsonl.gz") else { return };
     let mut failures = Failures::default();
     let pair = layouts::LayoutPair::default();
-    let pairs = |v: &Value| -> Vec<(char, char)> {
-        v.as_array().unwrap().iter().map(|p| {
-            let p = p.as_array().unwrap();
-            (p[0].as_str().unwrap().chars().next().unwrap(), p[1].as_str().unwrap().chars().next().unwrap())
-        }).collect()
+    let pairs = |items: &[(String, String)]| -> Vec<(char, char)> {
+        items.iter().map(|(a, b)| (a.chars().next().unwrap(), b.chars().next().unwrap())).collect()
     };
     for row in rows {
-        match row["k"].as_str().unwrap() {
-            "maps" => {
-                failures.check("us_to_ru", "", pair.us_to_ru(), pairs(&row["us_to_ru"]));
-                failures.check("ru_to_us", "", pair.ru_to_us(), pairs(&row["ru_to_us"]));
+        match row {
+            MiscRow::Maps { us_to_ru, ru_to_us } => {
+                failures.check("us_to_ru", "", pair.us_to_ru(), pairs(&us_to_ru));
+                failures.check("ru_to_us", "", pair.ru_to_us(), pairs(&ru_to_us));
             }
-            "tr" => {
-                let s = row["s"].as_str().unwrap();
-                failures.check("translate us->ru", s, pair.translate(s, "us", "ru").unwrap(), row["us_ru"].as_str().unwrap().to_string());
-                failures.check("translate ru->us", s, pair.translate(s, "ru", "us").unwrap(), row["ru_us"].as_str().unwrap().to_string());
+            MiscRow::Translate { s, us_ru, ru_us } => {
+                failures.check("translate us->ru", &s, pair.translate(&s, "us", "ru").unwrap(), us_ru);
+                failures.check("translate ru->us", &s, pair.translate(&s, "ru", "us").unwrap(), ru_us);
             }
-            "q" => {
-                let v = float(row["v"].as_str().unwrap());
-                let forms = match row["f"].as_str().unwrap() {
+            MiscRow::Quantity { v, f, r } => {
+                let v = float(&v);
+                let forms = match f.as_str() {
                     "SECONDS" => russian_text::SECONDS,
                     "HOURS" => russian_text::HOURS,
                     "CHARACTERS" => russian_text::CHARACTERS,
                     _ => russian_text::LETTERS,
                 };
-                failures.check("quantity", &format!("{v:e}"), Some(russian_text::quantity(v, forms)), row["r"].as_str().map(String::from));
+                failures.check("quantity", &format!("{v:e}"), Some(russian_text::quantity(v, forms)), r);
             }
-            "n" => {
-                let v = float(row["v"].as_str().unwrap());
-                failures.check("russian_number", &format!("{v:e}"), russian_text::russian_number(v), row["r"].as_str().unwrap().to_string());
+            MiscRow::Number { v, r } => {
+                let v = float(&v);
+                failures.check("russian_number", &format!("{v:e}"), russian_text::russian_number(v), r);
             }
-            other => panic!("unknown kind {other}"),
         }
     }
     failures.finish("layouts and russian_text");

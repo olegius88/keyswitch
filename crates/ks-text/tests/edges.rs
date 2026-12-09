@@ -1,10 +1,8 @@
 //! The edges of the Python functions, with the answers CPython gives: what the larger recorded sets happen to pass by.
-#![expect(clippy::disallowed_macros, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
-
+use ks_text::json::dumps;
 use ks_text::normalize::{combining_class, nfc, nfd};
 use ks_text::pystr::{casefold, center, char_at, count, find, isascii, istitle, ljust, lower, lstrip, lstrip_chars, rfind, rjust, rsplit_sep, rstrip, rstrip_chars, slice, split_max, zfill};
-use ks_text::{FsumError, Indent, JsonOptions, exp, float_repr, fmean, fsum, json_dumps, log, log2, log_base, pstdev, py_float, py_int, py_round_ndigits, py_round_to_int, sqrt};
-use serde_json::json;
+use ks_text::{FsumError, Indent, JsonOptions, exp, float_repr, fmean, fsum, log, log2, log_base, pstdev, py_float, py_int, py_round_ndigits, py_round_to_int, sqrt};
 
 #[test]
 fn the_shortest_form_of_a_float_is_the_one_that_reads_back() {
@@ -139,9 +137,9 @@ fn hangul_composes_only_what_it_should() {
 #[test]
 fn json_writes_every_escape_and_any_indent() {
     let options = JsonOptions { indent: Some(Indent::Text("\t".to_owned())), ..JsonOptions::default() };
-    assert_eq!(json_dumps(&json!([1]), &options), "[\n\t1\n]");
+    assert_eq!(dumps(&[1], &options), "[\n\t1\n]");
     let plain = JsonOptions::default();
-    assert_eq!(json_dumps(&json!("\r\t\n\"\\\u{8}\u{c}\u{1}"), &plain), r#""\r\t\n\"\\\b\f\u0001""#);
+    assert_eq!(dumps("\r\t\n\"\\\u{8}\u{c}\u{1}", &plain), r#""\r\t\n\"\\\b\f\u0001""#);
 }
 
 #[test]
@@ -173,7 +171,7 @@ fn normal_forms_of_plain_and_blocked_text() {
 
 #[test]
 fn json_truth() {
-    assert_eq!(json_dumps(&json!([true, false, null]), &JsonOptions::default()), "[true, false, null]");
+    assert_eq!(dumps(&(true, false, None::<bool>), &JsonOptions::default()), "[true, false, null]");
 }
 
 #[test]

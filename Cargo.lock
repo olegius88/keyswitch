@@ -1114,7 +1114,8 @@ name = "ks-updates"
 version = "0.80.0"
 dependencies = [
  "ks-cast",
- "serde_json",
+ "ks-text",
+ "serde",
  "sha2",
 ]
 
