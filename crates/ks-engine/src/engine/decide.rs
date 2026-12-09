@@ -404,6 +404,35 @@ impl EngineCore {
         })
     }
 
+    /// Settles a false early switch when `completed_word` split a trailing sign off `strokes`:
+    /// first re-joins a trailing layout-letter key when the full origin reading is known, and
+    /// otherwise settles the stem while keeping literal trailing punctuation (`-`, `!`, `)`).
+    pub(super) fn settle_early_switch_with_trailing(
+        &mut self, decided: DetectionDecision, strokes: &mut Strokes, trailing: &mut Strokes, original: &mut String,
+        alternatives: &mut Alternatives, source_group: i64, origin: i64, application: &str, trigger: CorrectionTrigger,
+        boundary_text: &str,
+    ) -> EngineResult<DetectionDecision> {
+        let whole_strokes: Strokes = strokes.iter().chain(trailing.iter()).cloned().collect();
+        let typed_whole = text_for_group(&whole_strokes, origin);
+        if self.model(origin).score(&typed_whole).known {
+            let whole_original = text_for_group(&whole_strokes, source_group);
+            let shown_whole = DetectionDecision {
+                source_score: self.model(source_group).score(&whole_original),
+                original: whole_original,
+                ..decided.clone()
+            };
+            let settled = self.settle_early_switch(shown_whole, &whole_strokes, source_group, origin, application, trigger, boundary_text)?;
+            if settled.should_convert {
+                *strokes = whole_strokes;
+                trailing.clear();
+                *original = text_for_group(strokes, source_group);
+                *alternatives = self.alternatives_of(strokes, source_group);
+                return Ok(settled);
+            }
+        }
+        self.settle_early_switch(decided, strokes, source_group, origin, application, trigger, boundary_text)
+    }
+
     /// Every other layout when a "keep" rule of the user fits the word.
     pub fn rejected_targets(&self, source_group: i64, original: &str) -> Vec<i64> {
         if !self.flag("detection.learning", true) || !self.learning.keeps(source_group, original) {

@@ -1309,10 +1309,26 @@ mod words {
         assert!(ks_train::prefix::load_word_parents(&corpus, "acceptance").unwrap_err().contains("only exposed train/development/calibration"));
         let hard = small.join("model/words-hard");
         std::fs::create_dir_all(&hard).expect("a folder");
-        let packed = gz(&[WordRow { hard: true, ..word("погода", 1, Class::Rare, Situation::Empty, "pog") }]);
+        let packed = gz(&[
+            word("alpha", 0, Class::Frequent, Situation::Empty, "alp"),
+            word("bravo", 0, Class::Frequent, Situation::Empty, "bra"),
+            word("charlie", 0, Class::Frequent, Situation::Empty, "cha"),
+            word("delta", 0, Class::Frequent, Situation::Empty, "del"),
+            word("echo", 0, Class::Frequent, Situation::Empty, "ech"),
+            WordRow { hard: true, ..word("погода", 1, Class::Rare, Situation::Empty, "pog") },
+        ]);
         std::fs::write(hard.join("train.jsonl.gz"), &packed).expect("a split");
-        write(&hard.join("corpus.json"), &Pins { kind: "prefix-words", sha256: [("train", digest(&packed))].into_iter().collect() });
-        assert!(ks_train::prefix::load_word_parents(&hard, "train").expect("the parents").iter().all(|parent| parent.hard));
+        std::fs::write(hard.join("development.jsonl.gz"), &packed).expect("a split");
+        write(&hard.join("corpus.json"), &Pins { kind: "prefix-words", sha256: [("train", digest(&packed)), ("development", digest(&packed))].into_iter().collect() });
+        let train_parents = ks_train::prefix::load_word_parents(&hard, "train").expect("the parents");
+        let dev_parents = ks_train::prefix::load_word_parents(&hard, "development").expect("the parents");
+        assert_eq!(train_parents.iter().filter(|parent| parent.hard).map(|parent| parent.original.as_str()).collect::<Vec<_>>(), ["погода"]);
+        // Train parents are mixed deterministically by hash rather than kept in file order; development keeps file order.
+        let train_order: Vec<&str> = train_parents.iter().map(|parent| parent.original.as_str()).collect();
+        let dev_order: Vec<&str> = dev_parents.iter().map(|parent| parent.original.as_str()).collect();
+        assert_eq!(dev_order, ["alpha", "bravo", "charlie", "delta", "echo", "погода"]);
+        assert_ne!(train_order, dev_order);
+        assert_eq!(train_order, ks_train::prefix::load_word_parents(&hard, "train").expect("deterministic").iter().map(|parent| parent.original.as_str()).collect::<Vec<_>>());
         // Known terms leave out comments and empty lines of the protected tokens.
         let resources = scratch("words-schemas-terms");
         std::fs::write(resources.join("identifiers.json"), r#"{"identifiers": ["Kubectl"]}"#).expect("identifiers");

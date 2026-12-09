@@ -2,7 +2,7 @@
  "schema_version": 3,
  "kind": "prefix-words",
  "directory": "model/prefix_v3",
- "namespace": "keyswitch:prefix-v3:20261208-cycle-v93",
+ "namespace": "keyswitch:prefix-v3:20261209-cycle-v94",
  "minimum_word_length": 2,
  "maximum_word_length": 16,
  "frequent_words_per_language": 2500,
@@ -19,7 +19,7 @@
  "minimum_words_per_direction": 3000,
  "minimum_hard_words_per_direction": 1000,
  "cyrillic_terms": true,
- "unattested_code_only": true,
+ "unattested_code_only": false,
  "quotas": {
   "train": {
    "en": {"frequent": 1500, "rare": 1500, "name": 750, "unknown": 750, "low_keys": 1500, "term": 1500, "short_term": 1000, "sign_led": 1500, "address": 1000000},
@@ -38,5 +38,5 @@
    "ru": {"frequent": 1000000, "rare": 1000000, "name": 1000000, "unknown": 1000000, "low_keys": 1000000, "english_keys": 1000000, "term": 1000000, "short_term": 1000000}
   }
  },
- "evidence_scope": "Words of pinned public sources from two letters up, typed in the other layout and as meant, and real tokens typed as meant, for the prefix model. Words come from the training split of the frozen base corpus (UD treebanks and Debian commands; their families are in every later holdout's base exclusions) and from the CC0 Tatoeba snapshot (previously exposed to every holdout); terms from the tree's identifier lexicon, protected tokens, and both the Latin and Cyrillic columns of the term table, with unattested identifier-only Latin tokens kept in code situations. The focus words of the development samples and of the made-up and rare word lists held out at the freeze are left out by their physical aliases. Physical families (first three keys) split by hash, under a namespace no earlier draw used, into train, development, calibration and acceptance; no fit reads acceptance, which takes every word of its families. Development and calibration each hold at least 3000 words typed as meant in each direction, 1000 of them hard. There is no test split: the pair's sealed test is the holdout freeze. The epoch is chosen on development, the per-length thresholds on calibration, read once."
+ "evidence_scope": "Words of pinned public sources from two letters up, typed in the other layout and as meant, and real tokens typed as meant, for the prefix model. Words come from the training split of the frozen base corpus (UD treebanks and Debian commands; their families are in every later holdout's base exclusions) and from the CC0 Tatoeba snapshot (previously exposed to every holdout); terms from the tree's identifier lexicon, protected tokens, and both the Latin and Cyrillic columns of the term table with frequent cross-layout readings excluded symmetrically, tested across prose and code situations (unattested_code_only=false). The focus words of the development samples and of the made-up and rare word lists held out at the freeze are left out by their physical aliases. Physical families (first three keys) split by hash, under a namespace no earlier draw used, into train, development, calibration and acceptance; no fit reads acceptance, which takes every word of its families. Development and calibration each hold at least 3000 words typed as meant in each direction, 1000 of them hard. There is no test split: the pair's sealed test is the holdout freeze. The epoch is chosen on development, the per-length thresholds on calibration, read once."
 }

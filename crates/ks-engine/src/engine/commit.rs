@@ -195,27 +195,10 @@ impl EngineCore {
                 if trailing.is_empty() {
                     decided = self.settle_early_switch(decided, &strokes, source_group, origin, &application, trigger, &boundary.character)?;
                 } else if !decided.should_convert {
-                    // A false early switch turns a trailing layout-letter key (`б`, `ю`, `ж`, `э`, `х`, `ъ`) into
-                    // punctuation that `completed_word` splits into `trailing`: re-join and ask `settle_early_switch`
-                    // when the full origin reading is a known word of the origin layout.
-                    let whole_strokes = strokes_of(&[&strokes, &trailing]);
-                    let typed_whole = text_for_group(&whole_strokes, origin);
-                    if self.model(origin).score(&typed_whole).known {
-                        let whole_original = text_for_group(&whole_strokes, source_group);
-                        let shown_whole = DetectionDecision {
-                            source_score: self.model(source_group).score(&whole_original),
-                            original: whole_original,
-                            ..decided.clone()
-                        };
-                        let settled = self.settle_early_switch(shown_whole, &whole_strokes, source_group, origin, &application, trigger, &boundary.character)?;
-                        if settled.should_convert {
-                            strokes = whole_strokes;
-                            trailing.clear();
-                            original = text_for_group(&strokes, source_group);
-                            alternatives = self.alternatives_of(&strokes, source_group);
-                            decided = settled;
-                        }
-                    }
+                    decided = self.settle_early_switch_with_trailing(
+                        decided, &mut strokes, &mut trailing, &mut original, &mut alternatives, source_group, origin, &application, trigger,
+                        &boundary.character,
+                    )?;
                 }
             }
             // The layout an early switch left while the token was typed, when the part after its sign converts back to it.

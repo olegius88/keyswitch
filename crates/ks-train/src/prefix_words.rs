@@ -58,6 +58,10 @@ const PER_MILLE: u64 = 1000;
 const LAYOUT_LETTER_SIGNS: &str = ",.;'[]<>:\"{}`~";
 /// The shortest prefix the orthotactic reading of a Russian word's keys is weighed at, as schema three buckets it.
 const ENGLISH_KEYS_MIN_CHARACTERS: usize = 3;
+/// Minimum count in the opposite language's prose or term table for a cross-layout reading to disqualify a term from
+/// being labelled as intentional in its typed layout (keeps mistyped StackOverflow tokens out of `terms`/`cyrillic_terms`).
+const CROSS_LAYOUT_PROSE_MIN_COUNT: i64 = 15;
+const CROSS_LAYOUT_TERM_MIN_COUNT: i64 = 15;
 const COMMENT_OPENING: &str = "// ";
 /// The training split of the base corpus, its Russian locale in the Tatoeba snapshot, the treebank whose address tokens are
 /// cut into parts, and the tag of a name.
@@ -401,7 +405,11 @@ struct Identifiers {
 struct TermTable {
     latin: BTreeMap<String, i64>,
     #[serde(default)]
+    english: BTreeMap<String, i64>,
+    #[serde(default)]
     cyrillic: BTreeMap<String, i64>,
+    #[serde(default)]
+    russian: BTreeMap<String, i64>,
 }
 
 /// A row of a development sample: its focus word.
@@ -525,6 +533,10 @@ struct Pools {
     cyrillic_terms: BTreeMap<String, String>,
     /// Latin terms backed by `protected_tokens.txt` or a corpus count in `context-term-frequency.json`.
     attested_latin: HashSet<String>,
+    /// Frequent Latin/English words or protected tokens that disqualify a Cyrillic token whose US-layout keys spell them.
+    cross_layout_en: HashSet<String>,
+    /// Frequent Russian/Cyrillic words or terms that disqualify a Latin token whose RU-layout keys spell them.
+    cross_layout_ru: HashSet<String>,
     /// Address tokens of the base training split with the text before each.
     addresses: Vec<(String, String, String)>,
 }
@@ -603,25 +615,46 @@ fn pools(root: &Path, config: &WordConfig, base: &[BaseRow]) -> Result<Pools, St
         terms.entry(pystr::casefold(&identifier)).or_insert_with(|| IDENTIFIERS.to_owned());
     }
     let mut attested_latin = HashSet::new();
+    let mut cross_layout_en = HashSet::new();
+    let mut cross_layout_ru = HashSet::new();
     let protected = std::fs::read_to_string(root.join(PROTECTED_TOKENS)).map_err(|error| error.to_string())?;
     for line in protected.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
         let key = pystr::casefold(line);
         attested_latin.insert(key.clone());
+        cross_layout_en.insert(key.clone());
         terms.entry(key).or_insert_with(|| PROTECTED_TOKENS.to_owned());
     }
     let table: TermTable = ks_text::json::loads(std::fs::read(root.join(TERM_TABLE)).map_err(|error| error.to_string())?).map_err(|error| format!("{TERM_TABLE}: {error}"))?;
-    for token in table.latin.into_keys() {
+    for (token, count) in table.latin {
         let key = pystr::casefold(&token);
         attested_latin.insert(key.clone());
+        if count >= CROSS_LAYOUT_TERM_MIN_COUNT {
+            cross_layout_en.insert(key.clone());
+        }
         terms.entry(key).or_insert_with(|| TERM_TABLE.to_owned());
     }
+    for (token, count) in table.english {
+        if count >= CROSS_LAYOUT_PROSE_MIN_COUNT {
+            cross_layout_en.insert(pystr::casefold(&token));
+        }
+    }
+    for (token, count) in table.russian {
+        if count >= CROSS_LAYOUT_PROSE_MIN_COUNT {
+            cross_layout_ru.insert(pystr::casefold(&token));
+        }
+    }
     terms.retain(|term, _| lower_group(term) == Some(0) && in_bounds(config, term));
+    for (token, count) in &table.cyrillic {
+        if *count >= CROSS_LAYOUT_TERM_MIN_COUNT {
+            cross_layout_ru.insert(pystr::casefold(token));
+        }
+    }
     let cyrillic_terms = if config.cyrillic_terms {
         collect_cyrillic_terms(config, table.cyrillic.into_keys())
     } else {
         BTreeMap::new()
     };
-    Ok(Pools { tatoeba, phrases, treebank_words, names, terms, cyrillic_terms, attested_latin, addresses })
+    Ok(Pools { tatoeba, phrases, treebank_words, names, terms, cyrillic_terms, attested_latin, cross_layout_en, cross_layout_ru, addresses })
 }
 
 fn collect_cyrillic_terms(config: &WordConfig, keys: impl IntoIterator<Item = String>) -> BTreeMap<String, String> {
@@ -839,10 +872,10 @@ fn candidates(root: &Path, resources: &Arc<Resources>, config: &WordConfig, pool
     }
     let known_words: BTreeSet<String> = chosen.values().filter(|candidate| candidate.class.paired()).map(|candidate| pystr::casefold(&candidate.text)).collect();
     for (term, source) in &pools.terms {
-        // A token whose keys read as a Russian word is that word typed in the wrong layout as often as a term: it would
-        // be kept here and converted as the Russian word.
+        // A token whose keys read as a Russian word or frequent Cyrillic term is that word typed in the wrong layout
+        // as often as a term: it would be kept here and converted as the Russian word.
         let reading = crate::physical::pair().translate(term, "us", "ru").expect("the pair of layouts");
-        if known_words.contains(term) || known_words.contains(&reading) || classes.known(&reading, 1) {
+        if known_words.contains(term) || known_words.contains(&reading) || classes.known(&reading, 1) || (config.cyrillic_terms && pools.cross_layout_ru.contains(&reading)) {
             continue;
         }
         let class = if term.chars().count() <= 4 { Class::ShortTerm } else { Class::Term };
@@ -850,9 +883,9 @@ fn candidates(root: &Path, resources: &Arc<Resources>, config: &WordConfig, pool
         add(Candidate { text: term.clone(), group: 0, class, source: source.clone(), natural: None, hard: class.hard(0) }, &mut chosen);
     }
     for (term, source) in &pools.cyrillic_terms {
-        // Mirror the Latin filter: skip Cyrillic tokens whose US-layout reading is a known English word.
+        // Mirror the Latin filter: skip Cyrillic tokens whose US-layout reading is a known English word or frequent Latin term.
         let reading = crate::physical::pair().translate(term, "ru", "us").expect("the pair of layouts");
-        if known_words.contains(term) || known_words.contains(&reading) || classes.known(&reading, 0) {
+        if known_words.contains(term) || known_words.contains(&reading) || classes.known(&reading, 0) || pools.cross_layout_en.contains(&reading) {
             continue;
         }
         let class = if term.chars().count() <= 4 { Class::ShortTerm } else { Class::Term };
@@ -1308,7 +1341,7 @@ mod tests {
         let situations = situations_of(&config(), &part);
         assert_eq!((situations.len(), situations[0]), (3, Situation::Natural));
         assert_eq!([Situation::Empty, Situation::RussianText, Situation::Comment, Situation::Natural].map(Situation::role), ["unknown", "text", "code", "text"]);
-        let pools = Pools { tatoeba: BTreeMap::new(), phrases: [vec!["One two three.".to_owned()], Vec::new()], treebank_words: BTreeMap::new(), names: BTreeMap::new(), terms: BTreeMap::new(), cyrillic_terms: BTreeMap::new(), attested_latin: HashSet::new(), addresses: Vec::new() };
+        let pools = Pools { tatoeba: BTreeMap::new(), phrases: [vec!["One two three.".to_owned()], Vec::new()], treebank_words: BTreeMap::new(), names: BTreeMap::new(), terms: BTreeMap::new(), cyrillic_terms: BTreeMap::new(), attested_latin: HashSet::new(), cross_layout_en: HashSet::new(), cross_layout_ru: HashSet::new(), addresses: Vec::new() };
         assert_eq!(before_of(&config(), &pools, &part, Situation::Natural), "Write to <");
         assert_eq!(before_of(&config(), &pools, &part, Situation::Empty), "");
         assert_eq!(before_of(&config(), &pools, &part, Situation::RussianText), "");
@@ -1399,6 +1432,8 @@ mod tests {
             terms: BTreeMap::new(),
             cyrillic_terms: BTreeMap::new(),
             attested_latin,
+            cross_layout_en: HashSet::new(),
+            cross_layout_ru: HashSet::new(),
             addresses: Vec::new(),
         };
         let unattested = Candidate { text: "zzbin".to_owned(), group: 0, class: Class::Term, source: "Debian".to_owned(), natural: None, hard: true };
@@ -1410,5 +1445,30 @@ mod tests {
         let collected = collect_cyrillic_terms(&cfg, ["парсер".to_owned(), "abc".to_owned(), "а".to_owned()]);
         assert_eq!(collected.len(), 1);
         assert!(collected.contains_key("парсер"));
+    }
+
+    #[test]
+    fn cross_layout_frequent_readings_are_excluded_from_term_candidates() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let resources = Resources::new(root.join("resources"));
+        let cfg = WordConfig { minimum_word_length: 2, cyrillic_terms: true, unattested_code_only: true, ..config() };
+        let pools = Pools {
+            tatoeba: BTreeMap::new(),
+            phrases: [Vec::new(), Vec::new()],
+            treebank_words: BTreeMap::new(),
+            names: BTreeMap::new(),
+            terms: BTreeMap::from([("byn".to_owned(), TERM_TABLE.to_owned()), ("zzyzx".to_owned(), TERM_TABLE.to_owned())]),
+            cyrillic_terms: BTreeMap::from([("утм".to_owned(), TERM_TABLE.to_owned()), ("парсер".to_owned(), TERM_TABLE.to_owned())]),
+            attested_latin: HashSet::from(["env".to_owned()]),
+            cross_layout_en: HashSet::from(["env".to_owned()]),
+            cross_layout_ru: HashSet::from(["инт".to_owned()]),
+            addresses: Vec::new(),
+        };
+        let (built, _) = candidates(&root, &resources, &cfg, &pools, &HashSet::new()).expect("candidates");
+        let texts: BTreeSet<(i64, String)> = built.into_iter().map(|candidate| (candidate.group, candidate.text)).collect();
+        assert!(!texts.contains(&(0, "byn".to_owned())));
+        assert!(texts.contains(&(0, "zzyzx".to_owned())));
+        assert!(!texts.contains(&(1, "утм".to_owned())));
+        assert!(texts.contains(&(1, "парсер".to_owned())));
     }
 }

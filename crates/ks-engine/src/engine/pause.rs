@@ -309,15 +309,21 @@ impl EngineCore {
                 ..WordOptions::default()
             })?;
         }
-        if inside.is_none() && head == 0 && trailing.is_empty() {
-            if !decision.should_convert
-                && let Some(origin) = self.early_switch_origin
-                && self.joined_head(&stem, source_group) > 0
-            {
-                // As at a boundary (commit_word): settle a hyphenated early switch before deciding its joined part,
-                // so a false early switch reverts whole while a valid English head still splits cleanly.
-                decision = self.settle_early_switch(decision, &stem, source_group, origin, &application, CorrectionTrigger::Pause, "")?;
+        if inside.is_none() && head == 0 && !decision.should_convert && let Some(origin) = self.early_switch_origin {
+            if trailing.is_empty() {
+                if self.joined_head(&stem, source_group) > 0 {
+                    // As at a boundary (commit_word): settle a hyphenated early switch before deciding its joined part,
+                    // so a false early switch reverts whole while a valid English head still splits cleanly.
+                    decision = self.settle_early_switch(decision, &stem, source_group, origin, &application, CorrectionTrigger::Pause, "")?;
+                }
+            } else {
+                decision = self.settle_early_switch_with_trailing(
+                    decision, &mut strokes, &mut trailing, &mut original, &mut alternatives, source_group, origin, &application,
+                    CorrectionTrigger::Pause, "",
+                )?;
             }
+        }
+        if inside.is_none() && head == 0 && trailing.is_empty() {
             let targets: Vec<i64> = alternatives.iter().map(|entry| entry.0).collect();
             if let Some((split, part)) =
                 self.decide_joined_part(&stem, &stem_signs, source_group, &targets, &application, CorrectionTrigger::Pause, None, &decision)?

@@ -533,5 +533,45 @@ fn early_switch_settles_trailing_layout_letter_and_hyphenated_pause() {
     assert_eq!(session.backend.group(), 1);
     bundle.give_back(session);
 
+    // 6. A false early switch before literal trailing punctuation (`-`, `!`) settles the stem on Space and on Pause
+    // while keeping the trailing sign; a true early switch before `!` on Pause stays switched; and a false early switch
+    // ending in a trailing layout-letter key (`ю` = `.`) also settles whole on Pause.
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.prefix_model = Some(always_early());
+    keys(&mut session, "vtufrhenjq- ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "мегакрутой- ");
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.prefix_model = Some(always_early());
+    keys(&mut session, "vtufrhenjq!");
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "мегакрутой!");
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.prefix_model = Some(always_early());
+    keys(&mut session, "switch!");
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "switch!");
+    assert_eq!(session.backend.group(), 0);
+    bundle.give_back(session);
+
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    keys(&mut session, "z db;e ");
+    session.core.prefix_model = Some(always_early());
+    session.core.boundary_model = Some(always_split());
+    keys(&mut session, "belt.");
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "я вижу иудею");
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
     bundle.clean();
 }

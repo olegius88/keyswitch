@@ -270,6 +270,8 @@ pub fn frame_rules(options: &RecipeOptions, resource_dir: &Path) -> Result<Frame
 
 /// The namespace of the draw that closes the term lists to a family's frames.
 const CLOSED_TERMS_NAMESPACE: &str = "keyswitch:prefix-v4:closed-terms";
+/// The namespace of the deterministic hash order that mixes training parents of a word corpus before AdaGrad epochs.
+const WORD_TRAIN_ORDER_NAMESPACE: &str = "keyswitch:prefix-words:train-order";
 
 /// Whether a training family's frames are made without the term lists: these thousandths of the families, by hash.
 #[must_use]
@@ -288,11 +290,12 @@ pub fn prefix_terms_of(resource_dir: &Path, models: &Lexicons) -> Result<PrefixT
 }
 
 /// The parents of a word corpus's split: each row a word in its own situation, typed in the other layout too when paired.
+/// Training rows are mixed deterministically by hash so online AdaGrad epochs do not end on a single alphabetical tail.
 pub fn load_word_parents(directory: &Path, split: &str) -> Result<Vec<ParentWord>, String> {
     if !FITTING_SPLITS.contains(&split) && split != crate::prefix_words::FORMER_ACCEPTANCE_SPLIT {
         return Err("prefix-v2 may read only exposed train/development/calibration splits and a former acceptance split".to_owned());
     }
-    crate::prefix_words::read_split(directory, split)?
+    let mut parents: Vec<ParentWord> = crate::prefix_words::read_split(directory, split)?
         .into_iter()
         .enumerate()
         .map(|(index, row)| {
@@ -310,7 +313,16 @@ pub fn load_word_parents(directory: &Path, split: &str) -> Result<Vec<ParentWord
                 hard: row.hard || row.class.hard(row.group),
             })
         })
-        .collect()
+        .collect::<Result<_, String>>()?;
+    if split == TRAIN {
+        parents.sort_by_cached_key(|parent| {
+            (
+                crate::prefix_words::draw(&format!("{WORD_TRAIN_ORDER_NAMESPACE}:{}:{}:{}:{}", parent.family, parent.group, parent.original, parent.identifier)),
+                parent.identifier.clone(),
+            )
+        });
+    }
+    Ok(parents)
 }
 
 struct PrefixContext {
