@@ -54,6 +54,10 @@ pub const JOINED_PART_MIN_LETTERS: usize = 2;
 pub const JOINED_HEAD_KEPT_GROUP: i64 = 0;
 /// The head action logged when the head is not asked because the whole token's decision stands.
 pub const JOINED_HEAD_UNASKED_ACTION: &str = "unasked";
+/// The `ContextResult::decision_source` of an orthotactic-model conversion (`ContextPolicy::licensed`).
+pub const ORTHO_DECISION_SOURCE: &str = "ortho_model";
+/// The Russian layout group index in the engine's `[us, ru]` model pair.
+pub const RUSSIAN_LAYOUT_GROUP: i64 = 1;
 /// Why a token typed right after a layout picked by hand stays as typed up to its last joining sign.
 pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана вручную";
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;
@@ -94,6 +98,11 @@ pub const HOOK_SILENCE_MS: i64 = 10000;
 pub const INPUT_DELAY_REPORT_INTERVAL_SECONDS: f64 = 60.0;
 /// The mode of a plan made on the first letters of a word, before the word is over.
 pub const EARLY_PLAN_MODE: &str = "early";
+/// The mode of a boundary/action plan that rewrites unconverted late strokes left after an early switch.
+pub const LATE_STROKE_COMMIT_MODE: &str = "late_stroke_commit";
+/// Minimum `Convert` posterior from the prefix model to return an early-switched word back to its origin layout
+/// mid-word once the switched-to layout has zero lexicon completions (`early.rs`).
+pub const EARLY_RETURN_THRESHOLD: f64 = 0.90;
 /// The mode of a plan that replaces an abbreviation with its text (`engine/snippet.rs`): no correction, nothing to undo.
 pub const SNIPPET_PLAN_MODE: &str = "snippet";
 /// How long an Enter or Tab the hook keeps back waits behind the letters a correction types again for those letters to

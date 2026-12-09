@@ -2,6 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
+use crate::constants::{ORTHO_DECISION_SOURCE, RUSSIAN_LAYOUT_GROUP};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
 use ks_lang::detector::DecideOptions as DetectorOptions;
 use ks_lang::intent_model::CorrectionTrigger;
@@ -431,6 +432,14 @@ impl EngineCore {
             }
         }
         self.settle_early_switch(decided, strokes, source_group, origin, application, trigger, boundary_text)
+    }
+
+    /// Whether the last decision converted a Russian-layout token to Latin solely on orthotactic proof (`ortho_model`):
+    /// such an inline technical term (`кгыеоы` -> `rustjs`) in Russian prose must not be reverted back to Cyrillic
+    /// gibberish when the following word returns to Russian (`если`).
+    pub(super) fn is_ortho_inline_term(&self, source_group: i64) -> bool {
+        source_group == RUSSIAN_LAYOUT_GROUP
+            && self.context_result.as_ref().is_some_and(|result| result.decision_source == ORTHO_DECISION_SOURCE)
     }
 
     /// Every other layout when a "keep" rule of the user fits the word.

@@ -182,6 +182,14 @@ pub struct EngineCore {
     pub end_is_space: bool,
     pub early_switch_origin: Option<i64>,
     pub early_switch_at: Option<f64>,
+    /// Prefix length at which the current word's early switch ran; a mid-word early return waits for at least one
+    /// more stroke beyond it.
+    pub early_switch_length: usize,
+    /// Whether this word has already returned mid-word to its origin layout after an early switch (prevents ping-pong).
+    pub early_switch_returned: bool,
+    /// Earliest index in `strokes` that was typed in `early_switch_origin` on screen (`convert_late_stroke`) and has
+    /// not yet been rewritten into `source_group`.
+    pub late_stroke_dirty_from: Option<usize>,
     /// The text around the word being typed, as the field showed it at the first check of an early switch that found the
     /// word there: the text before and after a word stays while it is typed, so the later letters of the word read the
     /// field no more (`early_prefix_field`). The correction reads it again before it types.
@@ -396,6 +404,9 @@ impl EngineCore {
             end_is_space: false,
             early_switch_origin: None,
             early_switch_at: None,
+            early_switch_length: 0,
+            early_switch_returned: false,
+            late_stroke_dirty_from: None,
             early_field: None,
             engine_switch_at: None,
             engine_switch_group: None,

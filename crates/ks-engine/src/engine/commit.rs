@@ -3,6 +3,7 @@
 use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
 use super::*;
+use crate::constants::LATE_STROKE_COMMIT_MODE;
 use ks_lang::short_words::ISOLATED_SHORT_WORD_REASON;
 
 fn strokes_of(parts: &[&[Stroke]]) -> Strokes {
@@ -113,6 +114,7 @@ impl EngineCore {
         }
         self.symbol_strokes = Vec::new();
         let early_switch_origin = self.early_switch_origin;
+        let late_stroke_dirty = self.late_stroke_dirty_from.take();
         // The layout the user chose, as against an early switch the user undid: both keep the word's layout.
         let chosen_layout = self.flag("detection.respect_manual_layout", true)
             && self.manual_layout_group == Some(source_group)
@@ -368,6 +370,7 @@ impl EngineCore {
                     && signs.is_empty()
                     && boundary.character == " "
                     && !boundary.deferred
+                    && !self.is_ortho_inline_term(decided.source_group)
                     && let Some(baseline) = self.last_baseline.clone()
                 {
                     let field = self.context_result.as_ref().and_then(|result| result.field.clone());
@@ -608,6 +611,24 @@ impl EngineCore {
             self.learning_prompt_after = None;
             self.pending_trigger_keycode = i64::from(boundary.keycode);
         }
+        if let Some(dirty) = late_stroke_dirty
+            && self.pending.is_none()
+        {
+            // Late strokes typed in the old layout right after an early switch were never rewritten (dropped on
+            // boundary rollover or aborted by a queued boundary): rewrite the whole word now before the boundary
+            // or deferred Enter leaves mixed script on screen (`привtn` -> `привет`).
+            self.pending = Some(self.dirty_late_stroke_plan(
+                typed.clone(),
+                (!boundary.deferred).then(|| boundary.clone()),
+                source_group,
+                early_switch_origin,
+                dirty,
+                LATE_STROKE_COMMIT_MODE,
+                &application,
+            ));
+            self.learning_prompt_after = None;
+            self.pending_trigger_keycode = i64::from(boundary.keycode);
+        }
         if enabled
             && trigger_enabled
             && !excluded
@@ -635,6 +656,8 @@ impl EngineCore {
         self.insertion = None;
         self.source_group = -1;
         self.early_switch_undone = false;
+        self.early_switch_length = 0;
+        self.early_switch_returned = false;
         self.shared.update(Update {
             current_word: Some(String::new()),
             current_group: Some(i64::from(boundary.group)),

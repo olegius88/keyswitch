@@ -25,6 +25,8 @@
 //! differ without Hunspell and 53 with it (5 right that were wrong, 14 and 13 wrong that were right, the rest changing the
 //! sign on another reading); 2 are single letters (`D` -> `В`, `e` -> `у`, both right) and 50/51 are `?` -> `,` or `/` -> `.`
 //! on synthetic streams where an English word with `?` precedes an unrelated lowercase Russian word typed in the English layout.
+//! Written again on 09.12.2026, when mid-word early return was enabled after a dead switched-to prefix: 1 row differs in
+//! either mode (`djghjcs...` continued after early-switched `вшдгеу:` now returns early to Russian at key 5).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

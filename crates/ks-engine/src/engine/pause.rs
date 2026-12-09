@@ -2,8 +2,10 @@
 
 use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
-use super::{Stroke, EngineCore, EngineResult, CONTEXT_WAIT_SETTLE_MIN_SECONDS, STALE_PRESS_SECONDS, KeyEvent, ms, sorted_keycodes, text_for_group, Strokes, InsertionPoint, pystr, PlanRef, DetectionDecision, Arc, KeptWord, Update};
+use super::{Stroke, EngineCore, EngineResult, CONTEXT_WAIT_SETTLE_MIN_SECONDS, PAUSE_WORD_START_MAX_LETTERS, STALE_PRESS_SECONDS, KeyEvent, ms, sorted_keycodes, text_for_group, Strokes, InsertionPoint, pystr, PlanRef, DetectionDecision, Arc, KeptWord, Update};
+use ks_cast::To as _;
 use ks_context::context_policy::DecideOptions as PolicyOptions;
+use ks_lang::constants::{SYNTHETIC_FREQUENCY_DIVISOR, SYNTHETIC_FREQUENCY_FLOOR};
 use ks_lang::intent_model::CorrectionTrigger;
 
 fn characters_of(parts: &[&[Stroke]]) -> String {
@@ -207,6 +209,11 @@ impl EngineCore {
             trailing = Vec::new();
             segmentation_certain = true;
         }
+        if !trailing.is_empty() && segmentation_certain && self.pause_trailing_continues_target(&strokes, &trailing, source_group) {
+            // A pause mid-word right after a layout-letter key (`gtht[` = `перех…`) must not strand that key as
+            // literal punctuation (`пере[`) when the whole reading continues more frequent words in the target layout.
+            strokes.append(&mut trailing);
+        }
         let mut signs: Strokes = Vec::new();
         if trailing.is_empty() && segmentation_certain && !self.insertion.as_ref().is_some_and(InsertionPoint::inside_word) {
             // Letters at the end that are signs in the other layout are split off and replayed, as at a
@@ -276,7 +283,7 @@ impl EngineCore {
         let inside_word = self.insertion.as_ref().is_some_and(InsertionPoint::inside_word);
         let target = alternatives.first().map_or(source_group, |entry| entry.0);
         let alternative = alternatives.iter().find(|entry| entry.0 == target).map_or("", |entry| entry.1.as_str()).to_owned();
-        if trailing.is_empty() && head == 0 && !inside_word && self.word_begun(&original, source_group, &alternative, target, &application)? {
+        if self.late_stroke_dirty_from.is_none() && trailing.is_empty() && head == 0 && !inside_word && self.word_begun(&original, source_group, &alternative, target, &application)? {
             // A pause in the middle of a word is a pause to think: the word is decided at its boundary.
             technical_event!(self.shared, "pause_correction_skipped", "reason": "word_begun", "idle_ms": idle_ms, "word_characters": pystr::len(&original));
             return Ok(());
@@ -358,6 +365,13 @@ impl EngineCore {
             literal_head: &literal_head,
         })?;
         if !decision.should_convert {
+            if let Some(dirty) = self.late_stroke_dirty_from.take() {
+                let plan = self.dirty_late_stroke_plan(
+                    typed, None, source_group, self.early_switch_origin, dirty, "late_stroke", &application,
+                );
+                self.execute_correction(plan, None);
+                return Ok(());
+            }
             if !self.mention_head(&application).is_empty() {
                 technical_event!(
                     self.shared, "mention_head_kept", "reason": "word_kept", "shown": false,
@@ -430,6 +444,7 @@ impl EngineCore {
                 && head == 0
                 && signs.is_empty()
                 && mention.is_empty()
+                && !self.is_ortho_inline_term(decision.source_group)
             {
                 // Asked again if the next word goes back the other way (provisional_after_pause).
                 let field = self.context_result.as_ref().and_then(|result| result.field.clone());
@@ -443,10 +458,42 @@ impl EngineCore {
         self.insertion = None;
         self.source_group = -1;
         self.early_switch_undone = false;
+        self.early_switch_length = 0;
+        self.early_switch_returned = false;
+        self.late_stroke_dirty_from = None;
         self.reset_pause_correction();
         self.shared.update(Update { current_word: Some(String::new()), ..Update::default() });
         self.execute_correction(plan, None);
         Ok(())
+    }
+
+    /// Whether a layout-letter tail split off by `completed_word` at a pause continues a real word in the target
+    /// layout (`gtht[` = `перех…`) when the stem is unknown as typed and is not itself a standalone base-lexicon
+    /// word more frequent than the continuation (`dct,` = `все,`, `ghbdtn,` = `привет,`).
+    fn pause_trailing_continues_target(&self, strokes: &[Stroke], trailing: &[Stroke], source_group: i64) -> bool {
+        if strokes.len() < PAUSE_WORD_START_MAX_LETTERS {
+            return false;
+        }
+        let source_stem = text_for_group(strokes, source_group);
+        if self.model(source_group).score(&source_stem).known {
+            return false;
+        }
+        let target = self.other_groups(source_group)[0];
+        let Some(index) = self.prefix_indexes.get(target.to::<usize>()) else {
+            return false;
+        };
+        let whole: Strokes = strokes.iter().chain(trailing.iter()).cloned().collect();
+        let target_stem = text_for_group(strokes, target);
+        let whole_target = pystr::casefold(&text_for_group(&whole, target));
+        let continued = index.completions(&whole_target);
+        if continued.completions == 0 {
+            return false;
+        }
+        let target_lexicon = &*self.model(target).frequencies;
+        let synthetic = target_lexicon.max_value().unwrap_or(0).div_euclid(SYNTHETIC_FREQUENCY_DIVISOR).max(SYNTHETIC_FREQUENCY_FLOOR);
+        let stem_frequency = self.model(target).score(&target_stem).frequency;
+        let real_stem_frequency = if stem_frequency == synthetic { 0 } else { stem_frequency };
+        continued.maximum_frequency > real_stem_frequency
     }
 
     /// Forget presses whose release was never delivered (focus changes).

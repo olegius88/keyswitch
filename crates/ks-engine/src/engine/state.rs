@@ -190,6 +190,9 @@ impl EngineCore {
         self.source_group = -1;
         self.early_switch_origin = None;
         self.early_switch_at = None;
+        self.early_switch_length = 0;
+        self.early_switch_returned = false;
+        self.late_stroke_dirty_from = None;
         self.reset_pause_correction();
         self.pending = None;
         self.learning_prompt_after = None;

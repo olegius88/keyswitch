@@ -344,11 +344,16 @@ impl EngineCore {
             }
             if !self.strokes.is_empty() {
                 self.strokes.pop();
+                if self.late_stroke_dirty_from.is_some_and(|from| from >= self.strokes.len()) {
+                    self.late_stroke_dirty_from = None;
+                }
                 if self.strokes.is_empty() {
                     self.source_group = -1;
                     self.reset_pause_correction();
                     self.early_switch_origin = None;
                     self.early_switch_at = None;
+                    self.early_switch_length = 0;
+                    self.early_switch_returned = false;
                     if self.manual_layout_word {
                         // The reading a hotkey gave the word went with its last letter: what is typed now is another word.
                         self.manual_layout_group = None;
@@ -362,6 +367,15 @@ impl EngineCore {
                     // erased letter had never gone (seen 02.10.2026). The next
                     // letter arms the timer again, as it does for a reopened word.
                     self.reset_pause_correction();
+                    if let Some(dirty) = self.late_stroke_dirty_from {
+                        // Earlier late strokes after an early switch are still in the old layout on screen: keep a
+                        // rewrite pending so releasing BackSpace fixes the remaining prefix.
+                        let application = self.backend.active_application();
+                        self.pending = Some(self.dirty_late_stroke_plan(
+                            self.strokes.clone(), None, self.source_group, self.early_switch_origin, dirty, "late_stroke", &application,
+                        ));
+                        self.pending_trigger_keycode = i64::from(event.keycode);
+                    }
                 }
                 self.shared.update(Update { current_word: Some(text_for_group(&self.strokes, self.source_group)), ..Update::default() });
             } else if !self.symbol_strokes.is_empty() {

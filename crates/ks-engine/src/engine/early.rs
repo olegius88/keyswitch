@@ -2,7 +2,9 @@
 
 use super::logging::technical_event;
 use super::*;
+use crate::constants::EARLY_RETURN_THRESHOLD;
 use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
+use ks_context::context_model::{ACTIONS, ContextAction};
 use ks_context::context_policy::{caret_lag, typed_short_of};
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
@@ -64,10 +66,14 @@ impl EngineCore {
         if !self.flag("detection.early_switch", true) || !self.flag("enabled", true) || self.caret_unknown() {
             return Ok(());
         }
-        if self.early_switch_origin.is_some()
+        if self.early_switch_returned
             || self.pending.is_some()
             || self.field_wait.as_ref().is_some_and(|wait| matches!(wait.plan.mode, "early"))
         {
+            return Ok(());
+        }
+        let returning_to = self.early_switch_origin;
+        if returning_to.is_some() && self.strokes.len() <= self.early_switch_length {
             return Ok(());
         }
         let policy = self.early_switch_policy();
@@ -90,6 +96,10 @@ impl EngineCore {
             let texts: Vec<(i64, &str)> = alternatives.iter().map(|(group, text)| (*group, text.as_str())).collect();
             early_switch_decision(&indexes, &scorers, &original, &texts, source_group, &baseline_policy)
         };
+        let returning = returning_to == Some(decision.target_group);
+        if returning_to.is_some() && (!returning || decision.target_evidence.is_none()) {
+            return Ok(());
+        }
         let application = self.backend.active_application();
         let mut excluded = self.application_excluded(&application);
         let mut field: Option<FieldContext> = None;
@@ -105,7 +115,7 @@ impl EngineCore {
             decision.should_switch = false;
             protection.clone_into(&mut decision.reason);
         } else if !excluded {
-            (decision, confidence) = self.decide_prefix(decision, field.as_ref())?;
+            (decision, confidence) = self.decide_prefix_for(decision, field.as_ref(), returning)?;
         }
         if strokes.len() == effective_min || decision.should_switch {
             self.log_early_switch(&decision, &policy, &application, excluded);
@@ -243,6 +253,12 @@ impl EngineCore {
     }
 
     pub fn decide_prefix(&self, baseline: EarlySwitchDecision, field: Option<&FieldContext>) -> EngineResult<(EarlySwitchDecision, f64)> {
+        self.decide_prefix_for(baseline, field, false)
+    }
+
+    fn decide_prefix_for(&self, baseline: EarlySwitchDecision, field: Option<&FieldContext>, returning: bool) -> EngineResult<(EarlySwitchDecision, f64)> {
+        const CONVERT_INDEX: usize = 1;
+        const _: () = assert!(matches!(ACTIONS[CONVERT_INDEX], ContextAction::Convert));
         let mode = self.text_setting("detection.context_policy", "assist");
         if !self.flag("detection.context_aware", true) || (mode != "assist" && mode != "shadow") {
             return Ok((baseline, EARLY_SWITCH_CONFIDENCE));
@@ -279,9 +295,13 @@ impl EngineCore {
         };
         let readers = PrefixReaders { ortho: self.context_policy.ortho.as_deref(), terms: terms.as_deref(), typed_terms: None };
         let prediction = model.predict_with_evidence(&item, [&sides[0], &sides[1]], readers, [baseline.source_evidence, baseline.target_evidence])?;
-        let action = prediction.action.as_str();
+        let convert_probability = prediction.probabilities[CONVERT_INDEX];
+        let convert = prediction.action == ContextAction::Convert || (returning && convert_probability >= EARLY_RETURN_THRESHOLD);
+        let action = if convert { "convert" } else { prediction.action.as_str() };
+        let threshold = if returning { EARLY_RETURN_THRESHOLD } else { model.threshold_for_length(baseline.source_group, length) };
+        let score = if convert { convert_probability } else { prediction.probability };
         technical_event!(
-            self.shared, "prefix_decision", "action": action, "score": logged(prediction.probability), "threshold": logged(model.threshold_for_length(baseline.source_group, length)),
+            self.shared, "prefix_decision", "action": action, "score": logged(score), "threshold": logged(threshold),
             "model_version": prediction.model_version, "mode": mode, "baseline_convert": baseline.should_switch,
             "policy_applied": mode == "assist", "decision_source": if mode == "assist" { "prefix_model" } else { "prefix_index" },
             "final_action": if mode == "assist" { action } else if baseline.should_switch { "convert" } else { "wait" },
@@ -293,7 +313,7 @@ impl EngineCore {
             return Ok((baseline, EARLY_SWITCH_CONFIDENCE));
         }
         let reason = format!("префиксная модель: {action}");
-        Ok((EarlySwitchDecision { should_switch: action == "convert", reason, ..baseline }, prediction.probability))
+        Ok((EarlySwitchDecision { should_switch: convert, reason, ..baseline }, score))
     }
 
     /// The term lists a prefix model of schema four reads: the identifier lexicon, the protected tokens and the term table,
@@ -344,7 +364,8 @@ impl EngineCore {
                 source_evidence: None,
                 target_evidence: None,
             };
-            let (decision, decided) = self.decide_prefix(scheduled, Some(&field))?;
+            let returning = self.early_switch_origin == Some(plan.target_group);
+            let (decision, decided) = self.decide_prefix_for(scheduled, Some(&field), returning)?;
             if !decision.should_switch {
                 return Ok(None);
             }
@@ -393,6 +414,8 @@ impl EngineCore {
             group: target_group.to::<i32>(),
             ..(**event).clone()
         });
+        let dirty_index = self.strokes.len();
+        self.late_stroke_dirty_from = Some(self.late_stroke_dirty_from.map_or(dirty_index, |from| from.min(dirty_index)));
         let mut strokes = self.strokes.clone();
         strokes.push(converted.clone());
         let original = format!("{}{}", text_for_group(&self.strokes, target_group), event.character);
@@ -408,6 +431,23 @@ impl EngineCore {
             "source_group": event.group, "target_group": target_group, "delay_ms": delay_ms,
         );
         converted
+    }
+
+    /// Rewrites `strokes` into `source_group` when late strokes after an early switch are still shown in `origin` on
+    /// screen starting at `dirty_from` (after BackSpace, a Pause, or a boundary whose `commit_word` kept the word).
+    pub(crate) fn dirty_late_stroke_plan(
+        &self, strokes: Strokes, boundary: Option<Stroke>, source_group: i64, origin: Option<i64>, dirty_from: usize, mode: &'static str, application: &str,
+    ) -> PlanRef {
+        let split = dirty_from.min(strokes.len());
+        let shown_origin = origin.unwrap_or(source_group);
+        let mut original = text_for_group(&strokes[..split], source_group);
+        original.push_str(&text_for_group(&strokes[split..], shown_origin));
+        let replacement = text_for_group(&strokes, source_group);
+        Arc::new(CorrectionPlan {
+            automatic: true,
+            mode,
+            ..CorrectionPlan::new(strokes, boundary, source_group, source_group, original, replacement, self.early_switch_confidence, application)
+        })
     }
 
     /// Remember that the engine itself just switched the layout.

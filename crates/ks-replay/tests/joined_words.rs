@@ -514,6 +514,16 @@ fn early_switch_settles_trailing_layout_letter_and_hyphenated_pause() {
     bundle.give_back(session);
 
     // 4. A false early switch inside a Russian hyphenated word followed by Pause: the whole token reverts, not its tail.
+    // (`rfrj-nj` has 4 letters before `-` so no 5th letter triggers mid-word early return before the hyphen.)
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.prefix_model = Some(always_early());
+    keys(&mut session, "rfrj-nj");
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "како-то");
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
     let mut session = bundle.session("firefox", 1, Vec::new());
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
     session.core.prefix_model = Some(always_early());
@@ -536,6 +546,23 @@ fn early_switch_settles_trailing_layout_letter_and_hyphenated_pause() {
     // 6. A false early switch before literal trailing punctuation (`-`, `!`) settles the stem on Space and on Pause
     // while keeping the trailing sign; a true early switch before `!` on Pause stays switched; and a false early switch
     // ending in a trailing layout-letter key (`ю` = `.`) also settles whole on Pause.
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.prefix_model = Some(always_early());
+    keys(&mut session, "vtuf- ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "мега- ");
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.prefix_model = Some(always_early());
+    keys(&mut session, "vtuf!");
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "мега!");
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
     let mut session = bundle.session("firefox", 1, Vec::new());
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
     session.core.prefix_model = Some(always_early());
@@ -572,6 +599,309 @@ fn early_switch_settles_trailing_layout_letter_and_hyphenated_pause() {
     assert_eq!(session.backend.text().iter().collect::<String>(), "я вижу иудею");
     assert_eq!(session.backend.group(), 1);
     bundle.give_back(session);
+
+    bundle.clean();
+}
+
+/// Pausing mid-word after a layout-letter key (`gtht[` = `перех…`) must not strand `[` as literal punctuation (`пере[`),
+/// while genuine trailing punctuation on Pause (`ghbdtn,`, `dct,`, `hello.`) still splits cleanly; and an orthotactic
+/// inline Latin term (`кгыеоы` -> `rustjs`) in Russian prose stays Latin when the next word returns to Russian (`если`).
+#[test]
+fn pause_mid_word_layout_letter_and_ortho_inline_term_revisit() {
+    let mut bundle = Bundle::load(None);
+    let no_early = |session: &mut Session| {
+        session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+        session.core.settings.write(ks_config::constants::DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    };
+
+    // 1. Mid-word pause on `gtht[` (`перех…`) keeps `[` as Russian `х` instead of stranding `пере[`.
+    let mut session = bundle.session("firefox", 0, Vec::new());
+    no_early(&mut session);
+    keys(&mut session, "gtht[");
+    session.idle(1.0);
+    let mid: String = session.backend.text().iter().collect();
+    assert_ne!(mid, "пере[", "layout-letter `[` must not be stranded as literal punctuation");
+    keys(&mut session, "dfnf ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "перехвата ");
+    bundle.give_back(session);
+
+    // Without prefix indexes (e.g. context-only replay engines), mid-word pause falls back safely instead of panicking.
+    let mut session = bundle.session("firefox", 0, Vec::new());
+    no_early(&mut session);
+    session.core.prefix_indexes.clear();
+    keys(&mut session, "gtht[");
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "пере[");
+    bundle.give_back(session);
+
+    // 2. Genuine trailing punctuation on Pause still splits: short stem (`n,`), zero target continuations (`ghbdtn,`),
+    // target stem more frequent than continuations (`dct,`), and known source stem (`hello.`).
+    for (group, seq, expected) in [
+        (0, "n,", "n,"),
+        (0, "ghbdtn,", "привет,"),
+        (0, "dct,", "все,"),
+        (0, "hello.", "hello."),
+    ] {
+        let mut session = bundle.session("firefox", group, Vec::new());
+        no_early(&mut session);
+        keys(&mut session, seq);
+        session.idle(1.0);
+        assert_eq!(session.backend.text().iter().collect::<String>(), expected, "{seq}");
+        bundle.give_back(session);
+    }
+
+    // 3. An orthotactic Russian->English inline technical term (`rustjs`) converted on Space or on Pause is not
+    // reverted back to Cyrillic gibberish when the following Russian word (`если`) converts back to Russian.
+    let mut session = bundle.session("Code", 1, Vec::new());
+    no_early(&mut session);
+    keys(&mut session, "ghjtrn yf rustjs tckb ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на rustjs если ");
+    bundle.give_back(session);
+
+    let mut session = bundle.session("Code", 1, Vec::new());
+    no_early(&mut session);
+    keys(&mut session, "ghjtrn yf rustjs");
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на rustjs");
+    keys(&mut session, " tckb ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на rustjs если ");
+    bundle.give_back(session);
+
+    bundle.clean();
+}
+
+/// Late strokes arriving in the old layout right after an early switch (`ghbd` -> `прив`, then `t`/`n` in English)
+/// must never leave mixed script (`привtn`) on screen across Enter rollover, queued Space aborts, BackSpace, or Pause.
+#[test]
+fn early_switch_late_stroke_never_leaves_mixed_script() {
+    let mut bundle = Bundle::load(None);
+    let key_in = |english: char, group: i32, pressed: bool| {
+        let key = KEYS.iter().find(|key| key.characters[0] == english).expect("a key of the US layout");
+        let strings = key.strings();
+        KeyEvent {
+            pressed,
+            keycode: key.keycode,
+            key_name: english.to_string(),
+            character: strings[usize::try_from(group).expect("a layout of the two")].clone(),
+            characters: strings,
+            group,
+            state: if key.shift { SHIFT_MASK } else { 0 },
+            ..KeyEvent::default()
+        }
+    };
+    let send_in_group = |session: &mut Session, english: char, group: i32, pressed: bool| {
+        let event = key_in(english, group, pressed);
+        if pressed {
+            session.backend.type_key(&event);
+        }
+        session.handle(event);
+    };
+
+    // 1. Telegram Enter rollover: `ghbd` early-switches to `прив`, then `t` and `n` arrive with stale group 0
+    // (`привtn` on screen) and deferred Enter arrives while `t` and `n` are still held down.
+    let mut session = bundle.session("Telegram", 0, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
+    keys(&mut session, "ghbd");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "прив");
+    assert_eq!(session.backend.group(), 1);
+    send_in_group(&mut session, 't', 0, true);
+    send_in_group(&mut session, 'n', 0, true);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "привtn");
+    let enter = KeyEvent {
+        pressed: true,
+        keycode: 36,
+        key_name: "Return".to_owned(),
+        character: "\n".to_owned(),
+        characters: vec!["\n".to_owned(), "\n".to_owned()],
+        group: 1,
+        deferred: true,
+        ..KeyEvent::default()
+    };
+    session.backend.watch_enter(enter.clone());
+    session.handle(enter.clone());
+    send_in_group(&mut session, 't', 0, false);
+    send_in_group(&mut session, 'n', 0, false);
+    session.handle(KeyEvent { pressed: false, deferred: false, ..enter });
+    assert_eq!(session.backend.stop_watching_enter().as_deref(), Some("привет"));
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
+    // 2. Queued Space aborts mid-word `late_stroke` with `unsafe_input_after_word`: `commit_word` still rewrites
+    // `"привtn "` to `"привет "` instead of leaving mixed script behind.
+    let mut session = bundle.session("Telegram", 0, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
+    keys(&mut session, "ghbd");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "прив");
+    send_in_group(&mut session, 't', 0, true);
+    send_in_group(&mut session, 'n', 0, true);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "привtn");
+    let space_down = key_in(' ', 1, true);
+    let space_up = key_in(' ', 1, false);
+    session.core.shared.enqueue(space_down.clone());
+    session.core.shared.enqueue(space_up);
+    send_in_group(&mut session, 't', 0, false);
+    send_in_group(&mut session, 'n', 0, false);
+    // `late_stroke` aborted because Space was already queued; now deliver that Space as the user typed it.
+    session.backend.type_key(&space_down);
+    while let Some(ks_engine::engine::QueueItem::Key(item)) = session.core.shared.get_nowait() {
+        session.handle((*item).clone());
+    }
+    assert_eq!(session.backend.text().iter().collect::<String>(), "привет ");
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
+    // 3. BackSpace after two late strokes (`привtn` -> BackSpace -> `привt`) keeps `late_stroke` armed and fixes
+    // `привt` -> `приве` on release; erasing the only late stroke (`привt` -> BackSpace -> `прив`) clears dirty state.
+    let mut session = bundle.session("Telegram", 0, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
+    keys(&mut session, "ghbd");
+    send_in_group(&mut session, 't', 0, true);
+    send_in_group(&mut session, 'n', 0, true);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "привtn");
+    let bs_down = KeyEvent {
+        pressed: true,
+        keycode: 22,
+        key_name: "BackSpace".to_owned(),
+        characters: vec![String::new(), String::new()],
+        group: 1,
+        ..KeyEvent::default()
+    };
+    let bs_up = KeyEvent { pressed: false, ..bs_down.clone() };
+    session.backend.type_key(&bs_down);
+    session.handle(bs_down.clone());
+    assert_eq!(session.core.late_stroke_dirty_from, Some(4));
+    send_in_group(&mut session, 't', 0, false);
+    send_in_group(&mut session, 'n', 0, false);
+    session.handle(bs_up.clone());
+    assert_eq!(session.backend.text().iter().collect::<String>(), "приве");
+    assert_eq!(session.core.late_stroke_dirty_from, None);
+    bundle.give_back(session);
+
+    let mut session = bundle.session("Telegram", 0, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
+    keys(&mut session, "ghbd");
+    send_in_group(&mut session, 't', 0, true);
+    session.backend.type_key(&bs_down);
+    session.handle(bs_down);
+    assert_eq!(session.core.late_stroke_dirty_from, None);
+    send_in_group(&mut session, 't', 0, false);
+    session.handle(bs_up);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "прив");
+    bundle.give_back(session);
+
+    // 4. Pause after an aborted `late_stroke` still rewrites `привt` -> `приве` instead of skipping as `word_begun`.
+    let mut session = bundle.session("Telegram", 0, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
+    keys(&mut session, "ghbd");
+    send_in_group(&mut session, 't', 0, true);
+    session.core.pending = None;
+    send_in_group(&mut session, 't', 0, false);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "привt");
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "приве");
+    assert_eq!(session.core.late_stroke_dirty_from, None);
+    bundle.give_back(session);
+
+    bundle.clean();
+}
+
+/// A false early switch must return to its origin layout mid-word as soon as the switched-to prefix dies and the
+/// prefix model favors the origin layout, without ping-ponging back or falsely returning true early switches.
+#[test]
+fn false_early_switch_returns_mid_word_without_ping_pong() {
+    let mut bundle = Bundle::load(None);
+    let constant_prefix = |convert_weight: f64| {
+        let model = ks_context::prefix_model::PrefixModel {
+            weights: ks_context::flat_table::WeightTable::from_entries(vec![("bias", [0.0, convert_weight, 0.0, 0.0])]),
+            version: "prefix-v2-000000000000".to_owned(),
+            conversion_threshold: 0.99,
+        };
+        Arc::new(ks_context::VersionedPrefixModel {
+            model,
+            feature_version: 2,
+            thresholds: None,
+            lexicon: None,
+            minimum_characters: None,
+            length_thresholds: None,
+        })
+    };
+
+    // 1. After a false early switch on `англ` -> `fyuk`, typing the 5th letter `и` immediately returns the word
+    // mid-word to `англи` in Russian under the shipped prefix model, and the rest of `английская` never ping-pongs.
+    let mut session = bundle.session("Telegram", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    let shipped = session.core.prefix_model.clone();
+    session.core.prefix_model = Some(constant_prefix(9.0));
+    keys(&mut session, "fyuk");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "fyuk");
+    assert_eq!(session.backend.group(), 0);
+    assert_eq!(session.core.early_switch_origin, Some(1));
+    assert_eq!(session.core.early_switch_length, 4);
+
+    // BackSpace down to 3 and retyping to length 4 (`<= early_switch_length`) must not return yet.
+    let bs = KeyEvent {
+        pressed: true,
+        keycode: 22,
+        key_name: "BackSpace".to_owned(),
+        characters: vec![String::new(), String::new()],
+        group: 0,
+        ..KeyEvent::default()
+    };
+    session.tap(bs);
+    session.core.prefix_model = shipped;
+    press(&mut session, 'k');
+    assert_eq!(session.backend.text().iter().collect::<String>(), "fyuk");
+    assert_eq!(session.backend.group(), 0);
+
+    // The 5th letter (`и` = `b`) proves English dead (`fyukb` = 0 completions) and Russian alive (`англи`):
+    // returns immediately mid-word, BEFORE Space!
+    press(&mut session, 'b');
+    assert_eq!(session.backend.text().iter().collect::<String>(), "англи");
+    assert_eq!(session.backend.group(), 1);
+    assert!(session.core.early_switch_returned);
+    assert_eq!(session.core.early_switch_origin, None);
+
+    // Finishing the word never ping-pongs back to English even if the prefix model would convert.
+    session.core.prefix_model = Some(constant_prefix(9.0));
+    keys(&mut session, "qcrfz ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "английская ");
+    assert_eq!(session.backend.group(), 1);
+    assert!(!session.core.early_switch_returned);
+    bundle.give_back(session);
+
+    // 2. Typo mid-word return (`EARLY_RETURN_THRESHOLD = 0.90`): when the prefix model's `Convert` posterior is
+    // ~0.95 (below the strict 0.99 forward threshold, so `Wait` for forward switches, but >= 0.90 for returning
+    // after the switched-to prefix has zero completions), the false early switch returns mid-word immediately.
+    // `exp(4.0) / (exp(4.0) + 3) ≈ 0.948`.
+    let mut session = bundle.session("Telegram", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.prefix_model = Some(constant_prefix(9.0));
+    keys(&mut session, "fuku");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "fuku");
+    assert_eq!(session.backend.group(), 0);
+    session.core.prefix_model = Some(constant_prefix(4.0));
+    press(&mut session, 'b');
+    assert_eq!(session.backend.text().iter().collect::<String>(), "аглги");
+    assert_eq!(session.backend.group(), 1);
+    assert!(session.core.early_switch_returned);
+    bundle.give_back(session);
+
+    // 3. True early switches — including English compound (`keyswitch` -> `keysw` has 0 English completions!) and
+    // Russian typo (`привте` -> `привт` has 0 Russian completions!) — must NOT falsely return mid-word.
+    for (group, seq, expected, final_group) in [
+        (0, "ghbdtn ", "привет ", 1),
+        (1, "hello ", "hello ", 0),
+        (1, "keyswitch ", "keyswitch ", 0),
+        (0, "ghbdnt ", "привте ", 1),
+        (1, "mongo-cthdbcf ", "mongo-сервиса ", 1),
+    ] {
+        let mut session = bundle.session("Telegram", group, Vec::new());
+        session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+        keys(&mut session, seq);
+        assert_eq!(session.backend.text().iter().collect::<String>(), expected, "{seq}");
+        assert_eq!(session.backend.group(), final_group, "{seq}");
+        bundle.give_back(session);
+    }
 
     bundle.clean();
 }

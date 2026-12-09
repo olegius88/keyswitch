@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::shared::QueueItem;
 use super::*;
-use crate::constants::SNIPPET_PLAN_MODE;
+use crate::constants::{LATE_STROKE_COMMIT_MODE, SNIPPET_PLAN_MODE};
 use ks_backend::{BackendError, Injection, TextExpansion};
 use ks_context::context_policy::{caret_lag, ends_with_typed, typed_short_of};
 use ks_context::input_context::CONTEXT_TTL;
@@ -428,7 +428,7 @@ impl EngineCore {
         if i64::from(event.keycode) == self.pending_trigger_keycode && !event.pressed {
             self.pending_trigger_keycode = -1;
         }
-        let early_rollover = self.pending.as_ref().is_some_and(|plan| matches!(plan.mode, "early"))
+        let early_rollover = self.pending.as_ref().is_some_and(|plan| matches!(plan.mode, "early" | "late_stroke"))
             && self.backend.allows_pressed_letters_during_early_switch();
         if self.pending_trigger_keycode != -1 || !self.modifier_keycodes.is_empty() || (!self.pressed.is_empty() && !early_rollover) {
             return Ok(());
@@ -759,7 +759,7 @@ impl EngineCore {
             self.personal.add(&word);
             technical_event!(self.shared, "personal_word_added", "reason": "correction_undone", "letters": pystr::len(&word));
         }
-        if plan.typed_after == 0 && matches!(plan.mode, "mention_shown" | "mention_hidden" | "early" | "late_stroke" | "early_undo") {
+        if plan.typed_after == 0 && matches!(plan.mode, "mention_shown" | "mention_hidden" | "early" | "late_stroke" | LATE_STROKE_COMMIT_MODE | "early_undo") {
             // These change letters already typed after the last correction's text, and no correction is remembered for
             // them: the keys typed since no longer say what stands there. Their number stays, and so does the count of
             // characters after a typo correction.
@@ -771,12 +771,31 @@ impl EngineCore {
             self.shared.update(Update { current_group: Some(plan.target_group), last_error: Some(String::new()), ..Update::default() });
             return true;
         }
+        self.late_stroke_dirty_from = None;
+        if plan.mode == LATE_STROKE_COMMIT_MODE {
+            self.shared.update(Update {
+                current_group: Some(plan.target_group),
+                last_error: Some(String::new()),
+                ..Update::default()
+            });
+            return true;
+        }
         if plan.mode == "early" || plan.mode == "late_stroke" {
             // The prefix is finished later; only then does it become a
             // correction that can be undone or listed in the history.
             if plan.mode == "early" {
-                self.early_switch_origin = Some(plan.source_group);
-                self.early_switch_at = Some(self.monotonic());
+                if self.early_switch_origin == Some(plan.target_group) {
+                    // Returned mid-word to the layout the user began in: the word is back in its origin layout
+                    // and must not ping-pong back again before its boundary.
+                    self.early_switch_origin = None;
+                    self.early_switch_at = None;
+                    self.early_switch_length = 0;
+                    self.early_switch_returned = true;
+                } else {
+                    self.early_switch_origin = Some(plan.source_group);
+                    self.early_switch_at = Some(self.monotonic());
+                    self.early_switch_length = plan.strokes.len();
+                }
                 self.early_switch_confidence = plan.confidence;
             }
             self.source_group = plan.target_group;
@@ -791,6 +810,8 @@ impl EngineCore {
         if plan.mode == "early_undo" {
             self.early_switch_origin = None;
             self.early_switch_at = None;
+            self.early_switch_length = 0;
+            self.early_switch_returned = false;
             self.source_group = plan.target_group;
             self.early_switch_undone = true;
             self.manual_layout_group = self.flag("detection.respect_manual_layout", true).then_some(plan.target_group);

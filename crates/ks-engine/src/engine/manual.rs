@@ -55,6 +55,9 @@ impl EngineCore {
             self.mention_shown = None;
             self.early_switch_origin = None;
             self.early_switch_at = None;
+            self.early_switch_length = 0;
+            self.early_switch_returned = false;
+            self.late_stroke_dirty_from = None;
         } else if !self.symbol_strokes.is_empty() {
             strokes = self.symbol_strokes.clone();
             source_group = i64::from(self.symbol_strokes.last().expect("not empty").group);
@@ -163,6 +166,9 @@ impl EngineCore {
         self.symbol_strokes = Vec::new();
         self.source_group = -1;
         self.early_switch_undone = false;
+        self.early_switch_length = 0;
+        self.early_switch_returned = false;
+        self.late_stroke_dirty_from = None;
         self.last_committed_stale = true;
         self.reset_pause_correction();
     }

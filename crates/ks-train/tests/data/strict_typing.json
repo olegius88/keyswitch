@@ -94,7 +94,7 @@
      "literal_compares": 3
     },
     "src/engine/early.rs": {
-     "literal_compares": 14,
+     "literal_compares": 13,
      "string_key_index": 1,
      "value_tokens": 3
     },
@@ -143,7 +143,7 @@
      "expect_roots": 1
     }
    },
-   "literal_compares": 92,
+   "literal_compares": 91,
    "string_key_index": 1,
    "value_tokens": 119
   },
