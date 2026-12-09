@@ -1,11 +1,11 @@
 {
  "schema_version": 1,
- "data_revision": "prefix-words-v3-cycle-v94",
+ "data_revision": "prefix-words-v3-cycle-v95",
  "corpus": "model/prefix_v3",
  "runtime_feature_version": 5,
  "prefix_lexicon": "held",
  "maximum_prefix_length": 12,
- "epochs": 15,
+ "epochs": 20,
  "early_stop_patience": 8,
  "learning_rate": 0.015,
  "importance_normalization": "mean_one",
@@ -16,6 +16,7 @@
  "convert_from_characters": 3,
  "minimum_prefix_characters": 3,
  "per_length_thresholds": true,
+ "calibration_false_words_of_floor": true,
  "wait_on_known_terms": false,
  "support": "engine",
  "closed_term_families_per_mille": 500,
@@ -26,10 +27,14 @@
  "minimum_words_per_direction": 3000,
  "minimum_hard_words_per_direction": 1000,
  "thresholds": [
-  0.985,
   0.99,
+  0.992,
+  0.994,
   0.995,
+  0.996,
+  0.997,
   0.998,
+  0.9985,
   0.999,
   0.9995,
   0.9998,
@@ -40,6 +45,6 @@
   1.0
  ],
  "minimum_early_recall": 0.7,
- "scope": "Candidate development and calibration on the word corpus model/prefix_v3 (schema three, Cyrillic and Latin terms with frequent cross-layout readings excluded symmetrically, drawn under fresh v94 namespace): words of the base corpus's training split and of the CC0 Tatoeba snapshot typed in the other layout and as meant, and real tokens typed as meant, each in three of four situations. No test and no acceptance word is read. Training rows are deterministically hash-ordered before online AdaGrad epochs. The epoch is chosen on development alone: monotone per-length thresholds ([<=2, 3, >=4], floor 0.985) per direction from three characters up at which no development sequence typed as meant converts in either profile, the lowest mean switch key of the two directions added among epochs not worse than prefix-v2-bf3dc28f8567 at 0.985 in either direction. Calibration is read once, for the chosen epoch: each length bucket's threshold in each direction is the first of the grid, not below its development threshold or longer-bucket threshold, at which no calibration sequence typed as meant converts in either profile and at least the floor of those typed in the other layout convert before their end. Promotion requires the sealed holdout test and developer-chat test.",
- "training_revision": "v94: schema five from three characters (explicit completion-count buckets, attested Latin and Cyrillic term frequency tiers, top-completion frequency and margin, per-length monotone thresholds from 0.985 per direction), deterministic hash-mixed training order for AdaGrad epochs, symmetric cross-layout frequent-reading filtering on term candidates, unattested_code_only=false, half of training families without the term lists, no wait label on known terms, epoch chosen by mean switch key on development with prefix-v2-bf3dc28f8567 as floor and calibration read once"
+ "scope": "Candidate development and calibration on the word corpus model/prefix_v3 (schema three, Cyrillic and Latin terms with frequent cross-layout readings excluded symmetrically, drawn under fresh v95 namespace): words of the base corpus's training split and of the CC0 Tatoeba snapshot typed in the other layout and as meant, and real tokens typed as meant, each in three of four situations. No test and no acceptance word is read. Training rows are deterministically hash-ordered before online AdaGrad epochs. The epoch is chosen on development alone: monotone per-length thresholds ([<=2, 3, >=4], fine grid from 0.99) per direction from three characters up at which no development sequence typed as meant converts in either profile, the lowest mean switch key of the two directions added among epochs not worse than prefix-v2-bf3dc28f8567 at 0.985 in either direction. Calibration is read once, for the chosen epoch: each length bucket's threshold in each direction is the first of the grid, not below its development threshold or longer-bucket threshold, at which the distinct calibration words typed as meant converted in that direction are at most as many as prefix-v2-bf3dc28f8567 converts there at 0.985 with its runtime index, and at least the floor of those typed in the other layout convert before their end. Promotion requires the sealed holdout test and developer-chat test.",
+ "training_revision": "v95: schema five from three characters with hierarchical role-agnostic unattested-identifier features, deterministic hash-mixed training order for AdaGrad epochs, symmetric cross-layout frequent-reading filtering on term candidates, unattested_code_only=false, half of training families without the term lists, no wait label on known terms, fine threshold grid from 0.99 with per-length monotone thresholds and calibration_false_words_of_floor=true against prefix-v2-bf3dc28f8567, epoch chosen by mean switch key on development and calibration read once"
 }

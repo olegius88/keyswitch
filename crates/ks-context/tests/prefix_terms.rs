@@ -165,21 +165,27 @@ fn schema_five_scores_short_prefixes_and_per_length_thresholds() {
     assert!(sign.keys().any(|key| key.starts_with("v5:ortho_typed_step:0:2:")));
     assert!(sign.keys().any(|key| key.starts_with("v5:ortho_other_step:0:2:")));
 
-    // Unattested identifier (`go` without corpus count) emits a single role-conditioned feature, not `term:typed:exact`.
+    // Unattested identifier (`go` without corpus count) emits hierarchical unattested features, not `term:typed:exact`.
     let term2 = features("go", "пщ", 0, "привет ");
     assert_eq!(term2.get("v5:src_known:0:2"), Some(&1.0));
+    assert_eq!(term2.get("v5:src_unattested:0:exact"), Some(&1.0));
+    assert_eq!(term2.get("v5:src_unattested:0:2:exact"), Some(&1.0));
     assert_eq!(term2.get("v5:src_unattested:0:2:exact:unknown"), Some(&1.0));
     assert!(!term2.contains_key("v5:src_exact_term:0:2") && !term2.contains_key("term:typed:exact"));
     assert_eq!(term2.get("v5:prev_script:0:2:cyr"), Some(&1.0));
 
-    // Unattested Debian binary prefix (`vty` -> `vtysh`): single role-conditioned feature + `clear_head2`, no `term_freq_diff` duplication.
+    // Unattested Debian binary prefix (`vty` -> `vtysh`): hierarchical unattested features + `clear_head2`, no `term_freq_diff` duplication.
     let vty_prose = features_role("vty", "мен", 0, "для ", ks_backend::FieldRole::Text);
+    assert_eq!(vty_prose.get("v5:src_unattested:0:begins"), Some(&1.0));
+    assert_eq!(vty_prose.get("v5:src_unattested:0:3:begins"), Some(&1.0));
     assert_eq!(vty_prose.get("v5:src_unattested:0:3:begins:prose"), Some(&1.0));
     assert!(!vty_prose.contains_key("term:typed:begins") && !vty_prose.contains_key("term:typed:begins:identifier"));
     assert!(!vty_prose.keys().any(|key| key.starts_with("v5:term_freq_diff:")));
     assert_eq!(vty_prose.get("v5:clear_head2:0:vt"), Some(&1.0));
 
     let vty_term = features_role("vty", "мен", 0, "$ ", ks_backend::FieldRole::Terminal);
+    assert_eq!(vty_term.get("v5:src_unattested:0:begins"), Some(&1.0));
+    assert_eq!(vty_term.get("v5:src_unattested:0:3:begins"), Some(&1.0));
     assert_eq!(vty_term.get("v5:src_unattested:0:3:begins:technical"), Some(&1.0));
 
     // Attested term with `src_ev.completions == 0` emits `v5:term_freq_diff` against target lexicon frequency.

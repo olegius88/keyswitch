@@ -410,6 +410,8 @@ fn schema_five(
                 out.insert_fmt(format_args!("v5:src_{kind}_term:{group}:{lb}"), 1.0);
                 out.insert_fmt(format_args!("v5:src_{kind}_tier:{group}:{lb}:{}", term_rarity_tier(ev)), 1.0);
             } else {
+                out.insert_fmt(format_args!("v5:src_unattested:{group}:{kind}"), 1.0);
+                out.insert_fmt(format_args!("v5:src_unattested:{group}:{lb}:{kind}"), 1.0);
                 out.insert_fmt(format_args!("v5:src_unattested:{group}:{lb}:{kind}:{role}"), 1.0);
             }
         }
