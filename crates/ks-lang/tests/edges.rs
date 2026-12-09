@@ -198,11 +198,11 @@ fn an_orthotactic_artifact_carries_both_scripts_and_only_those() {
         artifact.models.remove("en");
     }));
     assert!(refused(|artifact| {
-        let en = artifact.models.get("en").unwrap().clone();
+        let en = artifact.models.values().next().unwrap().clone();
         artifact.models.insert("de".to_owned(), en);
     }));
     assert!(refused(|artifact| {
-        let en = artifact.models.get("en").unwrap().clone();
+        let en = artifact.models.values().next().unwrap().clone();
         artifact.source_models = Some(BTreeMap::from([("de".to_owned(), en)]));
     }));
     std::fs::remove_dir_all(root).unwrap();
