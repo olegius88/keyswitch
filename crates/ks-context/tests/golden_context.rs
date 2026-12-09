@@ -446,11 +446,13 @@ fn prefix_models() {
             source_group: row["source_group"].as_i64().expect("group"),
             field: field(&row["field"]).expect("field"),
         };
-        failures.check("version", index, &json!(model.feature_version), &row["version"]);
-        failures.check("features", index, &pairs(&features_for_version(&item, [&sides[0], &sides[1]], model.feature_version).expect("schema")), &row["features"]);
+        let version_value = &row["version"];
+        let row_version = version_value.as_i64().expect("version");
+        failures.check("features", index, &pairs(&features_for_version(&item, [&sides[0], &sides[1]], row_version).expect("schema")), &row["features"]);
         failures.check("features v1", index, &pairs(&features_for_version(&item, [&sides[0], &sides[1]], 1).expect("schema")), &row["features1"]);
         let wanted = &row["prediction"];
         if wanted[3] == model.model.version.as_str() {
+            failures.check("version", index, &json!(model.feature_version), version_value);
             failures.check("prediction", index, &prediction_json(&model.predict(&item, [&sides[0], &sides[1]]).expect("schema")), wanted);
         }
     }

@@ -698,8 +698,15 @@ mod tests {
         no_kind.as_object_mut().unwrap().remove("kind");
         assert!(loaded(&no_kind).is_err());
         assert!(loaded(&json!([1])).is_err());
-        // Declared prefix_lexicon overrides schema default; unknown or non-string values are refused.
-        assert_eq!(loaded(&real()).unwrap().prefix_lexicon(), PrefixLexicon::Plain);
+        // Omitted prefix_lexicon falls back to the schema default (`Plain` for schema 2, `Held` for schema 4+);
+        // declared values override it, and unknown or non-string values are refused.
+        let mut undeclared = real();
+        undeclared.as_object_mut().unwrap().remove("prefix_lexicon");
+        let fallback = loaded(&undeclared).unwrap();
+        assert_eq!(fallback.prefix_lexicon(), prefix_lexicon_of(fallback.feature_version));
+        let mut legacy = loaded(&undeclared).unwrap();
+        legacy.feature_version = 2;
+        assert_eq!(legacy.prefix_lexicon(), PrefixLexicon::Plain);
         for (name, expected) in [("plain", PrefixLexicon::Plain), ("held", PrefixLexicon::Held)] {
             let mut declared = real();
             declared["prefix_lexicon"] = json!(name);
