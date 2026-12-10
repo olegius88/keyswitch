@@ -221,8 +221,8 @@ pub struct RecipeOptions {
     #[serde(default)]
     pub wait_below_target_completions: i64,
     /// On development, a direction's threshold may convert as many distinct words typed as meant as the floor model
-    /// converts there at its threshold with the index the program gives it; without it, no sequence typed as meant may
-    /// convert on development.
+    /// converts there at its threshold across the two index evaluations (`users` and `every_word`) that establish
+    /// `key_floor`; without it, no sequence typed as meant may convert on development.
     #[serde(default)]
     pub development_false_words_of_floor: bool,
     /// On calibration, a direction's threshold may convert as many distinct words typed as meant as the floor model
@@ -1486,17 +1486,20 @@ struct FloorMeasures {
 
 /// The floor of a fit by the mean key: the installed model's mean key and count switched by `SWITCH_KEY` on the
 /// development words, in each direction, both profiles together, at its own threshold, measured with the index the
-/// program gives it and with every word the models hold; an epoch counts only if it is not worse than either. The recipe
+/// program gives it and with every word the models hold; an epoch counts only if it is not worse than either. Also
+/// returns, per direction, the maximum distinct words typed as meant that those two floor evaluations convert, so
+/// `development_false_words_of_floor` compares apples-to-apples against whichever index set `strictest`. The recipe
 /// names the model, its version and the threshold; a model of another version is refused.
-fn key_floor(maker: &FrameMaker, parents: &[ParentWord], root: &Path, options: &RecipeOptions) -> Result<FloorMeasures, String> {
+fn key_floor(maker: &FrameMaker, parents: &[ParentWord], root: &Path, options: &RecipeOptions) -> Result<(FloorMeasures, [usize; 2]), String> {
     let (floor, threshold) = floor_model(root, options)?;
-    let measure = |lexicon: PrefixLexicon| -> Result<KeyFloor, String> {
+    let measure = |lexicon: PrefixLexicon| -> Result<(KeyFloor, [usize; 2]), String> {
         let frames = maker.frames_of_schema(DEVELOPMENT, parents, floor.feature_version, lexicon)?;
         let scores = sequence_scores(&frames, &runtime_probabilities(&floor.model, &frames));
-        Ok(KeyFloor::of(&pooled(&direction_metrics(&scores, [threshold, threshold]))))
+        Ok((KeyFloor::of(&pooled(&direction_metrics(&scores, [threshold, threshold]))), false_words(&scores, [threshold, threshold], &frames.typed)))
     };
-    let (users, every_word) = (measure(floor.prefix_lexicon())?, measure(PrefixLexicon::Held)?);
-    Ok(FloorMeasures { strictest: users.strictest(&every_word), users, every_word })
+    let ((users, users_false), (every_word, held_false)) = (measure(floor.prefix_lexicon())?, measure(PrefixLexicon::Held)?);
+    let max_false = [0, 1].map(|direction| users_false[direction].max(held_false[direction]));
+    Ok((FloorMeasures { strictest: users.strictest(&every_word), users, every_word }, max_false))
 }
 
 /// The floor model a recipe names, checked against its version, and the threshold it is measured at.
@@ -1889,13 +1892,8 @@ pub fn fit(request: &PrefixRequest<'_>) -> Result<Value, String> {
     }
     // The floor of the mean key: the installed model on the same development words, at its own threshold.
     let (floor, development_allowed_false) = if by_key {
-        let measured = key_floor(&maker, &parents[DEVELOPMENT], request.root, &options)?;
-        let allowed = if options.development_false_words_of_floor {
-            Some(floor_false_words(&maker, DEVELOPMENT, &parents[DEVELOPMENT], request.root, &options)?)
-        } else {
-            None
-        };
-        (Some(measured), allowed)
+        let (measured, floor_false) = key_floor(&maker, &parents[DEVELOPMENT], request.root, &options)?;
+        (Some(measured), options.development_false_words_of_floor.then_some(floor_false))
     } else {
         (None, None)
     };
