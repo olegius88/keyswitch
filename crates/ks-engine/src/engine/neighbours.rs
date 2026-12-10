@@ -326,8 +326,12 @@ impl EngineCore {
     /// The picked layout keeps its word as typed, and that word is the very context the waiting word waited for:
     /// `olegius888 ? z ` waits on `z`, the Russian layout is picked, and `ожидал` is typed in it (field typing,
     /// 10.11.2026), where `z ` stayed for good because the wait was dropped with the analysis of the protected word. The
-    /// model is asked the question it is asked when the program converts the next word itself (`resolve_context_wait`):
-    /// the next word is in the waiting word's other language either way. A conversion it is sure of replaces the
+    /// next word stayed as typed, and a waiting word of more than one letter is asked the question of a waiting word
+    /// before its kept next word, with weights of its own (`kept_next_word`). Asked as if the program had converted the
+    /// next word itself (`resolve_context_wait`), it converted what was typed in full right before the switch: a hash
+    /// before `Есть` and `gcc-13.2-1` before `Не поддерживает` (`псс-13ю2-1`) went into Cyrillic. A word of one letter is
+    /// the slip a switch by hand follows most often, noticed only once the letter is on screen, and keeps the question of
+    /// a converted next word: asked as kept, `z` before `ожидал` stayed. A conversion the model is sure of replaces the
     /// waiting word alone; the picked word is typed again as it was, and the picked layout stays.
     ///
     /// `strokes` are the keys of the whole picked token, a sign after the word included; `word` is the word alone, what the
@@ -371,7 +375,11 @@ impl EngineCore {
             after: word,
             field_override: Some(waiting.field.clone()),
             boundary_text: &previous_boundary.character,
-            after_origin: Self::neighbour_origin(&previous.original),
+            after_origin: if pystr::len(&previous.original) > 1 {
+                AfterOrigin::KeptNextWord
+            } else {
+                Self::neighbour_origin(&previous.original)
+            },
             ..PolicyOptions::default()
         })?;
         if !result.decision.should_convert {

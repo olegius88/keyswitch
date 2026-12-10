@@ -127,6 +127,48 @@ fn a_word_the_model_keeps_before_a_picked_word_stays() {
     bundle.clean();
 }
 
+#[test]
+fn a_token_typed_in_full_before_a_word_picked_by_hand_is_asked_as_kept_before_it() {
+    let mut bundle = Bundle::load(None);
+    // A token that opens a message waits, and the Russian layout is picked by hand for the next word: the word stayed as
+    // typed, and the token is asked before it as before a kept word. Asked as if the program had converted that word,
+    // the model took a version or a hash typed in full into Cyrillic: `псс-13ю2-1 Не поддерживает`.
+    const HASH: &str = "4b825dc642cb6eb9a060e54bf8d69288";
+    let (hash, hash_typed) = (format!("{HASH} "), format!("{HASH} Есть возможность проверить "));
+    for (token, next, expected) in [
+        ("gcc-13.2-1 ", "Yt gjllth;bdftn nfrjq ht;bv hf,jns ", "gcc-13.2-1 Не поддерживает такой режим работы "),
+        (hash.as_str(), "Tcnm djpvj;yjcnm ghjdthbnm ", hash_typed.as_str()),
+    ] {
+        assert_eq!(typed(&mut bundle, 0, &[(None, token), (Some(1), next)], After::Nothing), (expected.to_owned(), 1), "{token:?}");
+    }
+    // The question is asked with the next word as a kept word.
+    let mut session = bundle.session("firefox", 0, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    let origins = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = origins.clone();
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    let real = Arc::new(model.clone());
+    model.answer = Some(Arc::new(move |item| {
+        if !item.field.after.is_empty() {
+            seen.lock().expect("not poisoned").push((item.original.clone(), item.after_origin));
+        }
+        real.predict(item)
+    }));
+    for character in hash.chars() {
+        press(&mut session, character);
+    }
+    session.select_layout(1);
+    for character in "Tcnm djpvj;yjcnm ".chars() {
+        press(&mut session, character);
+    }
+    session.idle(3.0);
+    session.core.context_policy.model.as_mut().expect("a model").answer = None;
+    bundle.give_back(session);
+    let asked = origins.lock().expect("not poisoned").clone();
+    assert!(asked.contains(&(HASH.to_owned(), ks_context::AfterOrigin::KeptNextWord)), "{asked:?}");
+    bundle.clean();
+}
+
 /// The key that types `character`, in the layout it types it in.
 fn stroke(character: char) -> Stroke {
     let (physical, group) = KEYS
