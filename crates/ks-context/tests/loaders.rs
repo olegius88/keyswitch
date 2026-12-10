@@ -394,6 +394,9 @@ fn a_prefix_model_says_which_features_it_reads() {
     let item = PrefixInput { original: "ghbd".to_owned(), alternative: "прив".to_owned(), source_group: 0, field };
     assert!(features_for_version(&item, sides, 99).is_err());
     assert!(features_for_version(&item, sides, 1).expect("the first schema").len() > 1);
+    let frozen = models().parent().expect("the resources").parent().expect("the tree").join("model/prefix_v2/frozen-base-bf3dc28f8567.json");
+    let v2 = VersionedPrefixModel::load(&frozen).expect("schema two");
+    assert!((0.0..=1.0).contains(&v2.predict(&item, sides).expect("predict").probability));
 }
 
 #[test]

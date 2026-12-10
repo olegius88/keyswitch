@@ -644,13 +644,14 @@ fn the_currency_codes_are_taught_as_written_and_by_their_keys() {
 /// index.
 fn feel_rows() -> Vec<CorpusRow> {
     let folder = scratch("curricula-feel");
-    let sentences: [(i64, &[&str]); 12] = [
+    let sentences: [(i64, &[&str]); 13] = [
         (1, &["кракозябра", "сидит"]),
         (1, &["трулялятор", "и"]),
         (0, &["zorblaxing", "the"]),
         (1, &["еуыедшс", "дом"]),
-        (0, &["uefi", "boot"]),
-        (1, &["активити", "экран"]),
+        (0, &["qquickitem", "boot"]),
+        (1, &["заюзайте", "экран"]),
+        (1, &["лгиусед", "идёт"]),
         (1, &["ñandu", "дом"]),
         (1, &["дом", "стоит"]),
         (0, &["zorb2laxer", "is"]),
@@ -717,7 +718,9 @@ fn the_feel_curriculum_types_words_no_lexicon_knows_both_ways_alone() {
     let only_real = c::feel_curriculum(tools, "train", &rows, &options(0, 10, "model/context_v3/feel-held-out.json")).expect("frames");
     assert!(reported(&only_real) > 0 && reported(&only_real) < 40);
     let real: BTreeSet<String> = only_real.0.iter().map(|frame| frame.original.to_lowercase()).collect();
-    for word in ["zorb2laxer", "руддщ", "kubectl", "journalctl", "uefi", "активити"] {
+    assert!(!tools.portable[0].score("qquickitem").known && !tools.portable[1].score(&ks_train::physical::reading("qquickitem", 0)).known);
+    assert!(!tools.identifiers.as_ref().is_some_and(|lexicon| lexicon.contains("qquickitem")) && tools.count("latin", "qquickitem") > 0);
+    for word in ["zorb2laxer", "руддщ", "kubectl", "journalctl", "qquickitem", "заюзайте", "лгиусед"] {
         assert!(!real.contains(word) && !real.contains(&ks_train::physical::reading(word, i64::from(!word.is_ascii()))), "{word}");
     }
     assert!(!only_real.0.iter().any(|frame| frame.original.to_lowercase() == "еуыедшс" && frame.action == ContextAction::Keep));

@@ -116,7 +116,10 @@ fn the_boundary_evidence_of_the_repository_holds_and_each_change_of_it_stops_the
 fn a_pair_sealed_by_the_python_trainer_has_its_evidence_checked() {
     let root = linked("receipt-of-the-python-trainer");
     edit(&root, "model/context_v3/release-receipt.json", |receipt| {
-        receipt.pointer_mut("/provenance").and_then(|provenance| provenance.as_object_mut()).map(|table| table.remove("Cargo.lock"));
+        if let Some(table) = receipt.pointer_mut("/provenance").and_then(|provenance| provenance.as_object_mut()) {
+            table.remove("Cargo.lock");
+            table.remove(ks_train::corpus::LOCK_PIN);
+        }
     });
     assert!(gates::run(&root).is_ok());
 }

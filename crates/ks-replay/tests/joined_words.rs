@@ -996,3 +996,47 @@ fn false_early_switch_returns_mid_word_without_ping_pong() {
 
     bundle.clean();
 }
+
+#[test]
+fn undo_cancels_a_pending_early_switch_and_bundle_runs_without_a_prefix_model() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("Telegram", 0, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    let mut held: Option<KeyEvent> = None;
+    for english in "ghbdtn".chars() {
+        let key = KEYS.iter().find(|key| key.characters[0] == english).expect("key");
+        let strings = key.strings();
+        let down = KeyEvent {
+            pressed: true,
+            keycode: key.keycode,
+            key_name: english.to_string(),
+            character: strings[0].clone(),
+            characters: strings,
+            group: 0,
+            ..KeyEvent::default()
+        };
+        session.backend.type_key(&down);
+        session.handle(down.clone());
+        if session.core.pending.is_some() {
+            held = Some(down);
+            break;
+        }
+        let up = KeyEvent { pressed: false, ..down };
+        session.backend.type_key(&up);
+        session.handle(up);
+    }
+    let down = held.expect("expected pending early switch");
+    session.core.schedule_undo(i64::from(PAUSE_KEYCODE));
+    assert!(session.core.pending.is_none());
+    assert!(session.core.early_switch_undone);
+    let up = KeyEvent { pressed: false, ..down };
+    session.backend.type_key(&up);
+    session.handle(up);
+    bundle.give_back(session);
+
+    bundle.set_prefix_model(None);
+    let plain = bundle.session("Telegram", 0, Vec::new());
+    assert!(plain.core.prefix_model.is_none());
+    bundle.give_back(plain);
+    bundle.clean();
+}

@@ -358,8 +358,10 @@ fn a_prefix_candidate_of_schema_four_is_replayed_with_its_term_lists() {
 fn a_replay_without_an_orthotactic_model_still_runs() {
     let root = eval_support::linked("evaluate-no-ortho");
     std::fs::write(eval_support::own(&root, "resources/models/ortho_v1.json"), b"{}").expect("a file");
+    let schema_two = root.join("resources/models/prefix_policy_v1.json");
+    std::fs::copy(tree().join("model/prefix_v2/frozen-base-bf3dc28f8567.json"), eval_support::own(&root, "resources/models/prefix_policy_v1.json")).expect("schema two");
     let folder = scratch("evaluate-no-ortho-rows");
-    let answer = development_replay(&root, &folder, &[development_row(0, "hello", Some(0), "we say ", "")], None, &[]);
+    let answer = development_replay(&root, &folder, &[development_row(0, "hello", Some(0), "we say ", "")], Some(&schema_two), &[]);
     assert!(answer.status.success(), "{}", String::from_utf8_lossy(&answer.stderr));
 }
 

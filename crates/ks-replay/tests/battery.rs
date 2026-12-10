@@ -27,6 +27,10 @@
 //! on synthetic streams where an English word with `?` precedes an unrelated lowercase Russian word typed in the English layout.
 //! Written again on 09.12.2026, when mid-word early return was enabled after a dead switched-to prefix: 1 row differs in
 //! either mode (`djghjcs...` continued after early-switched `вшдгеу:` now returns early to Russian at key 5).
+//! Written again on 10.12.2026, with the promoted v98 pair (`context-v3-b9dd8723896c` + `prefix-v5-daeb02b15087`) installed:
+//! 295 rows differ without Hunspell and 289 with it (32 right that were wrong, 99 wrong that were right, 164/158 changing
+//! reading or sign timing; most shifts are earlier `prefix-v5` switches on trailing-punctuation synthetic tokens, with
+//! `early:right` rising from 688/709 to 1222/1216).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

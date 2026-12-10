@@ -89,5 +89,34 @@ fn a_replay_run_with_the_speller_finishes_or_says_what_is_missing() {
     let missing = replay().env("LD_LIBRARY_PATH", &fake).output().expect("it runs");
     assert_eq!(missing.status.code(), Some(2), "{}", said(&missing));
     assert!(said(&missing).contains("ks-replay --speller: no Hunspell speller for en_US"), "{}", said(&missing));
+    // A replay against a schema-two prefix model (which reads no term lists) runs without warming prefix_terms.
+    let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let v2_tree = folder.join("v2-tree");
+    let v2_models = v2_tree.join("resources/models");
+    std::fs::create_dir_all(&v2_models).expect("models folder");
+    for entry in std::fs::read_dir(tree.join("resources")).expect("resources") {
+        let entry = entry.expect("entry");
+        if entry.file_name() != "models" {
+            std::os::unix::fs::symlink(entry.path(), v2_tree.join("resources").join(entry.file_name())).expect("link");
+        }
+    }
+    for entry in std::fs::read_dir(tree.join("resources/models")).expect("models") {
+        let entry = entry.expect("entry");
+        let target = if entry.file_name() == "prefix_policy_v1.json" {
+            tree.join("model/prefix_v2/frozen-base-bf3dc28f8567.json")
+        } else {
+            entry.path()
+        };
+        std::os::unix::fs::symlink(target, v2_models.join(entry.file_name())).expect("link");
+    }
+    let v2_report = folder.join("v2-report.json");
+    let v2_run = Command::new(env!("CARGO_BIN_EXE_ks-replay"))
+        .arg(&battery)
+        .arg(&v2_report)
+        .args(["--limit", "1"])
+        .env("KS_REPLAY_TREE", &v2_tree)
+        .output()
+        .expect("it runs");
+    assert!(v2_run.status.success(), "{}", said(&v2_run));
     std::fs::remove_dir_all(folder).expect("cleaned");
 }

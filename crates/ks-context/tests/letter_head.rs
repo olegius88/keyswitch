@@ -228,6 +228,7 @@ fn compact_and_legacy_context_models_dispatch_letter_and_resume_questions() {
     assert!(!legacy.asks_letter(";", "ж", "docker "));
     assert!(!legacy.asks_letter("ж", ";", "docker "));
     assert!(!legacy.asks_letter("c", "с", "docker"));
+    assert!(!legacy.asks_letter("c", "с", "   "));
     assert!(legacy.asks_letter("c", "с", "docker "));
     assert!(legacy.asks_resume("c", "с", "сравни glm 5.4 ", "потом", AfterOrigin::PlannedNextConversion));
     let pred_legacy = legacy.predict(&evidence("c", "с", "docker ", "", AfterOrigin::None));

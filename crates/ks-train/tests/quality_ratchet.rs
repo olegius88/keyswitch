@@ -49,11 +49,9 @@ fn the_installed_pair_passed_the_chat_test_against_the_pair_it_replaced() {
     assert_eq!(block["pairs"]["candidate"]["sha256"], receipt["artifact_sha256"]);
 }
 
-/// The pair of corpus v88 spoiled one correct row of 697 on its sealed test, by default and with the early switch off, in
-/// both profiles (`RECEIPT_MAX_CORRUPTIONS` 1, by the owner's decision of 18.11.2026; it was 0 since the test of corpus
-/// v84, a sample of other rows): the baseline pair spoiled one as well with the early switch off, the pair it replaced
-/// spoiled as many first plans of the same test as it did, and on development neither spoiled any. The next pair is held
-/// to 0 again.
+/// The installed pair must spoil zero correct rows on its sealed test, by default and with the early switch off, in both
+/// profiles (`RECEIPT_MAX_CORRUPTIONS` restored to 0 on 10.12.2026 with the promoted v98 pair `context-v3-b9dd8723896c` +
+/// `prefix-v5-daeb02b15087`).
 #[test]
 fn the_installed_pair_corrupts_nothing_and_executes_every_row() {
     let (receipt, floors) = (receipt(), floors());

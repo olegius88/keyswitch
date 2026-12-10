@@ -521,7 +521,7 @@ mod words {
         assert_eq!(std::fs::read(frozen.join("train.jsonl.gz")).expect("training"), std::fs::read(plain.join("train.jsonl.gz")).expect("training"));
         // The former acceptance is development a probe reads.
         let probed = scratch("words-derive-probe").join("probe.json");
-        let installed = small.join("resources/models/prefix_policy_v1.json");
+        let installed = small.join("model/prefix_v2/frozen-base-bf3dc28f8567.json");
         succeeded(&trainer().arg("prefix-probe").arg("--tree").arg(small).arg("--model").arg(&installed).arg("--recipe").arg(word_recipe(small, "words-derived", &[])).args(["--split", "former-acceptance", "--numbers-only"]).arg("--output").arg(&probed).output().expect("the trainer starts"));
         // More words than may be added; a folder that holds a corpus; a config other than the receipt's; no acceptance.
         refused(&derive(frozen, &["--add", &rows_text, "--add-class", "english_keys", "--add-source", EXTRA, "--add-words", "100000"], &scratch("words-derive-more").join("out")), "words of the class asked");
@@ -1033,7 +1033,7 @@ mod words {
     const KEY_CHANGES: [(&str, &str); 11] = [
         ("epochs", "30"), ("early_stop_patience", "10"), ("learning_rate", "0.5"), ("minimum_feature_mass", "1.0"), ("support", "\"engine\""),
         ("importance_normalization", "\"mean_one\""), ("epoch_selection", "\"mean_key\""), ("minimum_words_per_direction", "2"),
-        ("minimum_hard_words_per_direction", "0"), ("floor_model", "\"resources/models/prefix_policy_v1.json\""), ("floor_threshold", "1.0"),
+        ("minimum_hard_words_per_direction", "0"), ("floor_model", "\"model/prefix_v2/frozen-base-bf3dc28f8567.json\""), ("floor_threshold", "1.0"),
     ];
 
     /// `KEY_CHANGES` and the version of the installed model the floor names.
@@ -1042,7 +1042,7 @@ mod words {
         struct Installed {
             version: String,
         }
-        let installed: Installed = read(&small.join("resources/models/prefix_policy_v1.json"));
+        let installed: Installed = read(&small.join("model/prefix_v2/frozen-base-bf3dc28f8567.json"));
         let version = format!("\"{}\"", installed.version);
         let mut changes = KEY_CHANGES.to_vec();
         changes.push(("floor_model_version", version.as_str()));
@@ -1292,7 +1292,7 @@ mod words {
         }
         // A probe of a recipe that names no word corpus reads the prefix-v1 corpus.
         let plain = scratch("words-schemas-plain").join("probe.json");
-        let installed = small.join("resources/models/prefix_policy_v1.json");
+        let installed = small.join("model/prefix_v2/frozen-base-bf3dc28f8567.json");
         let installed_probe = |extra: &[&str], output: &Path| trainer().arg("prefix-probe").arg("--tree").arg(&small).arg("--model").arg(&installed).arg("--recipe").arg(small.join("model/prefix_v2/recipe.json")).arg("--split").arg("development").args(extra).arg("--output").arg(output).output().expect("the trainer starts");
         succeeded(&installed_probe(&[], &plain));
         // The installed model of schema two reads the plain lexicon, as the program gives it; held, every word (`M`), and
@@ -1536,7 +1536,8 @@ mod acceptance {
         let eager = scratch("acceptance-eager").join("eager.json");
         eager_model(&eager);
         let models = inputs.small.join("resources/models");
-        let installed = format!("installed={},{}", models.join("context_policy_v1.json").display(), models.join("prefix_policy_v1.json").display());
+        let schema_two = inputs.small.join("model/prefix_v2/frozen-base-bf3dc28f8567.json");
+        let installed = format!("installed={},{}", models.join("context_policy_v1.json").display(), schema_two.display());
         let early = format!("eager={},{}", models.join("context_policy_v1.json").display(), eager.display());
         let run = |pairs: &[&str], reference: &str, report: &Path, extra: &[&str]| {
             let mut command = trainer();
@@ -1549,7 +1550,7 @@ mod acceptance {
         };
         // The installed pair once more with the index named: plain, the one its prefix model of schema two runs with, and
         // held, every word the language model holds (`M`).
-        let named = |name: &str, lexicon: &str| format!("{name}={},{},{lexicon}", models.join("context_policy_v1.json").display(), models.join("prefix_policy_v1.json").display());
+        let named = |name: &str, lexicon: &str| format!("{name}={},{},{lexicon}", models.join("context_policy_v1.json").display(), schema_two.display());
         let (plain, measured) = (named("plain", "plain"), named("measured", "held"));
         let report_path = scratch("acceptance-report").join("report.json");
         let said = succeeded(&run(&[&installed, &early, &plain, &measured], "installed", &report_path, &[]));
