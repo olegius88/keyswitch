@@ -1,0 +1,84 @@
+//! A word the model converts alone at the start of a text is asked again when the next word goes the other way
+//! (`revert_with_next_word`): `vs` becomes `мы`, the layout follows, and `code` comes out as `сщву`. The next word may end
+//! with a key that is a sign in the layout it converts to (`сщвуб` is `code,`), split off it because the word converts
+//! without it: the pair still goes back, with the sign, at a space and at a pause.
+#![cfg(any(not(debug_assertions), coverage))]
+
+use std::sync::Arc;
+
+use ks_backend::KeyEvent;
+use ks_backend::constants::SHIFT_MASK;
+use ks_config::constants::DETECTION_EARLY_SWITCH;
+use ks_context::{ContextAction, ContextPrediction};
+use ks_replay::harness::{Bundle, KEYS, Session};
+
+const ENGLISH: usize = 0;
+const RUSSIAN: usize = 1;
+
+/// The keys of `text` as layout `layout` types them, in the layout the window is in, then a second with no key.
+fn type_keys(session: &mut Session, text: &str, layout: usize) {
+    for character in text.chars() {
+        let key = KEYS.iter().find(|key| key.characters[layout] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
+        let group = session.backend.group();
+        let strings = key.strings();
+        session.tap(KeyEvent {
+            pressed: true,
+            keycode: key.keycode,
+            key_name: key.characters[0].to_string(),
+            character: strings[usize::try_from(group).expect("a layout")].clone(),
+            characters: strings,
+            group,
+            state: if key.shift { SHIFT_MASK } else { 0 },
+            ..KeyEvent::default()
+        });
+    }
+    session.idle(1.0);
+}
+
+fn shown(session: &Session) -> String {
+    session.backend.text().iter().collect()
+}
+
+fn prediction(action: ContextAction) -> ContextPrediction {
+    let mut probabilities = [0.0; 4];
+    probabilities[usize::from(action == ContextAction::Convert)] = 1.0;
+    ContextPrediction { action, probability: 1.0, probabilities, model_version: "test".to_owned(), supported: true }
+}
+
+/// `first` typed in English, then `next` with the keys of the Russian layout the conversion of `first` switched to, the
+/// model converting every word alone and, asked again with a word after it, answering `again`.
+fn typed(bundle: &mut Bundle, first: &str, next: &str, again: ContextAction) -> String {
+    let mut session = bundle.session("app", 0, Vec::new());
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    model.answer = Some(Arc::new(move |item| prediction(if item.field.after.is_empty() { ContextAction::Convert } else { again })));
+    type_keys(&mut session, first, ENGLISH);
+    assert_eq!(shown(&session), "мы ", "{first:?} converts alone");
+    type_keys(&mut session, next, RUSSIAN);
+    let text = shown(&session);
+    session.core.context_policy.model.as_mut().expect("a model").answer = None;
+    bundle.give_back(session);
+    text
+}
+
+#[test]
+fn a_converted_word_goes_back_with_a_neighbour_whose_sign_split_off() {
+    let mut bundle = Bundle::load(None);
+    // At a space: the comma typed on its English key reads `б` in the Russian layout.
+    assert_eq!(typed(&mut bundle, "vs ", "сщвуб ", ContextAction::Keep), "vs code, ");
+    // The full stop, before a word in capitals.
+    assert_eq!(typed(&mut bundle, "vs ", "сщвую ", ContextAction::Keep), "vs code. ");
+    // At a pause, before any space.
+    assert_eq!(typed(&mut bundle, "vs ", "сщвуб", ContextAction::Keep), "vs code,");
+    // Without a sign, as before.
+    assert_eq!(typed(&mut bundle, "vs ", "сщву ", ContextAction::Keep), "vs code ");
+    bundle.clean();
+}
+
+#[test]
+fn a_converted_word_the_model_still_converts_stays_and_its_neighbour_keeps_its_sign() {
+    let mut bundle = Bundle::load(None);
+    assert_eq!(typed(&mut bundle, "vs ", "сщвуб ", ContextAction::Convert), "мы code, ");
+    assert_eq!(typed(&mut bundle, "vs ", "сщвуб", ContextAction::Convert), "мы code,");
+    bundle.clean();
+}

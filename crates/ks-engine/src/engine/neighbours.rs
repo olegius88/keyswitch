@@ -596,8 +596,12 @@ impl EngineCore {
     /// is (`resolve_context_wait`). If the model no longer converts it, one
     /// correction returns both: `vs code`. The engine only asks; the model decides.
     /// Only a word that opened its text is asked again.
+    ///
+    /// `signs` are the keys split off the next word's end, which converted without them: `сщвуб` is `code,`. They go
+    /// back with the pair, `мы сщвуб` becoming `vs code,`; the model is asked about the word itself, as without them.
     pub fn revert_with_next_word(
-        &mut self, provisional: Option<&ProvisionalWord>, strokes: &[Stroke], boundary: Option<&Stroke>, decision: &DetectionDecision, application: &str,
+        &mut self, provisional: Option<&ProvisionalWord>, strokes: &[Stroke], signs: &[Stroke], boundary: Option<&Stroke>,
+        decision: &DetectionDecision, application: &str,
     ) -> EngineResult<Option<(PlanRef, DetectionDecision)>> {
         let Some(provisional) = provisional else {
             return Ok(None);
@@ -613,13 +617,14 @@ impl EngineCore {
             || self.monotonic() > provisional.deadline
             || provisional.window != self.focus_or_zero()
             || applied.application != application
-            || strokes.iter().any(|stroke| i64::from(stroke.group) != applied.target_group)
+            || strokes.iter().chain(signs).any(|stroke| i64::from(stroke.group) != applied.target_group)
         {
             return Ok(None);
         }
         let original = format!("{}{}{}", applied.replacement, applied_boundary.character, decision.original);
         let closing = boundary.filter(|boundary| !boundary.deferred).cloned();
-        if !self.context_policy.stream.text.ends_with(&format!("{original}{}", closing.as_ref().map_or("", |closing| closing.character.as_str()))) {
+        let typed_signs = text_for_group(signs, applied.target_group);
+        if !self.context_policy.stream.text.ends_with(&format!("{original}{typed_signs}{}", closing.as_ref().map_or("", |closing| closing.character.as_str()))) {
             return Ok(None);
         }
         let (baseline, field) = &*revisit;
@@ -665,7 +670,7 @@ impl EngineCore {
             context_field: self.context_field_id(),
             ..CorrectionPlan::new(keys, closing, applied.target_group, applied.source_group, original, replacement, decision.confidence, application)
         });
-        Ok(Some((plan, decision.clone())))
+        Ok(Some((self.with_signs(&plan, signs), decision.clone())))
     }
 
     /// Remember the words left as typed at a space until a later word shows their layout.

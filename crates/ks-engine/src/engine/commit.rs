@@ -294,9 +294,10 @@ impl EngineCore {
                 }
             }
             // A token whose head converts alone instead of the whole is no word gone the other way, nor one to take the
-            // words before it along.
-            if joint.is_none() && settled && !head_alone {
-                joint = self.revert_with_next_word(provisional.as_ref(), &strokes, Some(boundary), &decided, &application)?;
+            // words before it along. A word that converted without the sign split off its end is one (`мы сщвуб`, `vs code,`):
+            // the sign goes back with it.
+            if joint.is_none() && trailing.is_empty() && head == 0 && !head_alone {
+                joint = self.revert_with_next_word(provisional.as_ref(), &strokes, &signs, Some(boundary), &decided, &application)?;
             }
             if joint.is_none() && head == 0 && decided.should_convert && !head_alone {
                 let base = self.plan_from_decision(&strokes, Some(boundary), &application, &decided, "boundary");

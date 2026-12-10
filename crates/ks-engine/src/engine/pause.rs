@@ -405,12 +405,19 @@ impl EngineCore {
                 if let Some(waited) = waiting.as_ref().filter(|_| !trailing.is_empty() || !signs.is_empty()) {
                     kept.push(Arc::new(KeptWord::of_waiting(waited)));
                 }
-                let base = self.plan_from_decision(&strokes, None, &application, &decision, "pause");
-                let base = base.replaced_with(|plan| plan.trailing.clone_from(&trailing));
-                let base = self.with_signs(&base, &signs);
-                let taken = self.take_along(&kept, &base, pystr::len(&original), &application, false)?;
-                if taken.mode == "context_phrase" {
-                    joint = Some((taken, decision.clone()));
+                // As at a space, a word converted without the sign split off its end is the word gone the other way, and
+                // the sign goes back with the pair (`мы сщвуб`, `vs code,`).
+                if trailing.is_empty() {
+                    joint = self.revert_with_next_word(provisional.as_ref(), &strokes, &signs, None, &decision, &application)?;
+                }
+                if joint.is_none() {
+                    let base = self.plan_from_decision(&strokes, None, &application, &decision, "pause");
+                    let base = base.replaced_with(|plan| plan.trailing.clone_from(&trailing));
+                    let base = self.with_signs(&base, &signs);
+                    let taken = self.take_along(&kept, &base, pystr::len(&original), &application, false)?;
+                    if taken.mode == "context_phrase" {
+                        joint = Some((taken, decision.clone()));
+                    }
                 }
             }
         } else {
@@ -420,7 +427,7 @@ impl EngineCore {
                 joint = Some((taken, found.1));
             }
             if joint.is_none() {
-                joint = self.revert_with_next_word(provisional.as_ref(), &strokes, None, &decision, &application)?;
+                joint = self.revert_with_next_word(provisional.as_ref(), &strokes, &[], None, &decision, &application)?;
             }
             if joint.is_none() {
                 let base = self.plan_from_decision(&strokes, None, &application, &decision, "pause");
