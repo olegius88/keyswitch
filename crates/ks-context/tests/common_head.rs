@@ -73,6 +73,14 @@ fn the_class_is_the_rest_of_the_short_token_shape() {
     // The two classes do not meet.
     assert_eq!(short_question("кз", "говорит он ", &tables), Ok(true));
     assert_eq!(short_question("ру", "сайт майл ", &tables), Ok(false));
+    // A token Russian text writes a few times whose Latin reading no text counts is the short-token head's (`ккм` 48,
+    // `rrv` none); one both readings count alike (`ге` 26, `ut` 12) or that Russian text never writes (`сщ`) is not.
+    for original in ["ккм", "двп", "цпу"] {
+        assert_eq!(short_question(original, "купили новую ", &tables), Ok(true), "{original}");
+    }
+    for original in ["ге", "сщ"] {
+        assert_eq!(short_question(original, "купили новую ", &tables), Ok(false), "{original}");
+    }
     // A table that does not load is no answer.
     let folder = std::env::temp_dir().join(format!("ks-common-head-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder");

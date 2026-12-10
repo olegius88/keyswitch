@@ -2622,14 +2622,17 @@ fn hypothesis_evidence(item: &ContextEvidence, tables: &TermTables) -> Pairs {
 }
 
 /// A token of `SHORT_HEAD_LETTERS` Russian letters, not all capitals, whose keys are Latin letters, after text with more
-/// Cyrillic letters than Latin ones, that Russian text uses at least in bucket `SHORT_HEAD_MIN_RUSSIAN_BUCKET` (web and news
-/// text, prose or technical text) while English prose and Russian technical text use its Latin reading at most in bucket
-/// `SHORT_HEAD_MAX_LATIN_BUCKET`: the short-token head's class (the lexicon's own words are left out where the features are
-/// made). `кз` (68 in web and news text, `rp` 23 in technical text) and `дз` are; `ьк` (`mr`), `ин` (`by`), `сс` (`cc`) and
-/// `ср` (`ch`), whose Latin readings are common, are the frozen model's, which converted them as meant, and so is a token
-/// Russian text hardly uses (`ге`, `сщ`). Capitals are the abbreviation head's, a word of one letter the letter heads', a
-/// term of Russian technical text the term head's. The question reads only the typed token, the text before it and the
-/// packaged tables, as the trainer and the GPU path route frames by them (`head_question`, `context_action_cuda.heads_question`).
+/// Cyrillic letters than Latin ones, whose Latin reading English prose and Russian technical text use at most in bucket
+/// `SHORT_HEAD_MAX_LATIN_BUCKET` and that Russian text (web and news text, prose or technical text) uses in a higher bucket
+/// than that: the short-token head's class (the lexicon's own words are left out where the features are made). `кз` (68 in
+/// web and news text, `rp` 23 in technical text) and `дз` are, and so is a token Russian text writes a few times whose Latin
+/// reading no text counts at all (`ккм` 48, `двп` 46, `цпу` 49 against `rrv`, `ldg` and `wge` none): the frozen model only
+/// suggested such a token after a Russian word, and the orthotactic licence turned it Latin. `ьк` (`mr`), `ин` (`by`), `сс`
+/// (`cc`) and `ср` (`ch`), whose Latin readings are common, are not, and neither is a token both readings count alike (`ге`
+/// 26, `ut` 12) or one Russian text hardly uses (`сщ`). Capitals are the abbreviation head's, a word of one letter the
+/// letter heads', a term of Russian technical text the term head's. The question reads only the typed token, the text
+/// before it and the packaged tables, as the trainer and the GPU path route frames by them (`head_question`,
+/// `context_action_cuda.heads_question`).
 pub fn short_question(original: &str, before: &str, tables: &TermTables) -> Checked<bool> {
     if !(SHORT_HEAD_LETTERS.contains(&count(original)) && all_cyrillic(original) && !pystr::isupper(original)) {
         return Ok(false);
@@ -2639,7 +2642,8 @@ pub fn short_question(original: &str, before: &str, tables: &TermTables) -> Chec
         return Ok(false);
     }
     let (russian, other) = short_counts(original, &latin, tables)?;
-    Ok(bucket_of(russian) >= SHORT_HEAD_MIN_RUSSIAN_BUCKET && bucket_of(other) <= SHORT_HEAD_MAX_LATIN_BUCKET && !term_question(original, before, tables))
+    let latin_bucket = bucket_of(other);
+    Ok(latin_bucket <= SHORT_HEAD_MAX_LATIN_BUCKET && bucket_of(russian) > latin_bucket && !term_question(original, before, tables))
 }
 
 /// How often Russian text writes a short token (web and news text, prose or technical text, whichever counts it most) and

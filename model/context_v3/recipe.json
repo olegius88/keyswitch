@@ -1,7 +1,7 @@
 {
   "data_revision": "symmetric-short-actions-balanced-legacy-actions-debian-commands-natural-lookahead-three-letter-ambiguity-deferral-lexical-short-pairs-and-unambiguous-latin-citations-after-russian-prose-and-rare-reading-capital-citations-and-closing-quotes-and-stranded-previous-words-and-words-in-capitals-of-settled-pairs-and-common-readings-and-unknown-words-at-text-start-and-single-letter-after-versioned-terms-v22",
   "epochs": 50,
-  "feature_revision": "learned-ortho-script-length-right-context-origin-identifier-lexicon-line-opening-and-term-frequency-and-capitals-and-capital-spellings-of-settled-pairs-and-common-readings-with-the-next-words-script-and-the-feel-of-unknown-words-at-text-start-and-unbiased-single-letter-evidence-v12",
+  "feature_revision": "learned-ortho-script-length-right-context-origin-identifier-lexicon-line-opening-and-term-frequency-and-capitals-and-capital-spellings-of-settled-pairs-and-common-readings-with-the-next-words-script-and-the-feel-of-unknown-words-at-text-start-and-unbiased-single-letter-evidence-and-rarely-written-short-tokens-v13",
   "training_revision": "identifier-evidence-dropout-one-family-in-three-planned-mass-balance-and-model-verdict-stands-and-threshold-plateau-under-authored-ceiling",
   "lexicon_supplement": {
     "name": "opensubtitles-2018-ru-full-min10-outside-onboard-v2",
@@ -182,8 +182,8 @@
     "scope": "TRAIN only: the word decided at its own boundary (after_origin none). Russian abbreviations the term table counts in Russian technical text at least minimum_abbreviation_count times and abbreviation_dominance times as often as their Latin keys (`тз`, not `зк`), no lexicon word, typed as intended after the left context of a Russian row, keep; Latin terms counted at least minimum_term_count times whose Cyrillic reading is nothing, typed in the Russian layout in the same place, convert; three frames for every such term and abbreviation (the budgets cover both classes whole: a candidate that framed 800 of the 1752 terms and all 802 abbreviations kept `тз` but missed `тзь` for `npm`), the boundaries of the capital citations. Motivation: the corpus v27 candidate converted `тз` to `np` (p=0.993), `2фа`, `кз` and `ви` in the owner's typing while the token's count pulled the other way without a frame to learn from (tools/train_context_action_model.counted_token_curriculum). Not used while a frozen base is named: its frames moved the shared frequency features, and the `ша` before `hello` stayed `ша` (corpus v27 and v28 candidates)."
   },
   "frozen_base": {
-    "artifact": "model/context_v3/frozen-base-a87b3715a517.json",
-    "sha256": "408f72d05679a763b3a01754b7c85aaca753d0a809e6ec4eede440cfbb2d2433",
+    "artifact": "model/context_v3/frozen-base-a87b3715a517-v99.json",
+    "sha256": "08875aa405e5ee5aa6ec026803a145d4ff175865dbd058c5c83ae665fdfcb3b8",
     "labels": {
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
@@ -203,9 +203,12 @@
       },
       "feel": {
         "maximum_features": 400
+      },
+      "short": {
+        "maximum_features": 400
       }
     },
-    "scope": "The installed pair context-v3-a87b3715a517 (corpus v88, shipped in 0.74.0 to 0.80.0), every weight fixed except the refitted single-letter head `letter|` and the newly fitted unknown-word feel head `feel|`: carried with `ks-train carry --refit letter` onto model/context_v3/frozen-base-a87b3715a517.json (117 568 non-letter weights preserved verbatim). The single-letter head answers a one-letter token right after a Latin word or after a Latin word followed by numeric/version tokens on the same line (`glm 5.4 c`, `python 3.12 b`, `gemini 4 neon c`), using compact, role-free, letter-unbiased evidence factored by (after_origin, case, trusted_ru, clause_cyr) without copying shared lexical features. The feel head (`feel|`) answers a word of at least four letters opening a text that neither reading's lexicon, the identifier index, nor the shipped term frequency tables know and that is not one edit from an identifier, reading decisive orthotactic per-key gaps (`|other - typed| >= 1.5`) and typed fit on real unknown corpus words (with frames whose decisive gap contradicts their label filtered out symmetrically) so rare Russian and English words unknown to the portable lexicon are not falsely converted at text start while known technical terms stay with the frozen model."
+    "scope": "The installed pair context-v3-a87b3715a517 (corpus v88, shipped in 0.74.0 to 0.80.0), every weight fixed except the refitted single-letter head `letter|`, the newly fitted unknown-word feel head `feel|` and, since cycle v99, the refitted short-token head `short|`: carried with `ks-train carry --refit letter` onto model/context_v3/frozen-base-a87b3715a517.json (117 568 non-letter weights preserved verbatim), and from that base with `ks-train carry --refit short` onto model/context_v3/frozen-base-a87b3715a517-v99.json (117 411 weights; the 157 of `short|` left out). The short-token head's class grew by the tokens Russian text writes five to forty-nine times whose Latin reading no text counts (`ккм`, `двп`, `цпу`; context_action_features.short_question): the frozen head had never been asked about them, the frozen model only suggested them after a Russian word and the orthotactic licence turned them Latin. The single-letter head answers a one-letter token right after a Latin word or after a Latin word followed by numeric/version tokens on the same line (`glm 5.4 c`, `python 3.12 b`, `gemini 4 neon c`), using compact, role-free, letter-unbiased evidence factored by (after_origin, case, trusted_ru, clause_cyr) without copying shared lexical features. The feel head (`feel|`) answers a word of at least four letters opening a text that neither reading's lexicon, the identifier index, nor the shipped term frequency tables know and that is not one edit from an identifier, reading decisive orthotactic per-key gaps (`|other - typed| >= 1.5`) and typed fit on real unknown corpus words (with frames whose decisive gap contradicts their label filtered out symmetrically) so rare Russian and English words unknown to the portable lexicon are not falsely converted at text start while known technical terms stay with the frozen model."
   },
   "letter_curriculum": {
     "term_sentences": 3000,

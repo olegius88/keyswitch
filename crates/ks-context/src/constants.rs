@@ -385,12 +385,16 @@ pub const SHORT_FEATURE_PREFIX: &str = "short|";
 
 pub const SHORT_HEAD_LETTERS: &[usize] = &[2, 3];
 
-// Its class is the token Russian text uses at least in this bucket of the counts (CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS:
-// fifty times, in web and news text, prose or technical text) while its Latin reading stays under the same bucket in
-// English prose and Russian technical text: fitted on every such token, the head kept `ьк` (`mr`), `ин` (`by`) and `сс`
-// (`cc`), which the frozen model converted as the owner meant (candidate v74 e2, the field gate).
+// A token Russian text uses at least in this bucket of the counts (CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS: fifty times, in
+// web and news text, prose or technical text) is a word of Russian text: the common-reading head's shape asks it of the
+// token, and the engine keeps such a token whole when its last key is a sign of the other layout (`вшэ`).
 pub const SHORT_HEAD_MIN_RUSSIAN_BUCKET: usize = 2;
 
+// The short-token head's class is the token whose Latin reading English prose and Russian technical text use at most in
+// this bucket while Russian text uses the token in a higher one (context_action_features.short_question): fitted on every
+// token Russian text uses at least in bucket SHORT_HEAD_MIN_RUSSIAN_BUCKET, the head kept `ьк` (`mr`), `ин` (`by`) and `сс`
+// (`cc`), which the frozen model converted as the owner meant (candidate v74 e2, the field gate). A token Russian text writes
+// five to forty-nine times whose Latin reading no text counts (`ккм`, `двп`) is the head's since cycle v99.
 pub const SHORT_HEAD_MAX_LATIN_BUCKET: usize = 1;
 
 // The binary order of magnitude of a count is read up to this, and the difference of two up to SHORT_RATIO_BOUND.

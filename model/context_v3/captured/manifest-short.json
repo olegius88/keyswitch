@@ -41,9 +41,9 @@
     "prefix_rate": 0.4,
     "questions": "short"
    },
-   "sha256": "179f637bbda35c20d20d66e6ae20dadfac6f1c0a4c582700369dd3712e612070",
-   "rows": 111195,
-   "unique": 43538,
+   "sha256": "12101335191e9a6a0c55875a2f20e7a538dce4f4fb9a9bb048d9788a3d6712a1",
+   "rows": 105744,
+   "unique": 40987,
    "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
    "origin": "ru.stackoverflow.com via Hugging Face IlyaGusev/ru_stackoverflow@3bfd79e5",
    "typing": "12 000 messages with Latin words and 12 000 Russian ones of the development split, four typing modes, 40 % under a previous line; the short-token head's questions alone"
@@ -66,9 +66,9 @@
     ],
     "questions": "short"
    },
-   "sha256": "07fd849b15330d6c10b36327a8ad11e749818157b2b218d65faddf9f20184dfc",
-   "rows": 2492,
-   "unique": 1286,
+   "sha256": "9b50cd5d1c32695e833180b4299597719f994e7b9673d2aafe0db85e0bf272c0",
+   "rows": 2310,
+   "unique": 1186,
    "license": "CC BY-SA 4.0 (UD Russian-Taiga: CC BY-SA 4.0)",
    "origin": "UD Russian-Taiga r2.18 (d1e48cd2), development part",
    "typing": "chat style: lowercase, no final sign; only `keep` answers; the short-token head's questions alone"
