@@ -960,10 +960,9 @@ fn false_early_switch_returns_mid_word_without_ping_pong() {
     assert!(!session.core.early_switch_returned);
     bundle.give_back(session);
 
-    // 2. Typo mid-word return (`EARLY_RETURN_THRESHOLD = 0.90`): when the prefix model's `Convert` posterior is
-    // ~0.95 (below the strict 0.99 forward threshold, so `Wait` for forward switches, but >= 0.90 for returning
-    // after the switched-to prefix has zero completions), the false early switch returns mid-word immediately.
-    // `exp(4.0) / (exp(4.0) + 3) ≈ 0.948`.
+    // 2. A return is the prefix model's verdict at the threshold it was calibrated with, as a switch is: at a `Convert`
+    // posterior of ~0.95 (`exp(4.0) / (exp(4.0) + 3) ≈ 0.948`), below the 0.99 of this model, the word stays in the layout
+    // the early switch chose while it is typed, and its boundary decides it whole. At 9.0 it returns.
     let mut session = bundle.session("Telegram", 1, Vec::new());
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
     session.core.prefix_model = Some(constant_prefix(9.0));
@@ -972,6 +971,14 @@ fn false_early_switch_returns_mid_word_without_ping_pong() {
     assert_eq!(session.backend.group(), 0);
     session.core.prefix_model = Some(constant_prefix(4.0));
     press(&mut session, 'b');
+    assert_eq!(session.backend.text().iter().collect::<String>(), "fukub");
+    assert_eq!(session.backend.group(), 0);
+    assert!(!session.core.early_switch_returned);
+    bundle.give_back(session);
+    let mut session = bundle.session("Telegram", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.prefix_model = Some(constant_prefix(9.0));
+    keys(&mut session, "fukub");
     assert_eq!(session.backend.text().iter().collect::<String>(), "аглги");
     assert_eq!(session.backend.group(), 1);
     assert!(session.core.early_switch_returned);

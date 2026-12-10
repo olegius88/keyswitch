@@ -2,9 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::EARLY_RETURN_THRESHOLD;
 use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
-use ks_context::context_model::{ACTIONS, ContextAction};
 use ks_context::context_policy::{caret_lag, typed_short_of};
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
@@ -115,7 +113,7 @@ impl EngineCore {
             decision.should_switch = false;
             protection.clone_into(&mut decision.reason);
         } else if !excluded {
-            (decision, confidence) = self.decide_prefix_for(decision, field.as_ref(), returning)?;
+            (decision, confidence) = self.decide_prefix(decision, field.as_ref())?;
         }
         if strokes.len() == effective_min || decision.should_switch {
             self.log_early_switch(&decision, &policy, &application, excluded);
@@ -252,13 +250,10 @@ impl EngineCore {
             .map(|short| (pystr::slice(&field.before, None, Some(-pystr::len(&short).to::<i64>())).to_owned(), field.after.clone()))
     }
 
+    /// The prefix model's verdict on the first letters of a word, at the threshold it was calibrated with for their length.
+    /// A return to the layout an early switch left is asked the same question at the same threshold: the 0.90 a return
+    /// once had of its own was no threshold the model was sealed with.
     pub fn decide_prefix(&self, baseline: EarlySwitchDecision, field: Option<&FieldContext>) -> EngineResult<(EarlySwitchDecision, f64)> {
-        self.decide_prefix_for(baseline, field, false)
-    }
-
-    fn decide_prefix_for(&self, baseline: EarlySwitchDecision, field: Option<&FieldContext>, returning: bool) -> EngineResult<(EarlySwitchDecision, f64)> {
-        const CONVERT_INDEX: usize = 1;
-        const _: () = assert!(matches!(ACTIONS[CONVERT_INDEX], ContextAction::Convert));
         let mode = self.text_setting("detection.context_policy", "assist");
         if !self.flag("detection.context_aware", true) || (mode != "assist" && mode != "shadow") {
             return Ok((baseline, EARLY_SWITCH_CONFIDENCE));
@@ -295,13 +290,11 @@ impl EngineCore {
         };
         let readers = PrefixReaders { ortho: self.context_policy.ortho.as_deref(), terms: terms.as_deref(), typed_terms: None };
         let prediction = model.predict_with_evidence(&item, [&sides[0], &sides[1]], readers, [baseline.source_evidence, baseline.target_evidence])?;
-        let convert_probability = prediction.probabilities[CONVERT_INDEX];
-        let convert = prediction.action == ContextAction::Convert || (returning && convert_probability >= EARLY_RETURN_THRESHOLD);
-        let action = if convert { "convert" } else { prediction.action.as_str() };
-        let threshold = if returning { EARLY_RETURN_THRESHOLD } else { model.threshold_for_length(baseline.source_group, length) };
-        let score = if convert { convert_probability } else { prediction.probability };
+        let action = prediction.action.as_str();
+        let convert = action == "convert";
+        let score = prediction.probability;
         technical_event!(
-            self.shared, "prefix_decision", "action": action, "score": logged(score), "threshold": logged(threshold),
+            self.shared, "prefix_decision", "action": action, "score": logged(score), "threshold": logged(model.threshold_for_length(baseline.source_group, length)),
             "model_version": prediction.model_version, "mode": mode, "baseline_convert": baseline.should_switch,
             "policy_applied": mode == "assist", "decision_source": if mode == "assist" { "prefix_model" } else { "prefix_index" },
             "final_action": if mode == "assist" { action } else if baseline.should_switch { "convert" } else { "wait" },
@@ -364,8 +357,7 @@ impl EngineCore {
                 source_evidence: None,
                 target_evidence: None,
             };
-            let returning = self.early_switch_origin == Some(plan.target_group);
-            let (decision, decided) = self.decide_prefix_for(scheduled, Some(&field), returning)?;
+            let (decision, decided) = self.decide_prefix(scheduled, Some(&field))?;
             if !decision.should_switch {
                 return Ok(None);
             }

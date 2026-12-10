@@ -100,9 +100,6 @@ pub const INPUT_DELAY_REPORT_INTERVAL_SECONDS: f64 = 60.0;
 pub const EARLY_PLAN_MODE: &str = "early";
 /// The mode of a boundary/action plan that rewrites unconverted late strokes left after an early switch.
 pub const LATE_STROKE_COMMIT_MODE: &str = "late_stroke_commit";
-/// Minimum `Convert` posterior from the prefix model to return an early-switched word back to its origin layout
-/// mid-word once the switched-to layout has zero lexicon completions (`early.rs`).
-pub const EARLY_RETURN_THRESHOLD: f64 = 0.90;
 /// The mode of a plan that replaces an abbreviation with its text (`engine/snippet.rs`): no correction, nothing to undo.
 pub const SNIPPET_PLAN_MODE: &str = "snippet";
 /// How long an Enter or Tab the hook keeps back waits behind the letters a correction types again for those letters to
