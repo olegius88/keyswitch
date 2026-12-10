@@ -3,6 +3,7 @@
 use super::logging::technical_event;
 use super::*;
 use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
+use ks_context::context_model::ContextAction;
 use ks_context::context_policy::{caret_lag, typed_short_of};
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
@@ -291,7 +292,7 @@ impl EngineCore {
         let readers = PrefixReaders { ortho: self.context_policy.ortho.as_deref(), terms: terms.as_deref(), typed_terms: None };
         let prediction = model.predict_with_evidence(&item, [&sides[0], &sides[1]], readers, [baseline.source_evidence, baseline.target_evidence])?;
         let action = prediction.action.as_str();
-        let convert = action == "convert";
+        let convert = prediction.action == ContextAction::Convert;
         let score = prediction.probability;
         technical_event!(
             self.shared, "prefix_decision", "action": action, "score": logged(score), "threshold": logged(model.threshold_for_length(baseline.source_group, length)),

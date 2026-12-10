@@ -371,15 +371,12 @@ impl EngineCore {
         let group = previous.target_group;
         let alternative = text_for_group(&previous.strokes, group);
         let baseline = self.planned_baseline(&previous.original, &vec![(group, alternative.clone())], previous.source_group, word, group)?;
+        let after_origin = if pystr::len(&previous.original) > 1 { AfterOrigin::KeptNextWord } else { Self::neighbour_origin(&previous.original) };
         let result = self.context_policy.decide(&baseline, &alternative, group, &self.detector, "space", "assist", &PolicyOptions {
             after: word,
             field_override: Some(waiting.field.clone()),
             boundary_text: &previous_boundary.character,
-            after_origin: if pystr::len(&previous.original) > 1 {
-                AfterOrigin::KeptNextWord
-            } else {
-                Self::neighbour_origin(&previous.original)
-            },
+            after_origin,
             ..PolicyOptions::default()
         })?;
         if !result.decision.should_convert {

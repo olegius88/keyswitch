@@ -47,10 +47,10 @@ fn asked(bundle: &mut Bundle, text: &str) -> Vec<String> {
 fn a_short_token_russian_text_writes_whole_is_asked_about_whole() {
     let mut bundle = Bundle::load(None);
     let whole = asked(&mut bundle, "поступил в вшэ ");
-    assert!(whole.iter().any(|original| original == "вшэ"), "{whole:?}");
-    assert!(!whole.iter().any(|original| original == "вш"), "{whole:?}");
+    assert!(whole.contains(&"вшэ".to_owned()), "{whole:?}");
+    assert!(!whole.contains(&"вш".to_owned()), "{whole:?}");
     // A token no table counts still loses the signs off its end: `руддщб` is asked about as `руддщ` (`hello`).
     let split = asked(&mut bundle, "руддщб ");
-    assert!(split.iter().any(|original| original == "руддщ"), "{split:?}");
+    assert!(split.contains(&"руддщ".to_owned()), "{split:?}");
     bundle.clean();
 }
