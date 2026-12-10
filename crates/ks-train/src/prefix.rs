@@ -220,6 +220,11 @@ pub struct RecipeOptions {
     /// layout's index than this (`FrameRules::wait_below_target_completions`); none waits so when 0.
     #[serde(default)]
     pub wait_below_target_completions: i64,
+    /// On development, a direction's threshold may convert as many distinct words typed as meant as the floor model
+    /// converts there at its threshold with the index the program gives it; without it, no sequence typed as meant may
+    /// convert on development.
+    #[serde(default)]
+    pub development_false_words_of_floor: bool,
     /// On calibration, a direction's threshold may convert as many distinct words typed as meant as the floor model
     /// converts there at its threshold with the index the program gives it; without it, no sequence typed as meant may
     /// convert, as every sealed recipe has it.
@@ -917,8 +922,8 @@ fn direction_metrics_by_length(scores: &[Sequence], table: LengthThresholds) -> 
     result
 }
 
-/// Monotone per-length zero-false thresholds (`len <= 2 >= len == 3 >= len >= 4`) for both directions across both profiles.
-fn clean_length_thresholds(scores: &[Sequence], grid: &[f64]) -> Option<LengthThresholds> {
+/// Monotone per-length thresholds (`len <= 2 >= len == 3 >= len >= 4`) obeying `rule` for both directions across both profiles.
+fn clean_length_thresholds(scores: &[Sequence], grid: &[f64], rule: CalibrationFalse<'_>) -> Option<LengthThresholds> {
     let sorted = sorted_grid(grid);
     let mut table = [[1.0; 2]; PREFIX_LENGTH_THRESHOLD_BUCKETS];
     for direction in 0..2 {
@@ -933,14 +938,19 @@ fn clean_length_thresholds(scores: &[Sequence], grid: &[f64]) -> Option<LengthTh
         }
         let mut floor = 0.0_f64;
         for bucket in (0..PREFIX_LENGTH_THRESHOLD_BUCKETS).rev() {
-            let clean = sorted.iter().copied().filter(|&threshold| threshold >= floor).find(|&threshold| {
-                !scores.iter().any(|value| {
+            let clean = sorted.iter().copied().filter(|&threshold| threshold >= floor).find(|&threshold| match rule {
+                CalibrationFalse::None => !scores.iter().any(|value| {
                     !value.desired
                         && usize::from(value.source.min(1)) == direction
                         && value.candidates.iter().any(|&(length, probability)| {
                             length_threshold_bucket(length.to::<usize>()) == bucket && probability >= threshold
                         })
-                })
+                }),
+                CalibrationFalse::Words { allowed, typed } => {
+                    let mut trial = table;
+                    trial[bucket][direction] = threshold;
+                    false_words_by_length(scores, trial, typed)[direction] <= allowed[direction]
+                }
             });
             let chosen = match clean {
                 Some(threshold) => threshold,
@@ -1261,13 +1271,17 @@ fn sorted_grid(grid: &[f64]) -> Vec<f64> {
     sorted
 }
 
-/// A direction's development threshold: the first of the grid at which, in both profiles, no sequence typed as meant in
-/// that direction converts. None when none is clean or a profile lacks either kind of sequence.
-fn clean_threshold(scores: &[Sequence], grid: &[f64], direction: usize) -> Option<f64> {
+/// A direction's development threshold: the first of the grid at which, in both profiles, the sequences typed as meant in
+/// that direction convert no more than `rule` allows. None when none qualifies or a profile lacks either kind of sequence.
+fn clean_threshold(scores: &[Sequence], grid: &[f64], direction: usize, rule: CalibrationFalse<'_>) -> Option<f64> {
     sorted_grid(grid).into_iter().find(|threshold| {
+        let clean = |cell: &DirectionMetrics| match rule {
+            CalibrationFalse::None => cell.false_conversions == 0,
+            CalibrationFalse::Words { allowed, typed } => false_words(scores, [*threshold, *threshold], typed)[direction] <= allowed[direction],
+        };
         direction_metrics(scores, [*threshold, *threshold]).iter().all(|profile| {
             let cell = &profile[direction];
-            cell.desired != 0 && cell.kept != 0 && cell.false_conversions == 0
+            cell.desired != 0 && cell.kept != 0 && clean(cell)
         })
     })
 }
@@ -1421,13 +1435,13 @@ pub struct KeyMeasure {
 
 impl KeyMeasure {
     /// The measure of an epoch's development scores; none when a direction has no development threshold.
-    fn of(epoch: i64, scores: &[Sequence], grid: &[f64], loss: f64, floor: &KeyFloor, per_length: bool) -> Option<KeyMeasure> {
+    fn of(epoch: i64, scores: &[Sequence], grid: &[f64], loss: f64, floor: &KeyFloor, per_length: bool, rule: CalibrationFalse<'_>) -> Option<KeyMeasure> {
         let (thresholds, length_thresholds, both) = if per_length {
-            let table = clean_length_thresholds(scores, grid)?;
+            let table = clean_length_thresholds(scores, grid, rule)?;
             let strictest = [0, 1].map(|direction| table.iter().map(|row| row[direction]).fold(0.0_f64, f64::max));
             (strictest, Some(table), pooled(&direction_metrics_by_length(scores, table)))
         } else {
-            let thresholds = [clean_threshold(scores, grid, 0)?, clean_threshold(scores, grid, 1)?];
+            let thresholds = [clean_threshold(scores, grid, 0, rule)?, clean_threshold(scores, grid, 1, rule)?];
             (thresholds, None, pooled(&direction_metrics(scores, thresholds)))
         };
         let (mean_key, switched_by_key) = (both.map(|cell| cell.mean_key()), both.map(|cell| cell.switched_by_key));
@@ -1874,7 +1888,18 @@ pub fn fit(request: &PrefixRequest<'_>) -> Result<Value, String> {
         return Err("empty training or development split".to_owned());
     }
     // The floor of the mean key: the installed model on the same development words, at its own threshold.
-    let floor = if by_key { Some(key_floor(&maker, &parents[DEVELOPMENT], request.root, &options)?) } else { None };
+    let (floor, development_allowed_false) = if by_key {
+        let measured = key_floor(&maker, &parents[DEVELOPMENT], request.root, &options)?;
+        let allowed = if options.development_false_words_of_floor {
+            Some(floor_false_words(&maker, DEVELOPMENT, &parents[DEVELOPMENT], request.root, &options)?)
+        } else {
+            None
+        };
+        (Some(measured), allowed)
+    } else {
+        (None, None)
+    };
+    let development_rule = development_allowed_false.map_or(CalibrationFalse::None, |allowed| CalibrationFalse::Words { allowed, typed: &development_frames.typed });
     // Calibration is read once: before the epochs only by the rule of v88, which chooses on development and needs no
     // calibration frames until the end; by the mean key after the epochs, for the chosen one.
     let mut weights = vec![0.0; names.len() * ACTIONS];
@@ -1906,7 +1931,7 @@ pub fn fit(request: &PrefixRequest<'_>) -> Result<Value, String> {
         assert!(loss.is_finite(), "prefix optimisation diverged");
         let development_scores = sequence_scores(&development_frames, &probabilities);
         if let Some(floor) = &floor {
-            let measure = KeyMeasure::of(epoch + 1, &development_scores, &thresholds, loss, &floor.strictest, options.per_length_thresholds);
+            let measure = KeyMeasure::of(epoch + 1, &development_scores, &thresholds, loss, &floor.strictest, options.per_length_thresholds, development_rule);
             println!(
                 "prefix-v2 epoch {}: development loss {loss:.9}, mean key {:?}, by key {:?}, thresholds {:?}, counts {:?}",
                 epoch + 1,
@@ -2435,14 +2460,17 @@ mod tests {
     fn a_direction_is_clean_on_development_at_the_first_threshold_no_word_typed_as_meant_converts() {
         let grid = [0.999, 0.985, 0.99, 0.995, 0.999];
         // The Latin word to keep converts at 0.995 and below; the Cyrillic one never.
-        assert_eq!((clean_threshold(&calibration(), &grid, 0), clean_threshold(&calibration(), &grid, 1)), (Some(0.999), Some(0.985)));
-        assert_eq!(clean_threshold(&calibration(), &[0.99], 0), None);
+        assert_eq!((clean_threshold(&calibration(), &grid, 0, CalibrationFalse::None), clean_threshold(&calibration(), &grid, 1, CalibrationFalse::None)), (Some(0.999), Some(0.985)));
+        assert_eq!(clean_threshold(&calibration(), &[0.99], 0, CalibrationFalse::None), None);
+        let typed: Vec<String> = calibration().iter().map(|value| format!("{}:{}", value.source, value.desired)).collect();
+        assert_eq!(clean_threshold(&calibration(), &grid, 0, CalibrationFalse::Words { allowed: [1, 0], typed: &typed }), Some(0.985));
+        assert_eq!(clean_threshold(&calibration(), &grid, 0, CalibrationFalse::Words { allowed: [0, 0], typed: &typed }), Some(0.999));
         // A direction without words to keep in a profile has no threshold.
         let lacking: Vec<Sequence> = calibration().into_iter().filter(|value| value.desired || value.source == 0 || value.profile == 0).collect();
-        assert_eq!(clean_threshold(&lacking, &grid, 1), None);
+        assert_eq!(clean_threshold(&lacking, &grid, 1, CalibrationFalse::None), None);
         // Nor one without words to convert: calibration then has no threshold for it either.
         let wanting: Vec<Sequence> = calibration().into_iter().filter(|value| !value.desired || value.source == 0 || value.profile == 0).collect();
-        assert_eq!(clean_threshold(&wanting, &grid, 1), None);
+        assert_eq!(clean_threshold(&wanting, &grid, 1, CalibrationFalse::None), None);
         assert_eq!((calibrated_direction(&wanting, &grid, 1, 0.985, 0.7, CalibrationFalse::None), calibrated_direction(&lacking, &grid, 1, 0.985, 0.7, CalibrationFalse::None)), (None, None));
     }
 
@@ -2479,16 +2507,16 @@ mod tests {
     fn an_epoch_is_measured_by_its_mean_key_on_development_and_counts_only_if_no_later_than_the_floor() {
         let grid = [0.985, 0.99, 0.995, 0.999];
         let floor = KeyFloor { mean_key: [4.5, 5.0], switched_by_key: [2, 0] };
-        let early = KeyMeasure::of(1, &switching(4), &grid, 0.2, &floor, false).expect("a clean threshold in both directions");
+        let early = KeyMeasure::of(1, &switching(4), &grid, 0.2, &floor, false, CalibrationFalse::None).expect("a clean threshold in both directions");
         assert_eq!((early.thresholds, early.mean_key, early.switched_by_key), ([0.999, 0.985], [4.0, 5.0], [2, 0]));
         assert!((early.measure - 9.0).abs() < 1e-12 && early.counts);
-        let per_len = KeyMeasure::of(1, &switching(4), &grid, 0.2, &floor, true).expect("per-length thresholds");
+        let per_len = KeyMeasure::of(1, &switching(4), &grid, 0.2, &floor, true, CalibrationFalse::None).expect("per-length thresholds");
         assert!(per_len.length_thresholds.is_some() && per_len.counts);
         // Later than the floor in the Latin direction, or fewer words switched by the switch key: it does not count.
-        assert!(!KeyMeasure::of(1, &switching(5), &grid, 0.2, &floor, false).expect("measured").counts);
-        assert!(!KeyMeasure::of(1, &switching(4), &grid, 0.2, &KeyFloor { switched_by_key: [3, 0], ..floor }, false).expect("measured").counts);
+        assert!(!KeyMeasure::of(1, &switching(5), &grid, 0.2, &floor, false, CalibrationFalse::None).expect("measured").counts);
+        assert!(!KeyMeasure::of(1, &switching(4), &grid, 0.2, &KeyFloor { switched_by_key: [3, 0], ..floor }, false, CalibrationFalse::None).expect("measured").counts);
         // No clean threshold in a direction: no measure.
-        assert!(KeyMeasure::of(1, &switching(4), &[0.99], 0.2, &floor, false).is_none());
+        assert!(KeyMeasure::of(1, &switching(4), &[0.99], 0.2, &floor, false, CalibrationFalse::None).is_none());
         // Of the installed model measured with two indexes, each direction's earlier mean key and larger count.
         let other = KeyFloor { mean_key: [4.7, 4.9], switched_by_key: [1, 3] };
         assert_eq!(floor.strictest(&other), KeyFloor { mean_key: [4.5, 4.9], switched_by_key: [2, 3] });
@@ -2621,18 +2649,21 @@ mod tests {
         assert_eq!(metrics["word"].converted, 4);
         assert_eq!(metrics["word"].false_conversions, 0);
 
-        // `clean_length_thresholds` edge cases: missing desired/kept, shorter-bucket fallback to 1.0, and longest-bucket failure.
+        // `clean_length_thresholds` edge cases: missing desired/kept, shorter-bucket fallback to 1.0, longest-bucket failure, and floor budget.
         let only_kept: Vec<Sequence> = scores.iter().filter(|s| !s.desired).cloned().collect();
-        assert!(clean_length_thresholds(&only_kept, &grid).is_none());
+        assert!(clean_length_thresholds(&only_kept, &grid, CalibrationFalse::None).is_none());
         let only_desired: Vec<Sequence> = scores.iter().filter(|s| s.desired).cloned().collect();
-        assert!(clean_length_thresholds(&only_desired, &grid).is_none());
+        assert!(clean_length_thresholds(&only_desired, &grid, CalibrationFalse::None).is_none());
         let mut uncleaned_short = scores.clone();
         uncleaned_short.push(Sequence { profile: 0, desired: false, full_length: 5, class: 0, source: 0, hard: false, candidates: vec![(2, 0.999)] });
-        let fallback_clean = clean_length_thresholds(&uncleaned_short, &grid).expect("short bucket falls back to 1.0");
+        let fallback_clean = clean_length_thresholds(&uncleaned_short, &grid, CalibrationFalse::None).expect("short bucket falls back to 1.0");
         assert!((fallback_clean[0][0] - 1.0).abs() < 1e-12);
         let mut uncleaned_long = scores.clone();
         uncleaned_long.push(Sequence { profile: 0, desired: false, full_length: 5, class: 0, source: 0, hard: false, candidates: vec![(4, 0.999)] });
-        assert!(clean_length_thresholds(&uncleaned_long, &grid).is_none());
+        assert!(clean_length_thresholds(&uncleaned_long, &grid, CalibrationFalse::None).is_none());
+        let budgeted_clean = clean_length_thresholds(&scores, &grid, CalibrationFalse::Words { allowed: [1, 1], typed: &typed }).expect("budgeted clean");
+        assert!(false_words_by_length(&scores, budgeted_clean, &typed)[0] <= 1);
+        assert!(false_words_by_length(&scores, budgeted_clean, &typed)[1] <= 1);
 
         // `calibrated_length_thresholds` edge cases: short-bucket fallback to 1.0, long-bucket failure, recall failure, and empty cells.
         let (cal_short_fallback, _) = calibrated_length_thresholds(&uncleaned_short, &grid, floors, 0.0, CalibrationFalse::None);

@@ -1199,7 +1199,7 @@ mod words {
             calibration_read: bool,
             calibration_false_words_allowed: [usize; 2],
         }
-        let relative = key_recipe(&small, "words-key", &[("calibration_false_words_of_floor", "true")]);
+        let relative = key_recipe(&small, "words-key", &[("calibration_false_words_of_floor", "true"), ("development_false_words_of_floor", "true")]);
         let output = scratch("words-key-relative").join("out");
         let answer = trainer().arg("prefix").arg("--tree").arg(&small).arg("--recipe").arg(&relative).arg("--output").arg(&output).arg("--frames-cache").arg(&cache).args(["--jobs", "2"]).output().expect("the trainer starts");
         assert!(output.join("seal.json").exists(), "{}", String::from_utf8_lossy(&answer.stderr));
