@@ -793,7 +793,7 @@ fn heads(
         result.push_prefixed_nonzero(START_FEATURE_PREFIX, result.len());
         result.extend_pairs(start_evidence(item, direction, tables));
     }
-    if let Some(means) = feel_question(item) {
+    if let Some(means) = feel_question(item, tables) {
         // The class the feel head answers: a word of that class no lexicon and no identifier index knows in either
         // reading, which a person reads by its letters. The frozen model read the letters only as the orthotactic total,
         // the sum of the keys: `гупшуп` typed as meant became `uegieg`, and made-up Russian words typed in the English
@@ -1062,18 +1062,21 @@ fn start_evidence(item: &ContextEvidence, direction: &str, tables: &TermTables) 
     head_pairs(START_FEATURE_PREFIX, &names, &format!(":direction:{direction}"))
 }
 
-/// A word of the message-start head's class (`start_question`) that neither reading's lexicon nor the identifier index
-/// knows, typed no edit from an identifier (a mistyped command stays as typed), with both readings scored by the
-/// orthotactic model: its mean log-probability a key as typed and in the other
+/// A word of the message-start head's class (`start_question`) that neither reading's lexicon, the identifier index,
+/// nor the shipped term frequency tables know, typed no edit from an identifier (a mistyped command stays as typed),
+/// with both readings scored by the orthotactic model: its mean log-probability a key as typed and in the other
 /// layout (`ContextEvidence::ortho_typed_mean`, `ortho_other_mean`), or `None` when the word is no member.
 #[must_use]
-pub fn feel_question(item: &ContextEvidence) -> Option<(f64, f64)> {
+pub fn feel_question(item: &ContextEvidence, tables: &TermTables) -> Option<(f64, f64)> {
+    let (latin, cyrillic) = if item.source_group == 0 { (&item.original, &item.alternative) } else { (&item.alternative, &item.original) };
     let member = start_question(&item.original, &item.alternative, &item.field.before, &item.field.after)
         && !item.source_known
         && !item.target_known
         && !item.source_identifier
         && !item.target_identifier
-        && !item.source_near_identifier;
+        && !item.source_near_identifier
+        && tables.term("latin").count(&pystr::casefold(latin)) == 0
+        && tables.term("cyrillic").count(&pystr::casefold(cyrillic)) == 0;
     if member { item.ortho_typed_mean.zip(item.ortho_other_mean) } else { None }
 }
 

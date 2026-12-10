@@ -37,17 +37,18 @@ fn head(item: &ContextEvidence, tables: &TermTables) -> BTreeSet<String> {
 
 #[test]
 fn the_class_is_an_unknown_word_alone_with_both_readings_scored() {
+    let tables = tables();
     let means = (Some(-8.2), Some(-4.1));
     let member = evidence("uegieg", "гупшуп", "", means);
-    assert_eq!(feel_question(&member), Some((-8.2, -4.1)));
+    assert_eq!(feel_question(&member, &tables), Some((-8.2, -4.1)));
     // Text before it, or a letter after it: not the first word of a message.
-    assert_eq!(feel_question(&evidence("uegieg", "гупшуп", "привет ", means)), None);
+    assert_eq!(feel_question(&evidence("uegieg", "гупшуп", "привет ", means), &tables), None);
     let mut after = evidence("uegieg", "гупшуп", "", means);
     "потом".clone_into(&mut after.field.after);
-    assert_eq!(feel_question(&after.finished()), None);
+    assert_eq!(feel_question(&after.finished(), &tables), None);
     // Three letters, or signs in the other reading: the start head's class does not hold them.
-    assert_eq!(feel_question(&evidence("ufc", "гас", "", means)), None);
-    assert_eq!(feel_question(&evidence("[kt,", "хлеб", "", means)), None);
+    assert_eq!(feel_question(&evidence("ufc", "гас", "", means), &tables), None);
+    assert_eq!(feel_question(&evidence("[kt,", "хлеб", "", means), &tables), None);
     // A reading a lexicon or the identifier index knows.
     for known in 0..5 {
         let mut item = evidence("uegieg", "гупшуп", "", means);
@@ -58,11 +59,16 @@ fn the_class_is_an_unknown_word_alone_with_both_readings_scored() {
             3 => item.target_identifier = true,
             _ => item.source_near_identifier = true,
         }
-        assert_eq!(feel_question(&item), None, "{known}");
+        assert_eq!(feel_question(&item, &tables), None, "{known}");
     }
+    // A reading the shipped term frequency tables know stays with the frozen model (e.g. `uefi` or `активити`).
+    assert_eq!(feel_question(&evidence("гуаш", "uefi", "", means), &tables), None);
+    assert_eq!(feel_question(&evidence("uefi", "гуаш", "", means), &tables), None);
+    assert_eq!(feel_question(&evidence("frnbdbnb", "активити", "", means), &tables), None);
+    assert_eq!(feel_question(&evidence("активити", "frnbdbnb", "", means), &tables), None);
     // No orthotactic model, or a token it does not score.
-    assert_eq!(feel_question(&evidence("uegieg", "гупшуп", "", (None, None))), None);
-    assert_eq!(feel_question(&evidence("uegieg", "гупшуп", "", (Some(-8.2), None))), None);
+    assert_eq!(feel_question(&evidence("uegieg", "гупшуп", "", (None, None)), &tables), None);
+    assert_eq!(feel_question(&evidence("uegieg", "гупшуп", "", (Some(-8.2), None)), &tables), None);
 }
 
 #[test]

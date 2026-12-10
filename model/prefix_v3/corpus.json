@@ -1,129 +1,129 @@
 {
- "config_sha256": "860f08cd27f8721d79ad668bf7176d543360954b5e8c2dc9917bec2a817e600b",
+ "config_sha256": "35f944ab2de111b63bf4326c0504e54f23ff50e2ab2d596b6fb4d269655bdcac",
  "counts": {
   "acceptance": {
-   "convert_words": 8723,
-   "families": 1215,
-   "hard_keep_words": 10301,
+   "convert_words": 10339,
+   "families": 1245,
+   "hard_keep_words": 10494,
    "hard_keep_words_by_group": [
-    8056,
-    2245
+    7273,
+    3221
    ],
-   "keep_words": 17360,
+   "keep_words": 18830,
    "keep_words_by_group": [
-    12287,
-    5073
+    10826,
+    8004
    ],
-   "rows": 52080,
-   "words": 17360,
+   "rows": 56490,
+   "words": 18830,
    "words_by_class": {
-    "en:address": 19,
-    "en:frequent": 274,
-    "en:low_keys": 828,
-    "en:name": 138,
-    "en:rare": 2880,
-    "en:short_term": 331,
-    "en:sign_led": 3709,
-    "en:term": 3031,
-    "en:unknown": 1077,
-    "ru:english_keys": 81,
-    "ru:frequent": 176,
-    "ru:low_keys": 526,
-    "ru:name": 155,
-    "ru:rare": 2083,
-    "ru:short_term": 111,
-    "ru:term": 1436,
-    "ru:unknown": 505
+    "en:address": 26,
+    "en:frequent": 243,
+    "en:low_keys": 826,
+    "en:name": 142,
+    "en:rare": 2406,
+    "en:short_term": 322,
+    "en:sign_led": 3617,
+    "en:term": 2340,
+    "en:unknown": 904,
+    "ru:english_keys": 112,
+    "ru:frequent": 337,
+    "ru:low_keys": 831,
+    "ru:name": 189,
+    "ru:rare": 3418,
+    "ru:short_term": 122,
+    "ru:term": 2064,
+    "ru:unknown": 931
    }
   },
   "calibration": {
-   "convert_words": 5301,
-   "families": 1324,
-   "hard_keep_words": 4178,
+   "convert_words": 5174,
+   "families": 1333,
+   "hard_keep_words": 4089,
    "hard_keep_words_by_group": [
-    2140,
-    2038
+    2088,
+    2001
    ],
-   "keep_words": 7579,
+   "keep_words": 7416,
    "keep_words_by_group": [
-    3468,
-    4111
+    3492,
+    3924
    ],
-   "rows": 22737,
-   "words": 7579,
+   "rows": 22248,
+   "words": 7416,
    "words_by_class": {
-    "en:address": 42,
-    "en:frequent": 328,
+    "en:address": 43,
+    "en:frequent": 404,
     "en:low_keys": 400,
-    "en:name": 214,
+    "en:name": 199,
     "en:rare": 600,
-    "en:short_term": 484,
+    "en:short_term": 446,
     "en:sign_led": 400,
     "en:term": 600,
     "en:unknown": 400,
-    "ru:english_keys": 157,
-    "ru:frequent": 342,
-    "ru:low_keys": 1000,
-    "ru:name": 260,
-    "ru:rare": 1000,
-    "ru:short_term": 152,
-    "ru:term": 600,
-    "ru:unknown": 600
-   }
-  },
-  "development": {
-   "convert_words": 5051,
-   "families": 1279,
-   "hard_keep_words": 3992,
-   "hard_keep_words_by_group": [
-    2018,
-    1974
-   ],
-   "keep_words": 7253,
-   "keep_words_by_group": [
-    3319,
-    3934
-   ],
-   "rows": 21759,
-   "words": 7253,
-   "words_by_class": {
-    "en:address": 33,
-    "en:frequent": 301,
-    "en:low_keys": 400,
-    "en:name": 169,
-    "en:rare": 600,
-    "en:short_term": 416,
-    "en:sign_led": 400,
-    "en:term": 600,
-    "en:unknown": 400,
-    "ru:english_keys": 124,
-    "ru:frequent": 248,
-    "ru:low_keys": 996,
-    "ru:name": 213,
+    "ru:english_keys": 131,
+    "ru:frequent": 237,
+    "ru:low_keys": 994,
+    "ru:name": 209,
     "ru:rare": 1000,
     "ru:short_term": 153,
     "ru:term": 600,
     "ru:unknown": 600
    }
   },
-  "train": {
-   "convert_words": 12960,
-   "families": 4601,
-   "hard_keep_words": 11865,
+  "development": {
+   "convert_words": 5082,
+   "families": 1388,
+   "hard_keep_words": 4096,
    "hard_keep_words_by_group": [
-    6422,
-    5443
+    2158,
+    1938
    ],
-   "keep_words": 19311,
+   "keep_words": 7406,
    "keep_words_by_group": [
-    10044,
-    9267
+    3485,
+    3921
    ],
-   "rows": 57933,
-   "words": 19311,
+   "rows": 22218,
+   "words": 7406,
    "words_by_class": {
-    "en:address": 172,
-    "en:frequent": 1372,
+    "en:address": 41,
+    "en:frequent": 327,
+    "en:low_keys": 400,
+    "en:name": 200,
+    "en:rare": 600,
+    "en:short_term": 517,
+    "en:sign_led": 400,
+    "en:term": 600,
+    "en:unknown": 400,
+    "ru:english_keys": 62,
+    "ru:frequent": 273,
+    "ru:low_keys": 1000,
+    "ru:name": 220,
+    "ru:rare": 1000,
+    "ru:short_term": 166,
+    "ru:term": 600,
+    "ru:unknown": 600
+   }
+  },
+  "train": {
+   "convert_words": 12865,
+   "families": 4514,
+   "hard_keep_words": 11862,
+   "hard_keep_words_by_group": [
+    6406,
+    5456
+   ],
+   "keep_words": 19175,
+   "keep_words_by_group": [
+    9957,
+    9218
+   ],
+   "rows": 57525,
+   "words": 19175,
+   "words_by_class": {
+    "en:address": 156,
+    "en:frequent": 1301,
     "en:low_keys": 1500,
     "en:name": 750,
     "en:rare": 1500,
@@ -131,22 +131,22 @@
     "en:sign_led": 1500,
     "en:term": 1500,
     "en:unknown": 750,
-    "ru:english_keys": 391,
-    "ru:frequent": 1197,
+    "ru:english_keys": 448,
+    "ru:frequent": 1116,
     "ru:low_keys": 2500,
     "ru:name": 750,
     "ru:rare": 1500,
-    "ru:short_term": 679,
+    "ru:short_term": 654,
     "ru:term": 1500,
     "ru:unknown": 750
    }
   }
  },
  "families": {
-  "acceptance": 1215,
-  "calibration": 1324,
-  "development": 1279,
-  "train": 4601
+  "acceptance": 1245,
+  "calibration": 1333,
+  "development": 1388,
+  "train": 4514
  },
  "family_overlap": 0,
  "generator_sha256": "62c541aebbc3b79633a78b96427b9742d8b57d7069698944a0dd91003424cf99",
@@ -164,18 +164,18 @@
   "ru": -2.7646484375
  },
  "rows": {
-  "acceptance": 52080,
-  "calibration": 22737,
-  "development": 21759,
-  "train": 57933
+  "acceptance": 56490,
+  "calibration": 22248,
+  "development": 22218,
+  "train": 57525
  },
  "schema_version": 3,
  "scope": "Words of pinned public sources from two letters up, typed in the other layout and as meant, and real tokens typed as meant, for the prefix model. Words come from the training split of the frozen base corpus (UD treebanks and Debian commands; their families are in every later holdout's base exclusions) and from the CC0 Tatoeba snapshot (previously exposed to every holdout); terms from the tree's identifier lexicon, protected tokens, and both the Latin and Cyrillic columns of the term table with frequent cross-layout readings excluded symmetrically, tested across prose and code situations (unattested_code_only=false). The focus words of the development samples and of the made-up and rare word lists held out at the freeze are left out by their physical aliases. Physical families (first three keys) split by hash, under a namespace no earlier draw used, into train, development, calibration and acceptance; no fit reads acceptance, which takes every word of its families. Development and calibration each hold at least 3000 words typed as meant in each direction, 1000 of them hard. There is no test split: the pair's sealed test is the holdout freeze. The epoch is chosen on development, the per-length thresholds on calibration, read once.",
  "sha256": {
-  "acceptance": "e86b3c97e328b1d83696dfcea17d07d945f866928657f53f755d0d757f7f8c0e",
-  "calibration": "c66566490a013d2f15cb4925c4990520ff64ac7bba3d6345595efaaf92ca63b7",
-  "development": "11c1464aa28d72e0ffd3dd53a8226c9199fdce939b75df6a55f4a1b95e10243b",
-  "train": "f95f7a67c6785165352a943dc863f6b565871d317dadcc02391ec9b63a2ee430"
+  "acceptance": "b6772d8ac66cc0c232f4d20dbf551db3d6a01fee3e68a6d201db7b5fa0bd9d5f",
+  "calibration": "51cd9f3a89a6cc204c42984617382484d05812db8edba946e1cf8c80d737f916",
+  "development": "8a15228958feff2bfa6c5eab5644dd07671dbc3a4f0e5181beb960201080c57b",
+  "train": "09876579ae49834ed21dc9681930cbf4fc89f12e8adaa56d2e5140751c529182"
  },
  "situations": "each word in three of four situations drawn by hash (an empty field of unknown role, Russian text, English text, a code comment); an address part in its own sentence and two of the four; one application for every row",
  "sources": [

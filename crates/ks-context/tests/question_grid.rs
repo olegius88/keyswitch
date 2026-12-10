@@ -93,7 +93,7 @@ fn every_question_answers_for_every_token_in_every_place() {
                 count(start_question(original, alternative, before, after));
                 let mut unknown = evidence(original, alternative, before, after, "space", AfterOrigin::None, false);
                 unknown.target_known = false;
-                count(feel_question(&unknown).is_some());
+                count(feel_question(&unknown, &tables).is_some());
                 count(first_question(original, before, after, &tables));
                 count(brief_question(original, alternative, before, after, &tables).unwrap_or(false));
                 count(known_reply_question(original, alternative, before, after, &tables).unwrap_or(false));

@@ -1480,7 +1480,11 @@ pub fn feel_curriculum(tools: &Tools, split: &str, source_rows: &[CorpusRow], op
     let counted = |word: &str| ["russian", "english", "latin", "cyrillic"].iter().any(|alphabet| tools.count(alphabet, &pystr::casefold(word)) > 0);
     let identifier = |word: &str| tools.identifiers.as_ref().is_some_and(|lexicon| lexicon.contains(word));
     let free = |word: &str, other: &str| !held.holds(word) && !held.holds(other) && !tools.is_refused(&[word, other]);
-    let unknown = |word: &str, other: &str, group: i64| !known(word, group) && !known(other, 1 - group) && !identifier(word) && !identifier(other);
+    let term_known = |word: &str, other: &str, group: i64| {
+        let (latin, cyrillic) = if group == 0 { (word, other) } else { (other, word) };
+        tools.count("latin", &pystr::casefold(latin)) > 0 || tools.count("cyrillic", &pystr::casefold(cyrillic)) > 0
+    };
+    let unknown = |word: &str, other: &str, group: i64| !known(word, group) && !known(other, 1 - group) && !identifier(word) && !identifier(other) && !term_known(word, other, group);
     let mut words: Vec<(String, i64, &'static str)> = Vec::new();
     let mut counts = Counts::default();
     let mut seen = BTreeSet::new();
@@ -1527,9 +1531,9 @@ pub fn feel_curriculum(tools: &Tools, split: &str, source_rows: &[CorpusRow], op
             words.push((word, group, FEEL_MADE_UP));
         }
     }
-    // Where the gap of a word's readings a key decides against its label, a made-up word's frame or a real word's convert
-    // frame would teach the feel head the gap backwards (converting when the typed layout fits far better), and is left out;
-    // real words typed as meant whose letters look foreign stay as hard negatives against over-converting loanwords.
+    // Where the gap of a word's readings a key decides against its label, the frame would teach the feel head the gap
+    // backwards (converting when the typed layout fits far better, or keeping when the other layout fits far better),
+    // and is left out.
     let (ortho, status) = tools.resources.ortho_model();
     let ortho = ortho.ok_or_else(|| format!("the feel curriculum reads the orthotactic model: {status}"))?;
     let mut rows = Vec::new();
@@ -1539,8 +1543,7 @@ pub fn feel_curriculum(tools: &Tools, split: &str, source_rows: &[CorpusRow], op
             let typed = if variant_choice(&stem, "capital", FEEL_CAPITAL_MODULUS) == 0 { pystr::capitalize(&typed) } else { typed };
             let judged = ks_context::context_policy::ortho_judgement(&ortho, &typed, &reading(&typed, layout), layout, "");
             let gap = judged.map_or(0.0, |found| found.means.1 - found.means.0);
-            let contradicts = gap.abs() >= ks_context::constants::FEEL_DECISIVE_GAP && (gap > 0.0) == (action == Keep);
-            if contradicts && (*kind == FEEL_MADE_UP || action == Convert) {
+            if gap.abs() >= ks_context::constants::FEEL_DECISIVE_GAP && (gap > 0.0) == (action == Keep) {
                 counts.add(format!("{}:against_its_letters", action.as_str()));
                 continue;
             }
