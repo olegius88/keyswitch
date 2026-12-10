@@ -2,7 +2,7 @@
  "schema_version": 3,
  "kind": "prefix-words",
  "directory": "model/prefix_v3",
- "namespace": "keyswitch:prefix-v3:20261210-cycle-v98",
+ "namespace": "keyswitch:prefix-v3:20261210-cycle-v99",
  "minimum_word_length": 2,
  "maximum_word_length": 16,
  "frequent_words_per_language": 2500,
