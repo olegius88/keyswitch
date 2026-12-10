@@ -786,11 +786,13 @@ impl EngineCore {
             if plan.mode == "early" {
                 if self.early_switch_origin == Some(plan.target_group) {
                     // Returned mid-word to the layout the user began in: the word is back in its origin layout
-                    // and must not ping-pong back again before its boundary.
+                    // and must not ping-pong back again before its boundary. A key pressed before the window took
+                    // the return still comes in the layout it left: the time and that layout keep it a late stroke.
                     self.early_switch_origin = None;
-                    self.early_switch_at = None;
+                    self.early_switch_at = Some(self.monotonic());
                     self.early_switch_length = 0;
                     self.early_switch_returned = true;
+                    self.early_return_left = Some(plan.source_group);
                 } else {
                     self.early_switch_origin = Some(plan.source_group);
                     self.early_switch_at = Some(self.monotonic());

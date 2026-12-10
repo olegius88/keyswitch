@@ -465,8 +465,9 @@ impl SettingsStore {
     /// seed and not a choice. Schema 7 turned the early layout switch on; a schema-6 file with it off adopts that
     /// once. Schema 8 shortened the pause correction from 1.5 s; an older file with the old pause adopts the new one
     /// once. Schema 9, on macOS only, made Control+Option+K the conversion hotkey: a file holding Pause, which a Mac
-    /// keyboard has not, takes it once (elsewhere Pause is the default and stays). The schema version written back
-    /// marks the adoption done, so a value set again afterwards holds.
+    /// keyboard has not, takes it once (elsewhere Pause is the default and stays). Schema 10 lowered the shortest early
+    /// switch from 4 letters to 2: an older file with 4 takes 2 once. The schema version written back marks the adoption
+    /// done, so a value set again afterwards holds, under later schemas too.
     fn adopt_new_defaults(data: &mut SettingsData, loaded: &SettingsData, defaults: &SettingsData) {
         let Some(version) = loaded.get("schema_version") else { return };
         // isinstance(version, int) and not a bool; a size beyond 64 bits reads as a float here and gives the same answer.
@@ -490,7 +491,9 @@ impl SettingsStore {
                 }
             }
             let previous_min = PREVIOUS_DEFAULT_EARLY_SWITCH_MIN_LENGTH.into();
-            if detection.get("early_switch_min_length").is_some_and(|stored| py_eq(stored, &previous_min)) {
+            if version < EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION
+                && detection.get("early_switch_min_length").is_some_and(|stored| py_eq(stored, &previous_min))
+            {
                 current.insert("early_switch_min_length".into(), DEFAULT_EARLY_SWITCH_MIN_LENGTH.into());
             }
         }
@@ -993,6 +996,13 @@ mod tests {
         assert_eq!(custom_min["detection"]["early_switch_min_length"], json!(5));
         let chosen_four = loaded_on("linux", &json!({"schema_version": 10, "detection": {"early_switch_min_length": 4}}));
         assert_eq!(chosen_four["detection"]["early_switch_min_length"], json!(4));
+        // A schema after 10 adopts defaults of its own and leaves a 4 chosen on schema 10 alone.
+        let mut later = default_settings(Some("linux"));
+        later.insert("schema_version".into(), json!(EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION + 1));
+        let file = json!({"schema_version": 10, "detection": {"early_switch_min_length": 4}}).as_object().cloned().unwrap();
+        let mut data = deep_merge(&later, &file);
+        SettingsStore::adopt_new_defaults(&mut data, &file, &later);
+        assert_eq!((data["detection"]["early_switch_min_length"].clone(), data["schema_version"].clone()), (json!(4), json!(11)));
         // An older Mac file takes both steps; one with no hotkeys, or another value there, keeps the rest.
         let old = loaded_on("darwin", &json!({"schema_version": 6, "hotkeys": {"convert_last": "Pause"}, "detection": {"early_switch": false}}));
         assert_eq!((old["hotkeys"]["convert_last"].clone(), old["detection"]["early_switch"].clone()), (json!("Ctrl+Alt+K"), json!(true)));

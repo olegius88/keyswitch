@@ -994,6 +994,37 @@ fn false_early_switch_returns_mid_word_without_ping_pong() {
         bundle.give_back(session);
     }
 
+    // 4. A key pressed before the window took the return arrives in the layout the return left (`й` as `q` after
+    // `англи`): it is a late stroke like one after the switch itself, converted into the word's layout, and the word
+    // goes on as one word instead of starting a new one in a layout taken for a pick by hand (`англиqская`).
+    let mut session = bundle.session("Telegram", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    let shipped = session.core.prefix_model.clone();
+    session.core.prefix_model = Some(constant_prefix(9.0));
+    keys(&mut session, "fyuk");
+    session.core.prefix_model = shipped;
+    press(&mut session, 'b');
+    assert_eq!(session.backend.text().iter().collect::<String>(), "англи");
+    assert_eq!(session.backend.group(), 1);
+    let key = KEYS.iter().find(|key| key.characters[0] == 'q').expect("a key of the US layout");
+    let late = KeyEvent {
+        pressed: true,
+        keycode: key.keycode,
+        key_name: "q".to_owned(),
+        character: "q".to_owned(),
+        characters: key.strings(),
+        group: 0,
+        ..KeyEvent::default()
+    };
+    session.backend.type_key(&late);
+    session.handle(late.clone());
+    session.handle(KeyEvent { pressed: false, ..late });
+    assert_eq!(session.backend.text().iter().collect::<String>(), "англий");
+    keys(&mut session, "crfz ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "английская ");
+    assert_eq!(session.backend.group(), 1);
+    bundle.give_back(session);
+
     bundle.clean();
 }
 

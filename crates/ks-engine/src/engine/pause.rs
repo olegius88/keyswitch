@@ -367,7 +367,7 @@ impl EngineCore {
         if !decision.should_convert {
             if let Some(dirty) = self.late_stroke_dirty_from.take() {
                 let plan = self.dirty_late_stroke_plan(
-                    typed, None, source_group, self.early_switch_origin, dirty, "late_stroke", &application,
+                    typed, None, source_group, self.late_stroke_origin(), dirty, "late_stroke", &application,
                 );
                 self.execute_correction(plan, None);
                 return Ok(());

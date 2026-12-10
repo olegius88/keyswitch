@@ -372,7 +372,7 @@ impl EngineCore {
                         // rewrite pending so releasing BackSpace fixes the remaining prefix.
                         let application = self.backend.active_application();
                         self.pending = Some(self.dirty_late_stroke_plan(
-                            self.strokes.clone(), None, self.source_group, self.early_switch_origin, dirty, "late_stroke", &application,
+                            self.strokes.clone(), None, self.source_group, self.late_stroke_origin(), dirty, "late_stroke", &application,
                         ));
                         self.pending_trigger_keycode = i64::from(event.keycode);
                     }

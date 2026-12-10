@@ -114,6 +114,7 @@ impl EngineCore {
         }
         self.symbol_strokes = Vec::new();
         let early_switch_origin = self.early_switch_origin;
+        let late_stroke_origin = self.late_stroke_origin();
         let late_stroke_dirty = self.late_stroke_dirty_from.take();
         // The layout the user chose, as against an early switch the user undid: both keep the word's layout.
         let chosen_layout = self.flag("detection.respect_manual_layout", true)
@@ -621,7 +622,7 @@ impl EngineCore {
                 typed.clone(),
                 (!boundary.deferred).then(|| boundary.clone()),
                 source_group,
-                early_switch_origin,
+                late_stroke_origin,
                 dirty,
                 LATE_STROKE_COMMIT_MODE,
                 &application,

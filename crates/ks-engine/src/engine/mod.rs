@@ -181,12 +181,16 @@ pub struct EngineCore {
     /// line/field after Enter/Tab, so moving `Right` back to `Some(0)` opens a fresh word instead of joining onto text.
     pub end_is_space: bool,
     pub early_switch_origin: Option<i64>,
+    /// When the engine last switched the layout of the current word: its early switch, or its mid-word return.
     pub early_switch_at: Option<f64>,
     /// Prefix length at which the current word's early switch ran; a mid-word early return waits for at least one
     /// more stroke beyond it.
     pub early_switch_length: usize,
     /// Whether this word has already returned mid-word to its origin layout after an early switch (prevents ping-pong).
     pub early_switch_returned: bool,
+    /// The layout a mid-word return left, while `early_switch_returned` holds: a key pressed before the window took the
+    /// return arrives in it, and is a late stroke as one after the switch itself is (`late_stroke_origin`).
+    pub early_return_left: Option<i64>,
     /// Earliest index in `strokes` that was typed in `early_switch_origin` on screen (`convert_late_stroke`) and has
     /// not yet been rewritten into `source_group`.
     pub late_stroke_dirty_from: Option<usize>,
@@ -406,6 +410,7 @@ impl EngineCore {
             early_switch_at: None,
             early_switch_length: 0,
             early_switch_returned: false,
+            early_return_left: None,
             late_stroke_dirty_from: None,
             early_field: None,
             engine_switch_at: None,

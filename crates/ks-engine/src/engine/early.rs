@@ -400,9 +400,16 @@ impl EngineCore {
 
     pub fn late_stroke_after_early_switch(&self, event: &KeyEvent) -> bool {
         let group = i64::from(event.group);
+        let origin = self.late_stroke_origin();
         self.early_switch_at.is_some_and(|switched_at| {
-            Some(group) == self.early_switch_origin && group != self.source_group && self.monotonic() - switched_at <= LATE_STROKE_GRACE_SECONDS
+            Some(group) == origin && group != self.source_group && self.monotonic() - switched_at <= LATE_STROKE_GRACE_SECONDS
         })
+    }
+
+    /// The layout a late stroke of the current word comes in: the one its early switch left, or after a mid-word return
+    /// the one the return left (`early_return_left`).
+    pub(crate) fn late_stroke_origin(&self) -> Option<i64> {
+        self.early_switch_origin.or(self.early_return_left.filter(|_| self.early_switch_returned))
     }
 
     /// Schedule the mixed prefix for replacement after all keys are up.
