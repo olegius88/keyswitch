@@ -4,7 +4,9 @@ use super::decide::WordOptions;
 use super::logging::technical_event;
 use super::*;
 use crate::constants::{JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON};
+use ks_context::constants::SHORT_HEAD_MIN_RUSSIAN_BUCKET;
 use ks_context::context_action_features::digit_dot_question;
+use ks_context::context_model::bucket_of;
 use ks_context::context_policy::ends_with_typed;
 use ks_lang::boundary_model::MAX_SUFFIX;
 use ks_lang::detector::DecideOptions as DetectorOptions;
@@ -581,14 +583,26 @@ impl EngineCore {
                 .iter()
                 .any(|stroke| !(pystr::isalpha(&stroke.character) || pystr::isalpha(stroke.character_for(target)) || Self::joins_parts(stroke)))
             || self.model(source_group).score(&text_for_group(strokes, source_group)).known
+            || self.short_token_counted(&text_for_group(strokes, source_group))
         {
             // A token with digits or other signs inside (`з+1ю` for `p+1.`) is judged whole, as before,
             // and so is one whose rest is a single letter: `чё` is not `ч` with a backtick. A key that is
             // a letter in the other layout is a letter of the word: `Ct,z/` is `Себя.`; a sign typed the
             // same in both layouts joins its parts (joins_parts): `mongo-cthdbcf/` is `mongo-сервиса.`.
+            // A short token Russian text writes whole is as much a word as one the lexicon holds: `вшэ` (the
+            // `э` is the key of `'`) was asked about as `вш` and came out `di'`.
             return 0;
         }
         count
+    }
+
+    /// Whether the short-token table counts `token` as Russian text writes it, at least in the bucket that makes a token a
+    /// word of Russian text (`SHORT_HEAD_MIN_RUSSIAN_BUCKET`: fifty times): `вшэ`, `кз`, `тг`.
+    fn short_token_counted(&self, token: &str) -> bool {
+        let Ok(tables) = self.term_frequency() else {
+            return false;
+        };
+        tables.short().is_ok_and(|short| bucket_of(short.alphabet("cyrillic").count(&pystr::casefold(token))) >= SHORT_HEAD_MIN_RUSSIAN_BUCKET)
     }
 
     pub fn with_signs(&self, plan: &PlanRef, signs: &[Stroke]) -> PlanRef {
