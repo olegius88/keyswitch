@@ -1,5 +1,5 @@
 {
-  "data_revision": "symmetric-short-actions-balanced-legacy-actions-debian-commands-natural-lookahead-three-letter-ambiguity-deferral-lexical-short-pairs-and-unambiguous-latin-citations-after-russian-prose-and-rare-reading-capital-citations-and-closing-quotes-and-stranded-previous-words-and-words-in-capitals-of-settled-pairs-and-common-readings-and-unknown-words-at-text-start-and-single-letter-after-versioned-terms-v21",
+  "data_revision": "symmetric-short-actions-balanced-legacy-actions-debian-commands-natural-lookahead-three-letter-ambiguity-deferral-lexical-short-pairs-and-unambiguous-latin-citations-after-russian-prose-and-rare-reading-capital-citations-and-closing-quotes-and-stranded-previous-words-and-words-in-capitals-of-settled-pairs-and-common-readings-and-unknown-words-at-text-start-and-single-letter-after-versioned-terms-v22",
   "epochs": 50,
   "feature_revision": "learned-ortho-script-length-right-context-origin-identifier-lexicon-line-opening-and-term-frequency-and-capitals-and-capital-spellings-of-settled-pairs-and-common-readings-with-the-next-words-script-and-the-feel-of-unknown-words-at-text-start-and-unbiased-single-letter-evidence-v12",
   "training_revision": "identifier-evidence-dropout-one-family-in-three-planned-mass-balance-and-model-verdict-stands-and-threshold-plateau-under-authored-ceiling",
@@ -200,9 +200,12 @@
     "heads": {
       "letter": {
         "maximum_features": 5000
+      },
+      "feel": {
+        "maximum_features": 400
       }
     },
-    "scope": "The installed pair context-v3-a87b3715a517 (corpus v88, shipped in 0.74.0 to 0.78.0), every weight fixed except the refitted single-letter head `letter|`: carried with `ks-train carry --refit letter` onto model/context_v3/frozen-base-a87b3715a517.json (117 568 non-letter weights preserved verbatim). The single-letter head answers a one-letter token right after a Latin word or after a Latin word followed by numeric/version tokens on the same line (`glm 5.4 c`, `python 3.12 b`, `gemini 4 neon c`), using compact, role-free, letter-unbiased evidence factored by (after_origin, case, trusted_ru, clause_cyr) without copying shared lexical features."
+    "scope": "The installed pair context-v3-a87b3715a517 (corpus v88, shipped in 0.74.0 to 0.80.0), every weight fixed except the refitted single-letter head `letter|` and the newly fitted unknown-word feel head `feel|`: carried with `ks-train carry --refit letter` onto model/context_v3/frozen-base-a87b3715a517.json (117 568 non-letter weights preserved verbatim). The single-letter head answers a one-letter token right after a Latin word or after a Latin word followed by numeric/version tokens on the same line (`glm 5.4 c`, `python 3.12 b`, `gemini 4 neon c`), using compact, role-free, letter-unbiased evidence factored by (after_origin, case, trusted_ru, clause_cyr) without copying shared lexical features. The feel head (`feel|`) answers a word of at least four letters opening a text that neither reading's lexicon nor the identifier index knows and that is not one edit from an identifier, reading decisive orthotactic per-key gaps (`|other - typed| >= 1.5`) and typed fit on real unknown corpus words (with contradictory convert frames filtered out while real foreign keep words remain as hard negatives) so rare Russian and English words unknown to the portable lexicon are not falsely converted at text start."
   },
   "letter_curriculum": {
     "term_sentences": 3000,
@@ -1607,5 +1610,12 @@
     "token_cap": 0,
     "convert_weight": 3.0,
     "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of the common-reading head's class (context_action_features.common_question; a word the lexicon knows is left out) the engine asked while the train parts of ru.stackoverflow 2023, Tatoeba chat and UD Taiga were typed (the captured questions of model/context_v1/captured the short-token head reads: Russian tokens typed as meant, kept; English sentences typed in the Russian layout under a Russian line and English words in Russian messages typed in the Russian layout, converted) and while the ru.stackoverflow training messages holding a token of the class the lexicon does not know were typed the four ways (ks-train select --class common, every developer-chat question left out; model/context_v3/captured/manifest-common.json), and while the ru.stackoverflow training messages that open with such a token were typed the four ways, each first on a line under another of them (ks-train select --class common-opening: a Russian line opening with a token of the class under a Russian line, kept, the place the English sentences under a Russian line otherwise held alone), and for DEVELOPMENT the development messages of ru.stackoverflow 2023 selected the same way typed the four ways, of Tatoeba chat in English typed in the Russian layout under a Russian sentence and of UD Taiga chat typed as meant and the development messages that open with such a token typed the same way (model/context_v3/captured/manifest-common.json, schema 2); at most token_cap frames of one token with one answer. The tokens of one half of each family of the battery crates/ks-replay/tests/common_readings.rs, by hash of their Cyrillic letters, give no frame (held_out), but for `ру` and `ща`: the two tokens the battery asks both ways, kept after a Russian word and converted as `he` and `of` in English text, are trained by name. The battery counts the three groups apart."
+  },
+  "feel_curriculum": {
+    "made_up_per_language": 0,
+    "real_per_language": 3000,
+    "sample_weight": 1.0,
+    "held_out_file": "model/context_v3/feel-held-out.json",
+    "scope": "TRAIN and DEVELOPMENT for the feel head's own epoch: real focus words of at least four letters from the split's documents that neither reading's portable lexicon nor the identifier index knows, alone in a field, typed as meant (keep) and in the other layout (convert), at a space and one more boundary; convert frames whose decisive orthotactic per-key gap contradicts conversion are left out so the head cannot learn backwards weights on negative gaps, while real keep frames remain as hard negatives; the words of model/context_v3/feel-held-out.json are excluded by digest."
   }
 }

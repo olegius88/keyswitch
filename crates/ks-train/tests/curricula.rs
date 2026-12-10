@@ -644,10 +644,11 @@ fn the_currency_codes_are_taught_as_written_and_by_their_keys() {
 /// index.
 fn feel_rows() -> Vec<CorpusRow> {
     let folder = scratch("curricula-feel");
-    let sentences: [(i64, &[&str]); 9] = [
+    let sentences: [(i64, &[&str]); 10] = [
         (1, &["кракозябра", "сидит"]),
         (1, &["трулялятор", "и"]),
         (0, &["zorblaxing", "the"]),
+        (1, &["еуыедшс", "дом"]),
         (1, &["ñandu", "дом"]),
         (1, &["дом", "стоит"]),
         (0, &["zorb2laxer", "is"]),
@@ -708,13 +709,18 @@ fn the_feel_curriculum_types_words_no_lexicon_knows_both_ways_alone() {
             assert!(kept.iter().any(|frame| frame.original.to_lowercase() == word), "{split}: {word}");
         }
     }
-    // Real words alone, the made-up ones not: the two no lexicon knows, and none of the rows that are no word of the class.
-    let only_real = c::feel_curriculum(tools, "train", &rows, &options(0, 5, "model/context_v3/feel-held-out.json")).expect("frames");
+    // Real words alone, the made-up ones not: the unknown ones, and none of the rows that are no word of the class;
+    // a real word whose wrong-layout reading reads far better in the wrong language drops its contradictory convert frame
+    // while keeping its typed-as-meant hard negative.
+    let only_real = c::feel_curriculum(tools, "train", &rows, &options(0, 10, "model/context_v3/feel-held-out.json")).expect("frames");
     assert!(reported(&only_real) > 0 && reported(&only_real) < 40);
     let real: BTreeSet<String> = only_real.0.iter().map(|frame| frame.original.to_lowercase()).collect();
     for word in ["zorb2laxer", "руддщ", "kubectl", "journalctl"] {
         assert!(!real.contains(word) && !real.contains(&ks_train::physical::reading(word, i64::from(!word.is_ascii()))), "{word}");
     }
+    assert!(only_real.0.iter().any(|frame| frame.original.to_lowercase() == "еуыедшс" && frame.action == ContextAction::Keep));
+    assert!(!only_real.0.iter().any(|frame| frame.original.to_lowercase() == "testlic" && frame.action == ContextAction::Convert));
+    assert!(only_real.1.to_string().contains("\"convert:against_its_letters\":"));
     // As many made-up words as a fit asks for, from the smaller share of the tables of a development split: some made the
     // same way twice, and some whose other reading the tables count, are made once and not at all.
     for split in &SPLITS[..2] {

@@ -1527,8 +1527,9 @@ pub fn feel_curriculum(tools: &Tools, split: &str, source_rows: &[CorpusRow], op
             words.push((word, group, FEEL_MADE_UP));
         }
     }
-    // A made-up word is labelled by the language it was made from, and its letters may read as the other one: where the
-    // gap of its readings a key decides against its label, the frame would teach the head the gap backwards, and is left out.
+    // Where the gap of a word's readings a key decides against its label, a made-up word's frame or a real word's convert
+    // frame would teach the feel head the gap backwards (converting when the typed layout fits far better), and is left out;
+    // real words typed as meant whose letters look foreign stay as hard negatives against over-converting loanwords.
     let (ortho, status) = tools.resources.ortho_model();
     let ortho = ortho.ok_or_else(|| format!("the feel curriculum reads the orthotactic model: {status}"))?;
     let mut rows = Vec::new();
@@ -1538,7 +1539,8 @@ pub fn feel_curriculum(tools: &Tools, split: &str, source_rows: &[CorpusRow], op
             let typed = if variant_choice(&stem, "capital", FEEL_CAPITAL_MODULUS) == 0 { pystr::capitalize(&typed) } else { typed };
             let judged = ks_context::context_policy::ortho_judgement(&ortho, &typed, &reading(&typed, layout), layout, "");
             let gap = judged.map_or(0.0, |found| found.means.1 - found.means.0);
-            if *kind == FEEL_MADE_UP && gap.abs() >= ks_context::constants::FEEL_DECISIVE_GAP && (gap > 0.0) == (action == Keep) {
+            let contradicts = gap.abs() >= ks_context::constants::FEEL_DECISIVE_GAP && (gap > 0.0) == (action == Keep);
+            if contradicts && (*kind == FEEL_MADE_UP || action == Convert) {
                 counts.add(format!("{}:against_its_letters", action.as_str()));
                 continue;
             }
