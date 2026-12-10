@@ -26,11 +26,49 @@ fn on_tree(command: &[&str], rest: &[&str]) -> Output {
     train(&arguments)
 }
 
+/// The installed pair held to every file its receipt pins, byte for byte as the tree has it (`gates`). This alone of the
+/// trainer's tests `promote` leaves out (`promote::INSTALLED_SOURCES_TEST`), since a cycle changes the pinned sources
+/// for the pair it installs: nothing else is checked here.
+#[test]
+fn the_installed_pair_is_made_of_the_sources_of_the_tree() {
+    let output = on_tree(&["gates"], &[]);
+    assert!(output.status.success(), "{}", said(&output));
+}
+
+/// What `promote` holds the installed pair to before it replaces it: every gate, its evidence without the bytes of the
+/// sources.
+#[test]
+fn the_installed_pair_holds_its_evidence_before_it_is_replaced() {
+    if let Err(error) = ks_train::gates::run(&tree(), ks_train::gates::Sources::Replaced) {
+        panic!("{error}");
+    }
+}
+
+/// The test `promote` leaves out is the one above, and no other test of the program or the trainer has its name: the
+/// name is matched whole (`--exact`), and a name of a test it does not find leaves out nothing.
+#[test]
+fn the_test_promote_leaves_out_is_the_byte_check_alone() {
+    fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).expect("a folder") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension() == Some(std::ffi::OsStr::new("rs")) {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    sources(&tree().join("crates"), &mut files);
+    let defined = format!("fn {}(", ks_train::promote::INSTALLED_SOURCES_TEST);
+    let holding: Vec<&PathBuf> = files.iter().filter(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains(&defined))).collect();
+    assert_eq!(holding, [&tree().join("crates/ks-train/tests/commands.rs")]);
+}
+
 #[test]
 fn what_is_kept_in_the_repository_checks_out() {
     for command in [
-        &["gates"][..],
-        &["licenses"],
+        &["licenses"][..],
         &["archive"],
         &["doctor"],
         &["retired", "boundary-v1"],

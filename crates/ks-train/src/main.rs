@@ -224,7 +224,7 @@ fn main() {
     }
     if arguments.first().map(String::as_str) == Some("gates") {
         let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));
-        match ks_train::gates::run(&root) {
+        match ks_train::gates::run(&root, ks_train::gates::Sources::Pinned) {
             Ok(report) => println!("{}", ks_text::json_dumps(&report, &JsonOptions { ensure_ascii: false, indent: Some(ks_text::Indent::Spaces(2)), ..JsonOptions::default() })),
             Err(error) => {
                 eprintln!("{error}");

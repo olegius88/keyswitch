@@ -985,7 +985,10 @@ pub fn validate_candidate_seal(root: &Path, artifact: &Path, seal_path: &Path, c
     if crate::artifact::canonical(&seal["gate_policy"]) != crate::artifact::canonical(&recipe["gate_policy"]) || recipe["profiles"] != json!(PROFILES) {
         return Err("candidate gate policy differs from required policy".to_owned());
     }
-    check_pins(root, &seal["provenance"], "candidate")?;
+    let pinned = &seal["provenance"];
+    check_pins(root, pinned, "candidate")?;
+    // The pins say what changed in the files the seal names; a file added since, which it cannot name, is caught here.
+    crate::receipt::require_provenance(root, pinned.as_object().ok_or("the seal names no provenance")?.keys())?;
     validate_calibration(&seal["calibration"])?;
     let model = ContextModel::load_artifact(artifact, models_dir).map_err(|error| error.name.to_string())?;
     if seal.get("model_version").and_then(Value::as_str) != Some(model.version.as_str()) || seal.get("conversion_threshold").and_then(Value::as_f64) != Some(model.conversion_threshold) {

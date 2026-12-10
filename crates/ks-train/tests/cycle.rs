@@ -1045,6 +1045,10 @@ fn a_candidate_is_installed_after_every_check_and_only_then() {
     assert!(scratch.len() == 1 && tree.len() == 1, "{runs}");
     assert!(scratch.iter().chain(&tree).all(|line| line.contains("--no-fail-fast") && line.contains("-p ks-replay")), "{runs}");
     assert!(tree.iter().all(|line| line.contains("-p ks-train")) && !scratch.iter().any(|line| line.contains("-p ks-train")), "{runs}");
+    // Of the trainer's tests the one that holds the installed pair to the tree's sources is left out, by its whole name and
+    // in the tree only: the cycle changed those sources for the candidate.
+    let left_out = format!("-- --skip {} --exact", ks_train::promote::INSTALLED_SOURCES_TEST);
+    assert!(tree.iter().all(|line| line.ends_with(&left_out)) && !scratch.iter().any(|line| line.contains("--skip")), "{runs}");
     assert!(run.folder.join("calibration-comparison.json").is_file());
     // The installed pair goes in, with its receipt.
     let (held, said) = told(&mut promote(&run));
@@ -1067,6 +1071,12 @@ fn a_check_that_fails_keeps_the_test_unread() {
     fails("KS_STUB_BUILD", "1", "the owner's typing");
     let (held, said) = told(promote(&run).arg("--check-only").env("KS_STUB_NO_WORKTREE", "1"));
     assert!(!held && said.contains("no worktree"), "{said}");
+    // A file the program is made of added after the seal: no pin of the seal names it, and the seal is refused for it.
+    let added = run.tree.join("resources/models/added-after-the-seal.txt");
+    std::fs::write(&added, "new").expect("a file");
+    let (held, said) = told(promote(&run).arg("--check-only"));
+    std::fs::remove_file(&added).expect("the file goes");
+    assert!(!held && said.contains("candidate seal: missing required provenance: resources/models/added-after-the-seal.txt") && said.contains("no test byte was read"), "{said}");
     // The installed pair the candidate is compared with on the calibration frames cannot be read.
     let installed = run.tree.join("resources/models/context_policy_v1.json");
     let pair = std::fs::read(&installed).expect("the installed pair");

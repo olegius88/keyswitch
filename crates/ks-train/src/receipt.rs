@@ -435,10 +435,16 @@ fn validate_devchat(block: &Value, receipt: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// What a receipt's provenance must name at least: what the program and the fit are made of.
-fn required_provenance(root: &Path) -> Result<BTreeSet<String>, String> {
+/// `require_provenance`: what a seal's or a receipt's provenance must name at least, what the program and the fit are
+/// made of as the tree has them now. The bytes of the files it names are checked elsewhere; this catches a file added
+/// since, a source file new in a crate included, which no check of the named files can see.
+pub fn require_provenance<'a>(root: &Path, named: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
+    let named: BTreeSet<&String> = named.into_iter().collect();
     let current = crate::fit::provenance(root, &root.join(RECIPE))?;
-    Ok(current.into_keys().collect())
+    match current.into_keys().find(|name| !named.contains(name)) {
+        Some(name) => Err(format!("missing required provenance: {name}")),
+        None => Ok(()),
+    }
 }
 
 /// `validate_receipt`.
@@ -446,11 +452,7 @@ pub fn validate_receipt(receipt: &Value, artifact: &Path, root: &Path, prefix_ar
     validate_evidence(receipt, artifact, root, prefix_artifact, models_dir)?;
     let recipe = read_json(&root.join(RECIPE))?;
     let hashes = receipt["provenance"].as_object().ok_or("invalid object: provenance")?;
-    for name in required_provenance(root)? {
-        if !hashes.contains_key(&name) {
-            return Err(format!("missing required provenance: {name}"));
-        }
-    }
+    require_provenance(root, hashes.keys())?;
     for (name, expected) in hashes {
         if name.contains("..") || name.starts_with('/') || name.starts_with('.') {
             return Err("nonpublic provenance path".to_owned());

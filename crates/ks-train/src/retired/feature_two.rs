@@ -186,7 +186,10 @@ pub fn verify(root: &Path) -> Result<(), String> {
     }
     let baseline = std::fs::read(root.join(BASELINE)).map_err(|error| error.to_string())?;
     let loads = observed["loads"].as_array().ok_or("no loader probes")?;
-    let folder = std::env::temp_dir().join(format!("keyswitch-feature-two-{}", std::process::id()));
+    // A folder of this check's own: two checks of one process at once (two trees' gates) remove nothing of each other's.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("keyswitch-feature-two-{}-{call}", std::process::id()));
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     let base = decode(loads.first().and_then(|load| load["content"].as_str()).ok_or("no base probe")?)?;
     let result = (|| -> Result<(), String> {

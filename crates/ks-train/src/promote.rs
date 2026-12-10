@@ -30,6 +30,11 @@ const PROGRAM_CRATES: [&str; 6] = ["ks-text", "ks-lang", "ks-context", "ks-engin
 /// The trainer's tests run in the tree only: they hold the kept records (the release receipt, the engine replays of the
 /// boundary and prefix models) to the installed pair, and a candidate has no receipt before its sealed test is read.
 const TRAINER_CRATE: &str = "ks-train";
+/// The one test of the trainer the preflight leaves out: it holds the installed pair to the bytes of the sources the tree
+/// has (`gates`), and a cycle changes them for the pair it installs, so before the install it cannot hold. The installed
+/// pair's evidence is held by the test beside it (`gates::Sources::Replaced`), the new pair's sources by its seal
+/// before the sealed test and by its receipt after the install, a released tree by `gates` itself.
+pub const INSTALLED_SOURCES_TEST: &str = "the_installed_pair_is_made_of_the_sources_of_the_tree";
 /// The names the comparison of the calibration gives the two artifacts, and the file it is written to, beside the report.
 const INSTALLED_NAME: &str = "installed";
 const CANDIDATE_NAME: &str = "candidate";
@@ -141,7 +146,7 @@ fn preflight(request: &PromoteRequest<'_>) -> Result<Vec<String>, String> {
         Ok(short) => failures.extend(short.iter().map(|profile| format!("the calibration nets less than the installed pair's in the {profile} profile: the quality ratchet would refuse the install"))),
         Err(error) => failures.push(format!("the calibration could not be compared with the installed pair's: {error}")),
     }
-    if !run(tests_of(root).args(["-p", TRAINER_CRATE]), "the tests of the engine and the trainer") {
+    if !run(tests_of(root).args(["-p", TRAINER_CRATE, "--", "--skip", INSTALLED_SOURCES_TEST, "--exact"]), "the tests of the engine and the trainer") {
         failures.push("the tests of the engine and the trainer".to_owned());
     }
     if failures.is_empty() {

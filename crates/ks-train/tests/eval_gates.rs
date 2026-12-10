@@ -121,12 +121,17 @@ fn a_pair_sealed_by_the_python_trainer_has_its_evidence_checked() {
             table.remove(ks_train::corpus::LOCK_PIN);
         }
     });
-    assert!(gates::run(&root).is_ok());
+    assert!(gates::run(&root, gates::Sources::Pinned).is_ok());
 }
 
+/// A pair sealed by this trainer is held to every file it pins; before `promote` replaces it, in a tree a cycle changed for
+/// the new pair, to its numbers and evidence only.
 #[test]
 fn a_pair_sealed_by_this_trainer_has_its_sources_checked_too() {
     let root = linked("receipt-of-this-trainer");
     edit(&root, "model/context_v3/release-receipt.json", |receipt| receipt["provenance"][ks_train::corpus::LOCK_PIN] = json!("0"));
-    assert!(gates::run(&root).is_err());
+    assert!(gates::run(&root, gates::Sources::Pinned).is_err());
+    if let Err(error) = gates::run(&root, gates::Sources::Replaced) {
+        panic!("{error}");
+    }
 }

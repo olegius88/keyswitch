@@ -158,14 +158,29 @@ pub fn intent(root: &Path) -> Result<IntentGate, String> {
     Ok(IntentGate { model_version: manifest.artifact_model_version, sealed_sha256: sealed, packaged_sha256: packaged })
 }
 
-pub fn run(root: &Path) -> Result<Value, String> {
+/// What the installed pair is held to besides its numbers and evidence.
+#[derive(Clone, Copy)]
+pub enum Sources {
+    /// Every file its receipt pins, byte for byte as the tree has it: the tree is the one the pair is released from. The
+    /// command `gates` holds a tree to this, and so do CI and `ks-release`.
+    Pinned,
+    /// Nothing more: a cycle changed the tree's sources for the pair `promote` is about to install. An edit of the pinned
+    /// sources goes out only with a new pair, so before the install the byte check cannot hold; the sources of the pair
+    /// that replaces it are held to the tree by its seal before the sealed test is read (`validate_candidate_seal`) and by
+    /// its receipt after the install.
+    Replaced,
+}
+
+/// `gates`: the evidence of every installed and rejected model, and the installed pair held to its sources as `sources`
+/// says.
+pub fn run(root: &Path, sources: Sources) -> Result<Value, String> {
     let resources = root.join("resources/models");
     let receipt = read_json(&root.join("model/context_v3/release-receipt.json"))?;
     let (context, prefix) = (resources.join("context_policy_v1.json"), resources.join("prefix_policy_v1.json"));
     // A pair sealed by the Python trainer pins sources this tree no longer has, and a pair sealed before the lock file was
     // pinned without the workspace's versions (`LOCK_PIN`) pins a version every release raises (the pair of corpus v88):
     // their numbers and evidence are still checked.
-    if receipt["provenance"].get(crate::corpus::LOCK_PIN).is_some() {
+    if matches!(sources, Sources::Pinned) && receipt["provenance"].get(crate::corpus::LOCK_PIN).is_some() {
         crate::receipt::validate_receipt(&receipt, &context, root, &prefix, &resources)?;
     } else {
         crate::receipt::validate_evidence(&receipt, &context, root, &prefix, &resources)?;
