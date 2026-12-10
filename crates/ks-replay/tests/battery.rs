@@ -31,6 +31,11 @@
 //! 295 rows differ without Hunspell and 289 with it (32 right that were wrong, 99 wrong that were right, 164/158 changing
 //! reading or sign timing; most shifts are earlier `prefix-v5` switches on trailing-punctuation synthetic tokens, with
 //! `early:right` rising from 688/709 to 1222/1216).
+//! Written again on 10.12.2026 (cycle v99, the v98 pair installed), when a converted lone word came to go back with its
+//! neighbour whose sign was split off its end (`revert_with_next_word` with the split signs): the model is asked again
+//! about the word before such a neighbour, and 2 rows differ in either mode, both of them that question. `Dhe` before
+//! `судштуб` (`celine,`) now stays as its label has it, and `rfr` before `ащщ_ифкж` (`foo_bar;`) now stays where its label
+//! wants `как`.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
