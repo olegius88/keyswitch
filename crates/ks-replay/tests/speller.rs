@@ -2,7 +2,6 @@
 //! dictionaries are installed, and stops saying which is missing where they are not, never replaying without it.
 #![cfg(any(not(debug_assertions), coverage))]
 
-use ks_lang::SpellChecker as _;
 use ks_replay::harness::{Bundle, spellers_ready};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
