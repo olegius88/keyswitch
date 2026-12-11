@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.81.0 — 2026-12-11
+
 - New models of the prefix and of the context: the prefix model `prefix-v5-daeb02b15087` switches the layout in the middle of the word for more words than `prefix-v2-bf3dc28f8567` (603 against 459 of the wrongly started test words, with no false early switch in either), and the context model `context-v3-c16dd6e10152` replaces `context-v3-a87b3715a517`; the layout-intent model stays `intent-v1-8bccdf50b028`.
 - Letters typed in the old layout right after an early switch, before the window took it (`ghbd` switched to `прив`, then `t` and `n` still landing as English letters), are converted together with the word at its space, Enter, Backspace or a pause instead of being left on screen as `привtn`.
 - An early switch that turns out wrong goes back in the middle of the word: once no word of the new layout starts with the letters typed and the prefix model takes the first layout for the right one at the same confidence it needs for a switch, the word returns to it (`англ` switched to `fyuk`, then `и` brings back `англи`) and is not switched again before its end. A key pressed before the window took the return is converted with the word instead of starting a new one (`англиqская` no longer happens).

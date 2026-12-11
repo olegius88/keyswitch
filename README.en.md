@@ -17,7 +17,7 @@ sent anywhere.
 [Documentation map](docs/README.md) (guides other than the user guide are in Russian)
 
 The latest published stable release is
-[0.80.0](https://github.com/olegius88/keyswitch/releases/tag/v0.80.0).
+[0.81.0](https://github.com/olegius88/keyswitch/releases/tag/v0.81.0).
 The changes are listed in [CHANGELOG.md](CHANGELOG.md) and the known defects
 of the release in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
@@ -103,23 +103,23 @@ that transfer.
 ## Install
 
 The files are on the page of the
-[published 0.80.0 release](https://github.com/olegius88/keyswitch/releases/tag/v0.80.0).
+[published 0.81.0 release](https://github.com/olegius88/keyswitch/releases/tag/v0.81.0).
 Exactly one file for your system is needed:
 
 | System | File | How to install |
 | --- | --- | --- |
-| Windows 10/11 x64 | `KeySwitch-Setup-0.80.0-x64.exe` | Run the installer |
-| Windows on Arm | `KeySwitch-Setup-0.80.0-arm64.exe` | Run the installer |
-| 32-bit Windows 10 | `KeySwitch-Setup-0.80.0-x86.exe` | Run the installer |
-| macOS 13+ with Apple silicon (M1 and later) | `KeySwitch-0.80.0-macos-arm64.zip` | Unpack and move `KeySwitch.app` to Applications |
-| macOS 13+ with an Intel processor | `KeySwitch-0.80.0-macos-x86_64.zip` | Unpack and move `KeySwitch.app` to Applications |
-| Ubuntu, amd64 | `keyswitch_0.80.0_amd64.deb` | `sudo apt install ./keyswitch_0.80.0_amd64.deb` |
+| Windows 10/11 x64 | `KeySwitch-Setup-0.81.0-x64.exe` | Run the installer |
+| Windows on Arm | `KeySwitch-Setup-0.81.0-arm64.exe` | Run the installer |
+| 32-bit Windows 10 | `KeySwitch-Setup-0.81.0-x86.exe` | Run the installer |
+| macOS 13+ with Apple silicon (M1 and later) | `KeySwitch-0.81.0-macos-arm64.zip` | Unpack and move `KeySwitch.app` to Applications |
+| macOS 13+ with an Intel processor | `KeySwitch-0.81.0-macos-x86_64.zip` | Unpack and move `KeySwitch.app` to Applications |
+| Ubuntu, amd64 | `keyswitch_0.81.0_amd64.deb` | `sudo apt install ./keyswitch_0.81.0_amd64.deb` |
 
 ### Install on Windows
 
 The per-user installation goes to `%LOCALAPPDATA%\Programs\KeySwitch` and does not require administrator privileges.
-Each architecture also has a portable archive: `KeySwitch-0.80.0-windows-x64.zip`,
-`KeySwitch-0.80.0-windows-arm64.zip`, `KeySwitch-0.80.0-windows-x86.zip`. The x64 installer installs on an Arm computer
+Each architecture also has a portable archive: `KeySwitch-0.81.0-windows-x64.zip`,
+`KeySwitch-0.81.0-windows-arm64.zip`, `KeySwitch-0.81.0-windows-x86.zip`. The x64 installer installs on an Arm computer
 too, but the program then runs under emulation. Each build updates itself with the installer of its own architecture.
 
 After launch, KeySwitch appears in the notification area. Windows 11 hides the icons of new programs behind the Show
@@ -209,7 +209,7 @@ The Linux commands and data paths are also in the `man keyswitch` page.
   input does not count as typing (the setting «Ввод от других программ»).
 - The 32-bit Windows build is tested, keystrokes included, on 64-bit Windows,
   where 32-bit programs run through WOW64: CI has no machine with 32-bit Windows.
-- The published Windows 0.80.0 Setup EXE is not signed with a publisher certificate.
+- The published Windows 0.81.0 Setup EXE is not signed with a publisher certificate.
 - macOS: the spelling autocorrection (in TextEdit, for example) can change a word
   at the space before KeySwitch does; KeySwitch then does not write over that
   edit and the word stays as it is. Turning autocorrection off in such an
