@@ -38,6 +38,9 @@ const CASES: [Case; 11] = [
     Case("short-word protection is consumed once", 1, "if hello ", "if hello ", 0, CONTEXT_RESOLUTION),
     Case("context resolves a short word with the next word", 0, "e 'njuj ", "у этого ", 1, CONTEXT_RESOLUTION),
 ];
+/// An English word ended in the layout the first case starts in: it stays as typed whether a layout picked by hand
+/// protects it or not, and when one does, it takes that pick, as the case of the manual switch above has it.
+const TAKE_THE_PICK: Case = Case("an English word takes the layout picked by hand", 0, "hello ", "hello ", 0, NATIVE_SETTLE);
 const EXPECTED_HISTORY: [(&str, &str); 9] = [
     ("ghbdtn", "привет"),
     ("руддщ", "hello"),
@@ -134,7 +137,9 @@ fn scenario(root: &Path, child: &mut Child, watcher: &Watcher, entry: &gtk::Entr
     };
     // The icon registers before the engine's listener has necessarily seen a key, and a loaded runner delays the pause
     // timer, so the first case is typed again when it is not corrected in time. The corrections of the earlier attempts
-    // are in the history before this one types.
+    // are in the history before this one types. A listener that starts between two keys corrects the rest of the word
+    // and switches the layout (`gривет`); turning the layout back for the next attempt is a layout picked by hand, which
+    // keeps the next word as typed until a word ends in it, so a word ended in it takes that pick first.
     let mut warmup = 0;
     for attempt in 1..=WARMUP_ATTEMPTS {
         warmup = history_of(root)?.len();
@@ -142,7 +147,13 @@ fn scenario(root: &Path, child: &mut Child, watcher: &Watcher, entry: &gtk::Entr
         match judge(entry, &group, &CASES[0], WARMUP_DEADLINE) {
             Ok(()) => break,
             Err(error) if attempt == WARMUP_ATTEMPTS => return Err(error),
-            Err(_) => pump(INTER_CASE),
+            Err(_) => {
+                if group() != CASES[0].1 {
+                    type_case(&TAKE_THE_PICK)?;
+                    judge(entry, &group, &TAKE_THE_PICK, GRACE)?;
+                }
+                pump(INTER_CASE);
+            }
         }
     }
     pump(INTER_CASE);
@@ -182,10 +193,13 @@ fn scenario(root: &Path, child: &mut Child, watcher: &Watcher, entry: &gtk::Entr
     if learning.forced_target(0, "hello") != Some(1) {
         return Err("OK in the rule window did not persist the packaged rule".to_owned());
     }
-    typer.switch_group(0)?;
+    // The layout is picked once the field's window has the focus back from the rule window: a pick made while the rule
+    // window was still in front belongs to that window and goes with the next key typed in this one.
     window.present();
     click_into(typer, window)?;
     entry.grab_focus();
+    pump(INTER_CASE);
+    typer.switch_group(0)?;
     typer.clear_field()?;
     typer.type_keys("hello ")?;
     pump(SETTLE);
