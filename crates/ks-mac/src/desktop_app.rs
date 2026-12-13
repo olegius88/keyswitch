@@ -311,6 +311,7 @@ pub fn quit() {
     };
     std::thread::spawn(move || {
         services.engine.stop();
+        logsetup::uninstall_handler();
         std::process::exit(0);
     });
     std::thread::spawn(|| {

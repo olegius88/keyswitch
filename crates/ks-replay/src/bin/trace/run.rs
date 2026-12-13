@@ -331,6 +331,9 @@ impl Worker {
     }
 
     fn new_lines(&mut self) -> Vec<String> {
+        if let Some(handler) = logsetup::file_handler() {
+            handler.flush();
+        }
         let mut text = String::new();
         let _ = self.log.read_to_string(&mut text);
         text.lines().filter_map(|line| line.find("TECHNICAL ").map(|at| line.get(at..).unwrap_or_default().to_owned())).collect()

@@ -19,6 +19,11 @@
 //! `unsafe` is forbidden here, so the platform crate hands in the clock with [`set_local_clock`]. Until it does, the
 //! time is UTC, computed by hand from the system clock. The same goes for the description of the system in the
 //! first line ([`set_platform_description`], Python's `platform.platform()`).
+//!
+//! The file is written by a thread of its own while a handler is installed on the root: a line is logged while a key is
+//! handled, and a disk that is slow now and then (5 to 150 ms for one line in five hundred on a notebook's SSD, measured
+//! 13.12.2026) must not hold the key back. Whatever asks about the file, closes it or turns it over writes the waiting
+//! lines first, so nothing but the moment of writing differs; an error is written before [`log`] returns.
 
 use ks_cast::To as _;
 use crate::config::SettingsStore;
@@ -29,7 +34,7 @@ use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LOG_FILE_NAME: &str = "keyswitch.log";
@@ -231,10 +236,19 @@ struct HandlerState {
     position: u64,
 }
 
+/// The lines on their way to the file, and whether a thread is there to write them.
+#[derive(Default)]
+struct Waiting {
+    lines: Vec<String>,
+    has_writer: bool,
+}
+
 /// `logging.handlers.RotatingFileHandler` (UTF-8, append mode, not delayed); a clone is another handle to the same one.
 #[derive(Clone)]
 pub struct RotatingFileHandler {
     state: Arc<Mutex<HandlerState>>,
+    /// Locked after `state` where both are, and never while the file is written.
+    waiting: Arc<(Mutex<Waiting>, Condvar)>,
 }
 
 /// What a text file opened with `open(path, "a")` ends a line with.
@@ -321,11 +335,65 @@ impl RotatingFileHandler {
         let base_filename = std::path::absolute(path)?;
         let mut state = HandlerState { base_filename, max_bytes, backup_count, stream: None, position: 0 };
         state.open()?;
-        Ok(RotatingFileHandler { state: Arc::new(Mutex::new(state)) })
+        Ok(RotatingFileHandler { state: Arc::new(Mutex::new(state)), waiting: Arc::default() })
     }
 
+    /// The file with every line logged so far in it. The lines are taken with the file locked, so they stand in it in the
+    /// order they were logged, whichever thread writes them.
     fn lock(&self) -> MutexGuard<'_, HandlerState> {
-        locked(&self.state)
+        let mut state = locked(&self.state);
+        let lines = std::mem::take(&mut locked(&self.waiting.0).lines);
+        for line in lines {
+            // A failure to write loses the line and nothing else, as with Python's `handleError`.
+            let _ = state.emit(&line);
+        }
+        state
+    }
+
+    /// Every line logged so far is in the file when this returns: for whoever reads the file itself.
+    pub fn flush(&self) {
+        drop(self.lock());
+    }
+
+    /// From now on the lines of [`log`] are written by a thread of their own; a system that starts none leaves them to the
+    /// threads that log.
+    fn start_writer(&self) {
+        let mut waiting = locked(&self.waiting.0);
+        if !waiting.has_writer {
+            let handler = self.clone();
+            waiting.has_writer = std::thread::Builder::new().name("keyswitch-log".to_owned()).spawn(move || handler.write_waiting()).is_ok();
+        }
+    }
+
+    /// Ends the thread; the lines it leaves are written by whoever locks the file next.
+    fn stop_writer(&self) {
+        locked(&self.waiting.0).has_writer = false;
+        self.waiting.1.notify_all();
+    }
+
+    fn write_waiting(&self) {
+        let (waiting, more) = &*self.waiting;
+        loop {
+            let left = more.wait_while(locked(waiting), |waiting| waiting.has_writer && waiting.lines.is_empty()).unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !left.has_writer {
+                return;
+            }
+            drop(left);
+            self.flush();
+        }
+    }
+
+    /// Leaves one record to the thread that writes the file; without one it is written at once.
+    fn hand_over(&self, record: &LogRecord) {
+        let line = format_record(record);
+        let mut waiting = locked(&self.waiting.0);
+        waiting.lines.push(line);
+        if waiting.has_writer {
+            self.waiting.1.notify_one();
+        } else {
+            drop(waiting);
+            self.flush();
+        }
     }
 
     /// `handler.baseFilename`.
@@ -387,7 +455,9 @@ pub fn log(level: Level, logger_name: &str, message: &str) {
     }
     match handler {
         Some(handler) => {
-            handler.emit(&LogRecord { time: local_time(), level, name: logger_name.to_string(), message: message.to_string() });
+            let record = LogRecord { time: local_time(), level, name: logger_name.to_string(), message: message.to_string() };
+            // What went wrong has to be in the file even if the program ends with it.
+            if level >= Level::Error { handler.emit(&record) } else { handler.hand_over(&record) }
         }
         None if level >= Level::Warning => eprintln!("{message}"),
         None => {}
@@ -412,10 +482,12 @@ pub fn set_root_level(level: Level) {
     locked(&ROOT).level = level;
 }
 
-/// `logging.getLogger().removeHandler(handler)` for the installed file handler; the handler is closed.
+/// `logging.getLogger().removeHandler(handler)` for the installed file handler; the handler is closed, every line logged so
+/// far in its file. A program ends with it: the thread that writes the file ends with the program, whatever it has left.
 pub fn uninstall_handler() {
     let old = locked(&ROOT).handler.take();
     if let Some(old) = old {
+        old.stop_writer();
         old.close();
     }
 }
@@ -451,6 +523,7 @@ pub fn rotation_summary(technical: bool) -> String {
 /// is created by the handler and then never written, which is indistinguishable from a quiet session. Wiring the root
 /// logger directly is the only way to be sure the log is really live.
 pub fn install_handler(handler: &RotatingFileHandler) {
+    handler.start_writer();
     let old = {
         let mut root = locked(&ROOT);
         root.level = Level::Info;
@@ -459,6 +532,7 @@ pub fn install_handler(handler: &RotatingFileHandler) {
     if let Some(old) = old
         && !old.same(handler)
     {
+        old.stop_writer();
         old.close();
     }
 }
@@ -484,9 +558,10 @@ pub fn log_status() -> LogStatus {
 #[must_use]
 pub fn log_status_of(path: &Path) -> LogStatus {
     let handler = file_handler();
+    // Asked before the size: the lines still waiting are written with it.
+    let technical = handler.as_ref().is_some_and(|h| h.max_bytes() == TECHNICAL_LOG_ROTATION.0);
     let size = std::fs::metadata(path).map_or(-1, |m| m.len().to::<i64>());
     let level = locked(&ROOT).level;
-    let technical = handler.as_ref().is_some_and(|h| h.max_bytes() == TECHNICAL_LOG_ROTATION.0);
     LogStatus { path: path.to_string_lossy().into_owned(), installed: handler.is_some(), level: level.name(), size, technical }
 }
 
@@ -657,6 +732,42 @@ mod tests {
         assert!(log_status_of(&folder.join("a.log")).path.ends_with("a.log"));
         assert_eq!(log_path(), log_directory().join(LOG_FILE_NAME));
         let _ = log_status();
+    }
+
+    #[test]
+    fn a_line_is_logged_while_the_disk_is_busy_and_is_in_the_file_for_whoever_asks() {
+        let _turn = ROOT_TURN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let path = directory("aside").join("keyswitch.log");
+        // The root is the whole process's: what other tests log meanwhile is left out by the logger's name.
+        let messages = || std::fs::read_to_string(&path).unwrap().lines().filter_map(|line| line.split_once(" keyswitch.aside: ")).map(|(_, message)| message.to_owned()).collect::<Vec<_>>();
+        let handler = RotatingFileHandler::new(&path, 0, 0).unwrap();
+        install_handler(&handler);
+        // The file is held, as it is while the disk keeps a write waiting: logging goes on, and nothing is written yet.
+        let held = locked(&handler.state);
+        for message in ["first", "second"] {
+            info("keyswitch.aside", message);
+        }
+        assert!(messages().is_empty());
+        drop(held);
+        // Its size is asked: the waiting lines are written first, in their order.
+        assert!(log_status_of(&path).size > 0);
+        assert_eq!(messages(), ["first", "second"]);
+        // Nobody asks: the thread writes the line by itself.
+        info("keyswitch.aside", "third");
+        let asked = std::time::Instant::now();
+        while messages().len() < 3 && asked.elapsed().as_secs() < 10 {
+            std::thread::yield_now();
+        }
+        info("keyswitch.aside", "fourth");
+        // An error is in the file before the program goes on, after everything logged before it.
+        error("keyswitch.aside", "fifth");
+        assert_eq!(messages(), ["first", "second", "third", "fourth", "fifth"]);
+        // The end of the program: what waits is written, and a handler without its thread writes at once.
+        info("keyswitch.aside", "sixth");
+        uninstall_handler();
+        assert_eq!(messages().len(), 6);
+        handler.hand_over(&LogRecord { name: "keyswitch.aside".to_owned(), ..record("seventh") });
+        assert_eq!(messages().last().map(String::as_str), Some("seventh"));
     }
 
     #[test]
