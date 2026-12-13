@@ -82,7 +82,9 @@ pub(crate) fn fill_features_with_evidence(item: &PrefixInput, sides: [&PrefixSid
         out.insert_fmt(format_args!("{name}:empty"), empty);
         out.insert_fmt(format_args!("{name}:completions"), evidence.completions.to::<f64>().ln_1p() / PREFIX_V1_COMPLETIONS_LOG_DIVISOR.to::<f64>());
         out.insert_fmt(format_args!("{name}:frequency"), evidence.maximum_frequency.to::<f64>().ln_1p() / PREFIX_V1_FREQUENCY_LOG_DIVISOR.to::<f64>());
-        out.insert_fmt(format_args!("{name}:known"), flag(evidence.known || score.known));
+        // The installed model was fitted before the two-letter words came into the lexicon: it reads them as it did then,
+        // known to a spell checker only, until a model fitted with them takes its place.
+        out.insert_fmt(format_args!("{name}:known"), flag(evidence.known || score.spell_known || (score.exact && !side.model.is_uncounted(text))));
         out.insert_fmt(format_args!("{name}:invalid"), score.invalid_ratio);
         out.insert_fmt(format_args!("{name}:ngram"), clamp(score.ngram_score, PREFIX_V1_NGRAM_SCORE_BOUND) / PREFIX_V1_NGRAM_SCORE_BOUND);
     }

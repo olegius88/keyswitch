@@ -56,6 +56,17 @@ pub fn locale_fallbacks(locale: &str) -> &'static [&'static str] {
     }
 }
 
+/// Two-letter Russian words that neither the lexicon file nor the supplement holds: the file's corpus writes "ё" as "е"
+/// and is no conversation, the supplement takes no form of two letters, so "её" and "ем" were no words to the engine and
+/// `Я сейчас ем в кафе` came out as `Я сейчас tv d кафе`. They come with the supplement: a model built without it is the
+/// certified toolchain's, which stays as it is. `гм` is left out: its keys are `uv`, a command typed far more often.
+fn two_letter_words(locale: &str) -> &'static [&'static str] {
+    match locale {
+        "ru_RU" => &["аж", "еж", "ел", "ем", "её", "ой", "ох", "ус", "ух", "хм", "щи", "эх", "ёж"],
+        _ => &[],
+    }
+}
+
 const EMERGENCY_SOURCE: &str = "встроенный аварийный словарь";
 
 /// Evidence that a decoded token belongs to one language.
@@ -503,6 +514,8 @@ fn count_value(count: i128) -> i64 {
 /// What a language model is built from: the lexicon, its bigrams and where they came from.
 pub struct LexiconTables {
     pub frequencies: WordTable,
+    /// `LanguageModel::uncounted`.
+    pub uncounted: WordTable,
     pub bigrams: WordTable,
     pub source: String,
 }
@@ -511,6 +524,9 @@ pub struct LexiconTables {
 pub struct LanguageModel {
     pub locale: String,
     pub frequencies: Arc<WordTable>,
+    /// Words the model knows without counting their letters (`two_letter_words`): counted, thirteen words would shift the
+    /// naturalness of every other word, which the installed models were trained on.
+    uncounted: WordTable,
     /// Keys are `left\0right`; ask `bigram`.
     pub bigrams: WordTable,
     pub maximum: i64,
@@ -537,6 +553,7 @@ impl LanguageModel {
             source,
             gram_counts: GramCounts::build(&frequencies),
             frequencies,
+            uncounted: WordTable::default(),
             bigrams,
             ngram_mean: LANGUAGE_MODEL_DEFAULT_NGRAM_MEAN,
             ngram_deviation: 1.0,
@@ -587,8 +604,26 @@ impl LanguageModel {
 
     /// `LanguageModel.load(locale, extra_words)` over given roots, without the Python's cache (see `Resources`).
     pub fn load<S: AsRef<str>, I: IntoIterator<Item = S>>(locale: &str, extra_words: I, roots: &[PathBuf], speller: Box<dyn SpellChecker>) -> Self {
-        let tables = Self::load_tables(locale, extra_words, roots);
-        LanguageModel::new(locale, tables.frequencies, &tables.source, tables.bigrams, speller)
+        Self::of_tables(locale, Self::load_tables(locale, extra_words, roots), speller)
+    }
+
+    /// The model of what was read: the lexicon, its bigrams and the words known but not counted.
+    pub(crate) fn of_tables(locale: &str, tables: LexiconTables, speller: Box<dyn SpellChecker>) -> Self {
+        LanguageModel { uncounted: tables.uncounted, ..LanguageModel::new(locale, tables.frequencies, &tables.source, tables.bigrams, speller) }
+    }
+
+    /// The frequency of a normalized word, 0 for one the lexicon does not hold.
+    fn lexicon_frequency(&self, normalized: &str) -> i64 {
+        match self.frequencies.get_or_zero(normalized) {
+            0 => self.uncounted.get_or_zero(normalized),
+            frequency => frequency,
+        }
+    }
+
+    /// Whether the lexicon names this word without counting it (`two_letter_words`).
+    #[must_use]
+    pub fn is_uncounted(&self, word: &str) -> bool {
+        self.uncounted.contains(&Self::normalize_cow(word))
     }
 
     /// What `_load_cached` reads and adds, before the model is built on it: a prefix index needs no more than this.
@@ -637,12 +672,13 @@ impl LanguageModel {
         let plain = base_frequencies.with_floor(&fallbacks, synthetic_frequency);
         drop(base_frequencies);
         drop(fallbacks);
-        let frequencies = if normalized_extra.is_empty() {
-            plain.clone()
+        let (frequencies, uncounted) = if normalized_extra.is_empty() {
+            (plain.clone(), WordTable::default())
         } else {
-            plain.with_floor(normalized_extra, synthetic_frequency)
+            let short = two_letter_words(locale).iter().map(|word| (*word, synthetic_frequency));
+            (plain.with_floor(normalized_extra, synthetic_frequency), WordTable::from_pairs(short))
         };
-        (LexiconTables { frequencies, bigrams, source }, plain)
+        (LexiconTables { frequencies, uncounted, bigrams, source }, plain)
     }
 
     /// The same model without Hunspell: `enable_spellcheck=False`.
@@ -849,7 +885,7 @@ impl LanguageModel {
         if !lexical_eligible {
             return false;
         }
-        self.frequencies.get_or_zero(&normalized) != 0 || (pystr::isalpha(&normalized) && self.speller.check(&normalized))
+        self.lexicon_frequency(&normalized) != 0 || (pystr::isalpha(&normalized) && self.speller.check(&normalized))
     }
 
     /// Score a token.
@@ -870,7 +906,7 @@ impl LanguageModel {
             };
         }
         let lexical_eligible = word.chars().all(|c| ucd::isalpha(c) || c == '\'' || c == '-');
-        let frequency = if lexical_eligible { self.frequencies.get_or_zero(&normalized) } else { 0 };
+        let frequency = if lexical_eligible { self.lexicon_frequency(&normalized) } else { 0 };
         let exact = frequency != 0;
         let spell_known = lexical_eligible && pystr::isalpha(&normalized) && self.speller.check(&normalized);
         let known = exact || spell_known;
@@ -1036,6 +1072,25 @@ mod tests {
         assert_eq!(tables.frequencies.get("привет"), Some(SYNTHETIC_FREQUENCY_FLOOR));
         assert_eq!(tables.frequencies.len(), locale_fallbacks("ru_RU").len() + 1);
         assert!(LanguageModel::load_tables("de_DE", [""; 0], &[]).frequencies.is_empty());
+    }
+
+    #[test]
+    fn the_two_letter_words_come_with_the_supplement_and_move_no_other_word() {
+        let model = |locale: &str, extra: &[&str]| LanguageModel::load(locale, extra, &[], LanguageModel::disabled_speller());
+        let (bare, whole) = (model("ru_RU", &[]), model("ru_RU", &["привет"]));
+        for &word in two_letter_words("ru_RU") {
+            assert!(!bare.is_known(word) && !bare.score(word).known, "{word}");
+            let score = whole.score(word);
+            assert!(whole.is_known(word) && score.known && score.exact, "{word}");
+            assert_eq!(score.frequency, SYNTHETIC_FREQUENCY_FLOOR, "{word}");
+            assert!(!whole.frequencies.contains(word) && whole.is_uncounted(word) && !bare.is_uncounted(word), "{word}");
+        }
+        assert!(!whole.is_uncounted("привет"));
+        // The keys of `uv`, a word in capitals, a form of two letters that is no word, and the other language.
+        assert!(!whole.is_known("гм") && whole.is_known("Её") && !whole.is_known("зь") && !model("en_US", &["word"]).is_known("ем"));
+        // "привет" is a fallback word already, so the two lexicons differ in the two-letter words alone: nothing else moves.
+        assert_eq!((bare.ngram_mean.to_bits(), bare.ngram_deviation.to_bits()), (whole.ngram_mean.to_bits(), whole.ngram_deviation.to_bits()));
+        assert_eq!(bare.score("клавиатура"), whole.score("клавиатура"));
     }
 
     #[test]

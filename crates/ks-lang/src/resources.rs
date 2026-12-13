@@ -109,7 +109,7 @@ impl Resources {
                 let (tables, plain) = LanguageModel::load_tables_with_sorted_extra(locale, &words, &self.model_roots());
                 drop(words);
                 let same = plain == tables.frequencies;
-                let model = Arc::new(LanguageModel::new(locale, tables.frequencies, &tables.source, tables.bigrams, speller));
+                let model = Arc::new(LanguageModel::of_tables(locale, tables, speller));
                 let plain_arc = if same { model.frequencies.clone() } else { Arc::new(plain) };
                 let key = (model.locale.clone(), model.source.clone());
                 let mut cached = self.plain_frequencies.lock().expect("the lock is not poisoned");

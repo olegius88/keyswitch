@@ -29,10 +29,10 @@ fn matches_pattern(locale: &str, word: &str) -> Option<bool> {
     }
 }
 
-/// Two-letter Cyrillic forms are refused: the onboard vocabulary already holds every real two-letter Russian word, so
-/// a frequency list adds only what its count floor misses at that length - doubled letters, transliteration fragments
-/// and subtitle noise. Each one disguises a short Latin command as a Russian word, which is how `pm2` came to be
-/// rewritten as `зь2`. Russian has exactly eight single-letter words, and "я" is the most frequent token of the
+/// Two-letter Cyrillic forms are refused: the onboard vocabulary holds the frequent ones and `language_model` names the
+/// thirteen it lacks, so a frequency list adds only what its count floor misses at that length - doubled letters,
+/// transliteration fragments and subtitle noise. Each one disguises a short Latin command as a Russian word, which is how
+/// `pm2` came to be rewritten as `зь2`. Russian has exactly eight single-letter words, and "я" is the most frequent token of the
 /// frequency list this supplement is built from; the {2,} shape dropped all of them, so the engine could only learn
 /// them from a spell checker, which calls every lone Latin letter a word as well and therefore never told `z` from
 /// `я` apart. Any other single letter is a letter, not a word, and is still refused.
