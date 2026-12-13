@@ -223,6 +223,40 @@ fn a_head_takes_the_questions_of_its_class_from_its_files() {
     assert!(missing.contains("no captured file"), "{missing}");
 }
 
+#[test]
+fn a_letter_that_is_a_russian_word_waits_for_its_neighbour_unless_it_stands_in_a_list() {
+    // `c` is `с` on the same key, so at its space and on a pause nothing says yet which it is; `x` is no Russian word, and
+    // `b` after `a,` goes on with the list. On a pause a letter to be converted may be the start of a word. Beside the next
+    // word, or with a sign after it, the answer of the text stands.
+    let asked = |word: &str, other: &str, before: &str, trigger: &str, label: &str, changes: &[(&str, Value)]| {
+        let boundary = if trigger == "space" { " " } else { "" };
+        let mut all = vec![("before", json!(before)), ("trigger", json!(trigger)), ("boundary_text", json!(boundary)), ("label", json!(label))];
+        all.extend_from_slice(changes);
+        question(1, word, other, 0, &all)
+    };
+    let rows = [
+        (asked("c", "с", "язык docker ", "space", "keep", &[]), ContextAction::Wait),
+        (asked("c", "с", "язык docker ", "pause", "convert", &[]), ContextAction::Wait),
+        (asked("x", "ч", "язык docker ", "space", "keep", &[]), ContextAction::Keep),
+        (asked("x", "ч", "язык docker ", "pause", "keep", &[]), ContextAction::Keep),
+        (asked("g", "п", "язык docker ", "pause", "convert", &[]), ContextAction::Wait),
+        (asked("g", "п", "язык docker ", "space", "convert", &[]), ContextAction::Convert),
+        (asked("b", "и", "числа a, ", "space", "keep", &[]), ContextAction::Keep),
+        (asked("b", "и", "числа a, ", "pause", "keep", &[]), ContextAction::Keep),
+        (asked("b", "и", "числа a, ", "space", "convert", &[]), ContextAction::Wait),
+        (asked("c", "с", "язык docker ", "space", "keep", &[("after_origin", json!("kept_next_word")), ("after", json!("ним"))]), ContextAction::Keep),
+        (asked("c", "с", "язык docker ", "space", "keep", &[("literal_tail", json!(","))]), ContextAction::Keep),
+        (asked("c", "с", "язык docker ", "enter", "convert", &[("boundary_text", json!("\n"))]), ContextAction::Convert),
+    ];
+    for (index, (row, expected)) in rows.into_iter().enumerate() {
+        let file = format!("letter-{index}.jsonl.xz");
+        let manifest = manifest_of(&file, 1, std::slice::from_ref(&row));
+        let wanted = json!({"captured": {"train": [[manifest, file]]}, "sample_weight": 1.0, "convert_weight": 2.0, "token_cap": 0});
+        let (frames, report) = captured_head_curriculum_with_wait(&TOOLS, "train", &wanted, &|_| true, "letter").expect("the frames");
+        assert_eq!(frames.iter().map(|frame| frame.action).collect::<Vec<_>>(), [expected], "{row} {report}");
+    }
+}
+
 /// The TRAIN frames one captured file gives with one frame of a token kept whatever its answers, and their report.
 fn capped_whole(manifest: &Path, file: &str) -> (Vec<ks_train::rows::ActionRow>, String) {
     #[derive(serde::Serialize)]

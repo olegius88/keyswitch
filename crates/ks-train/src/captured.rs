@@ -9,6 +9,7 @@ use crate::tools::{Options, Tools};
 use ks_backend::FieldRole;
 use ks_context::context_action_features as features;
 use ks_context::context_model::{ACTIONS, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence};
+use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
 use ks_text::pystr;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -293,8 +294,25 @@ pub fn captured_head_curriculum(tools: &Tools, split: &str, options: &Value, que
     captured_head_frames(tools, split, &parsed, question, category, false)
 }
 
+/// Whether a word of one letter with no sign after it waits for the next word, whatever was meant. At its space or on a
+/// pause: typed in English letters, the other reading a Russian word of one letter (`c` is `с`), unless it is kept after
+/// another letter and a comma (`a, b`, `letter_list`), the name it looks like at once. On a pause alone: a letter to be
+/// converted, as likely the start of a word as a word (`п` of `api_id принадлежит`).
+fn letter_waits(item: &ContextEvidence, label: ContextAction) -> bool {
+    if item.after_origin != AfterOrigin::None || !item.literal_tail.is_empty() {
+        return false;
+    }
+    let kept_in_list = label == Keep && pystr::split(&item.field.before).last().is_some_and(|word| features::letter_list(word) == "list");
+    let russian_word = item.source_group == 0 && TRUSTED_SINGLE_LETTER_WORDS.contains(&pystr::casefold(&item.alternative).as_str());
+    match item.trigger.as_str() {
+        "pause" => label == Convert || (russian_word && !kept_in_list),
+        "space" => russian_word && !kept_in_list,
+        _ => false,
+    }
+}
+
 /// Like `captured_head_curriculum`, also preserving explicit `wait` labels (for heads that defer at their own boundary,
-/// such as the single-letter head `letter|`).
+/// such as the single-letter head `letter|`), and labelling so what `letter_waits` says.
 pub fn captured_head_curriculum_with_wait(tools: &Tools, split: &str, options: &Value, question: &dyn Fn(&ContextEvidence) -> bool, category: &str) -> Result<Curriculum, String> {
     let parsed = <CapturedOptions as serde::Deserialize>::deserialize(options).map_err(|error| error.to_string())?;
     captured_head_frames(tools, split, &parsed, question, category, true)
@@ -319,7 +337,7 @@ fn captured_head_frames(tools: &Tools, split: &str, options: &CapturedOptions, q
         let sources = captured_sources(&tools.root.join(manifest))?;
         let source = sources.iter().find(|item| file_name(&item.path) == *name).ok_or_else(|| format!("no captured file {name}"))?;
         for (item, label) in captured_rows(source)? {
-            let action = ACTIONS[label];
+            let action = if allow_wait && letter_waits(&item, ACTIONS[label]) { Wait } else { ACTIONS[label] };
             let allowed = matches!(action, Keep | Convert) || (allow_wait && action == Wait);
             if !allowed || !question(&item) {
                 continue;

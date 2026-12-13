@@ -5,14 +5,14 @@
 use ks_cast::To as _;
 use crate::apart::Apart;
 use crate::corpus::{checksum, read_json};
-use crate::mixed::{jobs_recipe_messages, recipe_lines_above, recipe_previous_line};
+use crate::mixed::{jobs_recipe_messages, recipe_lines_above, recipe_previous_line, RUSSIAN_SIGN_LETTERS};
 use crate::physical::{hex, hex_digest, pair};
 use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use indexmap::IndexMap;
 use ks_context::constants::{ALNUM_HEAD_MAX_CHARACTERS, OPENING_SHORT_MAX_LETTERS, RESUME_LEADING_SIGNS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
-use ks_context::context_action_features::{alnum_pattern, common_shape, dotted_question, general_pattern, general_token, kept_context_reachable, letter_question, letters_and_digits, sign_token_asked, version_term_token, without_trailing_sign, words_of};
+use ks_context::context_action_features::{alnum_pattern, common_shape, dotted_question, general_pattern, general_token, kept_context_reachable, letter_list, letter_question, letters_and_digits, sign_token_asked, version_term_token, without_trailing_sign, words_of};
 use ks_context::context_model::{TermTables, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_CYRILLIC_PATTERNS, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS, ALNUM_LATIN_PATTERNS};
 use ks_engine::constants::{DOUBLE_CAPITALS, DOUBLE_CAPITALS_MIN_LETTERS};
 use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
@@ -1208,6 +1208,30 @@ fn cyrletter_latin_token(previous: &str, token: &str) -> bool {
     variable_token(previous, token) && pystr::isascii(core) && trusted_letter(&translate(core, "us", "ru"))
 }
 
+/// A word of one letter after a Latin word that the files of `letter-frames` hold none of: with a sign after it (`int a,`)
+/// or after a letter alone (`x, y и z`).
+fn listed_letter_token(previous: &str, token: &str) -> bool {
+    let core = pystr::rstrip_chars(token, TRAILING_SIGNS);
+    core.chars().count() == 1 && pystr::isalpha(core) && is_ascii_word(previous) && (core.len() < token.len() || letter_list(previous) != "none")
+}
+
+fn letter_latin_token(previous: &str, token: &str) -> bool {
+    listed_letter_token(previous, token) && is_ascii_word(token)
+}
+
+fn letter_russian_token(previous: &str, token: &str) -> bool {
+    listed_letter_token(previous, token) && trusted_letter(pystr::rstrip_chars(token, TRAILING_SIGNS))
+}
+
+/// A Russian word of two letters after a Latin word whose second key is a sign of the Latin layout (`их` is `b[`, `об` is `j,`):
+/// the engine asks the head about its first letter, with the sign after it.
+fn letter_sign_token(previous: &str, token: &str) -> bool {
+    let core = pystr::casefold(pystr::rstrip_chars(token, TRAILING_SIGNS));
+    let mut letters = core.chars();
+    let (Some(first), Some(second), None) = (letters.next(), letters.next(), letters.next()) else { return false };
+    is_ascii_word(previous) && cyrillic(first) && !RUSSIAN_SIGN_LETTERS.contains(first) && RUSSIAN_SIGN_LETTERS.contains(second)
+}
+
 fn dash_token(_previous: &str, token: &str) -> bool {
     DASH_TOKEN.is_match(pystr::rstrip_chars(token, TRAILING_SIGNS))
 }
@@ -1340,6 +1364,9 @@ fn token_class(name: &str) -> Option<TokenClass> {
         "alnum-latin" | "alnum-apart-latin" => latin_alnum_token,
         "alnum-russian" | "alnum-apart-russian" => russian_alnum_token,
         "cyrletter-latin" => cyrletter_latin_token,
+        "letter-latin" => letter_latin_token,
+        "letter-russian" => letter_russian_token,
+        "letter-sign" => letter_sign_token,
         "dash" => dash_token,
         "digitdot" => digit_dot_token,
         "digitdot-letter" => digit_letter_token,
@@ -1656,9 +1683,16 @@ const LETTER_RU_STRATA: [&str; 13] = [
 ];
 const LETTER_LAT_STRATA: [&str; 4] = ["upper", "en_ai", "other_lower", "comma_or_code"];
 
+/// The signs a letter of a code line may have after it (`signed_code_letter`), and how many such lines are kept for each line
+/// with a letter alone.
+const LETTER_CODE_TAIL_SIGNS: &str = ",.;:?!)]}";
+const CODE_SIGNED_LETTERS_SHARE: usize = 4;
+
 struct LetterFrameRow {
     original: String,
     alternative: String,
+    /// The signs typed right after the letter (`int a,`).
+    tail: String,
     source_group: i64,
     trigger: &'static str,
     boundary: &'static str,
@@ -1767,7 +1801,7 @@ fn write_letter_xz(path: &Path, frames: &[LetterFrameRow]) -> Result<(String, us
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for row in frames {
         let tuple = LetterFrameTuple(
-            row.original.as_str(), row.alternative.as_str(), row.source_group, row.trigger, false, false, false, 0.0_f64, "", row.boundary,
+            row.original.as_str(), row.alternative.as_str(), row.source_group, row.trigger, false, false, false, 0.0_f64, row.tail.as_str(), row.boundary,
             row.after_origin, "field", false, false, false, false, false, row.before.as_str(), row.after.as_str(), row.role, row.label,
         );
         let key = ks_text::json::dumps(
@@ -1793,50 +1827,57 @@ fn letter_dev_in_fit(question: i64) -> bool {
 
 fn emit_russian_letter(out: &mut Vec<LetterFrameRow>, before: &str, ru_word: &str, en_keys: &str, next_word: &str, keep_cyr: bool, convert_kept: bool) {
     let before_win = tail_chars(before, LETTER_BEFORE_WINDOW_CHARS);
-    out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "wait" });
-    out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "wait" });
+    out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "wait" });
+    out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), tail: String::new(), source_group: 0, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "wait" });
     if has_cyrillic(next_word) {
-        out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
+        out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
         if convert_kept {
             if kept_context_reachable(en_keys, "space", " ", next_word) {
-                out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
+                out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
             }
             if TRUSTED_SINGLE_LETTER_WORDS.contains(&next_word) {
                 let next_en = crate::physical::translated(next_word, 1).expect("trusted Russian single-letter word translates");
-                out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_en, role: "text", label: "convert" });
+                out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_en, role: "text", label: "convert" });
             }
         }
     } else if convert_kept && kept_context_reachable(en_keys, "space", " ", next_word) {
-        out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
+        out.push(LetterFrameRow { original: en_keys.to_owned(), alternative: ru_word.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "convert" });
     }
     if keep_cyr {
-        out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), source_group: 1, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "keep" });
-        out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), source_group: 1, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "keep" });
+        out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), tail: String::new(), source_group: 1, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "keep" });
+        out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), tail: String::new(), source_group: 1, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role: "text", label: "keep" });
         if has_cyrillic(next_word) {
-            out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), source_group: 1, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "keep" });
+            out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), tail: String::new(), source_group: 1, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role: "text", label: "keep" });
             if kept_context_reachable(ru_word, "space", " ", next_word) {
-                out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), source_group: 1, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role: "text", label: "keep" });
+                out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), tail: String::new(), source_group: 1, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role: "text", label: "keep" });
             }
         } else if kept_context_reachable(ru_word, "space", " ", next_word) {
-            out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), source_group: 1, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role: "text", label: "keep" });
+            out.push(LetterFrameRow { original: ru_word.to_owned(), alternative: en_keys.to_owned(), tail: String::new(), source_group: 1, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role: "text", label: "keep" });
         }
     }
 }
 
 fn emit_latin_keep(out: &mut Vec<LetterFrameRow>, before: &str, lat_word: &str, ru_alt: &str, next_word: &str, role: &'static str, wait_at_space: bool, emit_planned: bool) {
     let before_win = tail_chars(before, LETTER_BEFORE_WINDOW_CHARS);
-    let own_label = if wait_at_space { "wait" } else { "keep" };
-    out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: own_label });
-    out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: own_label });
+    // After a letter and a comma the next one is a name too (`a, b`), and the head keeps it at once.
+    let listed = pystr::split(before).last().is_some_and(|word| letter_list(word) == "list");
+    let own_label = if wait_at_space && !listed { "wait" } else { "keep" };
+    out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: own_label });
+    out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), tail: String::new(), source_group: 0, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: own_label });
+    if !wait_at_space && pystr::isalpha(ru_alt) {
+        // The same key in the Russian layout, no Russian word by itself: on a pause it is as likely the start of one
+        // (`п` of `api_id принадлежит`), so it waits. At its space the captures tell.
+        out.push(LetterFrameRow { original: ru_alt.to_owned(), alternative: lat_word.to_owned(), tail: String::new(), source_group: 1, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: "wait" });
+    }
     if has_cyrillic(next_word) {
         if emit_planned {
-            out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role, label: "keep" });
+            out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "planned_next_conversion", before: before_win.clone(), after: next_word.to_owned(), role, label: "keep" });
         }
         if kept_context_reachable(lat_word, "space", " ", next_word) {
-            out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role, label: "keep" });
+            out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role, label: "keep" });
         }
     } else if kept_context_reachable(lat_word, "space", " ", next_word) {
-        out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role, label: "keep" });
+        out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "kept_next_word", before: before_win, after: next_word.to_owned(), role, label: "keep" });
     }
 }
 
@@ -1971,8 +2012,25 @@ fn collect_so_letter_strata(
     Ok((ru_strata, lat_strata, skipped_devchat, skipped_holdout))
 }
 
+/// The first letter of a code line that has a sign after it and a Latin word before it (`int a,`, `f(T x);`), as the head is
+/// asked at its space.
+fn signed_code_letter(line: &str, toks: &[(usize, &str)]) -> Option<LetterFrameRow> {
+    (1..toks.len()).find_map(|idx| {
+        let (start, token) = toks[idx];
+        let letter = token.get(..1).filter(|letter| pystr::isascii(letter) && pystr::isalpha(letter))?;
+        let tail = token.get(1..).filter(|tail| !tail.is_empty() && pystr::rstrip_chars(tail, LETTER_CODE_TAIL_SIGNS).is_empty())?;
+        let before = line.get(..start)?;
+        let alternative = crate::physical::translated(letter, 0).ok()?;
+        letter_question(letter, &alternative, before).then(|| LetterFrameRow {
+            original: letter.to_owned(), alternative, tail: tail.to_owned(), source_group: 0, trigger: "space", boundary: " ", after_origin: "none",
+            before: tail_chars(before, LETTER_BEFORE_WINDOW_CHARS), after: String::new(), role: "code", label: "keep",
+        })
+    })
+}
+
 fn collect_code_letter_frames(path: &Path, split: &str, cap: usize, trusted_en: &HashSet<String>) -> Result<(usize, usize, Vec<LetterFrameRow>), String> {
     let mut items: Vec<(String, (String, String, String, String))> = Vec::new();
+    let mut signed: Vec<(String, LetterFrameRow)> = Vec::new();
     let file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
     for line in BufReader::new(MultiGzDecoder::new(file)).lines() {
         let line = line.map_err(|error| error.to_string())?;
@@ -1991,16 +2049,22 @@ fn collect_code_letter_frames(path: &Path, split: &str, cap: usize, trusted_en: 
                 }
             }
         }
+        if let Some(row) = signed_code_letter(&line, &toks) {
+            signed.push((hex_digest(&format!("code-signed:{split}:{line}")), row));
+        }
     }
-    let avail = items.len();
+    let avail = items.len() + signed.len();
     items.sort_by(|left, right| left.0.cmp(&right.0));
     items.truncate(cap);
-    let mut frames = Vec::new();
+    signed.sort_by(|left, right| left.0.cmp(&right.0));
+    signed.truncate(cap * CODE_SIGNED_LETTERS_SHARE);
+    let kept = items.len() + signed.len();
+    let mut frames: Vec<LetterFrameRow> = signed.into_iter().map(|(_, row)| row).collect();
     for (_, (before, cur, ru_alt, next)) in &items {
         let wait_at_space = trusted_en.contains(&pystr::casefold(cur));
         emit_latin_keep(&mut frames, before, cur, ru_alt, next, "code", wait_at_space, true);
     }
-    Ok((avail, items.len(), frames))
+    Ok((avail, kept, frames))
 }
 
 /// Stratified real `ru.stackoverflow` and code frames for the single-letter head (`manifest-letter.json`, schema 2).
@@ -2189,6 +2253,29 @@ mod letter_tests {
         emit_latin_keep(&mut out, "docker ", "x", "ч", "git", "code", false, true);
         emit_latin_keep(&mut out, "docker ", "x", "ч", &long_en, "code", true, true);
         assert!(!out.is_empty());
+
+        // A letter that may be a Russian word waits at its own space, and after a letter and a comma it is kept at once.
+        let own_labels = |before: &str| {
+            let mut frames = Vec::new();
+            emit_latin_keep(&mut frames, before, "b", "и", "git", "code", true, true);
+            frames.iter().filter(|row| row.after_origin == "none").map(|row| (row.trigger, row.label)).collect::<Vec<_>>()
+        };
+        assert_eq!(own_labels("docker "), [("space", "wait"), ("pause", "wait")]);
+        assert_eq!(own_labels("int a, "), [("space", "keep"), ("pause", "keep")]);
+        // The key of a letter that is no Russian word, typed in the Russian layout, waits on a pause.
+        let mut frames = Vec::new();
+        emit_latin_keep(&mut frames, "docker ", "x", "ч", "git", "text", false, true);
+        let russian = frames.iter().filter(|row| row.source_group == 1).map(|row| (row.original.as_str(), row.trigger, row.label)).collect::<Vec<_>>();
+        assert_eq!(russian, [("ч", "pause", "wait")]);
+
+        // The first letter of a code line with a sign after it and a Latin word before it; a letter alone, one at the start of
+        // the line and a word with a sign are none.
+        let signed = |line: &str| signed_code_letter(line, &token_offsets(line)).map(|row| (row.before, row.original, row.alternative, row.tail, row.label));
+        assert_eq!(signed("f(int a, int b);"), Some(("f(int ".to_owned(), "a".to_owned(), "ф".to_owned(), ",".to_owned(), "keep")));
+        assert_eq!(signed("return x;"), Some(("return ".to_owned(), "x".to_owned(), "ч".to_owned(), ";".to_owned(), "keep")));
+        for line in ["int a = 1", "a, b", "int value, other", "x"] {
+            assert_eq!(signed(line), None, "{line}");
+        }
 
         // Find a rare Latin term (`0 < count < 50`) and use a known frequent Latin term (`>= 50`).
         let mut rare_term = None;

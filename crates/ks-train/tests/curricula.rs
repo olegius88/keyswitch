@@ -468,12 +468,22 @@ fn small_lexicons() -> Lexicons {
     vec![small("en_US", &["the", "hello", "world"]), small("ru_RU", &["дом", "сад", "Москва", "word", "мир", "южю", "ёж", "ют", "банк", "стол", "лето", "погода"])]
 }
 
+/// Every curriculum asked the same questions, side by side: one after another they took eleven minutes of one processor.
+fn side_by_side(check: &(dyn Fn(&str, &Value, Run) + Sync)) {
+    let curricula = each_curriculum();
+    std::thread::scope(|scope| {
+        for (name, wanted, run) in &curricula {
+            scope.spawn(move || check(name, wanted, *run));
+        }
+    });
+}
+
 #[test]
 fn what_a_curriculum_was_told_to_leave_out_it_leaves_out() {
     let root = tree();
     let lexicons = small_lexicons();
-    for (name, wanted, run) in each_curriculum() {
-        let first = run(&TOOLS, &ROWS, &wanted, &TOOLS.portable);
+    side_by_side(&|name, wanted, run| {
+        let first = run(&TOOLS, &ROWS, wanted, &TOOLS.portable);
         assert!(first.1.is_object(), "{name}");
         let originals: BTreeSet<String> = first.0.iter().map(|row| row.original.clone()).collect();
         let mut refused = BTreeSet::new();
@@ -481,7 +491,7 @@ fn what_a_curriculum_was_told_to_leave_out_it_leaves_out() {
             refused.extend(ks_train::physical::expanded_aliases(original));
         }
         let refusing = Tools::new(&root, TOOLS.resources.clone(), TOOLS.portable.clone(), refused).expect("the tools");
-        let second = run(&refusing, &ROWS, &wanted, &TOOLS.portable);
+        let second = run(&refusing, &ROWS, wanted, &TOOLS.portable);
         let left: BTreeSet<String> = second.0.iter().map(|row| row.original.clone()).collect();
         assert!(originals.is_empty() || left != originals, "{name}");
         let readings: Vec<String> = first.0.iter().filter_map(|row| ks_train::physical::translated(&row.original, row.group).ok()).collect();
@@ -496,13 +506,13 @@ fn what_a_curriculum_was_told_to_leave_out_it_leaves_out() {
         let floors = with(wanted.clone(), &[("minimum_term_count", json!(0)), ("minimum_abbreviation_count", json!(0)), ("minimum_count", json!(1)), ("abbreviation_dominance", json!(0.0))]);
         let _ = run(&TOOLS, &ROWS, &floors, &TOOLS.portable);
         let _ = run(&refusing, &ROWS, &floors, &TOOLS.portable);
-        let _ = run(&TOOLS, &ROWS, &wanted, &lexicons);
-        let _ = run(&TOOLS, &[], &wanted, &TOOLS.portable);
+        let _ = run(&TOOLS, &ROWS, wanted, &lexicons);
+        let _ = run(&TOOLS, &[], wanted, &TOOLS.portable);
         let in_russian: Vec<CorpusRow> = ROWS.iter().filter(|row| row.group == Some(1)).cloned().collect();
-        let _ = run(&TOOLS, &in_russian, &wanted, &TOOLS.portable);
+        let _ = run(&TOOLS, &in_russian, wanted, &TOOLS.portable);
         let english: Vec<CorpusRow> = ROWS.iter().filter(|row| row.group == Some(0)).cloned().collect();
-        let _ = run(&TOOLS, &english, &wanted, &TOOLS.portable);
-    }
+        let _ = run(&TOOLS, &english, wanted, &TOOLS.portable);
+    });
 }
 
 /// The tools with count tables of the given words only, of those a table may hold that no curriculum can use too.
@@ -540,13 +550,13 @@ fn a_count_table_may_hold_what_no_curriculum_can_use() {
     // A Latin word among the Russian words is no word to repeat; the other curricula would not read it at all.
     let foreign = odd_tools(&json!({"latin": {"ab": 1}, "cyrillic": {"аб": 1}, "english": {"ab": 1}, "russian": {"abc": much, "дом": much}}));
     let _ = reported(&c::joined_token_curriculum(&foreign, "train", &ROWS, &with(options("joined_token_curriculum"), &[("item_modulus", json!(1)), ("repeat_words", json!(30))])));
-    for (name, wanted, run) in each_curriculum() {
+    side_by_side(&|name, wanted, run| {
         let floors = with(wanted.clone(), &[("minimum_term_count", json!(0)), ("minimum_abbreviation_count", json!(0)), ("minimum_count", json!(1)), ("abbreviation_dominance", json!(0.0))]);
         for tools in [&odd, &thin] {
-            assert!(run(tools, &ROWS, &wanted, &tools.portable).1.is_object(), "{name}");
+            assert!(run(tools, &ROWS, wanted, &tools.portable).1.is_object(), "{name}");
             assert!(run(tools, &ROWS, &floors, &tools.portable).1.is_object(), "{name}");
         }
-    }
+    });
 }
 
 #[test]

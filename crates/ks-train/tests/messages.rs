@@ -322,7 +322,7 @@ fn a_class_selects_its_messages() {
     let messages = sources.out.join("so-train.jsonl.gz");
     let out = sources.folder.join("selected");
     let mut found = 0;
-    for class in ["opening-short", "slippable", "formula", "resume", "cyrletter-russian", "quote-opener", "variable", "dotted", "dotted-latin", "dotted-russian", "alnum-latin", "alnum-russian", "cyrletter-latin", "dash", "digitdot", "digitdot-letter", "capitals"] {
+    for class in ["opening-short", "slippable", "formula", "resume", "cyrletter-russian", "quote-opener", "variable", "dotted", "dotted-latin", "dotted-russian", "alnum-latin", "alnum-russian", "cyrletter-latin", "letter-latin", "letter-russian", "letter-sign", "dash", "digitdot", "digitdot-letter", "capitals"] {
         let output = tool("select", &["--messages".as_ref(), messages.as_os_str(), "--class".as_ref(), class.as_ref(), "--development-share".as_ref(), "0.5".as_ref(), "--out".as_ref(), out.as_os_str()]);
         assert!(output.status.success(), "{class}: {}", String::from_utf8_lossy(&output.stderr));
         let said: Value = serde_json::from_slice(&output.stdout).expect("json");
@@ -375,6 +375,18 @@ fn a_class_selects_its_messages() {
     assert_eq!((said.messages.train, said.messages.dev), (1, 0));
     let no_tables = trainer().arg("select").arg("--tree").arg(sources.folder.join("no-tree")).args(["--class", "common", "--development-share", "0.0"]).arg("--messages").arg(&common).arg("--out").arg(&out).output().expect("the trainer starts");
     assert!(!no_tables.status.success());
+    // The classes of the single-letter head: a letter after a Latin word with a sign behind it or after a letter alone, as a
+    // name (`b` of `int a, b`) or as a Russian word (`и` of `x, y и z`, whose letters are names too), and a Russian word of
+    // two letters with a sign of the English layout under the second (`их`). A letter alone after a word is no such token
+    // (`docker и`), and neither is one after a Russian word.
+    let letters = sources.folder.join("letters.jsonl.gz");
+    gz_write(&letters, "{\"qid\": 1, \"text\": \"метод int a, b тут\"}\n{\"qid\": 2, \"text\": \"точки x, y и z тут\"}\n{\"qid\": 3, \"text\": \"docker их там\"}\n{\"qid\": 4, \"text\": \"слово их там\"}\n{\"qid\": 5, \"text\": \"docker и дом\"}\n{\"qid\": 6, \"text\": \"docker дом\"}\n".as_bytes());
+    for (class, count) in [("letter-latin", 2), ("letter-russian", 1), ("letter-sign", 1)] {
+        let output = tool("select", &["--messages".as_ref(), letters.as_os_str(), "--class".as_ref(), class.as_ref(), "--development-share".as_ref(), "0.0".as_ref(), "--out".as_ref(), out.as_os_str(), "--prefix".as_ref(), class.as_ref()]);
+        assert!(output.status.success(), "{class}: {}", String::from_utf8_lossy(&output.stderr));
+        let said: SelectSummary = ks_text::json::loads(&output.stdout).expect("json");
+        assert_eq!((said.messages.train, said.messages.dev), (count, 0), "{class}");
+    }
     // The digit-dot class: digits with one dot or comma after a Russian word, or with more of them between digits (a
     // version, an address, a numbered point); two signs side by side and a sign before the digits are no number.
     let numbers = sources.folder.join("numbers.jsonl.gz");

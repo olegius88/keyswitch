@@ -404,10 +404,38 @@ fn a_held_first_question_is_asked_again_beside_the_next_word() {
 }
 
 #[test]
+fn a_capture_of_the_letters_holds_them_stops_after_them_and_labels_them_by_their_own_keys() {
+    // Words of one letter after a Latin word, of a person who forgets to change the layout (`d` for `в`) and of one who types
+    // right (`y`): the questions kept are the letters' alone, asked at the space, on the pause after the letter for those who
+    // stop there and, held, again beside the next word. `d` stands in the keys of the next word too (`docker`), and the label
+    // is the letter's own.
+    use ks_context::context_model::{ACTIONS, AfterOrigin};
+    write_messages("letters.jsonl.gz", &["запусти docker в docker сегодня", "точки x, y и z рядом"]);
+    let asked = |folder: &str, mode: &str, pause_share: f64| -> BTreeSet<(String, String, bool, &'static str)> {
+        let treatment = Treatment { hold_share: 1.0, pause_share, questions: Some("letter"), ..Treatment::default() };
+        let rows = captured_with(folder, "letters.jsonl.gz", &[mode], treatment);
+        assert!(rows.iter().all(|(item, _)| item.original.chars().count() == 1), "{folder}");
+        rows.into_iter().map(|(item, label)| (item.original, item.trigger, item.after_origin == AfterOrigin::None, ACTIONS[label].as_str())).collect()
+    };
+    let has = |rows: &BTreeSet<(String, String, bool, &'static str)>, word: &str, trigger: &str, first: bool, label: &'static str| {
+        assert!(rows.contains(&(word.to_owned(), trigger.to_owned(), first, label)), "{word} {trigger} {first} {label}: {rows:?}");
+    };
+    has(&asked("capture-letters-forgotten", "forget_ru", 0.0), "d", "space", true, "convert");
+    has(&asked("capture-letters-forgotten-pause", "forget_ru", 1.0), "d", "pause", true, "convert");
+    let (typed, paused) = (asked("capture-letters", "correct", 0.0), asked("capture-letters-pause", "correct", 1.0));
+    for (trigger, first) in [("space", true), ("space", false)] {
+        has(&typed, "y", trigger, first, "keep");
+    }
+    has(&paused, "y", "pause", true, "keep");
+    assert!(typed.iter().all(|row| !matches!(row.1.as_str(), "pause")), "{typed:?}");
+    assert!(typed.iter().chain(&paused).all(|row| matches!(row.3, "keep")), "{typed:?} {paused:?}");
+}
+
+#[test]
 fn a_capture_keeps_the_questions_a_recipe_names_and_verifies_against_its_files() {
     let bench = &*BENCH;
     let folder = scratch("capture");
-    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common")];
+    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter")];
     let path = manifest(&folder, 2, &classes);
     let results = capture(&bench.resources, &path, &bench.folder, &bench.model, None, false, 2).expect("captured");
     assert_eq!(results.as_object().expect("a table").len(), classes.len());

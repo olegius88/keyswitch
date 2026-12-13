@@ -721,6 +721,7 @@ impl ContextPolicy {
             || (model.answers_resume && model.asks_resume(&baseline.original, alternative, &field.before, &field.after, options.after_origin))
             || (model.answers_cyrletter && cyrletter_question(&baseline.original, alternative, &field.before, trigger))
             || (model.answers_digit_dot && digit_dot_question(&baseline.original, alternative, trigger));
+        let letter_kept = prediction.action == ContextAction::Keep && model.compact_letter_head && model.asks_letter(&baseline.original, alternative, &field.before);
         let action_model = model.feature_version == ACTION_MODEL;
         let lone = action_model
             && baseline.original.chars().filter(|&c| ucd::isalpha(c)).count() == 1
@@ -753,7 +754,7 @@ impl ContextPolicy {
             converted(SUGGESTION_CONFIRMED_REASON)
         } else if (is_short_word_override(&baseline)
             && (baseline.reason == ISOLATED_SHORT_WORD_REASON || trigger == "pause" || (prediction.action != ContextAction::Wait && model.feature_version != 3)))
-            || baseline.reason == STRANDED_SHORT_WORD_REASON
+            || (baseline.reason == STRANDED_SHORT_WORD_REASON && !letter_kept)
         {
             // A curated, reviewed exception is an explicit rule, not a guess, so neither a probabilistic `keep` nor an
             // under-confident `convert` cancels it. `wait` still delays it at a boundary, because that is about timing
@@ -771,7 +772,11 @@ impl ContextPolicy {
             // Teaching this to the model needs a corpus that keeps those rows; until then it is an exception with a name,
             // visible in the model card and this comment. The second named exception is the same letter right after an
             // English term inside a Russian phrase (`поправь env b`): the term switched the layout, and the model has no
-            // single-letter row to know the letter by.
+            // single-letter row to know the letter by. A model with the single-letter head does know it, and its `keep` beats
+            // the rule: the rule, which stood over any answer, turned a list of names into Russian words (`координаты x, y, z
+            // точки` into `x, y, я`) while the model kept them at 1.00 - 297 of 993 phrases of ru.stackoverflow with such a
+            // list or with a sign after the letter (13.12.2026). Its `wait` and `suggest` leave the rule standing: without it
+            // 533 of 2 000 letters after a Latin word stayed as typed, against 84.
             let mut result = ContextResult::new(baseline);
             result.prediction = Some(prediction);
             result.field = Some(field);

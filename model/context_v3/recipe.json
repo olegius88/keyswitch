@@ -35,7 +35,7 @@
   },
   "historical_label_profile": "pinned KSLM and reference_hunspell",
   "keep_importance": 4.0,
-  "learning_rate": 0.02,
+  "learning_rate": 0.15,
   "legacy_variant_policy": "Preserve semantic fields and completed-word lookahead. Each original family/category/trigger has unit pre-class mass shared equally across its actions, then equally across variants of that action.",
   "maximum_features": 45000,
   "maximum_source_rows": {
@@ -182,8 +182,8 @@
     "scope": "TRAIN only: the word decided at its own boundary (after_origin none). Russian abbreviations the term table counts in Russian technical text at least minimum_abbreviation_count times and abbreviation_dominance times as often as their Latin keys (`тз`, not `зк`), no lexicon word, typed as intended after the left context of a Russian row, keep; Latin terms counted at least minimum_term_count times whose Cyrillic reading is nothing, typed in the Russian layout in the same place, convert; three frames for every such term and abbreviation (the budgets cover both classes whole: a candidate that framed 800 of the 1752 terms and all 802 abbreviations kept `тз` but missed `тзь` for `npm`), the boundaries of the capital citations. Motivation: the corpus v27 candidate converted `тз` to `np` (p=0.993), `2фа`, `кз` and `ви` in the owner's typing while the token's count pulled the other way without a frame to learn from (tools/train_context_action_model.counted_token_curriculum). Not used while a frozen base is named: its frames moved the shared frequency features, and the `ша` before `hello` stayed `ша` (corpus v27 and v28 candidates)."
   },
   "frozen_base": {
-    "artifact": "model/context_v3/frozen-base-06ca5ad8ca8f-v101.json",
-    "sha256": "8e690d292f06a686c1f510ded93f6cad61a90725030ba6f6414d4ff1ba6f8c9a",
+    "artifact": "model/context_v3/frozen-base-b38551fb6a1a-v103.json",
+    "sha256": "2808125e0a69698ca9795316cfe5c3691f41738259121e2f7aee698fcdc47a1c",
     "labels": {
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
@@ -198,11 +198,11 @@
       }
     },
     "heads": {
-      "numbered": {
-        "maximum_features": 3000
+      "letter": {
+        "maximum_features": 5000
       }
     },
-    "scope": "The installed pair context-v3-06ca5ad8ca8f (cycle v100, shipped in 0.82.0 and 0.82.1) as it is, every weight fixed, the letters-and-digits head `alnum|` among them, and one head fitted onto it: `numbered|`, asked about a token of two letters or more and digits (`ту144`, `140кг`, `ко45` for `rj45`; context_action_features.numbered_question). Until cycle v101 the letters-and-digits head answered such tokens when its table counted them and the base model the rest. Fitted with the tokens of one letter (`м4`, `12р`), whose questions are a ninth of the class, the two kinds taught each other wrong at every weight, so the tokens of one letter keep the head of v100 and the others have one of their own."
+    "scope": "The candidate context-v3-b38551fb6a1a of cycle v102 as it is (the pair context-v3-06ca5ad8ca8f of 0.82.0 with the head `numbered|` fitted onto it), every weight fixed but those of the single-letter head `letter|`, which is fitted again whole (ks-train carry --refit letter). The candidate was stopped by the sealed test: it restored 603 of 607 as the frozen baseline did. The head had learned its answer at a letter's own space from a feature that says whether the older rules would convert, always false in its frames and true whenever the engine asks, so a rule converted the letter over any answer of the head (`x, y, z` became `ч, y, z` in three lists of ten). The feature is gone from its own questions, the sign after a letter and the list it stands in are told, and the engine's rule yields to the head's `keep`. context-v3-06ca5ad8ca8f stays the source of the labels of the older curricula."
   },
   "letter_curriculum": {
     "term_sentences": 3000,
@@ -225,6 +225,18 @@
         [
           "model/context_v3/captured/manifest-letter.json",
           "code-letter-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-letter-list.json",
+          "so-letter-list-latin-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-letter-list.json",
+          "so-letter-list-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-letter-list.json",
+          "so-letter-list-sign-train.jsonl.xz"
         ]
       ],
       "development": [
@@ -239,10 +251,22 @@
         [
           "model/context_v3/captured/manifest-letter.json",
           "code-letter-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-letter-list.json",
+          "so-letter-list-latin-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-letter-list.json",
+          "so-letter-list-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-letter-list.json",
+          "so-letter-list-sign-dev.jsonl.xz"
         ]
       ]
     },
-    "scope": "TRAIN and DEVELOPMENT: single-letter head factored by (after_origin, case, trusted_ru, clause_cyr), without per-letter memorization biases, role-free and without lexical shared-feature copy; 1D neighbour frequency marginals, 6-level dominance bands, ASCII-only next-word length/case/dominance, manual-switch Cyrillic KeptNextWord frames, consecutive trusted-letter Russian pairs, clause-internal English product-name positives, line-start all-caps identifier contrasts, frequent-term-before-Russian strata (`freq_next_ru`), and capitalized Russian sentence-opening / forgotten-switch single-letter strata (`upper_end_ru`, `upper_mid_ru`, `upper_end_lat`) with mid-sentence uppercase Latin symbol preservation (`KeptNextWord`), over corpus letter_curriculum and stratified real ru.stackoverflow + code frames (manifest-letter.json, schema 2; devchat excluded by qid; dev half 0..7)."
+    "scope": "TRAIN and DEVELOPMENT: single-letter head factored by (after_origin, case, trusted_ru, clause_cyr), without per-letter memorization biases, role-free and without lexical shared-feature copy; 1D neighbour frequency marginals, 6-level dominance bands, ASCII-only next-word length/case/dominance, manual-switch Cyrillic KeptNextWord frames, consecutive trusted-letter Russian pairs, clause-internal English product-name positives, line-start all-caps identifier contrasts, frequent-term-before-Russian strata (`freq_next_ru`), and capitalized Russian sentence-opening / forgotten-switch single-letter strata (`upper_end_ru`, `upper_mid_ru`, `upper_end_lat`) with mid-sentence uppercase Latin symbol preservation (`KeptNextWord`), over corpus letter_curriculum and stratified real ru.stackoverflow + code frames (manifest-letter.json, schema 2; devchat excluded by qid; dev half 0..7). Since cycle v103 also the questions the engine asked, with the candidate of cycle v102, while messages of ru.stackoverflow with a letter before a sign, in a list (`int a, b`, `x, y и z`) or with a Russian word of two letters whose second key is a sign (`их` is `b[`) were typed (manifest-letter-list.json, schema 3), and letters of code lines and of English sentences with a sign after them. At its own space and on a pause a letter that is a Russian word of one letter waits for its neighbour, but is kept after a letter and a comma (captured.letter_waits). Chosen on the development sets of the cycle among the head without the sign, without the list, without the order of the pair a letter makes with the key after it, and with and without the letters of code."
   },
   "abbreviation_curriculum": {
     "frames_per_form": 2,
@@ -1058,7 +1082,7 @@
     "token_cap": 32,
     "token_cap_whole": true,
     "convert_weight": 12.0,
-    "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two letters or more and digits, typed in Russian letters after Russian text or none, whose keys are Latin letters and digits and of which anything is known in either reading (context_action_features.numbered_question), the engine asked while messages of ru.stackoverflow and sentences of the Leipzig corpora were typed (model/context_v3/captured/manifest-numbered.json). The messages are those of the letters-and-digits head's capture (alnum_curriculum), and sentences with a name or a unit general text writes apart from its number (`Ту-144`, `кв. 17`, `172 см`, `GTX 1050`), typed joined to it as a chat writes them, about 60 for each word. At most token_cap frames of one token, whatever their answer. A converted frame weighs convert_weight: both answers weigh the same in the fit at 6.62; 12 converts more of the names no text counts, chosen on the development sets of the cycle among 10, 12, 14 and 20. Half of the messages with a Latin name before a comma, a full stop, a colon, a semicolon or a question mark are typed again with that sign on the keys of the Russian layout: without them such a sign stood after tokens meant as typed alone, and the head left `rx580,` as `кч580,`. The fit takes AdaGrad steps of 0.02, which lost less on DEVELOPMENT than 0.05."
+    "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two letters or more and digits, typed in Russian letters after Russian text or none, whose keys are Latin letters and digits and of which anything is known in either reading (context_action_features.numbered_question), the engine asked while messages of ru.stackoverflow and sentences of the Leipzig corpora were typed (model/context_v3/captured/manifest-numbered.json). The messages are those of the letters-and-digits head's capture (alnum_curriculum), and sentences with a name or a unit general text writes apart from its number (`Ту-144`, `кв. 17`, `172 см`, `GTX 1050`), typed joined to it as a chat writes them, about 60 for each word. At most token_cap frames of one token, whatever their answer. A converted frame weighs convert_weight: both answers weigh the same in the fit at 6.62; 12 converts more of the names no text counts, chosen on the development sets of the cycle among 10, 12, 14 and 20. Half of the messages with a Latin name before a comma, a full stop, a colon, a semicolon or a question mark are typed again with that sign on the keys of the Russian layout: without them such a sign stood after tokens meant as typed alone, and the head left `rx580,` as `кч580,`. The fit takes AdaGrad steps of 0.02, which lost less on DEVELOPMENT than 0.05. Since cycle v103 this curriculum fits nothing: the head is fixed in the frozen base, fitted by cycle v102 (with steps of 0.02)."
   },
   "hypothesis_curriculum": {
     "captured": {

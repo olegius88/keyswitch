@@ -45,6 +45,8 @@ const KEPT_NEIGHBOUR_MIN_LETTERS: usize = 2;
 const KEPT_CONTEXT_WORD_MAX_CHARACTERS: usize = 5;
 const LETTER_CURRICULUM_MESSAGE_START_MODULUS: usize = 3;
 const LETTER_CURRICULUM_VERSIONS: [&str; 8] = ["2", "3", "4", "5.4", "3.12", "18.04", "2.1", "12"];
+/// The signs a letter of an English sentence is given after it in the single-letter curriculum.
+const LETTER_CURRICULUM_SIGNS: [&str; 10] = [".", ",", ";", ":", "?", "!", ")", "[", "]", "\""];
 const LETTER_CURRICULUM_RARE_MAX: u64 = 50;
 const LETTER_CURRICULUM_PROSE_MIN: u64 = 64;
 const LONE_WORD_BOUNDARIES: [(&str, &str); 9] = [("enter", "\n"), ("enter", ""), ("tab", "\t"), ("tab", ""), ("punctuation", "."), ("punctuation", ","), ("punctuation", "?"), ("punctuation", "!"), ("pause", "")];
@@ -1231,6 +1233,18 @@ pub fn letter_curriculum(tools: &Tools, source_rows: &[CorpusRow], options: &Val
                 rows.push(frame(format!("{identifier}:u-own"), &upper, 0, &ver_before, "", Wait, "letter_english_upper", NoOrigin));
                 rows.push(frame(format!("{identifier}:u-kept"), &upper, 0, &ver_before, after, Keep, "letter_english_upper", KeptNextWord));
             }
+            // A letter with a sign after it (`vitamin C,`, `plan B?`) is a name at once: its keys are `С,` and `И,` too, and the
+            // captures hold few such letters outside Russian phrases. A small letter whose two keys are a Russian word
+            // (`j,` is `об`, `b[` is `их`) says nothing of the kind.
+            if variant_choice(&identifier, "en-sign", 2) == 0 {
+                let name = if variant_choice(&identifier, "en-sign-case", 2) == 0 { &upper } else { letter };
+                let sign = LETTER_CURRICULUM_SIGNS[variant_choice(&identifier, "en-sign-pick", LETTER_CURRICULUM_SIGNS.len())];
+                if name != letter || tools.count("russian", &reading(&format!("{letter}{sign}"), 0)) == 0 {
+                    let mut signed = frame(format!("{identifier}:sign-own"), name, 0, &before, "", Keep, "letter_english_sign", NoOrigin);
+                    sign.clone_into(&mut signed.literal_tail);
+                    rows.push(signed);
+                }
+            }
             // All-caps identifier pairs opening a line (`FOO c BAR`) without preceding Cyrillic stay Latin.
             if pystr::len(previous_word) >= 2 && pystr::len(after) >= 2 && variant_choice(&identifier, "en-upper-ctx", 12) == 0 {
                 let u_before = format!("{} ", pystr::upper(previous_word));
@@ -1655,6 +1669,13 @@ mod letter_variant_tests {
         assert!(rows.iter().any(|r| r.identifier.ends_with(":kept-pair")), "consecutive single-letter pair covered");
         assert!(rows.iter().any(|r| r.identifier.ends_with(":end-kept")), "sentence-end variant covered");
         assert!(rows.iter().any(|r| r.identifier.ends_with(":uctx-kept")), "all-caps context variant covered");
+        // A letter of an English sentence with a sign after it is kept, small ones but for the two keys of a Russian word
+        // (`j,` is `об`).
+        let signed: Vec<&ActionRow> = rows.iter().filter(|r| r.identifier.ends_with(":sign-own")).collect();
+        assert!(signed.iter().all(|r| r.action == Keep && LETTER_CURRICULUM_SIGNS.contains(&r.literal_tail.as_str())));
+        let small = |r: &&&ActionRow| r.original.chars().all(char::is_lowercase);
+        assert!(signed.iter().any(|r| small(&r)) && !signed.iter().all(|r| small(&r)));
+        assert!(signed.iter().filter(small).all(|r| tools.count("russian", &reading(&format!("{}{}", r.original, r.literal_tail), 0)) == 0));
 
         // Cover `prose_ring.is_empty()` with `version_variants: true` (Russian-only rows) and `rare_terms.is_empty()`.
         let ru_only: Vec<CorpusRow> = source_rows.iter().filter(|r| r.group == Some(1)).cloned().collect();

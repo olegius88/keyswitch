@@ -214,6 +214,12 @@ impl EngineCore {
             // literal punctuation (`пере[`) when the whole reading continues more frequent words in the target layout.
             strokes.append(&mut trailing);
         }
+        if head == 0
+            && !self.insertion.as_ref().is_some_and(InsertionPoint::inside_word)
+            && self.letter_and_sign(&mut strokes, &mut trailing, source_group, &application, CorrectionTrigger::Pause, "")?
+        {
+            segmentation_certain = true;
+        }
         let mut signs: Strokes = Vec::new();
         if trailing.is_empty() && segmentation_certain && !self.insertion.as_ref().is_some_and(InsertionPoint::inside_word) {
             // Letters at the end that are signs in the other layout are split off and replayed, as at a

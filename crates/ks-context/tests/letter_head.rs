@@ -3,7 +3,7 @@
 
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::LETTER_FEATURE_PREFIX;
-use ks_context::context_action_features::{cyrletter_question, extract_action_features, letter_question, version_term_token};
+use ks_context::context_action_features::{cyrletter_question, extract_action_features, letter_list, letter_question, version_term_token};
 use ks_context::context_model::{AfterOrigin, ContextEvidence, TermTables};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -233,4 +233,47 @@ fn compact_and_legacy_context_models_dispatch_letter_and_resume_questions() {
     assert!(legacy.asks_resume("c", "с", "сравни glm 5.4 ", "потом", AfterOrigin::PlannedNextConversion));
     let pred_legacy = legacy.predict(&evidence("c", "с", "docker ", "", AfterOrigin::None));
     assert_eq!(pred_legacy.action, ContextAction::Wait);
+}
+
+#[test]
+fn a_list_of_letters_is_told_by_the_word_before() {
+    for (word, kind) in [
+        ("x,", "list"), ("(a,", "list"), ("x", "letter"), ("x)", "letter"), ("z;", "letter"),
+        ("docker", "none"), ("docker,", "none"), ("x.", "none"), ("x?", "none"), ("C#", "none"), ("C++,", "none"), ("я,", "none"), ("5,", "none"), ("", "none"),
+    ] {
+        assert_eq!(letter_list(word), kind, "{word:?}");
+    }
+}
+
+/// What stands around the letter besides its neighbours: the sign right after it, the word its key and the sign's are in the
+/// other layout, the letter itself after another one. The baseline's verdict is no evidence at the letter's own space.
+#[test]
+fn the_sign_after_a_letter_and_the_letter_of_a_list_are_evidence() {
+    let tables = tables();
+    let names = |original: &str, alternative: &str, before: &str, tail: &str, boundary: &str, origin: AfterOrigin| {
+        let mut item = evidence(original, alternative, before, if origin == AfterOrigin::None { "" } else { "point" }, origin);
+        tail.clone_into(&mut item.literal_tail);
+        boundary.clone_into(&mut item.boundary_text);
+        item.baseline_convert = true;
+        head(&item, &tables)
+    };
+    let holds = |names: &BTreeSet<String>, start: &str| names.iter().any(|name| name.starts_with(start));
+    for origin in [AfterOrigin::None, AfterOrigin::KeptNextWord] {
+        // `j,` is `об`, a frequent word; `R[` is `Кх`, none; the key of `?` types a comma.
+        let about = names("j", "о", "читал про docker ", ",", " ", origin);
+        assert!(holds(&about, "sign_after:,:") && holds(&about, "pair:15:"), "{about:?}");
+        assert!(holds(&names("R", "К", "the list ", "[", " ", origin), "pair:0:"));
+        let comma = names("b", "и", "читал про docker ", "?", " ", origin);
+        assert!(holds(&comma, "sign_after:?:") && holds(&comma, "pair::"), "{comma:?}");
+        assert!(holds(&names("y", "н", "точки x, ", "", " ", origin), "sign_after::"));
+        assert!(holds(&names("f", "а", "точки x, ", "", " ", origin), "list_letter:list:f:"));
+        assert!(holds(&names("а", "f", "точки x, ", "", " ", origin), "list_letter:list:f:"));
+        assert!(holds(&names("f", "а", "читал про docker ", "", " ", origin), "list_letter::"));
+        // A version between the Latin word and the letter is no list.
+        assert!(holds(&names("f", "а", "точки x 5 ", "", " ", origin), "list_before:none:"));
+    }
+    // At a sign the boundary is the sign.
+    assert!(holds(&names("y", "н", "точки x, ", "", ")", AfterOrigin::None), "sign_after:):"));
+    assert!(!holds(&names("f", "а", "docker ", "", " ", AfterOrigin::None), "baseline:"));
+    assert!(holds(&names("f", "а", "docker ", "", " ", AfterOrigin::KeptNextWord), "baseline:1:"));
 }

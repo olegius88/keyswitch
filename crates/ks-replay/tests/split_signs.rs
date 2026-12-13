@@ -15,6 +15,11 @@ const RUSSIAN: usize = 1;
 
 /// What the model is asked about while `text` is typed with the keys of a layout, it keeping every word.
 fn asked(bundle: &mut Bundle, layout: usize, text: &str) -> Vec<String> {
+    asked_waiting(bundle, layout, text, "")
+}
+
+/// `asked`, the model waiting about the one word given.
+fn asked_waiting(bundle: &mut Bundle, layout: usize, text: &str, waits: &'static str) -> Vec<String> {
     let group = i32::from(layout == RUSSIAN);
     let mut session = bundle.session("app", group, Vec::new());
     session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
@@ -22,7 +27,8 @@ fn asked(bundle: &mut Bundle, layout: usize, text: &str) -> Vec<String> {
     let seen = originals.clone();
     session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(move |item| {
         seen.lock().expect("not poisoned").push(item.original.clone());
-        ContextPrediction { action: ContextAction::Keep, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true }
+        let action = if item.original == waits { ContextAction::Wait } else { ContextAction::Keep };
+        ContextPrediction { action, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true }
     }));
     for character in text.chars() {
         let key = KEYS.iter().find(|key| key.characters[layout] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
@@ -38,7 +44,9 @@ fn asked(bundle: &mut Bundle, layout: usize, text: &str) -> Vec<String> {
         });
     }
     session.idle(1.0);
-    assert_eq!(session.backend.text().iter().collect::<String>(), text, "kept as typed");
+    if waits.is_empty() {
+        assert_eq!(session.backend.text().iter().collect::<String>(), text, "kept as typed");
+    }
     session.core.context_policy.model.as_mut().expect("a model").answer = None;
     bundle.give_back(session);
     let asked = originals.lock().expect("not poisoned").clone();
@@ -54,6 +62,41 @@ fn a_short_token_russian_text_writes_whole_is_asked_about_whole() {
     // A token no table counts still loses the signs off its end: `руддщб` is asked about as `руддщ` (`hello`).
     let split = asked(&mut bundle, RUSSIAN, "руддщб ");
     assert!(split.contains(&"руддщ".to_owned()), "{split:?}");
+    bundle.clean();
+}
+
+/// The two-letter Russian words the lexicon names (`её`, `ох`, `ух`) end with a key that is a sign of the English layout:
+/// first in a message they are one word, where a letter and a sign that make no word are asked about as the letter.
+#[test]
+fn a_two_letter_word_of_the_other_layout_is_not_cut_at_its_sign() {
+    let mut bundle = Bundle::load(None);
+    for (letter, whole) in [("t", "t`"), ("j", "j["), ("e", "e[")] {
+        let asked = asked(&mut bundle, ENGLISH, &format!("{whole} "));
+        assert!(asked.contains(&whole.to_owned()) && !asked.contains(&letter.to_owned()), "{whole}: {asked:?}");
+    }
+    let letter = asked(&mut bundle, ENGLISH, "g` ");
+    assert!(!letter.contains(&"g`".to_owned()), "{letter:?}");
+    bundle.clean();
+}
+
+/// A letter and a sign after a Latin word are asked about as the letter where their keys are a Russian word of two letters
+/// (`R,` is `Кб`, `j,` is `об`): the model has a head for a word of one letter, and keeping it, it leaves the sign after it.
+/// Any other answer leaves the two keys one word (`docker j, 'njv` is `docker об этом`), and so does a word that is not
+/// Latin before them, after which no such question is asked.
+#[test]
+fn a_letter_and_a_sign_after_a_latin_word_are_asked_about_as_the_letter() {
+    let mut bundle = Bundle::load(None);
+    for (letter, whole) in [("R", "R,"), ("j", "j,"), ("E", "E;")] {
+        // At the space after the sign, and on a pause with nothing after it.
+        for typed in [format!("docker {whole} "), format!("docker {whole}")] {
+            let kept = asked(&mut bundle, ENGLISH, &typed);
+            assert!(kept.contains(&letter.to_owned()) && !kept.contains(&whole.to_owned()), "{typed:?}: {kept:?}");
+            let waiting = asked_waiting(&mut bundle, ENGLISH, &typed, letter);
+            assert!(waiting.contains(&letter.to_owned()) && waiting.contains(&whole.to_owned()), "{typed:?}: {waiting:?}");
+        }
+        let alone = asked(&mut bundle, ENGLISH, &format!("{whole} "));
+        assert!(alone.contains(&whole.to_owned()), "{alone:?}");
+    }
     bundle.clean();
 }
 

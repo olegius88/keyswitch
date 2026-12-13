@@ -1166,6 +1166,14 @@ fn what_is_asked_of_a_lone_letter_and_of_a_waiting_word_directly() {
     let mut bundle = Bundle::load(None);
     let mut session = session(&mut bundle);
     let core = &mut session.core;
+    // A sign typed after a word in the middle of a text stays without a question, and the answer about the word before it is
+    // none about the sign: a `wait` left by `f` made `,` wait for its neighbour.
+    core.insertion = Some(InsertionPoint { head: "да".to_owned(), tail: String::new() });
+    core.context_policy.reader = Some(Arc::new(ks_replay::harness::CaretReader { backend: session.backend.clone() }));
+    core.context_result = Some(Arc::new(ks_context::context_policy::ContextResult::new(baseline_of(core, "f"))));
+    let sign = core.decide_inside_word(&keys(","), 0, &vec![(1, "б".to_owned())], "firefox", CorrectionTrigger::Space, None).expect("no failure");
+    assert!(sign.is_some_and(|decision| !decision.should_convert) && core.context_result.is_none());
+    core.insertion = None;
     // A letter with its own layout among its readings; a letter nothing is known of.
     let decision = baseline_of(core, "z");
     let own = vec![(0, "z".to_owned()), (1, "я".to_owned())];

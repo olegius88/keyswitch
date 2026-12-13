@@ -1,0 +1,222 @@
+{
+ "schema_version": 3,
+ "columns": [
+  "count",
+  "original",
+  "alternative",
+  "source_group",
+  "trigger",
+  "baseline_convert",
+  "source_known",
+  "target_known",
+  "score_delta",
+  "literal_tail",
+  "boundary_text",
+  "after_origin",
+  "before_origin",
+  "source_typo",
+  "target_typo",
+  "source_opening",
+  "target_opening",
+  "inside",
+  "revisit",
+  "before",
+  "after",
+  "role",
+  "label"
+ ],
+ "sources": [
+  {
+   "file": "so-letter-list-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 8000 messages with a Latin letter after a Latin word that has a sign after it or follows a letter alone (`int a,`, `x, y и z`; ks-train select --class letter-latin), the four typing modes and a person who forgets both the change to English and the change back; for half of the messages the first question about a letter waits, so that the engine asks again beside the next word, and a fifth are typed with a pause after each letter; kept are the questions of the single-letter head",
+   "recipe": {
+    "messages": "so-letter-latin-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-letter-list-latin-train",
+    "questions": "letter",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.5,
+    "pause_share": 0.2
+   },
+   "sha256": "066458179141734bdb005f0c9e066591f4db70f17d07fa05e17c0677f88d28a0",
+   "rows": 53809,
+   "unique": 16597
+  },
+  {
+   "file": "so-letter-list-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 8000 messages with a Russian word of one letter after a Latin word that has a sign after it or follows a letter alone (`int a,`, `x, y и z`; ks-train select --class letter-russian), the four typing modes and a person who forgets both the change to English and the change back; for half of the messages the first question about a letter waits, so that the engine asks again beside the next word, and a fifth are typed with a pause after each letter; kept are the questions of the single-letter head",
+   "recipe": {
+    "messages": "so-letter-russian-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-letter-list-russian-train",
+    "questions": "letter",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.5,
+    "pause_share": 0.2
+   },
+   "sha256": "54833d37ad14cdf0cdb3e39adf62a759b205433b160396e533b610c35cf246c9",
+   "rows": 34642,
+   "unique": 21717
+  },
+  {
+   "file": "so-letter-list-sign-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 4000 messages with a Russian word of two letters whose second key is a sign after a Latin word (`docker их`; ks-train select --class letter-sign), the four typing modes and a person who forgets both the change to English and the change back; for half of the messages the first question about a letter waits, so that the engine asks again beside the next word, and a fifth are typed with a pause after each letter; kept are the questions of the single-letter head",
+   "recipe": {
+    "messages": "so-letter-sign-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 4000,
+    "russian_share": 0.0,
+    "seed": "capture-letter-list-sign-train",
+    "questions": "letter",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.5,
+    "pause_share": 0.2
+   },
+   "sha256": "10fb015f1c9d7ec6f17ab08719f49fea0b5093cf004345cb0b011e1333348240",
+   "rows": 3339,
+   "unique": 1591
+  },
+  {
+   "file": "so-letter-list-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 2000 messages with a Latin letter after a Latin word that has a sign after it or follows a letter alone (`int a,`, `x, y и z`; ks-train select --class letter-latin), the four typing modes and a person who forgets both the change to English and the change back; for half of the messages the first question about a letter waits, so that the engine asks again beside the next word, and a fifth are typed with a pause after each letter; kept are the questions of the single-letter head",
+   "recipe": {
+    "messages": "so-letter-latin-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 2000,
+    "russian_share": 0.0,
+    "seed": "capture-letter-list-latin-dev",
+    "questions": "letter",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.5,
+    "pause_share": 0.2
+   },
+   "sha256": "c9bf841a442dd151294e3d1f44fdb9be404991c4895ae7303b5ab3449dcb5729",
+   "rows": 12251,
+   "unique": 3815
+  },
+  {
+   "file": "so-letter-list-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 2000 messages with a Russian word of one letter after a Latin word that has a sign after it or follows a letter alone (`int a,`, `x, y и z`; ks-train select --class letter-russian), the four typing modes and a person who forgets both the change to English and the change back; for half of the messages the first question about a letter waits, so that the engine asks again beside the next word, and a fifth are typed with a pause after each letter; kept are the questions of the single-letter head",
+   "recipe": {
+    "messages": "so-letter-russian-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 2000,
+    "russian_share": 0.0,
+    "seed": "capture-letter-list-russian-dev",
+    "questions": "letter",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.5,
+    "pause_share": 0.2
+   },
+   "sha256": "7eda7a726a0ae1d924c309b41419a807ae3670b3ce41182c215a8c019f0ec51e",
+   "rows": 8628,
+   "unique": 5434
+  },
+  {
+   "file": "so-letter-list-sign-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 1000 messages with a Russian word of two letters whose second key is a sign after a Latin word (`docker их`; ks-train select --class letter-sign), the four typing modes and a person who forgets both the change to English and the change back; for half of the messages the first question about a letter waits, so that the engine asks again beside the next word, and a fifth are typed with a pause after each letter; kept are the questions of the single-letter head",
+   "recipe": {
+    "messages": "so-letter-sign-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1000,
+    "russian_share": 0.0,
+    "seed": "capture-letter-list-sign-dev",
+    "questions": "letter",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.5,
+    "pause_share": 0.2
+   },
+   "sha256": "2e093d02c9107247f4500b90c6aeb9c524953ed97eee6443dd05e8d54f1a3ac1",
+   "rows": 793,
+   "unique": 384
+  }
+ ]
+}

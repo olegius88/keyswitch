@@ -6,7 +6,7 @@ use super::*;
 use crate::constants::{JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON, OPENING_BRACKETS};
 use ks_context::constants::SHORT_HEAD_MIN_RUSSIAN_BUCKET;
 use ks_context::context_action_features::digit_dot_question;
-use ks_context::context_model::bucket_of;
+use ks_context::context_model::{ContextAction, bucket_of};
 use ks_context::context_policy::ends_with_typed;
 use ks_lang::boundary_model::MAX_SUFFIX;
 use ks_lang::detector::DecideOptions as DetectorOptions;
@@ -189,6 +189,44 @@ impl EngineCore {
             Some(length) if self.one_word_of_the_other_layout(strokes, length, source_group, target) => (whole(), Vec::new(), true, false),
             Some(length) => (strokes[..strokes.len() - length].to_vec(), strokes[strokes.len() - length..].to_vec(), true, false),
         }
+    }
+
+    /// Settle whether two keys, a letter and a sign whose key is a letter of the other layout, are a letter with a sign
+    /// after it or a word of two letters; `false` where nothing is settled.
+    ///
+    /// The boundary model reads the token alone and takes `R,`, `J,` and `E;` for `Кб`, `Об` and `Уж` whole, and the context
+    /// model, asked about the whole after English text, converted them: of 5 408 English phrases with a capital letter and a
+    /// sign 70 came out so, none of 416 with the letter alone (13.12.2026). It splits others it should not: `t`` came out as
+    /// ``е` `` where `её` was meant. After a Latin word the model has a head for a single letter (`letter_question`), so it
+    /// is asked about the letter: kept as typed, it has a sign after it; meant in the other layout (`про docker j,`,
+    /// `об этом`), the two keys are one word where the other layout writes it. Any other answer changes nothing.
+    pub fn letter_and_sign(&mut self, strokes: &mut Strokes, trailing: &mut Strokes, source_group: i64, application: &str, trigger: CorrectionTrigger, boundary_text: &str) -> EngineResult<bool> {
+        let typed: Strokes = strokes.iter().chain(trailing.iter()).cloned().collect();
+        let [letter, sign] = typed.as_slice() else { return Ok(false) };
+        if pystr::isalpha(&sign.character) || !Self::is_layout_letter(sign) || !self.flag("enabled", true) || self.word_protected(source_group) {
+            return Ok(false);
+        }
+        let split = !trailing.is_empty();
+        if split && !self.alternatives_of(&typed, source_group).iter().any(|(group, word)| self.written(&pystr::casefold(word), *group)) {
+            return Ok(false);
+        }
+        let letter = std::slice::from_ref(letter);
+        let (original, alternatives) = (text_for_group(letter, source_group), self.alternatives_of(letter, source_group));
+        let before = self.context_policy.stream.before_word(&text_for_group(&typed, source_group));
+        if !self.answers_letter(&original, &alternatives, &before) {
+            return Ok(false);
+        }
+        let options = WordOptions { literal_tail: sign.character.clone(), boundary_text: boundary_text.to_owned(), ..WordOptions::default() };
+        let decision = self.decide_word(&original, &alternatives, source_group, application, trigger, options)?;
+        // The word itself is decided after this, with a result of its own.
+        let answer = self.context_result.take().and_then(|result| result.prediction.as_ref().map(|prediction| prediction.action));
+        self.last_baseline = None;
+        match answer {
+            Some(ContextAction::Keep) if !split && !decision.should_convert => *trailing = strokes.split_off(1),
+            Some(ContextAction::Convert) if split && decision.should_convert => strokes.append(trailing),
+            _ => return Ok(false),
+        }
+        Ok(true)
     }
 
     /// Count leading strokes up to the last ``/`` that stay literal.

@@ -142,6 +142,9 @@ impl EngineCore {
         let (Some(point), Some(target), Some(reader)) = (point.filter(InsertionPoint::inside_word), target, reader) else {
             return Ok(None);
         };
+        // The answer about the word before this one is no answer about a piece kept without asking the model: a `wait`
+        // left by `f` made `,` typed after a word wait for its neighbour and turn into `б` (a laptop, 27.10.2026).
+        self.context_result = None;
         let fragment = text_for_group(strokes, source_group);
         let closing = boundary.filter(|boundary| !boundary.deferred).map_or("", |boundary| boundary.character.as_str());
         let snapshot = reader.read(application, self.focus_or_zero());
@@ -261,6 +264,14 @@ impl EngineCore {
         self.consult_context_model(decision, original, alternatives, &rejected_targets, application, trigger, options)
     }
 
+    /// Whether the context model will be asked about a word of one letter and has a head of its own for it, which knows
+    /// a letter after a Latin word by the text around it.
+    #[must_use]
+    pub fn answers_letter(&self, original: &str, alternatives: &Alternatives, before: &str) -> bool {
+        self.flag("detection.context_aware", true)
+            && self.context_policy.model.as_ref().is_some_and(|model| model.compact_letter_head && alternatives.iter().any(|(_, other)| model.asks_letter(original, other, before)))
+    }
+
     /// A curated Russian letter typed in the English layout right after an English term in a Russian phrase.
     ///
     /// A term typed amid Russian prose is converted, or typed in the English layout on purpose,
@@ -272,6 +283,9 @@ impl EngineCore {
     /// the words before it on its line are a Latin term of up to `STRANDED_TERM_MAX_WORDS` words with
     /// a Russian word before the term and no end of a sentence in between. A capital letter is
     /// left alone (`plan B` in English prose), and so is a letter after Latin text alone.
+    ///
+    /// The context model has the last word on such a letter: where it has a head for it and keeps the
+    /// letter, the rule gives way (`ContextPolicy::decide`).
     #[must_use]
     pub fn stranded_letter(&self, decision: DetectionDecision, original: &str, alternatives: &Alternatives, source_group: i64) -> DetectionDecision {
         let mut characters = original.chars();

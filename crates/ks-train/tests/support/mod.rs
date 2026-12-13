@@ -4,9 +4,11 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::io::Write as _;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub(crate) fn tree() -> PathBuf {
@@ -259,8 +261,54 @@ pub(crate) fn corpus_of(directory: &Path, scale: usize) {
     std::fs::write(directory.join("manifest.json"), serde_json::to_vec(&manifest).expect("json")).expect("a file");
 }
 
+/// A small recipe keeps this many questions of each captured file, spread evenly over it: the files of the last cycles hold
+/// half a million questions, and a fit of them alone took over three minutes, each of the dozen fits of these tests.
+const CAPTURED_QUESTIONS: usize = 150;
+
+/// `questions` lines of a captured file, spread evenly over it, packed as the file is.
+fn cut_captured(path: &Path, questions: usize) -> Vec<u8> {
+    let file = std::fs::File::open(path).expect("a captured file");
+    let lines: Vec<String> = BufReader::new(xz2::read::XzDecoder::new(file)).lines().collect::<Result<_, _>>().expect("lines");
+    let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 1);
+    for line in lines.iter().step_by(lines.len().div_ceil(questions).max(1)) {
+        encoder.write_all(line.as_bytes()).expect("in memory");
+        encoder.write_all(b"\n").expect("in memory");
+    }
+    encoder.finish().expect("in memory")
+}
+
+/// The captured questions of every curriculum of the recipe, cut down into a folder of their own with manifests of their own.
+fn cut_captured_questions(recipe: &mut Value) {
+    let folder = scratch("captured-cut");
+    let mut kept: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let parts = recipe.as_object_mut().expect("an object").values_mut();
+    for file in parts.filter_map(|part| part.get_mut("captured")?.as_object_mut()).flat_map(|splits| splits.values_mut()).flat_map(|files| files.as_array_mut().expect("files")) {
+        let manifest = file[0].as_str().expect("a manifest").to_owned();
+        file[0] = json!(folder.join(manifest.replace('/', "-")));
+        kept.entry(manifest).or_default().insert(file[1].as_str().expect("a file").to_owned());
+    }
+    for (manifest, files) in kept {
+        let path = tree().join(&manifest);
+        let mut own: Value = serde_json::from_slice(&std::fs::read(&path).expect("a manifest")).expect("json");
+        let sources = own["sources"].as_array_mut().expect("the sources");
+        sources.retain(|source| files.contains(source["file"].as_str().expect("a file")));
+        for source in sources {
+            let name = source["file"].as_str().expect("a file").to_owned();
+            let cut = cut_captured(&path.with_file_name(&name), CAPTURED_QUESTIONS);
+            source["sha256"] = json!(digest(&cut));
+            std::fs::write(folder.join(name), cut).expect("a file");
+        }
+        std::fs::write(folder.join(manifest.replace('/', "-")), own.to_string()).expect("a manifest");
+    }
+}
+
 /// The recipe of the shipped model with its curricula cut down to a few frames each.
 pub(crate) fn recipe() -> Value {
+    static SMALL: LazyLock<Value> = LazyLock::new(small_recipe);
+    SMALL.clone()
+}
+
+fn small_recipe() -> Value {
     let mut recipe: Value = serde_json::from_slice(&std::fs::read(tree().join("model/context_v3/recipe.json")).expect("the recipe")).expect("json");
     recipe["epochs"] = json!(2);
     recipe["maximum_source_rows"] = json!({"train": 400, "development": 150, "calibration": 150});
@@ -291,6 +339,7 @@ pub(crate) fn recipe() -> Value {
             part["item_modulus"] = json!(97);
         }
     }
+    cut_captured_questions(&mut recipe);
     recipe
 }
 

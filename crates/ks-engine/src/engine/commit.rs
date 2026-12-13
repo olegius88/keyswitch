@@ -71,6 +71,9 @@ impl EngineCore {
             trailing = Vec::new();
             segmentation_certain = true;
             abstained = false;
+        } else if head == 0 && self.letter_and_sign(&mut strokes, &mut trailing, source_group, &application, Self::trigger_for_boundary(boundary), &boundary.character)? {
+            segmentation_certain = true;
+            abstained = false;
         }
         // The word typed where a change of layout was erased, if it is the word as first typed, is the user's rule from
         // now on: made before the word is decided, it keeps this word too.

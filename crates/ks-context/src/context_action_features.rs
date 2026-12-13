@@ -8,7 +8,7 @@ use crate::constants::{ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS, ACTION_FEATURE_
 use crate::context_model::{bucket_of, term_bucket, AfterOrigin, BeforeOrigin, ContextEvidence, TermTables, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_CYRILLIC_PATTERNS, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS, ALNUM_LATIN_PATTERNS, SHORT_AFTER_CYRILLIC, TERM_EDGE_SIGNS};
 use crate::feature_arena::{with_two_arenas, FeatureArena, StackStr};
 use indexmap::IndexMap;
-use ks_text::layouts::LayoutPair;
+use ks_text::layouts::{LayoutPair, RU_KEYS, US_KEYS};
 use ks_text::{pystr, ucd};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -1205,6 +1205,22 @@ fn letter_anchor(before: &str) -> Option<(&str, &str, bool)> {
     (ascii_letter_token(prev) && !prev.ends_with(LETTER_SENTENCE_END_SIGNS)).then_some((prev, last_word, true))
 }
 
+/// What a Latin word before a single letter says of a list of names of one letter: `list` after a letter and a comma
+/// (`x, y`), `letter` after a letter alone (`x y`), `none` after any other word, one that ends a sentence and a name with a
+/// sign of its own (`C#`, `C++`) among them. In a list the next letter is a name too, though it is a Russian word by its
+/// keys (`координаты x, y, z точки`, `z` is `я`).
+#[must_use]
+pub fn letter_list(last_word: &str) -> &'static str {
+    let core = pystr::strip_chars(last_word, TERM_EDGE_SIGNS);
+    if count(core) != 1 || !ascii_letter_token(core) || last_word.ends_with(LETTER_SENTENCE_END_SIGNS) {
+        "none"
+    } else if last_word.ends_with(',') {
+        "list"
+    } else {
+        "letter"
+    }
+}
+
 fn letter_anchor_for<'a>(original: &str, alternative: &str, before: &'a str) -> Option<(&'a str, &'a str, bool)> {
     if count(original) != 1 || !pystr::isalpha(original) || !pystr::isalpha(alternative) {
         return None;
@@ -1288,13 +1304,23 @@ fn letter_count_cap(token: &str) -> usize {
     token.chars().filter(|&ch| ucd::isalpha(ch)).count().min(LETTER_WORD_LEN_CAP)
 }
 
+/// How often Russian text writes the word a letter and the sign right after it are typed in the other layout (`j,` is `об`,
+/// `R[` is `Кх`), as a binary order of magnitude; nothing where the sign's key has no letter (`b?` is `и,`).
+fn letter_pair(item: &ContextEvidence, sign: Option<char>, tables: &TermTables) -> String {
+    let Some(letter) = sign.and_then(|sign| US_KEYS.chars().zip(RU_KEYS.chars()).find(|&(key, letter)| key == sign && ucd::isalpha(letter))) else {
+        return String::new();
+    };
+    bit_length(tables.term("russian").count(&format!("{}{}", pystr::casefold(&item.alternative), letter.1))).to_string()
+}
+
 /// The single-letter head's own compact, non-memorizing evidence: 1D neighbour frequency marginals and coarse
 /// English-vs-Latin dominance bands (reading the Latin anchor behind any version token and the final hyphenated part
 /// of compound names), case, Russian single-letter and English prose word indicators (without per-letter biases, so
 /// rarer Russian prepositions like `к`/`о`/`у` are not penalized against `и`/`в`), next-word origin/script/ASCII-only
 /// length/case/digits, surrounding line/clause script across the whole preceding Latin and version span, version
-/// markers, OOV/digit markers, comma/code signs, lexicon support, trigger and `(origin, case, trusted_ru, clause_cyr)`
-/// interactions.
+/// markers, OOV/digit markers, comma/code signs, a list of names of one letter before it (`letter_list`) and which
+/// letter follows there, the sign after it and the word the two keys are (`letter_pair`), lexicon support,
+/// trigger and `(origin, case, trusted_ru, clause_cyr)` interactions.
 fn letter_evidence(item: &ContextEvidence, anchor: &str, last_word: &str, after_version: bool, direction: &str, tables: &TermTables) -> Pairs {
     let before = &item.field.before;
     let following = first_word(&item.field.after);
@@ -1371,25 +1397,42 @@ fn letter_evidence(item: &ContextEvidence, anchor: &str, last_word: &str, after_
     let span_before_feat = format!("span_before:{span_before}");
     let clause_cyr = format!("clause_cyr:{}", flag(clause_cyrillic));
     let line_cyr = format!("line_cyr:{}", flag(line_cyrillic));
+    let list_before = format!("list_before:{}", if after_version { "none" } else { letter_list(last_word) });
+    let sign = item.literal_tail.chars().chain(item.boundary_text.chars()).next().filter(|sign| !sign.is_whitespace());
+    let sign_after = format!("sign_after:{}", sign.map_or_else(String::new, String::from));
+    let pair = format!("pair:{}", letter_pair(item, sign, tables));
+    let listed = format!("{clause_cyr}:{trusted_ru}:{list_before}");
+    // Which letter it is says something in a list alone: `x, а` is the Russian conjunction, `x, y` a name.
+    let list_letter = match list_before.trim_start_matches("list_before:") {
+        "none" => "list_letter:".to_owned(),
+        kind => format!("list_letter:{kind}:{}", if direction == "0" { &orig_fold } else { &alt_fold }),
+    };
     let span_prose = format!("span_prose_en:{}", flag(span_prose_en));
     let next_prose = format!("next_prose_en:{}", flag(next_prose_en));
     let suffix = format!(":o:{}:d:{direction}", item.after_origin.as_str());
     let mut names = vec!["bias".to_string(), case.clone(), trusted_ru.clone(), format!("{case}:{trusted_ru}")];
     if item.after_origin == AfterOrigin::None {
         // At the letter's own boundary or pause (no next word yet), decide Wait vs Keep without aliasing neighbour
-        // count buckets onto the KeptNextWord / PlannedNextConversion questions.
+        // count buckets onto the KeptNextWord / PlannedNextConversion questions. The baseline's verdict is left out: here
+        // it is the engine's rule for a letter after a term (`stranded_letter`) and nothing else, which no frame carries,
+        // and beside it the model kept letters it answers `wait` for without it.
         let own = [
             span_before_feat,
             clause_cyr,
             format!("after_ver:{}", flag(after_version)),
             format!("en_word:{}", flag(is_en_word)),
             format!("comma_before:{}", flag(last_word.ends_with(','))),
+            list_before,
             format!("code_before:{}", flag(any_in(VARIABLE_CODE_SIGNS, last_word))),
             format!("known:{}:{}", flag(item.source_known), flag(item.target_known)),
-            format!("baseline:{}", flag(item.baseline_convert)),
             format!("trig:{}", item.trigger),
             format!("punct_tail:{}", flag(!item.literal_tail.is_empty())),
+            list_letter,
+            pair,
+            sign_after,
         ];
+        names.push(format!("{listed}:{}", own[own.len() - 1]));
+        names.push(format!("{case}:{listed}:{}", own[own.len() - 1]));
         names.extend(own.iter().cloned());
         for head in [&case, &trusted_ru] {
             names.extend(own.iter().map(|feat| format!("{head}:{feat}")));
@@ -1435,12 +1478,17 @@ fn letter_evidence(item: &ContextEvidence, anchor: &str, last_word: &str, after_
             format!("both_en_common:{}", flag(next_is_ascii && prev_en >= LETTER_PROSE_MIN_COUNT && next_en >= LETTER_PROSE_MIN_COUNT)),
             format!("after_script:{after_script_name}"),
             format!("comma_before:{}", flag(last_word.ends_with(','))),
+            list_before,
             format!("code_before:{}", flag(any_in(VARIABLE_CODE_SIGNS, last_word))),
             format!("known:{}:{}", flag(item.source_known), flag(item.target_known)),
             format!("baseline:{}", flag(item.baseline_convert)),
             format!("trig:{}", item.trigger),
             format!("punct_tail:{}", flag(!item.literal_tail.is_empty())),
+            list_letter,
+            pair,
+            sign_after,
         ];
+        names.push(format!("{listed}:after_script:{after_script_name}"));
         names.extend(shared.iter().cloned());
         names.push(format!("{case}:{span_prose}:{next_prose}"));
         names.push(format!("{case}:{clause_cyr}:{span_prose}:{next_prose}"));

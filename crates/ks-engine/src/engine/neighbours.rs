@@ -2,8 +2,8 @@
 
 use super::logging::technical_event;
 use super::*;
-use ks_context::context_action_features::{cyrletter_question, sign_token_asked, term_question, variable_question};
-use ks_context::context_model::{AfterOrigin, BeforeOrigin};
+use ks_context::context_action_features::{cyrletter_question, letter_list, sign_token_asked, term_question, variable_question};
+use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
 use ks_context::input_context::CONTEXT_TTL;
 use ks_lang::intent_model::CorrectionTrigger;
@@ -218,11 +218,14 @@ impl EngineCore {
             after_origin: Self::neighbour_origin(&previous.original),
             ..PolicyOptions::default()
         })?;
+        let letter_kept = result.prediction.as_ref().is_some_and(|prediction| prediction.action == ContextAction::Keep)
+            && pystr::split(&waiting.field.before).last().is_some_and(|word| letter_list(word) != "none")
+            && self.answers_letter(&previous.original, &vec![(group, alternative.clone())], &waiting.field.before);
         let mut pair_decision = result.decision;
         if !pair_decision.should_convert
             && planned_baseline.should_convert
             && (waiting.decision.reason == ISOLATED_SHORT_WORD_REASON
-                || (pystr::len(&previous.original) == 1 && is_short_word_override(&planned_baseline)))
+                || (pystr::len(&previous.original) == 1 && is_short_word_override(&planned_baseline) && !letter_kept))
         {
             // The lone letter opening a message is the one curated rule the model does not
             // arbitrate (context_policy.decide): every single-letter row of its corpus sits in
@@ -230,6 +233,8 @@ impl EngineCore {
             // letter at its space and only its neighbour's layout was still in question; with
             // the neighbour converted the same way, the detector's verdict on the pair stands,
             // as it did under the feature-version-2 model (`z ctujlyz` ends as `я сегодня`).
+            // In a list of letters (`letter_list`) the model's `keep` stands: `c` of `a, b, c`
+            // before a word typed in the wrong layout is a name.
             pair_decision = planned_baseline;
         }
         if !pair_decision.should_convert {
