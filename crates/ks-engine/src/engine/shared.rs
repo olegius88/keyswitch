@@ -5,6 +5,7 @@ use super::snippet::AddedSnippet;
 use super::types::{Stroke, EngineSnapshot, CorrectionPlan, LearningPrompt, Hotkey, SnippetGhost, is_modifier_key, PROMPT_KEYS, Update};
 use super::layout_tap::{both_shifts_toggle, configured_convert_last_key, configured_layout_switch_key};
 use crate::constants::{ENGINE_EVENT_QUEUE_MAX_SIZE, LEARNING_PROMPT_TIMEOUT_SECONDS, POINTER_KEY_NAME, WHEEL_KEY_NAME};
+use ks_backend::constants::CHORD_MODIFIERS_MASK;
 use ks_backend::{FocusInfo, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
 use ks_config::config::SettingsStore;
 use ks_config::constants::GENERAL_SNIPPETS;
@@ -189,6 +190,8 @@ pub struct Shared {
     pub(crate) clock: Clock,
     pub(crate) models_len: usize,
     swallows_hotkeys: bool,
+    /// The modifiers an Enter may be pressed with and still be kept back (`InputBackend::kept_enter_modifiers`).
+    kept_enter_modifiers: u32,
     // Read from the keyboard hook without a lock: see `consumes_key`.
     prompt_key_deadline: AtomicU64,
     input_suspended: AtomicBool,
@@ -234,12 +237,14 @@ impl Shared {
         settings: Arc<SettingsStore>, backend: Arc<dyn InputBackend>, clock: Clock, models_len: usize, snapshot: EngineSnapshot,
     ) -> Arc<Shared> {
         let swallows_hotkeys = backend.swallows_hotkeys();
+        let kept_enter_modifiers = backend.kept_enter_modifiers();
         let shared = Arc::new(Shared {
             settings,
             backend,
             clock,
             models_len,
             swallows_hotkeys,
+            kept_enter_modifiers,
             prompt_key_deadline: AtomicU64::new(0f64.to_bits()),
             input_suspended: AtomicBool::new(false),
             test_field_focused: AtomicBool::new(false),
@@ -452,28 +457,35 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         if is_modifier_key(&event.key_name) {
             return KeyDisposition::Pass;
         }
-        if event.control() || event.alt() || event.super_key() || event.shift() {
-            self.set_prompt_key_deadline(0.0);
-            // A backend that can keep a key from the window keeps KeySwitch's own hotkeys: on macOS
-            // TextEdit typed Control+Option+Z as U+001A, which the undo then deleted in place of the
-            // word's last letter. The Win32 hook and XRecord leave them to the window, as before.
-            return if self.swallows_hotkeys
-                && self.own_hotkeys.try_read().is_ok_and(|hotkeys| hotkeys.iter().any(|hotkey| hotkey.matches(event)))
-            {
-                KeyDisposition::Consume
-            } else {
-                KeyDisposition::Pass
-            };
-        }
-        if (self.clock)() < self.prompt_key_deadline() && PROMPT_KEYS.contains(&event.key_name.as_str()) {
+        // The learning prompt is answered by Enter and Escape alone.
+        let chord = event.state & CHORD_MODIFIERS_MASK;
+        if chord == 0 && (self.clock)() < self.prompt_key_deadline() && PROMPT_KEYS.contains(&event.key_name.as_str()) {
             return KeyDisposition::Consume;
         }
         self.set_prompt_key_deadline(0.0);
+        if chord != 0 {
+            // A backend that can keep a key from the window keeps KeySwitch's own hotkeys: on macOS
+            // TextEdit typed Control+Option+Z as U+001A, which the undo then deleted in place of the
+            // word's last letter. The Win32 hook and XRecord leave them to the window, as before.
+            if self.swallows_hotkeys
+                && self.own_hotkeys.try_read().is_ok_and(|hotkeys| hotkeys.iter().any(|hotkey| hotkey.matches(event)))
+            {
+                return KeyDisposition::Consume;
+            }
+            // An Enter pressed with Ctrl, Shift or Cmd is kept back below as a plain one is, where the backend delivers it
+            // with them (`InputBackend::kept_enter_modifiers`): let through, Ctrl+Enter sent a message with its last word
+            // as typed, `jr` in place of `ок`, while a plain Enter had it converted first. Every other chord goes on to
+            // the window as it is pressed: Alt+Enter is an editor's command, and Option+Enter of a Mac types characters.
+            if action & (ACTION_RETURN | ACTION_KP_ENTER) == 0 || chord & !self.kept_enter_modifiers != 0 {
+                return KeyDisposition::Pass;
+            }
+        }
         if action & self.action_keys.load(Ordering::Relaxed) == 0 {
             return KeyDisposition::Pass;
         }
-        // A hotkey of the program's own set to Tab or Enter alone is that hotkey, not an action to keep back for a
-        // correction: the engine answers it as the hotkey and never as the action.
+        // A hotkey of the program's own set to Tab or Enter, alone or as Ctrl+Enter where the backend leaves hotkeys to the
+        // window, is that hotkey, not an action to keep back for a correction: the engine answers it as the hotkey and
+        // never as the action.
         if self.own_hotkeys.try_read().is_ok_and(|hotkeys| hotkeys.iter().any(|hotkey| hotkey.matches(event))) {
             return KeyDisposition::Pass;
         }

@@ -8,6 +8,8 @@ pub const LOCK_MASK: u32 = 1 << 1;
 pub const CONTROL_MASK: u32 = 1 << 2;
 pub const ALT_MASK: u32 = 1 << 3;
 pub const SUPER_MASK: u32 = 1 << 6;
+/// The modifiers of a chord, Caps Lock aside: a key pressed with any of them held is no plain key.
+pub const CHORD_MODIFIERS_MASK: u32 = SHIFT_MASK | CONTROL_MASK | ALT_MASK | SUPER_MASK;
 /// The keyboard event pair (down, up) `complete_action` sends for one key.
 pub const COMPLETED_ACTION_EVENT_COUNT: i32 = 2;
 /// Language layout groups the application works with: 0 (EN) and 1 (RU). A third language would need

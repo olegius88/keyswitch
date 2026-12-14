@@ -176,7 +176,11 @@ Enter after an Enter and a Tab after a Tab reach the application at once and
 repeat while held. In an excluded program Enter/Tab are not intercepted.
 While a rule offer is shown, Enter only opens the rule window and does not reach
 the application.
-Shift/Ctrl/Alt shortcuts are not intercepted. If the word cannot be corrected and
+Enter with Ctrl or Shift (and with Cmd on macOS) is intercepted the same way:
+the word is corrected first, then the application gets the same chord, such as
+the Ctrl+Enter that sends a message in many programs. Alt+Enter (Option+Enter
+on macOS), Enter with the Windows or Super key, Tab with modifiers and other
+shortcuts are not intercepted. If the word cannot be corrected and
 the text is untouched (the field gave no answer or did not show the word), the
 key goes on with the text as it stands. A correction failure or a focus
 change cancels submission and is reported in diagnostics. A Wayland session

@@ -249,6 +249,16 @@ pub trait InputBackend: Send + Sync {
         false
     }
 
+    /// The modifiers (`CONTROL_MASK`, `SHIFT_MASK`, `SUPER_MASK`) an Enter may be pressed with and still be kept back as a
+    /// plain one is: `complete_action` delivers it with the modifiers it was pressed with, whether or not they are still
+    /// held by then. In many programs Enter breaks the line and Ctrl+Enter sends it, so a chord delivered without its
+    /// modifiers, or with others, is another command. None by default: an Enter pressed with any modifier goes on to the
+    /// window at once where the backend cannot type the chord again as it was pressed, and the word before it stays as
+    /// typed.
+    fn kept_enter_modifiers(&self) -> u32 {
+        0
+    }
+
     /// The input the hook did not see since the last call, on backends that can tell.
     fn take_unseen_input(&self) -> Result<Option<i64>, BackendError> {
         Ok(None)

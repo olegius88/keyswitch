@@ -26,7 +26,7 @@ impl EngineCore {
         if is_modifier_key(&event.key_name) {
             return "modifier";
         }
-        if event.control() || event.alt() || event.super_key() {
+        if is_shortcut(event) {
             return "shortcut";
         }
         if event.key_name == "BackSpace" {
@@ -1006,6 +1006,8 @@ mod tests {
             (key("a", "a", 0), "composed"),
             (key("F1", "", 0), "other_key"),
             (key("a", "\u{7}", 0), "other_key"),
+            // An Enter kept back with Ctrl is named as a plain one: the backend delivers it once the correction lands.
+            (KeyEvent { deferred: true, ..key("Return", "", CONTROL_MASK) }, "other_key"),
         ] {
             assert_eq!(EngineCore::late_key_kind(&event), kind, "{}", event.key_name);
         }

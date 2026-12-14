@@ -1,6 +1,6 @@
 //! Everything the engine says goes to the log in one format, parsed by tools: `TECHNICAL` and one JSON object.
 
-use super::{Alternatives, DetectionDecision, Value, EngineCore, FieldReader, logged, EngineResult, WordOptions, text_for_group, WaitingContextWord, ms, pystr, KeyEvent, is_navigation_key, Arc};
+use super::{Alternatives, DetectionDecision, Value, EngineCore, FieldReader, logged, EngineResult, WordOptions, text_for_group, WaitingContextWord, ms, pystr, KeyEvent, is_navigation_key, is_shortcut, Arc};
 use ks_config::settings_diagnostics::settings_snapshot;
 use ks_lang::WordScore;
 use serde_json::{json, Map};
@@ -291,7 +291,7 @@ impl EngineCore {
         if !self.shared.technical_logging() || !self.flag("enabled", true) || self.application_excluded(application) {
             return;
         }
-        let edit = if event.control() || event.alt() || event.super_key() {
+        let edit = if is_shortcut(event) {
             "shortcut"
         } else if event.key_name == "BackSpace" {
             "backspace"

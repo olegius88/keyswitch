@@ -2,6 +2,7 @@
 
 use crate::wayland_constants::{EVDEV_KEY_A, EVDEV_KEY_Z};
 use super::*;
+use ks_backend::constants::COMPLETED_ACTION_EVENT_COUNT;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicUsize;
 
@@ -564,6 +565,29 @@ fn a_withheld_enter_typed_by_the_helper_is_not_typed_again() {
     assert!(api.st().posted.is_empty());
     assert!(!lock(&backend.inner.state).holding);
     assert_eq!(backend.complete_action(true).unwrap(), 0);
+}
+
+/// Ctrl+Enter sends where Enter breaks the line: a withheld Enter goes with the modifiers it was pressed with, in the batch
+/// the helper checks against the Enter's own key. One let go of by then is typed down before it and up after it; one
+/// still held is down in the virtual keyboard already, and is not typed again, or its key-up would let it go under the
+/// user's finger.
+#[test]
+fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
+    let (api, backend, events) = make();
+    assert_eq!(backend.kept_enter_modifiers(), CONTROL_MASK | SHIFT_MASK);
+    backend.set_key_filter(filter(|event| if event.keycode == EVDEV_KEY_ENTER { KeyDisposition::Defer } else { KeyDisposition::Pass }));
+    assert!(!backend.handle_native(key(EVDEV_KEY_LEFTSHIFT, SEQ_FIRST, true)));
+    assert!(!backend.handle_native(key(EVDEV_KEY_LEFTCTRL, SEQ_SECOND, true)));
+    assert!(backend.handle_native(key(EVDEV_KEY_ENTER, SEQ_THIRD, true)));
+    assert!(lock(&events).last().is_some_and(|event| event.deferred && event.state == CONTROL_MASK | SHIFT_MASK));
+    assert!(backend.handle_native(key(EVDEV_KEY_ENTER, SEQ_THIRD + 1, false)));
+    // Ctrl comes up before the word is corrected, Shift stays down.
+    assert!(!backend.handle_native(key(EVDEV_KEY_LEFTCTRL, SEQ_THIRD + 2, false)));
+    assert_eq!(backend.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT + 2);
+    let state = api.st();
+    let chord = vec![(true, EVDEV_KEY_LEFTCTRL), (true, EVDEV_KEY_ENTER), (false, EVDEV_KEY_ENTER), (false, EVDEV_KEY_LEFTCTRL)];
+    assert_eq!(state.posted, [chord]);
+    assert_eq!((state.known_seqs.as_slice(), state.actions.as_slice()), ([Some(SEQ_THIRD)].as_slice(), [true].as_slice()));
 }
 
 #[test]

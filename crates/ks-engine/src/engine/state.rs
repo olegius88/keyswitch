@@ -3,6 +3,7 @@
 
 use super::logging::technical_event;
 use super::*;
+use ks_backend::constants::CHORD_MODIFIERS_MASK;
 use crate::constants::SNIPPET_TAB_TAKEN;
 use ks_config::settings_diagnostics::setting_change;
 use ks_config::pycompat::truthy;
@@ -77,6 +78,11 @@ impl EngineCore {
     /// and still held at the deadline is not coming up; it is forgotten and the action
     /// goes through. The action's own key is never forgotten that way: a release nobody
     /// saw is a press nobody finished, and that case keeps the cautious answer.
+    ///
+    /// Nor is a modifier the Enter was pressed with (Ctrl+Enter, Cmd+Enter): one still down is held on, not lost on its
+    /// way up, and a correction typed under it reaches the window as shortcuts, Ctrl+Backspace and Ctrl+J in place of
+    /// `ок`. The word stays as typed and the Enter goes on at once with the modifier down, as such an Enter went before
+    /// the hook kept it back.
     pub fn expire_deferred_action(&mut self) -> EngineResult<()> {
         let Some(action) = self.deferred_action.clone() else {
             return Ok(());
@@ -85,7 +91,15 @@ impl EngineCore {
             return Ok(());
         }
         let now = self.monotonic();
-        self.prune_stale_presses(now, now - (self.action_deadline - ACTION_TIMEOUT_SECONDS), Some(action.keycode));
+        let pressed_at = self.action_deadline - ACTION_TIMEOUT_SECONDS;
+        if action.state & CHORD_MODIFIERS_MASK != 0
+            && self.pressed_since.iter().any(|(keycode, since)| *since <= pressed_at && self.modifier_keycodes.contains(keycode))
+        {
+            self.action_goes_on("modifier_held");
+            self.clear_word(None, "modifier_held");
+            return Ok(());
+        }
+        self.prune_stale_presses(now, now - pressed_at, Some(action.keycode));
         if !self.pressed.is_empty() || !self.modifier_keycodes.is_empty() {
             // Either the Enter itself was never seen to come up, or a key pressed after
             // it is still down. Both keep the cautious answer.

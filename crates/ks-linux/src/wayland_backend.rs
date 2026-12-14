@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use ks_backend::constants::{COMPLETED_ACTION_EVENT_COUNT, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK};
+use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK};
 use ks_backend::constants::{ALT_MASK, CONTROL_MASK, SUPER_MASK};
 use ks_backend::input_delay::{InputDelay, InputDelayReport};
 use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
@@ -26,7 +26,7 @@ use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS};
-use crate::wayland_constants::{EVDEV_KEY_BACKSPACE, EVDEV_KEY_TAB, EVDEV_KEY_ENTER, EVDEV_KEY_KPENTER, EVDEV_KEY_ESC, EVDEV_KEY_SPACE, EVDEV_KEY_PAUSE, EVDEV_KEY_CAPSLOCK, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIFT, EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL, EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT, EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA, EVDEV_KEY_HOME, EVDEV_KEY_END, EVDEV_KEY_PAGEUP, EVDEV_KEY_PAGEDOWN, EVDEV_KEY_LEFT, EVDEV_KEY_RIGHT, EVDEV_KEY_UP, EVDEV_KEY_DOWN, EVDEV_KEY_INSERT, EVDEV_KEY_DELETE, EVDEV_KEY_SEMICOLON, EVDEV_KEY_EQUAL, EVDEV_KEY_COMMA, EVDEV_KEY_MINUS, EVDEV_KEY_DOT, EVDEV_KEY_SLASH, EVDEV_KEY_GRAVE, EVDEV_KEY_LEFTBRACE, EVDEV_KEY_BACKSLASH, EVDEV_KEY_RIGHTBRACE, EVDEV_KEY_APOSTROPHE, EVDEV_KEY_Q, EVDEV_MODIFIER_KEYS, UINT32_MODULO_MASK, MODIFIER_RECHECK_GAP_MS, EVDEV_SHIFT_KEYS, EVDEV_CONTROL_KEYS, EVDEV_ALT_KEYS, EVDEV_SUPER_KEYS, LAYOUT_SWITCH_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, WAYLAND_TYPED_INPUT_SETTLE_SECONDS, WAYLAND_UINPUT_MAX_KEYCODE};
+use crate::wayland_constants::{EVDEV_KEY_BACKSPACE, EVDEV_KEY_TAB, EVDEV_KEY_ENTER, EVDEV_KEY_KPENTER, EVDEV_KEY_ESC, EVDEV_KEY_SPACE, EVDEV_KEY_PAUSE, EVDEV_KEY_CAPSLOCK, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIFT, EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL, EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT, EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA, EVDEV_KEY_HOME, EVDEV_KEY_END, EVDEV_KEY_PAGEUP, EVDEV_KEY_PAGEDOWN, EVDEV_KEY_LEFT, EVDEV_KEY_RIGHT, EVDEV_KEY_UP, EVDEV_KEY_DOWN, EVDEV_KEY_INSERT, EVDEV_KEY_DELETE, EVDEV_KEY_SEMICOLON, EVDEV_KEY_EQUAL, EVDEV_KEY_COMMA, EVDEV_KEY_MINUS, EVDEV_KEY_DOT, EVDEV_KEY_SLASH, EVDEV_KEY_GRAVE, EVDEV_KEY_LEFTBRACE, EVDEV_KEY_BACKSLASH, EVDEV_KEY_RIGHTBRACE, EVDEV_KEY_APOSTROPHE, EVDEV_KEY_Q, EVDEV_MODIFIER_KEYS, UINT32_MODULO_MASK, MODIFIER_RECHECK_GAP_MS, EVDEV_SHIFT_KEYS, EVDEV_CONTROL_KEYS, EVDEV_ALT_KEYS, EVDEV_SUPER_KEYS, KEPT_ENTER_CHORD_KEYS, LAYOUT_SWITCH_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, WAYLAND_TYPED_INPUT_SETTLE_SECONDS, WAYLAND_UINPUT_MAX_KEYCODE};
 use crate::wayland_helper::{Flag, seconds};
 
 const LOGGER: &str = "keyswitch.wayland_backend";
@@ -237,6 +237,8 @@ struct State {
     hold_pointer_epoch: u64,
     hold_window: i64,
     deferred_action: Option<NativeKeyEvent>,
+    /// The modifiers held as `deferred_action` was pressed (`KeyEvent::state`): it is delivered with them.
+    action_state: u32,
     action_prior_keys: HashSet<u32>,
     /// Keys down when a hold began: their releases pass, or the client repeats them meanwhile.
     hold_prior_keys: HashSet<u32>,
@@ -489,7 +491,10 @@ impl Inner {
     }
 
     fn complete_action(&self, deliver: bool) -> Result<i32, BackendError> {
-        let action = self.state().deferred_action;
+        let (action, modifiers) = {
+            let state = self.state();
+            (state.deferred_action, state.action_state)
+        };
         let Some(action) = action else {
             let forced = std::mem::take(&mut self.state().action_forced);
             if forced {
@@ -498,19 +503,20 @@ impl Inner {
             }
             return Ok(0);
         };
-        let outcome = (|| -> Result<(), BackendError> {
-            if deliver {
-                let (epoch_changed, hold_window) = {
-                    let state = self.state();
-                    (state.pointer_epoch != state.hold_pointer_epoch, state.hold_window)
-                };
-                if epoch_changed || self.api.focused_window() != hold_window {
-                    return Err(failed("Enter/Tab не передан: место ввода изменилось"));
-                }
-                let taps = [NativeInput::synthetic(true, action.keycode), NativeInput::synthetic(false, action.keycode)];
-                self.deliver_inputs(&taps, (action.seq != 0).then_some(action.seq), true)?;
+        let outcome = (|| -> Result<usize, BackendError> {
+            if !deliver {
+                return Ok(0);
             }
-            Ok(())
+            let (epoch_changed, hold_window) = {
+                let state = self.state();
+                (state.pointer_epoch != state.hold_pointer_epoch, state.hold_window)
+            };
+            if epoch_changed || self.api.focused_window() != hold_window {
+                return Err(failed("Enter/Tab не передан: место ввода изменилось"));
+            }
+            let taps = self.action_inputs(action, modifiers);
+            self.deliver_inputs(&taps, (action.seq != 0).then_some(action.seq), true)?;
+            Ok(taps.len())
         })();
         {
             let mut state = self.state();
@@ -518,9 +524,31 @@ impl Inner {
             state.action_prior_keys.clear();
         }
         let released = self.release_input();
-        outcome?;
+        let sent = outcome?;
         released?;
-        Ok(if deliver { COMPLETED_ACTION_EVENT_COUNT } else { 0 })
+        Ok(sent.to::<i32>())
+    }
+
+    /// The keys that deliver a withheld Enter or Tab as it was pressed, in one batch the helper types only if that very
+    /// key has not reached the window yet. A modifier it was pressed with (`KEPT_ENTER_CHORD_KEYS`) that is up by now goes
+    /// down before it and up after it: the engine corrects the word only once every key has come up, Ctrl too, and
+    /// without it Ctrl+Enter reached the window as Enter, which breaks the line where Ctrl+Enter sends it. One still down
+    /// is down in the virtual keyboard already: typed again, its key-up would let it go under the user's finger.
+    fn action_inputs(&self, action: NativeKeyEvent, modifiers: u32) -> Vec<NativeInput> {
+        let up: Vec<u32> = {
+            let state = self.state();
+            KEPT_ENTER_CHORD_KEYS
+                .iter()
+                .filter(|(modifier, _, keys)| modifiers & modifier != 0 && !keys.iter().any(|key| state.pressed.contains(key)))
+                .map(|(_, key, _)| *key)
+                .collect()
+        };
+        let action = [true, false].map(|pressed| NativeInput::synthetic(pressed, action.keycode));
+        up.iter()
+            .map(|key| NativeInput::synthetic(true, *key))
+            .chain(action)
+            .chain(up.iter().rev().map(|key| NativeInput::synthetic(false, *key)))
+            .collect()
     }
 
     fn handle_native(&self, native: NativeKeyEvent) -> bool {
@@ -692,6 +720,7 @@ impl Inner {
             self.hold_input();
             let mut state = self.state();
             state.deferred_action = Some(*native);
+            state.action_state = event.state;
             let pressed = state.pressed.clone();
             state.action_prior_keys = pressed;
             event.deferred = true;
@@ -1358,6 +1387,11 @@ impl InputBackend for WaylandBackend {
 
     fn swallows_hotkeys(&self) -> bool {
         true
+    }
+
+    /// Ctrl and Shift (`KEPT_ENTER_CHORD_KEYS`): `complete_action` types the ones let go of since around the Enter.
+    fn kept_enter_modifiers(&self) -> u32 {
+        KEPT_ENTER_CHORD_KEYS.iter().fold(0, |modifiers, (modifier, _, _)| modifiers | modifier)
     }
 
     fn take_input_delay(&self) -> Option<InputDelayReport> {

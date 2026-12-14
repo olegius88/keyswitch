@@ -44,6 +44,15 @@ pub(crate) fn is_action_boundary_key(name: &str) -> bool {
     ACTION_BOUNDARY_KEYS.contains(&name)
 }
 
+/// Whether a key is pressed as a shortcut, with Ctrl, Alt or Super held, which may paste, cut or move the caret. An Enter
+/// the hook keeps back (`deferred`) is none whatever is held with it: Ctrl or Cmd sends what was typed in many programs,
+/// and the backend delivers it with them once the word before it is decided, as it delivers a plain Enter
+/// (`Shared::consumes_key`).
+#[inline]
+pub(crate) fn is_shortcut(event: &KeyEvent) -> bool {
+    !event.deferred && (event.control() || event.alt() || event.super_key())
+}
+
 /// What a lone tap of a modifier does: the setting the key is chosen in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TapAction {
