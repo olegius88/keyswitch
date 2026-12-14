@@ -181,7 +181,17 @@ pub fn classify_input_device(info: &InputDeviceInfo) -> DeviceRole {
     }
     let lowered_name = ks_text::pystr::casefold(&info.name);
     let lowered_phys = ks_text::pystr::casefold(&info.phys);
-    if lowered_phys.starts_with("keyswitch") || EXCLUDED_DEVICE_NAME_MARKERS.iter().any(|marker| lowered_name.contains(marker)) {
+    if lowered_phys.starts_with("keyswitch") {
+        return DeviceRole::Ignore;
+    }
+    // RustDesk advertises mouse, gamepad and stylus buttons on its key-only remote keyboard.
+    if lowered_name == "rustdesk uinput keyboard" && (info.vendor, info.product) == (0x1234, 0x5678)
+        && !info.ev_bits.contains(&EV_REL) && !info.ev_bits.contains(&EV_ABS)
+        && EVDEV_REQUIRED_KEYBOARD_KEYS.iter().all(|key| info.key_bits.contains(key))
+    {
+        return DeviceRole::Keyboard;
+    }
+    if EXCLUDED_DEVICE_NAME_MARKERS.iter().any(|marker| lowered_name.contains(marker)) {
         return DeviceRole::Ignore;
     }
     if info.key_bits.contains(&EVDEV_BTN_STYLUS) || info.key_bits.contains(&EVDEV_BTN_GAMEPAD) {
