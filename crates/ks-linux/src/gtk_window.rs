@@ -27,15 +27,16 @@ use ks_config::constants::HINTS_SETTING;
 use ks_ui::hints::{HintView, Place};
 use ks_ui::windows_ui_model::{
     BOTH_SHIFTS_TOGGLE_TITLE, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE,
-    REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, snippet_template_hint, both_shifts_toggle_subtitle, double_tap_converts_description,
-    hotkey_problem_text, settings_window_title, snippet_count_text, snippet_preview, snippet_settings, sound_file_label, SnippetEditor,
+    REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, SELECTION_HOTKEY_DESCRIPTIONS, snippet_template_hint, both_shifts_toggle_subtitle,
+    double_tap_converts_description, hotkey_refusal, hotkey_title, settings_window_title, snippet_count_text, snippet_preview, snippet_settings,
+    sound_file_label, SnippetEditor,
 };
 use ks_context::typo_correction::{
     CORRECT_TYPOS_ENGLISH_DESCRIPTION, CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_TITLE, correct_typos_description,
 };
 use ks_engine::EngineSnapshot;
 use ks_engine::engine::{
-    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, Hotkey, LAYOUT_SWITCH_KEY_DESCRIPTION, LAYOUT_SWITCH_KEY_LABELS,
+    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, LAYOUT_SWITCH_KEY_DESCRIPTION, LAYOUT_SWITCH_KEY_LABELS,
     LAYOUT_SWITCH_KEY_TITLE, single_key_conflict,
 };
 use ks_engine::constants::{
@@ -53,7 +54,7 @@ use serde_json::{Value, json};
 use crate::gtk_app;
 use crate::gtk_hint::{HintClicked, hint_content};
 use crate::keysym_names::key_name_exists;
-use crate::gtk_model::{with_live, HOTKEY_EMPTY_MESSAGE, HOTKEY_PROBLEM_CSS_CLASS, GTK_STANDARD_SPACING_PIXELS, PAGE_CONTENT_SPACING_PIXELS, GTK_WINDOW_DEFAULT_WIDTH_PIXELS, GTK_WINDOW_DEFAULT_HEIGHT_PIXELS, GTK_WINDOW_MIN_WIDTH_PIXELS, GTK_WINDOW_MIN_HEIGHT_PIXELS, GTK_SIDEBAR_WIDTH_PIXELS, BRAND_MARGIN_OUTER_PIXELS, BRAND_MARGIN_BOTTOM_PIXELS, BRAND_MARGIN_END_PIXELS, BRAND_ICON_SIZE_PIXELS, GTK_COMPACT_SPACING_PIXELS, NAVIGATION, SIDEBAR_PRIVACY_MARGIN_START_PIXELS, SIDEBAR_PRIVACY_MARGIN_BOTTOM_PIXELS, engine_view, SPIN_VALUE_EPSILON, index_of, CONTEXT_MODES, CONTEXT_MODE_OFF_INDEX, GTK_HISTORY_PAGE_ENTRIES, format_time, plural_entries, DASHBOARD_RECENT_HISTORY_COUNT, learning_summary, CHECKSUM_DISPLAY_LENGTH_CHARACTERS, APPLICATION_CAPTURE_DELAY_MS, APPLICATION_PICKER_DIALOG_SIDE_PIXELS, DIALOG_CONTENT_MARGIN_PIXELS, ReportContext, os_description, diagnostics_report, counted, STAT_CARD_SPACING_PIXELS, TEXT_EDITOR_PADDING_PIXELS, WORDS_EDITOR_HEIGHT_PIXELS, TEXT_SAVE_DEBOUNCE_MS, HOTKEY_ENTRY_WIDTH_CHARACTERS, HERO_TOP_ROW_SPACING_PIXELS, HERO_COPY_SPACING_PIXELS, HERO_SUBTITLE, TEST_ENTRY_WIDTH_CHARACTERS, table_text, FIELD_CATCH_UP_LABELS, FIELD_CATCH_UP_TITLE, FIELD_CATCH_UP_DESCRIPTION, SELECTION_HOTKEY_TITLES, SELECTION_HOTKEY_DESCRIPTIONS, MANUAL_APP_ENTRY_WIDTH_CHARACTERS, THEMES, INDICATOR_STYLES, UPDATE_BUTTONS_SPACING_PIXELS, SOUND_BUTTONS_SPACING_PIXELS, group_text};
+use crate::gtk_model::{with_live, HOTKEY_EMPTY_MESSAGE, HOTKEY_PROBLEM_CSS_CLASS, GTK_STANDARD_SPACING_PIXELS, PAGE_CONTENT_SPACING_PIXELS, GTK_WINDOW_DEFAULT_WIDTH_PIXELS, GTK_WINDOW_DEFAULT_HEIGHT_PIXELS, GTK_WINDOW_MIN_WIDTH_PIXELS, GTK_WINDOW_MIN_HEIGHT_PIXELS, GTK_SIDEBAR_WIDTH_PIXELS, BRAND_MARGIN_OUTER_PIXELS, BRAND_MARGIN_BOTTOM_PIXELS, BRAND_MARGIN_END_PIXELS, BRAND_ICON_SIZE_PIXELS, GTK_COMPACT_SPACING_PIXELS, NAVIGATION, SIDEBAR_PRIVACY_MARGIN_START_PIXELS, SIDEBAR_PRIVACY_MARGIN_BOTTOM_PIXELS, engine_view, SPIN_VALUE_EPSILON, index_of, CONTEXT_MODES, CONTEXT_MODE_OFF_INDEX, GTK_HISTORY_PAGE_ENTRIES, format_time, plural_entries, DASHBOARD_RECENT_HISTORY_COUNT, learning_summary, CHECKSUM_DISPLAY_LENGTH_CHARACTERS, APPLICATION_CAPTURE_DELAY_MS, APPLICATION_PICKER_DIALOG_SIDE_PIXELS, DIALOG_CONTENT_MARGIN_PIXELS, ReportContext, os_description, diagnostics_report, counted, STAT_CARD_SPACING_PIXELS, TEXT_EDITOR_PADDING_PIXELS, WORDS_EDITOR_HEIGHT_PIXELS, TEXT_SAVE_DEBOUNCE_MS, HOTKEY_ENTRY_WIDTH_CHARACTERS, HERO_TOP_ROW_SPACING_PIXELS, HERO_COPY_SPACING_PIXELS, HERO_SUBTITLE, TEST_ENTRY_WIDTH_CHARACTERS, table_text, FIELD_CATCH_UP_LABELS, FIELD_CATCH_UP_TITLE, FIELD_CATCH_UP_DESCRIPTION, MANUAL_APP_ENTRY_WIDTH_CHARACTERS, THEMES, INDICATOR_STYLES, UPDATE_BUTTONS_SPACING_PIXELS, SOUND_BUTTONS_SPACING_PIXELS, group_text};
 use crate::system::AutostartManager;
 
 const CONFIDENCE_SETTING_STEP: f64 = 0.1;
@@ -1732,19 +1733,21 @@ impl Builder<'_> {
         switching.add(&both);
         page.append(&switching);
         let commands = group("Команды");
-        commands.add(&self.hotkey_row("hotkeys.toggle", "Пауза / продолжение", "Временно выключает автоматические исправления"));
-        commands.add(&self.hotkey_row("hotkeys.convert_last", "Преобразовать последнее слово", "Меняет раскладку принудительно, без решения словаря"));
+        // The commands are called as in the other windows: a combination another command has is refused by its title.
+        commands.add(&self.hotkey_row("hotkeys.toggle", hotkey_title("hotkeys.toggle"), "Временно выключает автоматические исправления"));
+        commands.add(&self.hotkey_row("hotkeys.convert_last", hotkey_title("hotkeys.convert_last"), "Меняет раскладку принудительно, без решения словаря"));
         commands.add(&self.single_key_row(DETECTION_CONVERT_LAST_KEY.path(), CONVERT_LAST_KEY_TITLE, CONVERT_LAST_KEY_DESCRIPTION, &CONVERT_LAST_KEY_LABELS));
         commands.add(&self.hotkey_row(
             "hotkeys.undo",
-            "Отменить исправление",
+            hotkey_title("hotkeys.undo"),
             &format!(
                 "Возвращает последнее исправленное слово таким, каким его набрали, и после пробелов за ним; после любой другой клавиши отменять уже нечего. Доступно {} после исправления",
                 counted(UNDO_AVAILABLE_WINDOW_SECONDS, SECONDS)
             ),
         ));
         for name in SELECTION_HOTKEYS {
-            commands.add(&self.hotkey_row(&format!("hotkeys.{name}"), table_text(&SELECTION_HOTKEY_TITLES, name), table_text(&SELECTION_HOTKEY_DESCRIPTIONS, name)));
+            let path = format!("hotkeys.{name}");
+            commands.add(&self.hotkey_row(&path, hotkey_title(&path), table_text(&SELECTION_HOTKEY_DESCRIPTIONS, name)));
         }
         page.append(&commands);
         page.append(&{
@@ -2058,9 +2061,10 @@ fn save_hotkey(settings: &SettingsStore, path: &str, entry: &gtk::Entry, said: &
         // Nothing was changed: the field was only passed through, or it holds what a refused hotkey gave way to.
         return;
     }
-    let problem = if value.is_empty() { Some(HOTKEY_EMPTY_MESSAGE.to_owned()) } else { Hotkey::problem(&value, key_name_exists).map(|problem| hotkey_problem_text(path, &problem)) };
+    let problem = if value.is_empty() { Some(HOTKEY_EMPTY_MESSAGE.to_owned()) } else { hotkey_refusal(settings, path, &value, key_name_exists) };
     if let Some(problem) = problem {
-        // A hotkey that can never fire is not stored: the row says why, and the field takes back what it had.
+        // A hotkey that can never fire, or one another command has, is not stored: the row says why, and the field takes
+        // back what it had.
         said.say(Some(&problem));
         entry.set_text(&stored);
         return;

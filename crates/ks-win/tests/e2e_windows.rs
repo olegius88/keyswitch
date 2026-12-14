@@ -1243,6 +1243,53 @@ mod scenario {
         outcome.map_err(|error| format!("{name}: {error}"))
     }
 
+    /// One combination for the last word and the selection's layout, Pause for both, in a program started for it: the word
+    /// just typed is converted, and the line selected with no word typed is converted in its place.
+    fn shared_hotkey(editor: &Editor, binary: &Path) -> Result<(), String> {
+        let root = std::env::temp_dir().join(format!("keyswitch-e2e-shared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        editor.empty();
+        std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
+        configure(&root, &[("hotkeys.selection_layout", json!("Pause"))])?;
+        let mut child = start(binary, &root)?;
+        let outcome = (|| -> Result<(), String> {
+            if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
+                return Err("the program never brought its engine up".to_owned());
+            }
+            editor.pump(WINDOW_OPENS);
+            // The first word after a start waits for the hook, as in `first_correction`.
+            let mut attempt = 0;
+            loop {
+                attempt += 1;
+                editor.prepare(0)?;
+                editor.scans(&HELLO)?;
+                editor.expect("hello", 0, LONG)?;
+                editor.virtual_key(VK_PAUSE)?;
+                match editor.expect("руддщ", 1, LONG) {
+                    Ok(()) => break,
+                    Err(error) if attempt >= START_ATTEMPTS => return Err(format!("the word: {error}")),
+                    Err(_) => editor.pump(TAPS_APART),
+                }
+            }
+            // Past the double press, which would take the word back. Home and Shift+End select the line and let the word go.
+            editor.pump(TAPS_APART);
+            let key = |pressed: bool, virtual_key: u32, extended: bool| NativeInput { virtual_key, extended, ..user(pressed) };
+            editor.send(&[key(true, VK_HOME, true), key(false, VK_HOME, true), key(true, VK_SHIFT, false), key(true, VK_END, true), key(false, VK_END, true), key(false, VK_SHIFT, false)])?;
+            editor.pump(PHASE_SETTLE);
+            editor.virtual_key(VK_PAUSE)?;
+            editor.expect("hello", 0, LONG).map_err(|error| format!("the selection: {error}"))
+        })();
+        let _ = child.kill();
+        let _ = child.wait();
+        if outcome.is_err()
+            && let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log"))
+        {
+            println!("{}", log.lines().rev().take(30).collect::<Vec<&str>>().join("\n"));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        outcome.map_err(|error| format!("one combination for both: {error}"))
+    }
+
     /// Every place a hint shows on Windows, and that the card never takes the front or a key.
     fn hints(editor: &Editor, binary: &Path) -> Result<(), String> {
         for (name, link) in [("ok", Click::Ok), ("never", Click::Never), ("text", Click::Text)] {
@@ -1336,7 +1383,7 @@ mod scenario {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
+        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {

@@ -5,6 +5,7 @@ use super::shared::SETTING_FROM_CORE;
 use super::*;
 use crate::constants::{POINTER_KEY_NAME, WHEEL_KEY_NAME};
 use crate::unicode_category::category;
+use ks_config::constants::HOTKEY_SELECTION_LAYOUT;
 use serde_json::json;
 
 impl EngineCore {
@@ -302,7 +303,10 @@ impl EngineCore {
             if self.double_convert_press(&event) {
                 self.request_rule_after_double_press(i64::from(event.keycode));
             } else {
-                self.schedule_manual_conversion(i64::from(event.keycode));
+                // A combination given to the selection's layout as well converts the selection when there is no word to
+                // convert, as a double tap of the layout switch key does; given to nothing else, only the word.
+                let selection = self.matches_hotkey(HOTKEY_SELECTION_LAYOUT, &event);
+                self.schedule_conversion(i64::from(event.keycode), selection);
             }
             return Ok(());
         }

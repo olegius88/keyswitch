@@ -571,4 +571,11 @@ impl Hotkey {
         let key_name = pystr::casefold(&event.key_name);
         key_names(&self.key).any(|name| name == key_name)
     }
+
+    /// Whether a press that fires this hotkey fires `other` as well: the same modifiers, and a key that goes by a name of
+    /// the other's (`Pause` and `Break` both fire on a key named Break). Two commands on such hotkeys share every press.
+    #[must_use]
+    pub fn fires_with(&self, other: &Hotkey) -> bool {
+        !self.key.is_empty() && self.modifiers == other.modifiers && key_names(&self.key).any(|name| key_names(&other.key).any(|its| its == name))
+    }
 }

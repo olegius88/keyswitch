@@ -24,7 +24,7 @@ use ks_config::history::{HistoryStore, data_dir};
 use ks_config::indicator::layout_label;
 use ks_config::logsetup::{self, log_directory, log_path, log_status, rotation_summary};
 use ks_engine::EngineSnapshot;
-use ks_engine::engine::{Hotkey, single_key_conflict};
+use ks_engine::engine::single_key_conflict;
 use ks_engine::engine_loader::{DeferredEngine, LOADING_ACTION};
 use ks_engine::rule_editor::{RuleDraft, build_rule, draft_from_rule};
 use ks_ui::hints::{Click, HintView, Place, SettingsPage};
@@ -60,7 +60,7 @@ use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
 use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, ShowMessage, WindowBackdrop, builds_on, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
-use crate::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
+use crate::windows_ui_model::{hotkey_refusal, is_hotkey_setting, settings_window_title, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
 const ID_BASE: usize = 1000;
@@ -1626,12 +1626,14 @@ impl Ui {
             ControlKind::Text => {
                 let value = w32::text_of(control);
                 let value = ks_text::pystr::strip(&value);
-                let problem = if is_hotkey_setting(&spec.path) && !value.is_empty() { Hotkey::problem(value, key_name_exists) } else { None };
+                let problem =
+                    if is_hotkey_setting(&spec.path) && !value.is_empty() { hotkey_refusal(self.settings(), &spec.path, value, key_name_exists) } else { None };
                 if let Some(problem) = problem {
-                    // A hotkey that can never fire is not stored: the field takes back what it had, and the window says
-                    // why once this field has let the keyboard go (a box opened from inside the loss of focus fights it).
+                    // A hotkey that can never fire, or one another command has, is not stored: the field takes back what
+                    // it had, and the window says why once this field has let the keyboard go (a box opened from inside
+                    // the loss of focus fights it).
                     w32::set_text(control, &control_text(&spec, self.settings().get(&spec.path).as_ref()));
-                    *self.hotkey_problem.borrow_mut() = Some(hotkey_problem_text(&spec.path, &problem));
+                    *self.hotkey_problem.borrow_mut() = Some(problem);
                     // SAFETY: a message posted to this window, which lives as long as the program.
                     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(self.window, WM_APP_HOTKEY_PROBLEM, 0, 0) };
                     None
