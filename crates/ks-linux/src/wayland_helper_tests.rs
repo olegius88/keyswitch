@@ -314,7 +314,7 @@ fn frames_are_packed_and_read_incrementally() {
 fn rustdesk_remote_keyboard_is_recognized_only_with_its_keyboard_profile() {
     let mut device = keyboard_info("/dev/input/event0");
     device.name = "RustDesk UInput Keyboard".to_owned();
-    (device.vendor, device.product) = (0x1234, 0x5678);
+    (device.vendor, device.product) = (RUSTDESK_KEYBOARD_VENDOR_ID, RUSTDESK_KEYBOARD_PRODUCT_ID);
     device.key_bits.extend([EVDEV_BTN_MOUSE, EVDEV_BTN_GAMEPAD, EVDEV_BTN_STYLUS]);
     assert_eq!(classify_input_device(&device), DeviceRole::Keyboard);
     for axis in [EV_REL, EV_ABS] {
@@ -324,7 +324,7 @@ fn rustdesk_remote_keyboard_is_recognized_only_with_its_keyboard_profile() {
     }
     device.product = 0;
     assert_eq!(classify_input_device(&device), DeviceRole::Ignore);
-    device.product = 0x5678;
+    device.product = RUSTDESK_KEYBOARD_PRODUCT_ID;
     device.key_bits.remove(&crate::wayland_constants::EVDEV_KEY_SPACE);
     assert_eq!(classify_input_device(&device), DeviceRole::Ignore);
 }

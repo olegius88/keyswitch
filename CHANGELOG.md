@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Linux: hiding the indicator in the settings takes the icon off the panel whole. KDE Plasma kept an empty place for each time it was hidden: the icon left the bus, but the connection it was served on stayed open (#82).
+- Linux, Wayland: what is typed through RustDesk is switched too. KeySwitch read no keys of the keyboard RustDesk types the remote side's keys with: its name has the word `uinput`, and it declares the buttons of a mouse, a gamepad and a stylus besides its keys (#83).
+
 ## 0.82.1 — 2026-12-13
 
 - macOS: the commands for selected text (change the layout, the case, transliterate) work in Chrome, Firefox and the programs built on Electron, such as VS Code and Claude. Those programs do not tell macOS what is in focus or what is selected, and KeySwitch refused there with «Выделение не прочитано: программа не сообщает выделенный текст». The selection is now copied with `Cmd+C`, the result is pasted with `Cmd+V` and selected again, and the clipboard gets back what it held. With nothing selected nothing changes: the line of the caret VS Code copies then is not taken for a selection (#79).
