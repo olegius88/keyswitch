@@ -16,8 +16,8 @@ use crate::replay::Replayer;
 use crate::spans::{SpanCurriculum, SpanFrame, build_span_curriculum};
 use crate::tools::{Lexicons, Options, Tools, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, LOG_LOSS_PROBABILITY_FLOOR};
-use ks_context::constants::{ALONE_FEATURE_PREFIX, KEPT_FEATURE_PREFIX};
-use ks_context::context_action_features::{FeatureMap, extract_action_features};
+use ks_context::constants::{ALONE_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
+use ks_context::context_action_features::{FeatureMap, extract_action_features, tail_question};
 use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextModel};
 use ks_context::flat_table::WeightTable;
 use ks_lang::Resources;
@@ -256,7 +256,7 @@ fn tail_curricula(inputs: &FitInputs) -> Result<Curriculum, String> {
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
         ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("common_curriculum", "common"), ("feel_curriculum", "feel"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"),
     ] {
         add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
     }
@@ -324,6 +324,8 @@ fn frame_chain(inputs: &FitInputs, labelling: Option<&ContextModel>, profile: &s
         labelled.extend(lone);
         result = labelled;
     }
+    let (result, report) = curricula::reply_labels(tools, result);
+    reports.insert("reply_labels".to_owned(), report);
     Ok((result, Value::Object(reports)))
 }
 
@@ -338,11 +340,17 @@ fn prepared_frames(rows: Vec<ActionRow>, spans: Vec<SpanFrame>, split: &str) -> 
 }
 
 fn head_frame(tools: &Tools, frame: &Frame, prefixes: &BTreeSet<String>) -> bool {
+    // The tail head's class is read from the signs after the word, which the other heads' questions do not take.
+    let tail = |original: &str, literal_tail: &str, group: i64| prefixes.contains(TAIL_FEATURE_PREFIX) && tail_question(original, literal_tail, group);
     match frame {
-        Frame::Row(row) => head_question(tools, &row.original, &reading(&row.original, row.group), &row.field.before, &row.field.after, row.trigger, row.after_origin, prefixes, row.before_origin),
+        Frame::Row(row) => {
+            tail(&row.original, &row.literal_tail, row.group)
+                || head_question(tools, &row.original, &reading(&row.original, row.group), &row.field.before, &row.field.after, row.trigger, row.after_origin, prefixes, row.before_origin)
+        }
         Frame::Span(span) => {
             let item = &span.evidence;
-            head_question(tools, &item.original, &item.alternative, &item.field.before, &item.field.after, &item.trigger, item.after_origin, prefixes, item.before_origin)
+            tail(&item.original, &item.literal_tail, item.source_group)
+                || head_question(tools, &item.original, &item.alternative, &item.field.before, &item.field.after, &item.trigger, item.after_origin, prefixes, item.before_origin)
         }
     }
 }
@@ -1446,5 +1454,29 @@ mod tests {
         let mut record = json!({});
         record_own_epochs(&mut record, &["term", "first"], &[(Vec::new(), 0, f64::INFINITY), (Vec::new(), 2, 0.5)]);
         assert_eq!(record, json!({"first_selected_epoch": 2, "first_loss": 0.5}));
+    }
+
+    #[test]
+    fn a_word_with_signs_after_it_asks_the_tail_head_whatever_frame_it_comes_in() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let resources = Resources::new(root.join("resources"));
+        let portable = reference_models(&root, &resources, false).unwrap();
+        let tools = Tools::new(&root, resources, portable, BTreeSet::new()).unwrap();
+        let tail: BTreeSet<String> = [TAIL_FEATURE_PREFIX.to_owned()].into();
+        let mut row = ActionRow::new("tail", "idf", 0, crate::rows::public_field("Telegram", "шов ", ""), "pause", ContextAction::Convert, "tail", "");
+        "/".clone_into(&mut row.literal_tail);
+        let mut evidence = ks_context::context_model::ContextEvidence::new("idf", "шва", 0, ks_backend::FieldContext::new("telegram", "1"));
+        "/".clone_into(&mut evidence.literal_tail);
+        let span = Frame::Span(SpanFrame { evidence, action: ContextAction::Convert, parent_family: String::new(), source_identifier: String::new(), sequence_id: String::new(), sample_weight: 1.0 });
+        let row = Frame::Row(row);
+        for frame in [&row, &span] {
+            assert!(head_frame(&tools, frame, &tail));
+            // Without the head, and for a sign both layouts type alike, no other head asks it.
+            assert!(!head_frame(&tools, frame, &BTreeSet::new()));
+        }
+        if let Frame::Row(mut same) = row {
+            "!".clone_into(&mut same.literal_tail);
+            assert!(!head_frame(&tools, &Frame::Row(same), &tail));
+        }
     }
 }

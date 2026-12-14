@@ -313,6 +313,38 @@ pub const BRIEF_KNOWN_DOMINANCE: i64 = 100;
 // lone-word head reads the application, and it had learned to suggest every known token sent alone.
 pub const KNOWN_REPLY_FEATURE_PREFIX: &str = "knownreply|";
 
+// The same class has a head of its own under this prefix, which answers alone (context_action_features::own_class) in a model
+// that has its weights. Beside the shared features `jr` sent alone and ended by a space waited for a next word at p 1.00 in
+// 0.82.1: the corpus labels every lone reading of two letters a wait (its intent is not observable), and the shared weights
+// read that (+9.6 in the exponent of waiting against converting); the known-reply head, fitted on the same corpus, added 5.6
+// more. The engine converted `ок` only after a pause of 1.5 s, when the message was often sent with the mouse already.
+pub const REPLY_FEATURE_PREFIX: &str = "reply|";
+
+// The boundaries the reply head answers at (context_action_features::reply_question): a space, and Enter, which sends the
+// message. A pause stops in the middle of an English word too (`gr` of `great`).
+pub const REPLY_HEAD_TRIGGERS: &[&str] = &["space", "enter"];
+
+// A word asked with the signs typed after it (`ContextEvidence::literal_tail`) has evidence of its own under this prefix: the
+// tail head (context_action_features::tail_question). The shared features read the signs as typed, and the corpus gave a
+// word typed in the other layout the sign of its text: `шва.` came as `idf` and `.`, never as `idf` and `/`, the keys a user
+// presses for it. The model kept `idf` with `/` at p 0.91, and converted `B` with `".` after it (`не ниже "B".` came out as
+// `"И".`) and `Br` with `.` (`символом Ик.`), whose signs are letters in the other layout (rehearsals of cycle v104).
+pub const TAIL_FEATURE_PREFIX: &str = "tail|";
+
+// The keys of the US layout and of the Russian one (xkeyboard-config symbols/us, variant basic; symbols/ru, variant
+// winkeys), plain and with Shift, in the same order: a sign typed in one layout is the character at its place in the other.
+// The rows of crates/ks-train/src/physical.rs, which the seal of the base corpus pins: the tail head reads its own copy.
+pub const TAIL_KEYS_US: &str = "`1234567890-=qwertyuiop[]\\asdfghjkl;'zxcvbnm,./~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:\"ZXCVBNM<>?";
+pub const TAIL_KEYS_RU: &str = "ё1234567890-=йцукенгшщзхъ\\фывапролджэячсмитьбю.Ё!\"№;%:?*()_+ЙЦУКЕНГШЩЗХЪ/ФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,";
+
+// The signs of a tail the tail head reads one by one; the rest of a longer tail it reads as its kind only.
+pub const TAIL_HEAD_READ_SIGNS: usize = 2;
+
+// The words of up to this many letters the tail head tells apart by their number of letters; a longer one is one class. A
+// letter or two of the other alphabet in a Russian sentence is a name of a class or a variant (`"B".`, `Br.`), a word of
+// three letters is mostly a word.
+pub const TAIL_HEAD_LETTERS_CAP: usize = 3;
+
 // A term of up to three letters alone in a field a field reader read empty has evidence of its own under this prefix: the
 // first-term head (context_action_features.first_question). There it opens a message and converts at once (`йк ` for
 // `qr`, the owner's requirement of 16.10.2026), unless it may still be the tail of a Russian word.

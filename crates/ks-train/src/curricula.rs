@@ -4,7 +4,7 @@
 use ks_cast::To as _;
 use crate::corpus::{CorpusRow, DEVELOPMENT, TRAIN, typo_variants};
 use crate::physical::{hex_digest, reading, sha256, variant_choice};
-use crate::rows::{ActionRow, ContextRing, application_of, cyrillic, curated_letter, field_of, natural_mixed_contexts, public_field, varied_boundary, word_spans};
+use crate::rows::{ActionRow, ContextRing, application_of, cyrillic, cyrillic_letter, curated_letter, field_of, natural_mixed_contexts, public_field, varied_boundary, word_spans};
 use crate::rows::capital_citation;
 use crate::tools::{Lexicons, Options, Tools};
 use ks_backend::FieldRole;
@@ -1358,6 +1358,37 @@ pub fn alone_labels(tools: &Tools, rows: Vec<ActionRow>, evidence: Option<&Value
     result
 }
 
+/// The frames of the reply head's class (`reply_question`: a short reply alone in the field, ended by a space) that a
+/// curriculum labels anything but a conversion, labelled converted, and how many there were. The corpus waits on a lone token
+/// of two letters, as its intent is not observable alone (`Tools::deferred_isolated`), and the lexical pairs on one both
+/// lexicons know (`tot` and `еще`); in this class the counts observe it, its Russian reading a hundred times as common at the
+/// least. Fitted with such frames, the reply head of experiment r0 of cycle v105 waited on `jr` at p 0.61, and on `tot`, `xtv`
+/// and `hfp`, the tokens the 18 frames of lexical pairs and the 4 of chat lookahead held. The short-message curriculum keeps
+/// the share of the Latin count of each token (`brief_curriculum`), under 1 % in this class by its definition: a reading of
+/// English prose (`Jr` of a name), never a message sent alone. Fitted with it, the head of experiment r1 settled where the
+/// shares put it, at the threshold of conversion: `jr` at p 0.988 and `gr` (`пк`) at 0.959, both short of it. The report
+/// gives the frames and how many of them were labelled anew.
+pub fn reply_labels(tools: &Tools, rows: Vec<ActionRow>) -> Curriculum {
+    #[derive(serde::Serialize)]
+    struct Report {
+        frames: usize,
+        relabelled: usize,
+    }
+    let mut relabelled = 0;
+    let rows = rows
+        .into_iter()
+        .map(|mut row| {
+            if row.action != Convert && features::reply_question(&row.original, &reading(&row.original, row.group), &row.field.before, &row.field.after, row.trigger, &tools.tables).expect("the packaged capitals table") {
+                row.action = Convert;
+                relabelled += 1;
+            }
+            row
+        })
+        .collect::<Vec<ActionRow>>();
+    let dumped = ks_text::json::dumps(&Report { frames: rows.len(), relabelled }, &ks_text::JsonOptions::default());
+    (rows, ks_text::json::loads(&dumped).expect("the report of the reply labels is JSON"))
+}
+
 /// `lone_word_curriculum`: every pair of two Latin letters and its Russian keys, each sent alone.
 pub fn lone_word_curriculum(tools: &Tools, split: &str, evidence: &Value, decide: Option<Decide<'_>>) -> Curriculum {
     let mut rows = Vec::new();
@@ -1573,6 +1604,169 @@ pub fn feel_curriculum(tools: &Tools, split: &str, source_rows: &[CorpusRow], op
     let frames = rows.len();
     Ok((rows, json!({"frames": frames, "items": counts.report(), "held_out": held.digests.len(), "sample_weight": weight,
         "scope": "words of four letters or more that neither reading's lexicon knows, alone in a field a reader read empty, typed as meant (keep) and in the other layout (convert), at a space and at one more boundary: the focus words of this split's documents and words made up from this split's share of the prose tables (feel_curriculum)."})))
+}
+
+/// The tail curriculum's options: the words drawn for each of its kinds and the weight of each frame.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TailOptions {
+    pub words_per_kind: usize,
+    pub sample_weight: f64,
+    /// Of the words drawn, how many are typed a second time first in an empty field.
+    #[serde(default)]
+    pub alone_per_kind: usize,
+    #[serde(default)]
+    pub scope: String,
+}
+
+/// The kinds of word the tail curriculum draws, each with its own share: a Russian word, an English one after English text
+/// or none, and a Latin one after Russian text (`не ниже "B".`), which English prose would leave a few among thousands; and a
+/// Russian word the lexicon lacks whose last letters sit on keys that type signs in the US layout (`кудых`), asked without
+/// them as `куды` with `х` after it, the question `Гпр` with `б` is for `Ugh,` typed in the Russian layout.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TailKind {
+    Russian,
+    English,
+    LatinInRussian,
+    Ending,
+}
+
+impl TailKind {
+    const ALL: [Self; 4] = [Self::Russian, Self::English, Self::LatinInRussian, Self::Ending];
+
+    /// The kind's name in the curriculum's report.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Russian => "russian",
+            Self::English => "english",
+            Self::LatinInRussian => "latin_in_russian",
+            Self::Ending => "ending",
+        }
+    }
+
+    /// The layout group its words are typed in.
+    const fn group(self) -> i64 {
+        match self {
+            Self::Russian | Self::Ending => 1,
+            Self::English | Self::LatinInRussian => 0,
+        }
+    }
+}
+
+impl std::fmt::Display for TailKind {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.name())
+    }
+}
+/// The boundaries the engine asks a word with signs after it at (pause.rs, commit.rs), and what each types.
+const TAIL_BOUNDARIES: [(&str, &str); 3] = [("pause", ""), ("space", " "), ("enter", "\n")];
+/// The end of the text before a word whose letters tell whether it is Russian text.
+const TAIL_BEFORE_CHARACTERS: usize = 40;
+
+/// `tail_curriculum`: the words of the split's rows with signs after them (`tail_question`), framed as the engine asks them:
+/// typed as meant with their signs (keep), and typed in the other layout with the same keys (convert), `шва.` as `idf` with
+/// `/` after it, `Ugh,` as `Гпр` with `б`. A word whose signs the other layout types as letters that no sign key holds has
+/// no such frame: there the keys go on as a word. Neither has the end of a Russian word on sign keys (`куды` with `х`): kept
+/// only, since its keys in the US layout are the word going on; and only of a word the lexicon lacks, as a known one
+/// (`краю`) is asked whole.
+#[must_use]
+pub fn tail_curriculum(tools: &Tools, split: &str, source_rows: &[CorpusRow], options: &TailOptions) -> Curriculum {
+    if options.words_per_kind == 0 || (split != TRAIN && split != DEVELOPMENT) {
+        return not_used();
+    }
+    let russian_before = |before: &str| {
+        let end: Vec<char> = before.chars().rev().take(TAIL_BEFORE_CHARACTERS).collect();
+        end.iter().filter(|character| cyrillic_letter(**character)).count() > end.iter().filter(|character| character.is_ascii_alphabetic()).count()
+    };
+    let mut counts = Counts::default();
+    let mut rows = Vec::new();
+    for kind in TailKind::ALL {
+        let group = kind.group();
+        let mut found: Vec<([u8; 32], &CorpusRow, String, (String, String))> = Vec::new();
+        for row in source_rows.iter().filter(|row| row.group == Some(group) && row.layout_representable) {
+            let (word, signs) = if kind == TailKind::Ending {
+                let Some(split) = features::sign_key_ending(&row.original, group) else { continue };
+                // The engine asks a word without its last letters only where the word as typed is no word of the lexicon
+                // (replayed_signs, word_parts.rs): `краю` is asked whole, never as `кра` with `ю`. Drawn from every word,
+                // 1 506 such questions the engine never asks were kept, and the head read the known reading of the keys
+                // (`known:01`) as a reason to keep `idf/`, typed for `шва.` (cycle v105).
+                if tools.portable[group.to::<usize>()].score(&row.original).known {
+                    counts.add(format!("whole:{kind}"));
+                    continue;
+                }
+                split
+            } else {
+                (row.original.clone(), row.literal_tail.chars().take_while(|character| !pystr::isspace(character.encode_utf8(&mut [0_u8; 4]))).collect())
+            };
+            if !features::tail_question(&word, &signs, group) || (kind == TailKind::LatinInRussian) != (group == 0 && russian_before(&row.before)) {
+                continue;
+            }
+            if tools.is_refused(&[&row.original, &reading(&row.original, group)]) {
+                counts.add(format!("refused:{kind}"));
+                continue;
+            }
+            // The end of a word is a frame of its own beside the word with its signs, if the row has both.
+            let stem = if kind == TailKind::Ending { format!("tail:ending:{}", row.identifier) } else { format!("tail:{}", row.identifier) };
+            found.push((sha256(&stem), row, stem, (word, signs)));
+        }
+        found.sort_unstable_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.identifier.cmp(&right.1.identifier)));
+        counts.add_by(format!("found:{kind}"), found.len().to::<i64>());
+        for (index, (_, row, stem, (word, signs))) in found.into_iter().take(options.words_per_kind).enumerate() {
+            let (trigger, boundary) = TAIL_BOUNDARIES[variant_choice(&stem, "boundary", TAIL_BOUNDARIES.len())];
+            let (other, other_signs) = (reading(&word, group), crate::physical::translated(&signs, group));
+            // Converted, a word asked with its signs keeps the signs as typed unless every key types a sign where the word is
+            // meant and two letters at least come before them (replayed_signs, word_parts.rs): the end of `краю` typed with
+            // the US keys, `rhf.`, is a word going on, asked whole, and `rhf` with `.` is asked only where the `.` ends a
+            // sentence. Framed as converted, those taught the head to convert `символом Br.` into `символом Ик.` (cycle
+            // v105). `B".` typed in the Russian layout, `ИЭю`, is asked whole too: one letter.
+            let replayed = !signs.chars().any(|character| pystr::isalpha(character.encode_utf8(&mut [0_u8; 4])))
+                && pystr::len(&other) >= ks_engine::constants::REPLAYED_SIGNS_MIN_STEM_LETTERS;
+            let mut framed = vec![(word, group, signs, Keep)];
+            match other_signs {
+                Ok(other_signs) if replayed && features::tail_question(&other, &other_signs, 1 - group) => framed.push((other, 1 - group, other_signs, Convert)),
+                _ => counts.add(format!("keys_go_on:{kind}")),
+            }
+            let mut places = vec![(stem.clone(), clipped(&row.before))];
+            // A word typed first in an empty field reads nothing before it: a message that opens with it (`Ugh, it's
+            // snowing!`), a reply of one word (`шва.`). Drawn from phrases alone, the head read an empty field as a reason
+            // to keep, and `шва.`, `Миср".`, `ID.` stayed as typed there where the frozen baseline converted them (cycle v105).
+            // It is typed alone only with its converted pair: 1 506 ends of Russian words kept alone taught the same again.
+            if index < options.alone_per_kind && !row.before.is_empty() && framed.len() > 1 {
+                counts.add(format!("alone:{kind}"));
+                places.push((format!("{stem}:alone"), ""));
+            }
+            for (name, before) in places {
+                let field = public_field(application_of(&stem), before, "");
+                for (typed, layout, tail, action) in &framed {
+                    counts.add(format!("{}:{kind}", action.as_str()));
+                    let mut frame = ActionRow::new(format!("{name}:{}", action.as_str()), typed.as_str(), *layout, field.clone(), trigger, *action, "tail", boundary).weighing(options.sample_weight);
+                    frame.literal_tail.clone_from(tail);
+                    rows.push(frame);
+                }
+            }
+        }
+    }
+    let report = TailReport {
+        alone_per_kind: options.alone_per_kind,
+        frames: rows.len(),
+        items: counts.report(),
+        sample_weight: options.sample_weight,
+        scope: "words of the split's rows with signs after them that the other layout types otherwise, asked at a pause, a space or Enter with their signs: typed as meant (keep) and with the same keys in the other layout (convert), in their phrase and, the first alone_per_kind of them, first in an empty field; Russian words, English ones, Latin ones after Russian text, and the ends of Russian words the lexicon lacks on keys that type signs in the US layout (tail_curriculum).",
+        words_per_kind: options.words_per_kind,
+    };
+    let dumped = ks_text::json::dumps(&report, &ks_text::JsonOptions::default());
+    (rows, ks_text::json::loads(&dumped).expect("the report of the tail curriculum is JSON"))
+}
+
+/// The report of `tail_curriculum`, its keys in the order of their names.
+#[derive(serde::Serialize)]
+struct TailReport<T> {
+    alone_per_kind: usize,
+    frames: usize,
+    items: T,
+    sample_weight: f64,
+    scope: &'static str,
+    words_per_kind: usize,
 }
 
 #[cfg(test)]

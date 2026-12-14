@@ -6,7 +6,7 @@ use crate::constants::{
     WORD_QUOTES,
 };
 use crate::context_action_features::{
-    alnum_question, cyrletter_question, digit_dot_question, unknown_question, upper_russian_question, variable_question, FeatureError,
+    alnum_question, cyrletter_question, digit_dot_question, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
 };
 use crate::context_model::{one_typo_from_word, term_bucket, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, TermTables};
 use crate::input_context::{Clock, FieldContext, FieldReader, InputContext};
@@ -28,6 +28,8 @@ pub const LONE_LETTER_REASON: &str = "одиночную букву перево
 pub const RUSSIAN_SLANG_REASON: &str = "русское сокращение или сленг: латинское прочтение не встречается";
 /// A curated short word at a pause in typing whose letters begin many words of their own language (ContextPolicy.decide).
 pub const PAUSE_WORD_START_REASON: &str = "на паузе это может быть начало слова: правило коротких слов ждёт его границы";
+/// A curated short word whose next key types a letter in the other layout, where the word goes on (ContextPolicy.decide).
+pub const SHORT_WORD_GOES_ON_REASON: &str = "клавиша после короткого слова в другой раскладке печатает букву: правило коротких слов о нём не говорит";
 /// A word the action model only suggests converting while the detector converts it (ContextPolicy.decide).
 pub const SUGGESTION_CONFIRMED_REASON: &str = "контекстная модель предлагает другую раскладку, детектор её подтверждает";
 
@@ -713,6 +715,14 @@ impl ContextPolicy {
             // rule waits for the word's boundary, where it applies as before; the model's own verdict at the pause stands.
             baseline.should_convert = false;
             baseline.reason = PAUSE_WORD_START_REASON.to_string();
+        }
+        if (is_short_word_override(&baseline) || baseline.reason == STRANDED_SHORT_WORD_REASON) && word_goes_on(options.literal_tail, baseline.source_group) {
+            // A curated rule speaks for a short word, and the key typed right after it types a letter in the other layout:
+            // there the word goes on (`B".` is `иЭю`), and only its letter came out `"И".` in `не ниже "B".`, in a rehearsal
+            // of the sealed test (cycle v105). The rule's word is not there; the model's verdict stands. A Russian word
+            // typed in the US layout is followed by the keys of Russian signs, which type signs there.
+            baseline.should_convert = false;
+            baseline.reason = SHORT_WORD_GOES_ON_REASON.to_string();
         }
         let tables = self.tables();
         let learned = (model.answers_letters && model.asks_letter(&baseline.original, alternative, &field.before))

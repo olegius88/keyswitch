@@ -206,9 +206,15 @@
       },
       "clipped": {
         "maximum_features": 6000
+      },
+      "reply": {
+        "maximum_features": 300
+      },
+      "tail": {
+        "maximum_features": 500
       }
     },
-    "scope": "The candidate context-v3-d5975dae3ac2 of cycle v103 as it is (the pair context-v3-06ca5ad8ca8f of 0.82.0 with the head `numbered|` of cycle v102 and the single-letter head `letter|` of cycle v103), every weight fixed. Three new heads are fitted onto it. Two answer their classes alone: `upperru|` of tokens in capitals typed in Russian letters whose Russian reading is the commoner, and `serial|` of names and units joined to a number by a hyphen and of words with a slash between them. The third, `clipped|`, takes back what the rest of the model leans to convert of the tokens of two or three Russian letters that are no common word and that general text writes so. The candidate restored more than the frozen baseline in the sealed test and was stopped by its floor of no spoiled text: one Russian abbreviation typed right became Latin letters, as it does in 0.82.1. The shared weights know words by their letters and not abbreviations, and the upper-case head beside them outvoted one and lost the next; the new heads read the lean of every fixed weight as evidence. context-v3-06ca5ad8ca8f stays the source of the labels of the older curricula."
+    "scope": "The candidate context-v3-d5975dae3ac2 of cycle v103 as it is (the pair context-v3-06ca5ad8ca8f of 0.82.0 with the head `numbered|` of cycle v102 and the single-letter head `letter|` of cycle v103), every weight fixed. Three new heads are fitted onto it. Two answer their classes alone: `upperru|` of tokens in capitals typed in Russian letters whose Russian reading is the commoner, and `serial|` of names and units joined to a number by a hyphen and of words with a slash between them. The third, `clipped|`, takes back what the rest of the model leans to convert of the tokens of two or three Russian letters that are no common word and that general text writes so. The candidate restored more than the frozen baseline in the sealed test and was stopped by its floor of no spoiled text: one Russian abbreviation typed right became Latin letters, as it does in 0.82.1. The shared weights know words by their letters and not abbreviations, and the upper-case head beside them outvoted one and lost the next; the new heads read the lean of every fixed weight as evidence. context-v3-06ca5ad8ca8f stays the source of the labels of the older curricula. Cycle v105 fits two more heads onto the same base: `reply|`, which alone answers a short reply asked at a space (`ок`), and `tail|`, of words asked with the signs typed after them whose keys type something else in the other layout (`idf/` typed for `шва.`, `B\".` typed as meant in Russian text)."
   },
   "letter_curriculum": {
     "term_sentences": 3000,
@@ -2103,5 +2109,11 @@
     "sample_weight": 1.0,
     "held_out_file": "model/context_v3/feel-held-out.json",
     "scope": "TRAIN and DEVELOPMENT for the feel head's own epoch: real focus words of at least four letters from the split's documents that neither reading's portable lexicon, the identifier index, nor the shipped term frequency tables know, alone in a field, typed as meant (keep) and in the other layout (convert), at a space and one more boundary; frames whose decisive orthotactic per-key gap contradicts their label are left out symmetrically so the head cannot learn backwards weights; the words of model/context_v3/feel-held-out.json are excluded by digest."
+  },
+  "tail_curriculum": {
+    "words_per_kind": 3000,
+    "sample_weight": 1.0,
+    "alone_per_kind": 3000,
+    "scope": "words with signs after them, typed as meant and with the same keys in the other layout, in their phrase and alone in a field"
   }
 }

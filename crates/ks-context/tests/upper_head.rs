@@ -2,7 +2,7 @@
 //! word kept as typed, and the tokens in capitals it took from the lone-word, short-message and known-reply heads.
 
 use ks_backend::{FieldContext, FieldRole};
-use ks_context::constants::{ALONE_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, UPPER_FEATURE_PREFIX};
+use ks_context::constants::{ALONE_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, UPPER_FEATURE_PREFIX};
 use ks_context::context_action_features::{alone_question, brief_question, extract_action_features, known_reply_question, upper_question, upper_settled, upper_shape};
 use ks_context::context_model::{AfterOrigin, ContextEvidence, TermTables};
 use std::collections::BTreeSet;
@@ -178,7 +178,9 @@ fn the_lone_word_and_short_message_heads_give_up_only_what_the_head_takes() {
     let mut caps_lock = evidence("TOT", "ЕЩЕ", "");
     "enter".clone_into(&mut caps_lock.trigger);
     let features = extract_action_features(&caps_lock, &tables).expect("features");
-    assert!(features.keys().any(|name| name.starts_with(BRIEF_FEATURE_PREFIX)));
-    assert!(features.keys().any(|name| name.starts_with(KNOWN_REPLY_FEATURE_PREFIX)));
+    // A reply sent with Enter is the reply head's alone since cycle v105, typed with Caps Lock as well.
+    assert!(features.keys().any(|name| name.starts_with(REPLY_FEATURE_PREFIX)));
+    assert!(!features.keys().any(|name| name.starts_with(BRIEF_FEATURE_PREFIX)));
+    assert!(!features.keys().any(|name| name.starts_with(KNOWN_REPLY_FEATURE_PREFIX)));
     assert!(!features.keys().any(|name| name.starts_with(UPPER_FEATURE_PREFIX)));
 }

@@ -695,9 +695,9 @@
     },
     "tests/curricula.rs": {
      "expect_roots": 1,
-     "literal_compares": 5,
+     "literal_compares": 6,
      "string_key_index": 16,
-     "value_tokens": 125
+     "value_tokens": 127
     },
     "tests/cycle.rs": {
      "expect_roots": 1,
@@ -868,9 +868,9 @@
      "value_tokens": 32
     }
    },
-   "literal_compares": 250,
+   "literal_compares": 251,
    "string_key_index": 2813,
-   "value_tokens": 3705
+   "value_tokens": 3707
   },
   "ks-ui": {
    "expect_roots": 1,

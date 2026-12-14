@@ -408,7 +408,14 @@ fn each_head_asks_its_question_of_the_frames_it_is_for_and_of_no_others() {
     const AFTER: [&str; 4] = ["", " дом", " 2", "word"];
     let origins = [AfterOrigin::None, AfterOrigin::KeptNextWord, AfterOrigin::PlannedNextConversion];
     let befores = [BeforeOrigin::Field, BeforeOrigin::PlannedPreviousReading];
-    let every: BTreeSet<String> = HEAD_PREFIXES.iter().map(|head| head.1.to_owned()).chain([ks_context::constants::KEPT_FEATURE_PREFIX.to_owned()]).collect();
+    // The tail head's question reads the signs after the word, which head_question does not take: head_frame asks it (fit.rs,
+    // `a_word_with_signs_after_it_asks_the_tail_head`).
+    let every: BTreeSet<String> = HEAD_PREFIXES
+        .iter()
+        .map(|head| head.1.to_owned())
+        .filter(|prefix| prefix != ks_context::constants::TAIL_FEATURE_PREFIX)
+        .chain([ks_context::constants::KEPT_FEATURE_PREFIX.to_owned()])
+        .collect();
     let mut sets: Vec<(String, BTreeSet<String>)> = every.iter().map(|prefix| (prefix.clone(), std::iter::once(prefix.clone()).collect())).collect();
     sets.push(("all".to_owned(), every.clone()));
     sets.push(("none".to_owned(), BTreeSet::new()));
@@ -770,4 +777,127 @@ fn the_feel_curriculum_types_words_no_lexicon_knows_both_ways_alone() {
     wrong["feel_curriculum"]["extra"] = Value::Bool(true);
     assert!(own_curriculum(tools, "feel", "train", &rows, &wrong).unwrap_err().contains("feel_curriculum"));
     assert!(own_curriculum(tools, "feel", "calibration", &rows, &recipe).is_ok());
+}
+
+/// Rows of words with signs after them: a Russian word with a full stop, an English one with a question mark and one with a
+/// full stop, a Latin letter in a Russian sentence with a quote and a full stop, an English word the ledger refuses, and
+/// words no question of the tail head asks: a sign both layouts type alike, one no key types and a token with a digit.
+fn tail_rows() -> Vec<CorpusRow> {
+    let sentences: [(i64, &[&str], usize, &str); 9] = [
+        (1, &["это", "шва"], 1, ". Дальше"),
+        (0, &["what"], 0, "? Then"),
+        (0, &["the", "end"], 1, ". Then"),
+        (0, &["не", "ниже", "B"], 2, "\". Дальше"),
+        (0, &["символом", "Br"], 1, ". Дальше"),
+        (0, &["it", "will", "work"], 2, "? Then"),
+        (1, &["сказал", "ещё"], 1, "! Дальше"),
+        (1, &["сказал", "кудых"], 1, "» Дальше"),
+        (0, &["model", "x64"], 1, "/ Then"),
+    ];
+    // Each word is the last of its sentence, its signs after it; the rest is a row of the small corpus.
+    sentences
+        .iter()
+        .enumerate()
+        .map(|(index, (group, words, at, tail))| CorpusRow {
+            identifier: format!("train:{index}"),
+            original: words[*at].to_owned(),
+            group: Some(*group),
+            before: if *at == 0 { String::new() } else { format!("{} ", words[..*at].join(" ")) },
+            after: String::new(),
+            family: format!("family{index}"),
+            document: format!("document{index}"),
+            literal_tail: (*tail).to_owned(),
+            lemma: words[*at].to_owned(),
+            language: if *group == 0 { "en" } else { "ru" }.to_owned(),
+            ..ROWS[0].clone()
+        })
+        .collect()
+}
+
+#[test]
+fn the_tail_curriculum_types_a_word_with_its_signs_as_meant_and_with_the_same_keys_in_the_other_layout() {
+    let refused: BTreeSet<String> = ks_train::physical::expanded_aliases("work");
+    let refusing = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), refused).expect("the tools");
+    let tools = &refusing;
+    let rows = tail_rows();
+    let options = |words: usize| c::TailOptions { words_per_kind: words, sample_weight: 2.0, alone_per_kind: 0, scope: String::new() };
+    let (frames, report) = c::tail_curriculum(tools, "train", &rows, &options(10));
+    let framed: BTreeSet<(String, String, i64, bool)> = frames.iter().map(|frame| (frame.original.clone(), frame.literal_tail.clone(), frame.group, frame.action == ContextAction::Convert)).collect();
+    // `шва.` kept, and typed in the English layout `idf` with `/`; `what?` kept, and typed in the Russian layout `црфе` with
+    // `,`. After `end` and `Br` the keys of the signs type letters on sign keys in the Russian layout: `утв` with `ю`, `Ик`
+    // with `ю`. Nothing is converted where the engine asks the keys whole: `B".` typed in the Russian layout is `ИЭю`, one
+    // letter before the signs, and `кудых` ends in a letter on a sign key, `куды` with `х` kept, its bracket in the English
+    // layout the word going on (`rels[`). `ещё` ends so too, but the lexicon knows it: the engine asks it whole.
+    let expected: BTreeSet<(String, String, i64, bool)> = [
+        ("шва", ".", 1, false),
+        ("idf", "/", 0, true),
+        ("what", "?", 0, false),
+        ("црфе", ",", 1, true),
+        ("end", ".", 0, false),
+        ("утв", "ю", 1, true),
+        ("B", "\".", 0, false),
+        ("Br", ".", 0, false),
+        ("Ик", "ю", 1, true),
+        ("куды", "х", 1, false),
+    ]
+        .iter()
+        .map(|(original, tail, group, converted)| ((*original).to_owned(), (*tail).to_owned(), *group, *converted))
+        .collect();
+    assert_eq!(framed, expected);
+    for frame in &frames {
+        assert!(ks_context::context_action_features::tail_question(&frame.original, &frame.literal_tail, frame.group), "{}", frame.original);
+        assert!(frame.category == "tail" && (frame.sample_weight - 2.0).abs() < f64::EPSILON && frame.field.after.is_empty(), "{}", frame.original);
+        assert!(["pause", "space", "enter"].contains(&frame.trigger), "{}", frame.trigger);
+    }
+    // The Latin letter after Russian text is a kind of its own; `work` is refused.
+    let report = report.to_string();
+    for item in ["\"found:latin_in_russian\":2", "\"convert:latin_in_russian\":1", "\"keys_go_on:latin_in_russian\":1","\"found:ending\":1", "\"keys_go_on:ending\":1", "\"whole:ending\":1","\"refused:english\":1", "\"convert:russian\":1"] {
+        assert!(report.contains(item), "{item}: {report}");
+    }
+    let opening = |frame: &ActionRow| ["what", "црфе"].contains(&frame.original.as_str());
+    assert!(frames.iter().all(|frame| !frame.field.before.is_empty() || opening(frame)));
+    // Typed a second time first in an empty field: both frames of a word that had text before it and is converted too, and
+    // only those (`B` and `куды`, kept only, are not).
+    let alone = c::TailOptions { alone_per_kind: 10, ..options(10) };
+    let (with_alone, report) = c::tail_curriculum(tools, "train", &rows, &alone);
+    let empty: BTreeSet<(String, bool)> = with_alone.iter().filter(|frame| frame.field.before.is_empty() && !opening(frame)).map(|frame| (frame.original.clone(), frame.action == ContextAction::Convert)).collect();
+    let words: BTreeSet<(String, bool)> =
+        [("шва", false), ("idf", true), ("end", false), ("утв", true), ("Br", false), ("Ик", true)].iter().map(|(original, converted)| ((*original).to_owned(), *converted)).collect();
+    assert_eq!((with_alone.len(), empty), (frames.len() + 6, words));
+    assert!(report.to_string().contains("\"alone:russian\":1"), "{report}");
+    // One word of each kind at most, and the same words in a development split; nothing asked or nothing for this split.
+    assert_eq!(c::tail_curriculum(tools, "train", &rows, &options(1)).0.iter().filter(|frame| frame.action == ContextAction::Keep).count(), 4);
+    assert_eq!(c::tail_curriculum(tools, "train", &rows, &c::TailOptions { alone_per_kind: 0, ..alone }).0.len(), frames.len());
+    assert!(reported(&c::tail_curriculum(tools, "development", &rows, &options(10))) > 0);
+    assert_eq!(reported(&c::tail_curriculum(tools, "calibration", &rows, &options(10))), 0);
+    assert_eq!(reported(&c::tail_curriculum(tools, "train", &rows, &options(0))), 0);
+    // A recipe's part read as the options, and one that is not.
+    let recipe = with(recipe(), &[("tail_curriculum", json!({"words_per_kind": 10, "sample_weight": 1.0}))]);
+    assert_eq!(reported(&own_curriculum(tools, "tail", "train", &rows, &recipe).expect("frames")), frames.len());
+    let wrong = with(recipe, &[("tail_curriculum", json!({"words": 10}))]);
+    assert!(own_curriculum(tools, "tail", "train", &rows, &wrong).unwrap_err().contains("tail_curriculum"));
+}
+
+#[test]
+fn a_short_reply_at_a_space_or_at_enter_is_labelled_converted() {
+    let tools = &*TOOLS;
+    let frame = |original: &str, trigger: &'static str, action: ContextAction| ActionRow::new(format!("{original}:{trigger}"), original, 0, public_field("Telegram", "", ""), trigger, action, "test", "");
+    let rows = vec![
+        frame("jr", "space", ContextAction::Wait),
+        frame("tot", "enter", ContextAction::Suggest),
+        frame("jr", "space", ContextAction::Keep),
+        frame("jr", "space", ContextAction::Convert),
+        frame("jr", "pause", ContextAction::Wait),
+        frame("house", "space", ContextAction::Keep),
+    ];
+    let (labelled, report) = c::reply_labels(tools, rows);
+    assert_eq!(report.to_string(), r#"{"frames":6,"relabelled":3}"#);
+    let actions: Vec<ContextAction> = labelled.iter().map(|row| row.action).collect();
+    assert_eq!(actions, [ContextAction::Convert, ContextAction::Convert, ContextAction::Convert, ContextAction::Convert, ContextAction::Wait, ContextAction::Keep]);
+    // The reply head's epoch is chosen on frames labelled the same way.
+    let recipe = recipe();
+    if recipe.get("brief_curriculum").is_some() {
+        let (frames, report) = own_curriculum(tools, "reply", "development", &ROWS, &recipe).expect("frames");
+        assert!(frames.iter().all(|frame| frame.action == ContextAction::Convert) && report.get("relabelled").is_some(), "{report}");
+    }
 }

@@ -13,7 +13,7 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS, CYRLETTER_FEATURE_PREFIX,
-    DIGIT_DOT_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    DIGIT_DOT_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
@@ -673,6 +673,9 @@ pub struct ContextModel {
     /// Whether a token in capitals typed in Russian letters, one whose parts a hyphen or a slash joins and a clipped word are
     /// answered by their heads alone here: the head of the second has weights since v104 (`FittedHeads::own_classes`).
     pub own_classes: bool,
+    /// Whether a short reply typed in the English layout (`known_reply_question`) is answered by its head alone here, which has
+    /// weights since v105: a model fitted before answers it with the rest, as it was fitted to.
+    pub answers_replies: bool,
     /// Whether the variable head has weights here: a letter after a word of Cyrillic letters is its class.
     pub answers_variables: bool,
     /// Whether the letters-and-digits head has weights here: a token of letters and digits in both readings is its class.
@@ -708,6 +711,7 @@ impl ContextModel {
         );
         let compact_letter_head = weights.has_prefix("letter|bias:o:");
         let own_classes = weights.has_prefix(SERIAL_FEATURE_PREFIX);
+        let answers_replies = weights.has_prefix(REPLY_FEATURE_PREFIX);
         ContextModel {
             weights,
             version: version.to_string(),
@@ -716,6 +720,7 @@ impl ContextModel {
             answers_letters: flags.0,
             compact_letter_head,
             own_classes,
+            answers_replies,
             answers_variables: flags.1,
             answers_alnum: flags.2,
             answers_resume: flags.3,
@@ -908,17 +913,23 @@ impl ContextModel {
     }
 
     /// The answer of the whole model, and to a question of an own class that of its head (`leaning`). The head of clipped words
-    /// only takes a leaning to the other layout back: one it confirms stands as the rest of the model gave it.
+    /// only takes a leaning to the other layout back: one it confirms stands as the rest of the model gave it. The reply head
+    /// only converts: any other answer of its leaves the rest's.
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let asked = |own_classes| extract_action_features_for(item, &self.tables, self.heads(own_classes), |features| self.weighed(features));
         let shared = asked(OwnClasses::Shared)?;
         let answer = self.finish_prediction(&shared.0, shared.1);
-        let Some((class, lean)) = (if self.own_classes { self.leaning(item, &shared.0, &answer)? } else { None }) else { return Ok(answer) };
+        let leaning = if self.own_classes { self.leaning(item, &shared.0, &answer)? } else { None };
+        let Some((class, lean)) = leaning.filter(|&(class, _)| class != REPLY_FEATURE_PREFIX || self.answers_replies) else { return Ok(answer) };
         let (scores, supported) = asked(OwnClasses::Alone(Some(lean)))?;
         let own = self.finish_prediction(&scores, supported);
         Ok(match (class, own.action) {
             (CLIPPED_FEATURE_PREFIX, ContextAction::Convert) => answer,
             (CLIPPED_FEATURE_PREFIX, _) => ContextPrediction { doubted: true, ..own },
+            // The reply head only hastens a conversion. A suggestion of its at a space stayed for good: no pause asks a
+            // suggested word again, and the rest of the model waits on it, which a pause converts (`gr` for `пк` in
+            // experiment r1 of cycle v105, at p 0.959).
+            (REPLY_FEATURE_PREFIX, action) if action != ContextAction::Convert => answer,
             _ => own,
         })
     }
@@ -1016,7 +1027,7 @@ impl ContextModel {
 
 /// Whether the feature is of a head whose class may hold a reading with no letter the weights know.
 fn reads_no_letters(name: &str) -> bool {
-    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
+    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
 }
 
 fn integer(value: Option<&Value>) -> Option<i64> {
