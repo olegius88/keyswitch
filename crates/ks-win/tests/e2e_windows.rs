@@ -25,7 +25,7 @@ mod scenario {
     use std::time::{Duration, Instant};
 
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, HOTKEYS_TOGGLE};
+    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
     use ks_config::history::HistoryStore;
     use ks_config::learning::LearningStore;
     use ks_ui::constants::HINT_TYPING_SETTLE_SECONDS;
@@ -1250,7 +1250,8 @@ mod scenario {
         let _ = std::fs::remove_dir_all(&root);
         editor.empty();
         std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
-        configure(&root, &[("hotkeys.selection_layout", json!("Pause"))])?;
+        configure(&root, &[])?;
+        SettingsStore::new(Some(root.join("config/config.json"))).write(HOTKEYS_SELECTION_LAYOUT, "Pause".to_owned(), true).map_err(|error| format!("{error:?}"))?;
         let mut child = start(binary, &root)?;
         let outcome = (|| -> Result<(), String> {
             if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
@@ -1277,7 +1278,12 @@ mod scenario {
             editor.send(&[key(true, VK_HOME, true), key(false, VK_HOME, true), key(true, VK_SHIFT, false), key(true, VK_END, true), key(false, VK_END, true), key(false, VK_SHIFT, false)])?;
             editor.pump(PHASE_SETTLE);
             editor.virtual_key(VK_PAUSE)?;
-            editor.expect("hello", 0, LONG).map_err(|error| format!("the selection: {error}"))
+            // The new text is in the field before the window takes the layout the command switched to.
+            if editor.pump_until(LONG, |editor| editor.text() == "hello" && editor.group() == 0) {
+                Ok(())
+            } else {
+                Err(format!("the selection: the field holds {:?} with the layout {}", editor.text(), editor.group()))
+            }
         })();
         let _ = child.kill();
         let _ = child.wait();

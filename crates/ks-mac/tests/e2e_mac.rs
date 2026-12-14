@@ -26,7 +26,9 @@ mod scenario {
 
     use ks_backend::InputBackend;
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS, HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE, SNIPPETS_FILE_NAME};
+    use ks_config::constants::{
+        DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, ENABLED, GENERAL_HINTS, HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE, SNIPPETS_FILE_NAME,
+    };
     use ks_config::snippets::SnippetStore;
     use ks_mac::constants::{CF_STRING_ENCODING_UTF8, HINT_PANEL_GAP_POINTS};
     use ks_mac::hint_place::{CaretAnchor, Frame, caret_anchor};
@@ -1050,8 +1052,9 @@ mod scenario {
         let data = folder.join("data");
         seed_hints(&data, &format!(r#"{{"last_run_version": "{VERSION}"}}"#))?;
         let settings = SettingsStore::new(Some(folder.join("config/config.json")));
-        settings.set("detection.early_switch", json!(false), true).map_err(|error| format!("{error:?}"))?;
-        settings.write(GENERAL_HINTS, false, true).map_err(|error| format!("{error:?}"))?;
+        for key in [DETECTION_EARLY_SWITCH, GENERAL_HINTS] {
+            settings.write(key, false, true).map_err(|error| format!("{error:?}"))?;
+        }
         for hotkey in [HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT] {
             settings.write(hotkey, "Ctrl+Alt+K".to_owned(), true).map_err(|error| format!("{error:?}"))?;
         }
@@ -1077,7 +1080,7 @@ mod scenario {
             driver.chord('k', &[CONTROL, OPTION])?;
             let after = driver.wait_change(&before);
             let (kept, group) = (pasteboard() == SENTINEL, driver.group());
-            driver.check("one combination for both: the selection", after == "привет мир" && kept && group == 1, &format!("{before:?} became {after:?}, pasteboard kept: {kept}, group {group}"));
+            driver.check("one combination for both: the selection", (after.as_str(), kept, group) == ("привет мир", true, 1), &format!("{before:?} became {after:?}, pasteboard kept: {kept}, group {group}"));
             Ok(())
         })();
         let _ = child.kill();

@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex};
 
 use ks_backend::KeyEvent;
 use ks_backend::constants::{ALT_MASK, CONTROL_MASK, SHIFT_MASK};
-use ks_config::constants::{ENABLED, SELECTION_COMMAND_MAX_CHARACTERS};
+use ks_config::constants::{
+    DETECTION_CORRECT_ON_PAUSE, DETECTION_EARLY_SWITCH, DIAGNOSTICS_TECHNICAL_LOGGING, ENABLED, HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT,
+    SELECTION_COMMAND_MAX_CHARACTERS,
+};
 use ks_engine::constants::{DOUBLE_CONVERT_PRESS_WINDOW_SECONDS, MANUAL_RELEASE_TIMEOUT_SECONDS};
 use ks_engine::engine::Hotkey;
 use ks_replay::harness::{Bundle, KEYS, PAUSE_KEYCODE, Session};
-use serde_json::json;
 
 const CONTROL_KEYCODE: u32 = 37;
 const ALT_KEYCODE: u32 = 64;
@@ -52,14 +54,12 @@ fn key(session: &mut Session, name: &str, keycode: u32, pressed: bool, state: u3
 /// to `notices`.
 fn session(bundle: &mut Bundle, selection: &str, notices: &Arc<Mutex<Vec<String>>>) -> Session {
     let session = bundle.session("firefox", 0, Vec::new());
-    for (path, value) in [
-        ("detection.early_switch", json!(false)),
-        ("detection.correct_on_pause", json!(false)),
-        ("diagnostics.technical_logging", json!(true)),
-        ("hotkeys.convert_last", json!("Pause")),
-        ("hotkeys.selection_layout", json!(selection)),
-    ] {
-        session.core.settings.set(path, value, false).expect("in memory");
+    let settings = &session.core.settings;
+    for (key, on) in [(DETECTION_EARLY_SWITCH, false), (DETECTION_CORRECT_ON_PAUSE, false), (DIAGNOSTICS_TECHNICAL_LOGGING, true)] {
+        settings.write(key, on, false).expect("in memory");
+    }
+    for (key, hotkey) in [(HOTKEYS_CONVERT_LAST, "Pause"), (HOTKEYS_SELECTION_LAYOUT, selection)] {
+        settings.write(key, hotkey.to_owned(), false).expect("in memory");
     }
     session.core.shared.refresh_hook_settings();
     let sink = notices.clone();
@@ -176,7 +176,7 @@ fn a_combination_with_modifiers_converts_once_its_keys_are_up() {
     let notices: Arc<Mutex<Vec<String>>> = Arc::default();
     let chord = CONTROL_MASK | ALT_MASK;
     let mut field = session(&mut bundle, "Ctrl+Alt+K", &notices);
-    field.core.settings.set("hotkeys.convert_last", json!("Ctrl+Alt+K"), false).expect("in memory");
+    field.core.settings.write(HOTKEYS_CONVERT_LAST, "Ctrl+Alt+K".to_owned(), false).expect("in memory");
     field.core.shared.refresh_hook_settings();
     // The word typed is converted, as by the conversion hotkey.
     type_keys(&mut field, "ghbdtn");

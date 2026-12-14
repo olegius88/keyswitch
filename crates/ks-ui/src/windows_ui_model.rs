@@ -11,9 +11,10 @@ use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
     APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, DETECTION_BOTH_SHIFTS_TOGGLE,
     DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_REMEMBER_RETYPED, GENERAL_SNIPPETS, GENERAL_SOUND_FILE, HINTS_SETTING,
-    HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT,
+    HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
+use ks_config::settings_file::Key;
 use ks_config::history::HistoryEntry;
 use ks_config::learning::LearnedRule;
 use ks_config::logsetup::LogStatus;
@@ -980,6 +981,10 @@ pub fn is_hotkey_setting(path: &str) -> bool {
 /// convert. Two quick taps of the layout switch key choose the same way (`ks_engine`'s `schedule_conversion`).
 pub const SHARED_HOTKEYS: [&str; 2] = [HOTKEYS_CONVERT_LAST.path(), HOTKEYS_SELECTION_LAYOUT.path()];
 
+/// Every hotkey a settings window shows, the settings `hotkey_refusal` compares a new combination with.
+pub const HOTKEY_KEYS: [Key<String>; 6] =
+    [HOTKEYS_TOGGLE, HOTKEYS_CONVERT_LAST, HOTKEYS_UNDO, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_TRANSLITERATE];
+
 /// The title every settings window gives the hotkey at `path` (`HOTKEY_TITLES`, `SELECTION_HOTKEY_TITLES`); empty for a
 /// path that is no hotkey.
 #[must_use]
@@ -999,21 +1004,20 @@ pub fn hotkey_refusal(settings: &SettingsStore, path: &str, value: &str, key_exi
         return Some(hotkey_problem_text(path, &problem));
     }
     let value = value.trim();
-    let stored = |at: &str| settings.with_value(at, |stored| stored.and_then(Value::as_str).map(|stored| stored.trim().to_owned()));
-    if stored(path).as_deref() == Some(value) {
+    let stored = |key: Key<String>| settings.read(key).map(|held| held.trim().to_owned());
+    if HOTKEY_KEYS.into_iter().find(|key| key.path() == path).and_then(stored).as_deref() == Some(value) {
         return None;
     }
     let typed = Hotkey::new(value);
     let shared = |other: &str| SHARED_HOTKEYS.contains(&path) && SHARED_HOTKEYS.contains(&other);
-    let (_, title) = HOTKEY_TITLES
-        .iter()
-        .chain(&SELECTION_HOTKEY_TITLES)
-        .map(|(name, title)| (format!("{HOTKEY_SETTINGS_PREFIX}{name}"), *title))
-        .filter(|(other, _)| other != path && !shared(other))
-        .find(|(other, _)| stored(other).is_some_and(|held| typed.fires_with(&Hotkey::new(&held))))?;
+    let other = HOTKEY_KEYS
+        .into_iter()
+        .filter(|other| other.path() != path && !shared(other.path()))
+        .find(|other| stored(*other).is_some_and(|held| typed.fires_with(&Hotkey::new(&held))))?;
     Some(format!(
-        "«{value}» уже назначено команде «{title}»: одно сочетание выполняет одну команду. Одно на двоих можно задать только \
+        "«{value}» уже назначено команде «{}»: одно сочетание выполняет одну команду. Одно на двоих можно задать только \
          командам «{}» и «{}». Выберите другое сочетание или сначала смените его там",
+        hotkey_title(other.path()),
         hotkey_title(SHARED_HOTKEYS[0]),
         hotkey_title(SHARED_HOTKEYS[1])
     ))
@@ -1532,6 +1536,9 @@ mod tests {
             assert_eq!(hotkey_title(&spec.path), spec.title, "{}", spec.path);
         }
         assert_eq!((hotkey_title("convert_last"), hotkey_title("hotkeys.nothing")), ("", ""));
+        // A new combination is compared with every one of them.
+        let shown: Vec<String> = hotkey_settings().into_iter().filter(|spec| spec.kind == Text).map(|spec| spec.path).collect();
+        assert_eq!(shown, HOTKEY_KEYS.map(|key| key.path().to_owned()));
     }
 
     /// The hotkeys of `values` in a store of their own, the defaults of this system under them.
