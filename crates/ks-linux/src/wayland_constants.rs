@@ -166,6 +166,13 @@ pub const EVDEV_SHIFT_KEYS: [u32; 2] = [EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIF
 pub const EVDEV_CONTROL_KEYS: [u32; 2] = [EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL];
 pub const EVDEV_ALT_KEYS: [u32; 2] = [EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT];
 pub const EVDEV_SUPER_KEYS: [u32; 2] = [EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA];
+/// The modifiers an Enter may be pressed with and still be kept back (`InputBackend::kept_enter_modifiers`), each with
+/// the key `complete_action` types around the Enter where the modifier is up by then and the keys that hold it down: Ctrl
+/// and Shift. An Enter with Alt or Super goes on to the window as it is pressed.
+pub const KEPT_ENTER_CHORD_KEYS: [(u32, u32, [u32; 2]); 2] = [
+    (ks_backend::constants::CONTROL_MASK, EVDEV_KEY_LEFTCTRL, EVDEV_CONTROL_KEYS),
+    (ks_backend::constants::SHIFT_MASK, EVDEV_KEY_LEFTSHIFT, EVDEV_SHIFT_KEYS),
+];
 pub const EVDEV_MODIFIER_KEYS: [u32; 8] = [
     EVDEV_KEY_LEFTSHIFT,
     EVDEV_KEY_RIGHTSHIFT,

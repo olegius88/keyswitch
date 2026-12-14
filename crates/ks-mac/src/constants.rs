@@ -201,6 +201,14 @@ pub const MAC_SHIFT_KEYS: [u32; 2] = [MAC_VK_SHIFT, MAC_VK_RIGHT_SHIFT];
 pub const MAC_CONTROL_KEYS: [u32; 2] = [MAC_VK_CONTROL, MAC_VK_RIGHT_CONTROL];
 pub const MAC_ALT_KEYS: [u32; 2] = [MAC_VK_OPTION, MAC_VK_RIGHT_OPTION];
 pub const MAC_SUPER_KEYS: [u32; 2] = [MAC_VK_COMMAND, MAC_VK_RIGHT_COMMAND];
+/// The modifiers an Enter may be pressed with and still be kept back (`InputBackend::kept_enter_modifiers`), each with
+/// the key `complete_action` posts around the Enter where the modifier is up by then and the keys that hold it down:
+/// Control, Shift and Command. An Enter with Option goes on to the window as it is pressed.
+pub const KEPT_ENTER_CHORD_KEYS: [(u32, u32, [u32; 2]); 3] = [
+    (ks_backend::constants::CONTROL_MASK, MAC_VK_CONTROL, MAC_CONTROL_KEYS),
+    (ks_backend::constants::SHIFT_MASK, MAC_VK_SHIFT, MAC_SHIFT_KEYS),
+    (ks_backend::constants::SUPER_MASK, MAC_VK_COMMAND, MAC_SUPER_KEYS),
+];
 
 /// The flag bit that is set while a modifier key is down, by keycode, where the event carries a side-specific one.
 /// Caps Lock has none: its bit holds the lock, not the key (see `macos_backend::modifier_pressed`).

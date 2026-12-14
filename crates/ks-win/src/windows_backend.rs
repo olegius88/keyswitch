@@ -33,8 +33,7 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use ks_backend::constants::{
-    ALT_MASK, COMPLETED_ACTION_EVENT_COUNT, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK,
-    SUPER_MASK, UNICODE_PACKET_KEY_NAME,
+    ALT_MASK, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK, UNICODE_PACKET_KEY_NAME,
 };
 use ks_backend::selected_text::{SOURCE_CLIPBOARD, SOURCE_UIA};
 use ks_backend::{
@@ -50,7 +49,7 @@ use ks_text::russian_text::{SECONDS, quantity};
 use crate::constants::{
     ALT_KEYS, CF_UNICODETEXT, CHROMIUM_WINDOW_CLASS, CLIPBOARD_SNAPSHOT_MAX_BYTES, CONSOLE_WINDOW_CLASSES, CONTROL_KEYS, DWORD_MASK,
     ENGINE_HOLD_MAX_MS, HELD_KEY_RETRY_POLL_SECONDS, HELD_KEY_RETRY_SECONDS, HOOK_SILENCE_MS, KEY_IN_FLIGHT_POLL_SECONDS, KEY_IN_FLIGHT_WAIT_SECONDS,
-    KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LANG_ENGLISH, LANG_RUSSIAN,
+    KEPT_ENTER_CHORD_KEYS, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LANG_ENGLISH, LANG_RUSSIAN,
     LAYOUT_SWITCH_FAST_POLL_SECONDS, LAYOUT_SWITCH_FAST_POLL_WINDOW_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, LAYOUT_SWITCH_WINDOW_FALLBACK_SECONDS, LOWORD_MASK, MILLISECONDS_PER_SECOND, MINTTY_SYNC_CLASS_PREFIX, MINTTY_TABS_CLASS_PREFIX, MINTTY_WINDOW_CLASS, MODIFIER_KEYS, MODIFIER_RECHECK_GAP_MS, PUTTY_WINDOW_CLASSES, REMOTE_INPUT_APPLICATIONS,
     REMOTE_KEY_INTERVAL_MAX_MS, TRANSLATIONS_KEPT_MAX,
     KEYPAD_SLASH_KEY_NAME, KEYS_TYPED_BY_VIRTUAL_KEY, PRIMARY_LANGID_MASK, SCAN_CODE_LEFT_SHIFT, SCAN_CODE_RIGHT_SHIFT, SELECTION_ACCESSIBILITY_POLL_SECONDS, SELECTION_ACCESSIBILITY_WAIT_SECONDS, SELECTION_CLIPBOARD_POLL_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS,
@@ -591,6 +590,8 @@ struct HoldState {
     hold_pointer_epoch: u64,
     hold_window: i64,
     deferred_action: Option<NativeKeyEvent>,
+    /// The modifiers held as `deferred_action` was pressed (`KeyEvent::state`): it is delivered with them.
+    action_state: u32,
     /// When `deferred_action` was withheld, on the clock of `tick_count`.
     deferred_at: i64,
     action_prior_keys: KeySet,
@@ -900,6 +901,11 @@ impl InputBackend for WindowsBackend {
 
     fn types_again(&self, stroke: &KeyEvent) -> bool {
         stroke.keycode != 0
+    }
+
+    /// Ctrl and Shift (`KEPT_ENTER_CHORD_KEYS`): `complete_action` types the ones let go of since around the Enter.
+    fn kept_enter_modifiers(&self) -> u32 {
+        KEPT_ENTER_CHORD_KEYS.iter().fold(0, |modifiers, (modifier, _, _)| modifiers | modifier)
     }
 
     fn focused_window(&self) -> Option<FocusInfo> {
@@ -1455,24 +1461,22 @@ impl Inner {
 
     /// `complete_action` for a caller that holds `inject_lock`.
     fn complete_action_inner(&self, deliver: bool) -> Result<i32, WindowsBackendError> {
-        let (action, hold_pointer_epoch, hold_window) = {
+        let (action, state, hold_pointer_epoch, hold_window) = {
             let hold = lock(&self.hold);
-            (hold.deferred_action, hold.hold_pointer_epoch, hold.hold_window)
+            (hold.deferred_action, hold.action_state, hold.hold_pointer_epoch, hold.hold_window)
         };
         let Some(action) = action else {
             return Ok(0);
         };
+        let mut sent = 0;
         let delivered = if !deliver {
             Ok(())
         } else if self.input_place_changed(hold_pointer_epoch, hold_window) {
             Err(failed("Enter/Tab не передан: место ввода изменилось"))
         } else {
-            self.send_exact(&[true, false].map(|pressed| NativeInput {
-                virtual_key: action.virtual_key,
-                scan_code: action.scan_code,
-                extended: action.extended,
-                ..NativeInput::new(pressed)
-            }))
+            let inputs = self.action_inputs(action, state);
+            sent = inputs.len();
+            self.send_exact(&inputs)
         };
         {
             let mut hold = lock(&self.hold);
@@ -1482,7 +1486,30 @@ impl Inner {
         // In the Python this runs in a `finally`: its failure takes the place of the one above.
         self.release_input_inner()?;
         delivered?;
-        Ok(if deliver { COMPLETED_ACTION_EVENT_COUNT } else { 0 })
+        Ok(sent.to::<i32>())
+    }
+
+    /// The keys that deliver a withheld Enter or Tab as it was pressed. A modifier it was pressed with
+    /// (`KEPT_ENTER_CHORD_KEYS`) that is up for the system by now goes down before it and up after it: the engine corrects
+    /// the word only once every key has come up, Ctrl too, and without it Ctrl+Enter reached the window as Enter, which
+    /// breaks the line where Ctrl+Enter sends it. One still down by the hook's books is down for the window already: typed
+    /// again, its key-up would let it go under the user's finger.
+    fn action_inputs(&self, action: NativeKeyEvent, state: u32) -> Vec<NativeInput> {
+        let up: Vec<u32> = {
+            let hook = lock(&self.hook);
+            KEPT_ENTER_CHORD_KEYS
+                .iter()
+                .filter(|(modifier, _, keys)| state & modifier != 0 && !hook.pressed.intersects(keys))
+                .map(|(_, key, _)| *key)
+                .collect()
+        };
+        let action = [true, false].map(|pressed| NativeInput {
+            virtual_key: action.virtual_key,
+            scan_code: action.scan_code,
+            extended: action.extended,
+            ..NativeInput::new(pressed)
+        });
+        up.iter().map(|key| NativeInput::key(true, *key)).chain(action).chain(up.iter().rev().map(|key| NativeInput::key(false, *key))).collect()
     }
 
     /// Whether an Enter or Tab has been withheld for longer than the engine ever takes over one (`WITHHELD_ACTION_MAX_MS`).
@@ -1772,6 +1799,7 @@ impl Inner {
             let mut hold = lock(&self.hold);
             self.hold_input_in(&mut hold);
             hold.deferred_action = Some(native);
+            hold.action_state = event.state;
             hold.deferred_at = self.api.tick_count();
             hold.action_prior_keys = prior_keys;
             drop(hold);

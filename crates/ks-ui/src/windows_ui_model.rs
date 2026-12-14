@@ -381,7 +381,7 @@ pub fn trigger_settings() -> Vec<SettingSpec> {
         spec(
             "detection.correct_on_enter",
             "Перед Enter",
-            "Сначала исправить слово, затем передать Enter приложению один раз. Shift+Enter не перехватывается.",
+            "Сначала исправить слово, затем передать Enter приложению один раз, вместе с Ctrl, Shift или Cmd, если он нажат с ними. Alt+Enter не перехватывается.",
             Bool,
         ),
         spec(

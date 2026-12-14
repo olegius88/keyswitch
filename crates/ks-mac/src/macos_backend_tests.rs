@@ -5,6 +5,7 @@ use std::sync::Condvar;
 
 use super::*;
 use crate::macos_context::SelectionAfter;
+use ks_backend::constants::COMPLETED_ACTION_EVENT_COUNT;
 
 const ABC: &str = "com.apple.keylayout.ABC";
 const RUSSIAN: &str = "com.apple.keylayout.Russian";
@@ -512,6 +513,45 @@ fn a_withheld_enter_is_delivered_once_and_the_text_behind_it_follows() {
             NativeInput { replayed: true, ..NativeInput::new(true, KEY_Z) },
         ]
     );
+}
+
+/// Command+Enter sends where Enter breaks the line: a withheld Enter goes flagged with every modifier it was pressed with.
+/// One let go of by then is posted down before it and up after it, as a shortcut's Command is; one still held is down for
+/// the window already, and is not posted again, or its key-up would let it go under the user's finger.
+#[test]
+fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    assert_eq!(backend.kept_enter_modifiers(), CONTROL_MASK | SHIFT_MASK | SUPER_MASK);
+    let (listener, events) = collector();
+    backend.set_listener(Some(listener));
+    backend.set_key_filter(Some(Arc::new(|event: &KeyEvent| if event.keycode == MAC_VK_RETURN { KeyDisposition::Defer } else { KeyDisposition::Pass })));
+    for modifier in [MAC_VK_CONTROL, MAC_VK_SHIFT, MAC_VK_COMMAND] {
+        assert!(!backend.handle_native(native(true, modifier)));
+    }
+    assert!(backend.handle_native(native(true, MAC_VK_RETURN)));
+    assert!(events.lock().unwrap().last().is_some_and(|event| event.deferred && event.state == CONTROL_MASK | SHIFT_MASK | SUPER_MASK));
+    assert!(backend.handle_native(native(false, MAC_VK_RETURN)));
+    // Control and Command come up before the word is corrected, Shift stays down.
+    assert!(!backend.handle_native(native(false, MAC_VK_COMMAND)));
+    assert!(!backend.handle_native(native(false, MAC_VK_CONTROL)));
+    assert_eq!(backend.complete_action(true), Ok(COMPLETED_ACTION_EVENT_COUNT + 4));
+    let enter = |pressed| NativeInput { shift: true, command: true, control: true, ..NativeInput::new(pressed, MAC_VK_RETURN) };
+    assert_eq!(
+        api.posted(),
+        vec![
+            NativeInput::new(true, MAC_VK_CONTROL),
+            NativeInput::new(true, MAC_VK_COMMAND),
+            enter(true),
+            enter(false),
+            NativeInput::new(false, MAC_VK_COMMAND),
+            NativeInput::new(false, MAC_VK_CONTROL),
+        ]
+    );
+    // Not delivered, it posts nothing at all.
+    assert!(backend.handle_native(native(true, MAC_VK_RETURN)));
+    assert_eq!(backend.complete_action(false), Ok(0));
+    assert_eq!(api.posted().len(), 6);
 }
 
 #[test]

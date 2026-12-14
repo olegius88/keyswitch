@@ -479,6 +479,11 @@ pub const MODIFIER_KEYS: [u32; 11] = [
     VK_LMENU,
     VK_RMENU,
 ];
+/// The modifiers an Enter may be pressed with and still be kept back (`InputBackend::kept_enter_modifiers`), each with
+/// the key `complete_action` types around the Enter where the modifier is up by then and the keys that hold it down: Ctrl
+/// and Shift. An Enter with Alt or Win goes on to the window as it is pressed.
+pub const KEPT_ENTER_CHORD_KEYS: [(u32, u32, [u32; 3]); 2] =
+    [(ks_backend::constants::CONTROL_MASK, VK_CONTROL, CONTROL_KEYS), (ks_backend::constants::SHIFT_MASK, VK_SHIFT, SHIFT_KEYS)];
 /// Not the wheel: a scroll moves the view, not the caret. Reported as a click it discarded the word being typed and the
 /// words before it, 141 times a minute while a page was scrolled.
 pub const POINTER_INVALIDATING_MESSAGES: [u32; 4] = [WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, WM_XBUTTONDOWN];

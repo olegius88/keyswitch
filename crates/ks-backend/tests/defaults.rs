@@ -64,6 +64,8 @@ fn what_a_backend_answers_by_default() {
     let strokes = [KeyEvent::default()];
     assert_eq!(backend.inject_correction(Injection { strokes: &strokes, target_group: 0, boundary: None, source_group: None, late: &[], trailing: &[], kept_tail: 0, erased: None, mode: "boundary" }), Ok(0));
     assert!(backend.erases_any_length() && !backend.swallows_hotkeys() && !backend.supports_selection() && !backend.typed_key_by_key());
+    // An Enter pressed with a modifier is not kept back where the backend does not say it types the chord again.
+    assert_eq!(backend.kept_enter_modifiers(), 0);
     assert_eq!(backend.take_unseen_input(), Ok(None));
     assert!(backend.take_input_delay().is_none() && backend.take_hook_gap().is_none() && backend.input_anchor().is_none());
     assert!(!backend.restore_window(None) && !backend.keep_window_inactive(1) && !backend.system_takes_both_shifts());

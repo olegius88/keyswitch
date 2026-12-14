@@ -21,7 +21,7 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use ks_backend::constants::{
-    ALT_MASK, COMPLETED_ACTION_EVENT_COUNT, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK,
+    ALT_MASK, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK,
 };
 use ks_backend::{
     BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyDisposition, KeyEvent, KeyFilter, KeyListener, RefusalReason,
@@ -33,7 +33,7 @@ use ks_text::pystr;
 
 use crate::constants::{
     BYTES_PER_MEBIBYTE, CHROMIUM_CUSTOM_DATA_TYPE, CLIPBOARD_SNAPSHOT_MAX_BYTES, CYRILLIC_CODEPOINT_RANGE, EMPTY_SELECTION_MARK,
-    EVENT_SCROLL_WHEEL, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, FILE_URL_TYPE,
+    EVENT_SCROLL_WHEEL, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, FILE_URL_TYPE, KEPT_ENTER_CHORD_KEYS,
     KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS,
     LAYOUT_SWITCH_TIMEOUT_SECONDS, MAC_ALT_KEYS, MAC_CONTROL_KEYS, MAC_DEVICE_FLAGS_MASK, MAC_MODIFIER_DEVICE_FLAGS,
     MAC_MODIFIER_SHARED_FLAGS, MAC_SCRIPT_PROBE_KEYCODE, MAC_SHIFT_KEYS, MAC_SUPER_KEYS, MAC_VK_ANSI_C, MAC_VK_ANSI_V, MAC_VK_BACKSPACE,
@@ -175,12 +175,14 @@ pub struct NativeInput {
     pub shift: bool,
     /// The same for Command: the Cmd+V of a selection hotkey's paste.
     pub command: bool,
+    /// The same for Control: a withheld Control+Enter delivered after Control came up.
+    pub control: bool,
 }
 
 impl NativeInput {
     #[must_use]
     pub const fn new(pressed: bool, keycode: u32) -> Self {
-        NativeInput { pressed, keycode, replayed: false, shift: false, command: false }
+        NativeInput { pressed, keycode, replayed: false, shift: false, command: false, control: false }
     }
 }
 
@@ -424,6 +426,8 @@ struct HoldState {
     hold_pointer_epoch: u64,
     hold_window: i64,
     deferred_action: Option<NativeKeyEvent>,
+    /// The modifiers held as `deferred_action` was pressed (`KeyEvent::state`): it is delivered with them.
+    action_state: u32,
     action_prior_keys: Vec<u32>,
 }
 
@@ -624,6 +628,11 @@ impl InputBackend for MacBackend {
     /// Control+Option+Z as an invisible U+001A, and the undo deleted that in place of the word's last letter.
     fn swallows_hotkeys(&self) -> bool {
         true
+    }
+
+    /// Control, Shift and Command (`KEPT_ENTER_CHORD_KEYS`): `complete_action` posts the Enter flagged with them.
+    fn kept_enter_modifiers(&self) -> u32 {
+        KEPT_ENTER_CHORD_KEYS.iter().fold(0, |modifiers, (modifier, _, _)| modifiers | modifier)
     }
 
     fn supports_selection(&self) -> bool {
@@ -848,10 +857,15 @@ impl Inner {
 
     /// Deliver a withheld Enter/Tab once, before releasing subsequent input.
     fn complete_action(&self, deliver: bool) -> Result<i32, MacBackendError> {
-        let Some(action) = lock(&self.hold).deferred_action else {
+        let (action, state) = {
+            let hold = lock(&self.hold);
+            (hold.deferred_action, hold.action_state)
+        };
+        let Some(action) = action else {
             return Ok(0);
         };
         let mut outcome = Ok(());
+        let mut sent = 0;
         if deliver {
             let (epoch, window) = {
                 let hold = lock(&self.hold);
@@ -860,7 +874,9 @@ impl Inner {
             outcome = if self.pointer_epoch.load(Ordering::Acquire) != epoch || self.api.focused_window() != window {
                 Err(failed("Enter/Tab не передан: место ввода изменилось"))
             } else {
-                self.post_exact(&[NativeInput::new(true, action.keycode), NativeInput::new(false, action.keycode)])
+                let inputs = self.action_inputs(action, state);
+                sent = inputs.len();
+                self.post_exact(&inputs)
             };
         }
         {
@@ -871,7 +887,30 @@ impl Inner {
         let released = self.release_input();
         outcome?;
         released?;
-        Ok(if deliver { COMPLETED_ACTION_EVENT_COUNT } else { 0 })
+        Ok(sent.to::<i32>())
+    }
+
+    /// The events that deliver a withheld Enter or Tab as it was pressed, with the flags of the modifiers it was pressed
+    /// with (`KEPT_ENTER_CHORD_KEYS`). A modifier let go of by now is posted down before it and up after it, as the Command
+    /// of a shortcut is (`command_chord`): the engine corrects the word only once every key has come up, and without it
+    /// Command+Enter reached the window as Enter, which breaks the line where Command+Enter sends it. One still down by the
+    /// tap's books is down for the window already: posted again, its key-up would let it go under the user's finger.
+    fn action_inputs(&self, action: NativeKeyEvent, state: u32) -> Vec<NativeInput> {
+        let up: Vec<u32> = {
+            let tap = lock(&self.tap);
+            KEPT_ENTER_CHORD_KEYS
+                .iter()
+                .filter(|(modifier, _, keys)| state & modifier != 0 && !keys.iter().any(|key| tap.pressed.contains(key)))
+                .map(|(_, key, _)| *key)
+                .collect()
+        };
+        let action = [true, false].map(|pressed| NativeInput {
+            shift: state & SHIFT_MASK != 0,
+            command: state & SUPER_MASK != 0,
+            control: state & CONTROL_MASK != 0,
+            ..NativeInput::new(pressed, action.keycode)
+        });
+        up.iter().map(|key| NativeInput::new(true, *key)).chain(action).chain(up.iter().rev().map(|key| NativeInput::new(false, *key))).collect()
     }
 
     /// Answer the tap: true swallows the event, false lets it through.
@@ -969,6 +1008,7 @@ impl Inner {
             let pressed = lock(&self.tap).pressed.clone();
             let mut hold = lock(&self.hold);
             hold.deferred_action = Some(native);
+            hold.action_state = event.state;
             hold.action_prior_keys = pressed;
             event.deferred = true;
         }

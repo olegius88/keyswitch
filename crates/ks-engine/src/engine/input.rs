@@ -171,11 +171,7 @@ impl EngineCore {
         // switch read for this word no answer for the next letter: a word reopened by Backspace has its first key again, and
         // the field around it is read anew, as it was before the field was kept (`early_prefix_field`).
         if event.pressed
-            && (["BackSpace", "Delete", "Pointer"].contains(&event.key_name.as_str())
-                || is_navigation_key(&event.key_name)
-                || event.control()
-                || event.alt()
-                || event.super_key())
+            && (["BackSpace", "Delete", "Pointer"].contains(&event.key_name.as_str()) || is_navigation_key(&event.key_name) || is_shortcut(&event))
         {
             self.early_field = None;
         }
@@ -219,13 +215,16 @@ impl EngineCore {
             let layout_modifier = Self::is_layout_modifier_press(&event);
             if context_enabled {
                 let hotkey = layout_modifier || ["toggle", "convert_last", "undo"].iter().chain(SELECTION_HOTKEYS.iter()).any(|name| self.matches_hotkey(name, &event));
-                if !hotkey {
+                // An Enter the hook keeps back has not reached the window: the text before it stays for the word it ends,
+                // and the stream has nothing to note of it. Shown one pressed with Ctrl or Cmd, the stream took it for a
+                // shortcut and dropped that text.
+                if !hotkey && !event.deferred {
                     self.context_policy.stream.observe(&event);
                 }
             } else {
                 self.context_policy.stream.clear();
             }
-            if event.key_name == "BackSpace" || (!layout_modifier && (event.control() || event.alt() || event.super_key())) {
+            if event.key_name == "BackSpace" || (!layout_modifier && is_shortcut(&event)) {
                 self.cancel_context_wait(if event.key_name == "BackSpace" { "backspace" } else { "modifier_shortcut" });
             }
         }
@@ -317,7 +316,7 @@ impl EngineCore {
             self.schedule_selection_command(selection_hotkey);
             return Ok(());
         }
-        if event.control() || event.alt() || event.super_key() {
+        if is_shortcut(&event) {
             // A shortcut may paste, cut or move the caret: what stands before it is not known key by key.
             self.snippet_reset(false);
             self.clear_word(None, "modifier_shortcut");

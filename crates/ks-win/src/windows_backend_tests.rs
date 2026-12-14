@@ -7,6 +7,7 @@ use std::sync::{Condvar, mpsc};
 
 use super::*;
 use crate::constants::VK_LCONTROL as CTRL;
+use ks_backend::constants::COMPLETED_ACTION_EVENT_COUNT;
 
 const ENGLISH_HKL: i64 = 0x0000_0409;
 const RUSSIAN_HKL: i64 = 0x0000_0419;
@@ -2223,6 +2224,53 @@ fn keypad_enter_preserves_its_extended_flag() {
     let _ = subject.handle_native(NativeKeyEvent { extended: true, ..ENTER_DOWN });
     subject.complete_action(true).unwrap();
     assert!(api.sent()[0].iter().all(|item| item.extended && item.virtual_key == VK_RETURN));
+}
+
+/// Keeps back Enter whatever modifiers it is pressed with, as the engine keeps those the backend names
+/// (`kept_enter_modifiers`).
+fn deferring_chords(api: &Arc<FakeWindowsAPI>) -> WindowsBackend {
+    let subject = backend(api);
+    subject.set_key_filter(Some(Arc::new(|event: &KeyEvent| {
+        if event.keycode == SCAN_CODE_ENTER { KeyDisposition::Defer } else { KeyDisposition::Pass }
+    })));
+    subject
+}
+
+/// Ctrl+Enter sends where Enter breaks the line: a withheld one goes with the modifiers it was pressed with. One let go of
+/// by then is typed down before the Enter and up after it; one still held is down for the window already, and is not
+/// typed again, or its key-up would let it go under the user's finger.
+#[test]
+fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
+    let enter = |pressed| NativeInput { virtual_key: VK_RETURN, scan_code: SCAN_CODE_ENTER, ..NativeInput::new(pressed) };
+    let control = |pressed| NativeInput::key(pressed, VK_CONTROL);
+    let api = FakeWindowsAPI::plain();
+    let subject = deferring_chords(&api);
+    assert_eq!(subject.kept_enter_modifiers(), CONTROL_MASK | SHIFT_MASK);
+    let events = collected();
+    subject.set_listener(Some(collecting(&events)));
+    assert!(!subject.handle_native(native(true, CTRL, SCAN_CODE_LEFT_CONTROL, false, 1)));
+    assert!(subject.handle_native(ENTER_DOWN));
+    assert!(events.lock().unwrap().last().is_some_and(|event| event.deferred && event.state == CONTROL_MASK));
+    assert!(subject.handle_native(ENTER_UP));
+    // Ctrl comes up before the word is corrected: its key-up reaches the window at once.
+    assert!(!subject.handle_native(native(false, CTRL, SCAN_CODE_LEFT_CONTROL, false, 1)));
+    assert_eq!(subject.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT + 2);
+    assert_eq!(api.sent(), [vec![control(true), enter(true), enter(false), control(false)]]);
+
+    // Ctrl+Shift+Enter with Shift still held as the Enter goes: Ctrl alone is typed around it.
+    let api = FakeWindowsAPI::plain();
+    let subject = deferring_chords(&api);
+    assert!(!subject.handle_native(native(true, VK_SHIFT, SCAN_CODE_LEFT_SHIFT, false, 1)));
+    assert!(!subject.handle_native(native(true, CTRL, SCAN_CODE_LEFT_CONTROL, false, 1)));
+    assert!(subject.handle_native(ENTER_DOWN));
+    assert!(subject.handle_native(ENTER_UP));
+    assert!(!subject.handle_native(native(false, CTRL, SCAN_CODE_LEFT_CONTROL, false, 1)));
+    assert_eq!(subject.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT + 2);
+    assert_eq!(api.sent(), [vec![control(true), enter(true), enter(false), control(false)]]);
+    // Not delivered, it types nothing at all.
+    assert!(subject.handle_native(ENTER_DOWN));
+    assert_eq!(subject.complete_action(false).unwrap(), 0);
+    assert_eq!(api.sent().len(), 1);
 }
 
 #[test]
