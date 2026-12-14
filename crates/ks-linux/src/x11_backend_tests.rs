@@ -1764,6 +1764,46 @@ fn a_key_typed_while_the_clipboard_is_put_aside_leaves_the_abbreviation_as_typed
 }
 
 #[test]
+fn an_expansion_in_a_hold_lets_a_shift_left_down_go_first_and_erases_nothing_once_input_came_past_the_hold() {
+    // The user held Shift past a hold and let it go once the hold no longer looked after it: the XTEST device still has it
+    // down, and the Shift of the capital, a second press of it there, would go nowhere.
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    *lock(&backend.shared.hold_settle_watch) = Duration::ZERO;
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, SHIFT_L, false));
+    assert_eq!(backend.release_input(), Ok(1));
+    fake.with(|state| state.user(false, SHIFT_L, false));
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![SHIFT_L]);
+    window(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.inject_text_expansion(expansion(1, "A", None, &[], false)), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert!(lock(&backend.shared.hold).xtest_down.is_empty());
+    let capital = [(true, SHIFT_L), (true, A), (false, A), (false, SHIFT_L)];
+    assert_eq!(window(&fake)[2..], capital, "Backspace, then the capital with its Shift");
+    // Input that came past the hold (a key another program typed through XTest, a click) stands in the window: nothing is
+    // erased, the typed line as the pasted one, and the clipboard gets back what it held.
+    let typed = [(false, "a"), (true, "a\nb")];
+    for (paste, text) in typed {
+        let fake = Fake::new();
+        let (backend, server, said) = pasting(&fake, copied());
+        backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+        assert_eq!(backend.try_hold_input(), Ok(()));
+        backend.shared.user_input.fetch_add(1, Ordering::SeqCst);
+        fake.with(|state| state.calls.clear());
+        let refusal = backend.inject_text_expansion(expansion(1, text, None, &[], paste)).expect_err("input came past the hold");
+        assert_eq!(refusal, refused("Подстановка отменена, текст не тронут: пришёл ввод, который нельзя придержать"));
+        assert!(!fake.calls().iter().any(|call| matches!(call, Call::Fake(..))), "nothing erased: {:?}", fake.calls());
+        assert_eq!(backend.release_input(), Ok(0));
+        if paste {
+            said.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(clipboard_calls(&server).ends_with(&["stamp", "wait", "own 1000", "wait forever"].map(str::to_owned)), "given back");
+        }
+    }
+}
+
+#[test]
 fn a_clipboard_that_stops_answering_after_the_paste_is_only_logged() {
     let fake = Fake::new();
     let server = Server {
@@ -1792,7 +1832,7 @@ fn the_clipboard_text_is_read_through_its_own_connection() {
     assert_eq!(backend.read_clipboard_text(100), Err(refused("Буфер обмена не ответил вовремя")));
 }
 
-// ------------------------------------------------------------------------------------------------- the hold
+// ------------------------------------------------------------------------------------------------- input methods
 
 #[test]
 fn a_session_names_its_input_method_by_a_toolkit_module_or_by_xmodifiers() {
@@ -2380,6 +2420,20 @@ fn a_correction_stuck_inside_the_backend_has_the_keyboards_let_go_all_the_same()
     assert!(fake.calls().contains(&Call::Fake(true, A)), "the held key is typed");
     drop(inside);
     assert!(backend.release_input().expect_err("the correction is unsafe").to_string().contains("сторожем"));
+    // A correction that comes back while that watchdog is still letting go leaves the keyboards to it: the held keys are
+    // typed by one thread.
+    {
+        let mut hold = lock(&backend.shared.hold);
+        hold.guarded = true;
+        hold.grabbed = true;
+        hold.broken = true;
+    }
+    fake.with(|state| {
+        state.calls.clear();
+        state.held = VecDeque::from([vec![press(COMMA, false)]]);
+    });
+    assert!(backend.release_input().expect_err("the correction is unsafe").to_string().contains("сторожем"));
+    assert!(holding(&fake).is_empty(), "nothing typed, nothing let go: {:?}", fake.calls());
 }
 
 /// A desktop that answers on its `answers`-th question.
@@ -2479,6 +2533,18 @@ fn a_marker_comes_back_through_the_record_stream_or_is_not_waited_for_long() {
     let started = Instant::now();
     backend.shared.record_barrier(&*fake);
     assert!(started.elapsed() >= Duration::from_millis(RECORD_MARKER_WAIT_MS), "a marker that does not come back is waited for");
+    // A later marker came back first (another thread's barrier): the keys before this one are in, and it is not waited for,
+    // across the wrap of the numbers too.
+    for sent in [5, u32::MAX] {
+        {
+            let mut markers = lock(&backend.shared.markers);
+            markers.sent = sent;
+            markers.seen = sent.wrapping_add(3);
+        }
+        let started = Instant::now();
+        backend.shared.record_barrier(&*fake);
+        assert!(started.elapsed() < Duration::from_millis(RECORD_MARKER_WAIT_MS), "overtaken after {sent}");
+    }
     // The markers of the control connection are read from its requests; another client's are not.
     let shared = &backend.shared;
     let mut other = vec![1, 0];

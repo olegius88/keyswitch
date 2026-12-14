@@ -1059,6 +1059,18 @@ impl Shared {
         last.zip(known).is_some_and(|(last, known)| last.wrapping_sub(known).bits::<i32>() > 0)
     }
 
+    /// Whether an expansion may erase its abbreviation now; the caller holds `inject_lock`. It goes as a correction does: the
+    /// keys an earlier hold left down on the XTEST device are let go first (`settle_xtest`), or a Shift the user let go since
+    /// would drop the Shift of a capital of the text, and nothing is erased once input came past the hold (`hold_lost`) or a
+    /// key came after the newest one the expansion knows (`typed_after`).
+    fn may_erase(&self, api: &dyn X11Api, known: Option<u32>) -> Result<(), X11Error> {
+        self.settle_xtest(api)?;
+        if let Some(reason) = self.hold_lost() {
+            return Err(refused(format!("Подстановка отменена, текст не тронут: {reason}")));
+        }
+        if self.typed_after(known) { Err(refused(X11_KEYS_TYPED_MEANWHILE)) } else { Ok(()) }
+    }
+
     /// Whether corrections hold the physical keyboards: where they take long enough for the user to type into them, with an
     /// input method that paces the keys or a desktop that switches the layout. Elsewhere a correction is typed at once, and
     /// nothing is held.
@@ -1220,7 +1232,10 @@ impl Shared {
                 return Ok(0);
             }
             hold.guarded = false;
-            (hold.grabbed, hold.lingering)
+            // A watchdog that broke the hold lets the keyboards go itself. One that found the correction stuck does it without
+            // `inject_lock`, and may still be at it as the correction comes back: let go here too, the held keys would be typed
+            // by two threads at once.
+            (hold.grabbed && !hold.broken, hold.lingering)
         };
         let outcome = self.api().filter(|_| grabbed).map_or(Ok(0), |api| self.let_go(&*api));
         if lock(&self.hold).broken {
@@ -1229,8 +1244,9 @@ impl Shared {
         outcome.map(|typed| typed + lingering)
     }
 
-    /// Lets the keyboards go, for the end of a correction and for the watchdog alike; the caller holds `inject_lock`, so one
-    /// thread does it at a time. Keys the replay left down earlier and the keyboard has up are let go first; the held keys
+    /// Lets the keyboards go, for the end of a correction and for the watchdog alike; one thread does it at a time: every
+    /// caller holds `inject_lock` but the watchdog of a stuck correction, and `release_hold` leaves to it a hold it broke.
+    /// Keys the replay left down earlier and the keyboard has up are let go first; the held keys
     /// are typed again in rounds while the keyboards are still taken, the keys that came meanwhile in the next round; only
     /// then do they go. Let go first, a key the user let go at once had its release dropped by the server (it had no such key
     /// down), and the press typed after it repeated without end. The few keys that came between the last round and the
@@ -1368,8 +1384,10 @@ impl Shared {
         events
     }
 
-    /// Waits until the RECORD stream has brought back a marker sent now: every key the server took before it has reached the
-    /// listener. A stream that does not bring it within `RECORD_MARKER_WAIT_MS` is not waited for longer.
+    /// Waits until the RECORD stream has brought back a marker sent now, or one sent after it (by another thread: the watchdog
+    /// lets the keyboards go on its own): every key the server took before it has reached the listener. A stream that does not
+    /// bring it within `RECORD_MARKER_WAIT_MS` is not waited for longer. The numbers wrap, so a marker is as late as this one
+    /// by a difference that is not negative as a signed number.
     fn record_barrier(&self, api: &dyn X11Api) {
         if !self.running.load(Ordering::SeqCst) {
             return;
@@ -1382,8 +1400,8 @@ impl Shared {
         api.send_marker(marker);
         let markers = lock(&self.markers);
         let wait = Duration::from_millis(RECORD_MARKER_WAIT_MS);
-        let (markers, timeout) =
-            self.marker_seen.wait_timeout_while(markers, wait, |markers| markers.seen != marker).unwrap_or_else(PoisonError::into_inner);
+        let earlier = |markers: &mut Markers| markers.seen.wrapping_sub(marker).bits::<i32>() < 0;
+        let (markers, timeout) = self.marker_seen.wait_timeout_while(markers, wait, earlier).unwrap_or_else(PoisonError::into_inner);
         drop(markers);
         if timeout.timed_out() {
             logsetup::warning(LOGGER, &format!("XRecord не вернул метку за {RECORD_MARKER_WAIT_MS} мс"));
@@ -1623,9 +1641,7 @@ impl Shared {
     fn type_expansion(&self, api: &dyn X11Api, runs: &[(i32, Vec<(bool, u8)>)], around: &AroundText, original_group: i32) -> Result<i32, X11Error> {
         let typed: Vec<(bool, u8)> = runs.iter().flat_map(|(_, events)| events.iter().copied()).collect();
         let _inject_inner = lock(&self.inject_lock);
-        if self.typed_after(around.known) {
-            return Err(refused(X11_KEYS_TYPED_MEANWHILE));
-        }
+        self.may_erase(api, around.known)?;
         self.expect(&[&around.erase, &typed, &around.boundary]);
         api.grab_control(true);
         let mut group = original_group;
@@ -1662,7 +1678,7 @@ impl Shared {
     /// The clipboard gets back what it held once the window had the time to read the text
     /// (`TEXT_EXPANSION_PASTE_SETTLE_SECONDS`), unless another program took it meanwhile: what it holds then is the user's.
     /// One not given back is no failure of the text, which went in: the log says so. A key the user pressed while the
-    /// clipboard was put aside is in the window already: then nothing is erased (`typed_after`).
+    /// clipboard was put aside is in the window already: then nothing is erased (`may_erase`).
     fn paste_expansion(&self, api: &dyn X11Api, text: &str, boundary: Option<&KeyEvent>, around: &AroundText) -> Result<i32, X11Error> {
         let control_keycode = api.keycode_for_keysym(CONTROL_L_KEYSYM);
         let v_keycode = api.keycode_for_keysym(V_KEYSYM);
@@ -1678,9 +1694,9 @@ impl Shared {
         let shortcut = [(true, control_keycode), (true, v_keycode), (false, v_keycode), (false, control_keycode)];
         let _inject_inner = lock(&self.inject_lock);
         // Putting the clipboard aside may take a second, while its owner answers.
-        if self.typed_after(around.known) {
+        if let Err(error) = self.may_erase(api, around.known) {
             Self::give_back_clipboard(clipboard, saved, answer_time);
-            return Err(refused(X11_KEYS_TYPED_MEANWHILE));
+            return Err(error);
         }
         self.expect(&[&around.erase, &shortcut]);
         api.grab_control(true);
