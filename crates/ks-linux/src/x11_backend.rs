@@ -8,12 +8,19 @@
 //! Threads: the RECORD thread reads the data connection and calls the listener for every key of the system; the engine's
 //! worker injects corrections and holds `inject_lock` across a batch. The expected-key queue has its own small lock, taken
 //! by both and never across a call to the server.
+//!
+//! The hold: where a correction takes long enough for the user to type into it (an input method paces its keys, the desktop
+//! switches the layout), the physical keyboards are grabbed for its time (`XIGrabDevice`, which detaches them from the core
+//! keyboard): their keys come to this client, not to the window, and RECORD does not see them. XTest keys still reach the
+//! window. Once the correction has landed, the held keys are typed again through XTest and come back through RECORD as the
+//! user's own. A watchdog thread lets the keyboards go when the correction stops taking steps; the server lets them go when
+//! the program dies.
 
 use ks_cast::To as _;
 use std::io;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -22,18 +29,23 @@ use ks_backend::selected_text::{RefusalReason, SelectedText, SelectionError, Sel
 use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyEvent, KeyFilter, KeyListener, ScreenAnchor, TextExpansion};
 use ks_config::logsetup;
 use ks_config::selection_commands::{KeyChoice, caret_steps, typing_runs};
-use ks_engine::engine::MODIFIER_KEYS;
+use ks_engine::engine::{MODIFIER_KEYS, NAVIGATION_KEYS};
 use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{
-    BACKSPACE_KEYSYM, CINNAMON_DESKTOP_NAMES, CINNAMON_LAYOUTS_PER_KEYMAP, CINNAMON_XKB_SOURCE, CLIPBOARD_ANSWER_TIMEOUT_SECONDS, CONTROL_L_KEYSYM,
-    DESKTOP_GROUP_POLL_MS, DESKTOP_SWITCH_SETTLE_MS, DESKTOP_GROUP_WAIT_MS, INJECTION_SECONDS_PER_EVENT, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
+    BACKSPACE_KEY_NAME, BACKSPACE_KEYSYM, CINNAMON_DESKTOP_NAMES, CINNAMON_LAYOUTS_PER_KEYMAP, CINNAMON_XKB_SOURCE,
+    CLIPBOARD_ANSWER_TIMEOUT_SECONDS, CONTROL_L_KEYSYM, DESKTOP_ENGINE_SETTLE_MS, DESKTOP_GROUP_POLL_MS, DESKTOP_GROUP_WAIT_MS,
+    DESKTOP_SWITCH_SETTLE_MS, GNOME_DESKTOP_NAME, GNOME_FLASHBACK_DESKTOP_NAME, GNOME_LAYOUTS_PER_KEYMAP, HOLD_RELEASE_ROUNDS,
+    HOLD_SETTLE_POLL_MS, HOLD_SETTLE_WATCH_MS, HOLD_WATCHDOG_IDLE_MS, HOLD_WATCHDOG_RETRY_MS, HOLD_WATCHDOG_STUCK_MS,
+    INJECTION_SECONDS_PER_EVENT, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
     KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
-    MIN_INJECTION_DEADLINE_SECONDS, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES, TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS,
-    TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS, X11_KEY_PRESS, X11_KEY_RELEASE, X11_MAX_KEYCODE, X11_MIN_KEYCODE,
-    X11_KEYS_TYPED_MEANWHILE, X11_WHEEL_BUTTONS, XKB_GROUP_STATE_MASK, XKB_GROUP_STATE_SHIFT, XRECORD_EVENT_SIZE_BYTES, XRECORD_EVENT_TYPE_MASK, XRECORD_FROM_SERVER,
-    XRECORD_START_OF_DATA,
+    MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES,
+    TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
+    X11_KEY_PRESS, X11_KEY_RELEASE, X11_KEYS_TYPED_MEANWHILE, X11_MAX_KEYCODE, X11_MIN_KEYCODE, X11_NO_OPERATION_OPCODE,
+    X11_REQUEST_HEADER_BYTES, X11_REQUEST_UNIT_BYTES, X11_WHEEL_BUTTONS, XKB_GROUP_STATE_MASK, XKB_GROUP_STATE_SHIFT,
+    XMODIFIERS_INPUT_METHOD_PREFIX, XMODIFIERS_VARIABLE, XRECORD_EVENT_SIZE_BYTES, XRECORD_EVENT_TYPE_MASK, XRECORD_FROM_CLIENT,
+    XRECORD_FROM_SERVER, XRECORD_START_OF_DATA,
 };
 use crate::keysym_table::keysym_to_utf32;
 use crate::x11_clipboard::{SavedClipboard, SelectionConnector, X11Clipboard};
@@ -74,6 +86,15 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The lock when nobody holds it.
+fn try_lock<T>(mutex: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
+    match mutex.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
 /// `XkbStateRec`, the two fields the backend reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct XkbState {
@@ -87,7 +108,18 @@ pub struct XkbState {
 pub struct RecordChunk {
     pub category: u8,
     pub client_swapped: bool,
+    /// The resource id base of the client whose requests the reply carries.
+    pub client: u32,
     pub data: Vec<u8>,
+}
+
+/// A key a held keyboard sent (`X11Api::held_keys`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldKey {
+    pub pressed: bool,
+    pub keycode: u8,
+    /// An auto-repeat of a key held down.
+    pub repeat: bool,
 }
 
 /// What the backend asks of an X server: one control connection and one data connection, with the extensions it needs.
@@ -133,6 +165,24 @@ pub trait X11Api: Send + Sync {
     fn class_hint(&self, window: u32) -> Option<(String, String)>;
     fn set_input_focus(&self, window: u32);
     fn move_raise(&self, window: u32, x: i32, y: i32);
+    /// `XIGrabDevice` of every physical keyboard (each slave keyboard but an XTest one), on a connection of its own: their keys
+    /// come to this client, and XTest keys still reach the focused window. Says how many keyboards it took.
+    fn grab_keyboards(&self) -> Result<usize, String>;
+    /// The keys the grabbed keyboards sent so far, in order, after a round trip: a key the server took before the call is
+    /// among them.
+    fn held_keys(&self) -> Vec<HeldKey>;
+    /// `XIUngrabDevice` of the keyboards taken, and a round trip: a key after it goes to the windows again.
+    fn ungrab_keyboards(&self);
+    /// `NoOperation` on the control connection with `marker` after its header. The RECORD context reports it back after every
+    /// key the server handled before it.
+    fn send_marker(&self, marker: u32);
+    /// The resource id base of the control connection, by which the RECORD stream names the client of a request.
+    fn marker_client(&self) -> u32;
+    /// `XQueryKeymap`: the keys the core keyboard has down; None when the server does not answer.
+    fn keys_down(&self) -> Option<Vec<u8>>;
+    /// The keys the physical keyboards have down (`XQueryDeviceState` of each slave keyboard but an XTest one), grabbed or
+    /// not; None when the server does not answer.
+    fn physical_keys_down(&self) -> Option<Vec<u8>>;
 }
 
 /// A desktop that keeps the layout group itself: Cinnamon puts back at once any group another client locks, so the program
@@ -140,12 +190,69 @@ pub trait X11Api: Send + Sync {
 pub trait DesktopLayouts: Send + Sync {
     /// Asks the desktop for the group; false when it cannot (no such layout, no session bus).
     fn activate(&self, group: u8) -> bool;
+    /// Whether the desktop answers, its connection opened now (`activate` opens none: it runs while the keyboards are held);
+    /// `may_enable`: it may turn on first what it needs (an extension).
+    fn answers(&self, _may_enable: bool) -> bool {
+        true
+    }
+    /// How long keys wait after the server shows the group: the desktop goes on to switch the input method's engine, and keys
+    /// sent meanwhile were handled wrong (`DESKTOP_ENGINE_SETTLE_MS`, measured on Cinnamon).
+    fn engine_settle(&self) -> Duration {
+        Duration::from_millis(DESKTOP_ENGINE_SETTLE_MS)
+    }
+}
+
+/// Whether the session names an input method that takes keys after the X server (`PACED_INPUT_METHODS`): by a toolkit's
+/// module (`GTK_IM_MODULE=ibus`) or by `XMODIFIERS=@im=ibus`. `get` reads a variable of the environment.
+#[must_use]
+pub fn input_method_takes_keys(get: impl Fn(&str) -> Option<String>) -> bool {
+    let paced = |name: &str| PACED_INPUT_METHODS.contains(&name.trim().to_lowercase().as_str());
+    let by_module = INPUT_METHOD_MODULE_VARIABLES.iter().filter_map(|variable| get(variable)).any(|module| paced(&module));
+    let by_modifiers = get(XMODIFIERS_VARIABLE)
+        .and_then(|modifiers| modifiers.split_once(XMODIFIERS_INPUT_METHOD_PREFIX).map(|(_, rest)| paced(rest.split_whitespace().next().unwrap_or_default())))
+        .unwrap_or(false);
+    by_module || by_modifiers
+}
+
+/// Uses `layouts` for the backend once the desktop answers (`DesktopLayouts::answers`), on the calling thread: `eager` attempts
+/// that may turn on what the desktop needs, one every `eager_gap`, then one every `patient_gap` that may not (what the user
+/// turns on later is picked up, what the user turned off is left off). Ends with the backend.
+pub fn attach_when_answering(backend: &Weak<X11Backend>, layouts: Arc<dyn DesktopLayouts>, eager: usize, eager_gap: Duration, patient_gap: Duration) {
+    let mut attempt = 0;
+    loop {
+        let Some(live) = backend.upgrade() else { return };
+        let eagerly = attempt < eager;
+        if layouts.answers(eagerly) {
+            live.use_desktop_layouts(layouts);
+            return;
+        }
+        drop(live);
+        thread::sleep(if eagerly { eager_gap } else { patient_gap });
+        attempt += 1;
+    }
 }
 
 /// Whether `XDG_CURRENT_DESKTOP` names Cinnamon, alone or among others (`X-Cinnamon`).
 #[must_use]
 pub fn is_cinnamon_desktop(current_desktop: &str) -> bool {
     current_desktop.split(':').any(|name| CINNAMON_DESKTOP_NAMES.iter().any(|cinnamon| name.eq_ignore_ascii_case(cinnamon)))
+}
+
+/// Whether `XDG_CURRENT_DESKTOP` names a GNOME Shell session (`GNOME`, `ubuntu:GNOME`, `GNOME-Classic:GNOME`); GNOME
+/// Flashback runs without the Shell.
+#[must_use]
+pub fn is_gnome_shell_desktop(current_desktop: &str) -> bool {
+    let named = |wanted: &str| current_desktop.split(':').any(|name| name.eq_ignore_ascii_case(wanted));
+    named(GNOME_DESKTOP_NAME) && !named(GNOME_FLASHBACK_DESKTOP_NAME)
+}
+
+/// The index of the GNOME Shell input source to activate for an XKB group, given how many sources the Shell has. The Shell
+/// builds the keymap of its layouts in their order (`GNOME_LAYOUTS_PER_KEYMAP` to a keymap), so the n-th group is the n-th
+/// source while they all fit one keymap. A source of an IBus engine takes no group, and the Shell's state does not tell it
+/// from a layout: with one among them, the groups after it are asked under the wrong index.
+#[must_use]
+pub fn gnome_source_for_group(sources: usize, group: u8) -> Option<u32> {
+    (sources <= GNOME_LAYOUTS_PER_KEYMAP && usize::from(group) < sources).then_some(u32::from(group))
 }
 
 /// The index of the Cinnamon input source to activate for an XKB group, given each source's kind and index in order.
@@ -205,6 +312,42 @@ struct Expected {
     deadline: Instant,
 }
 
+/// The physical keyboards held through a correction (see the module's comment).
+#[derive(Default)]
+struct Hold {
+    /// A correction is under way in a session that holds the keyboards.
+    guarded: bool,
+    /// The physical keyboards are grabbed.
+    grabbed: bool,
+    /// Counted up at each grab: the watchdog of an earlier one finds another number and leaves.
+    generation: u64,
+    /// When the correction last took a step.
+    progress: Option<Instant>,
+    /// The watchdog let the keyboards go before the correction was done.
+    broken: bool,
+    /// `user_input` when the hold began: input counted after it came past the hold.
+    baseline: u64,
+    /// Keys the replay pressed through XTest and has not let go: the XTEST device has them down.
+    xtest_down: Vec<u8>,
+    /// Releases typed for keys typed after the word that the core keyboard still had down (`release_lingering`).
+    lingering: i32,
+}
+
+/// What the watchdog found: the hold ended, or the correction stalled outside the backend (the lock that keeps the others
+/// out comes with it), or stuck inside it.
+enum Stall<'a> {
+    Ended,
+    Free(MutexGuard<'a, ()>),
+    Stuck,
+}
+
+/// The markers sent through the RECORD stream and the last one it brought back.
+#[derive(Default)]
+struct Markers {
+    sent: u32,
+    seen: u32,
+}
+
 struct Shared {
     group_count: usize,
     connector: Connector,
@@ -223,13 +366,28 @@ struct Shared {
     xkb_version: Mutex<String>,
     selection_source: Mutex<Option<Box<dyn SelectionSource>>>,
     desktop: Mutex<Option<Arc<dyn DesktopLayouts>>>,
-    /// When the backend last sent keys.
+    /// When the backend last sent a key.
     last_keys: Mutex<Option<Instant>>,
     /// When the user last pressed a key, a modifier aside, or a mouse button, on the X server's clock (`decode_event`): an
     /// expansion checks it against the newest key it knows before it erases anything (`typed_after`).
     last_typed: Mutex<Option<u32>>,
     /// Opens a connection for the clipboard (`x11_clipboard`), one for each reading and each paste.
     clipboard: Mutex<Option<SelectionConnector>>,
+    /// The least time between two keys the backend sends: none without an input method (`pace_for_input_method`).
+    key_gap: Mutex<Duration>,
+    hold: Mutex<Hold>,
+    hold_changed: Condvar,
+    /// How long the hold waits for a step of the correction before the watchdog lets the keyboards go, and how long when the
+    /// correction is inside the backend.
+    hold_watchdog: Mutex<Duration>,
+    hold_watchdog_hard: Mutex<Duration>,
+    /// How long after a hold a key the replay left down is looked after (`settle_after`).
+    hold_settle_watch: Mutex<Duration>,
+    /// Presses the RECORD stream brought that were not the backend's own and can change the text or move the caret
+    /// (`edits`), and clicks; not the wheel.
+    user_input: AtomicU64,
+    markers: Mutex<Markers>,
+    marker_seen: Condvar,
 }
 
 /// Observe all core keyboard events and inject deterministic corrections.
@@ -266,6 +424,15 @@ impl X11Backend {
                 last_keys: Mutex::new(None),
                 last_typed: Mutex::new(None),
                 clipboard: Mutex::new(None),
+                key_gap: Mutex::new(Duration::ZERO),
+                hold: Mutex::new(Hold::default()),
+                hold_changed: Condvar::new(),
+                hold_watchdog: Mutex::new(Duration::from_millis(HOLD_WATCHDOG_IDLE_MS)),
+                hold_watchdog_hard: Mutex::new(Duration::from_millis(HOLD_WATCHDOG_STUCK_MS)),
+                hold_settle_watch: Mutex::new(Duration::from_millis(HOLD_SETTLE_WATCH_MS)),
+                user_input: AtomicU64::new(0),
+                markers: Mutex::new(Markers::default()),
+                marker_seen: Condvar::new(),
             }),
         }
     }
@@ -279,6 +446,15 @@ impl X11Backend {
     /// Without one the clipboard is not read, and a text that needs a paste is not put in.
     pub fn use_clipboard(&self, connector: SelectionConnector) {
         *lock(&self.shared.clipboard) = Some(connector);
+    }
+
+    /// Keys go one at a time, `INPUT_METHOD_KEY_GAP_MS` apart, when the session names an input method that takes them after
+    /// the server (`input_method_takes_keys`); `get` reads a variable of the environment.
+    pub fn pace_for_input_method(&self, get: impl Fn(&str) -> Option<String>) {
+        if input_method_takes_keys(get) {
+            *lock(&self.shared.key_gap) = Duration::from_millis(INPUT_METHOD_KEY_GAP_MS);
+            logsetup::info(LOGGER, &format!("Метод ввода сеанса принимает клавиши после X-сервера: замены набираются с паузой {INPUT_METHOD_KEY_GAP_MS} мс между клавишами"));
+        }
     }
 
     /// Opens the connections without starting the capture (the Python's `_open`), for a reader of accessibility that only
@@ -449,6 +625,10 @@ impl Shared {
             self.capture_ready.set();
             self.capture_start_finished.set();
         }
+        if chunk.category == XRECORD_FROM_CLIENT && chunk.client == api.marker_client() {
+            self.markers_seen(&chunk.data);
+            return;
+        }
         if chunk.category != XRECORD_FROM_SERVER || chunk.client_swapped || chunk.data.is_empty() {
             return;
         }
@@ -477,6 +657,7 @@ impl Shared {
             return Some(if wheel {
                 KeyEvent::wheel(timestamp)
             } else {
+                self.user_input.fetch_add(1, Ordering::SeqCst);
                 KeyEvent {
                     pressed: true,
                     keycode: 0,
@@ -493,6 +674,20 @@ impl Shared {
         if event_type != X11_KEY_PRESS && event_type != X11_KEY_RELEASE {
             return None;
         }
+        // A desktop that switches the layout freezes the keyboard until the input method has its engine (Cinnamon's and GNOME
+        // Shell's `holdKeyboard`), and a key that comes meanwhile is recorded as it is queued, with the group of the device that
+        // sent it: group 0, in 9 of 9 keys typed right after a switch to the Russian layout on Linux Mint 22.3, though the
+        // server showed group 1 already and the window took the key in it. The group of such a session is the server's own,
+        // as it is when the key is read here, a few milliseconds after it was recorded. A key typed before a switch and read
+        // after it gets the new group: that takes this thread falling behind by the whole switch, which the desktop makes tens
+        // of milliseconds after its hotkey (a D-Bus call and a new keymap), where the group of the event was wrong for every
+        // key of the first hundred milliseconds after any switch.
+        let mut state = state;
+        if self.desktop().is_some()
+            && let Some(current) = api.xkb_state()
+        {
+            state = (state & !(XKB_GROUP_STATE_MASK << XKB_GROUP_STATE_SHIFT)) | (u16::from(current.group) << XKB_GROUP_STATE_SHIFT);
+        }
         let pressed = event_type == X11_KEY_PRESS;
         let group = (state >> XKB_GROUP_STATE_SHIFT) & XKB_GROUP_STATE_MASK;
         let characters: Vec<String> =
@@ -507,6 +702,9 @@ impl Shared {
         let synthetic = self.consume_expected(pressed, keycode);
         if pressed && !synthetic && !MODIFIER_KEYS.contains(&key_name.as_str()) {
             *lock(&self.last_typed) = Some(time);
+        }
+        if pressed && !synthetic && Self::edits(&character, &key_name) {
+            self.user_input.fetch_add(1, Ordering::SeqCst);
         }
         // The window that has the keyboard as this key is read. The server gave the key to its window before it told of
         // it here, so the engine takes the key for one of this window, or leaves its word alone when another has come
@@ -526,6 +724,12 @@ impl Shared {
             window,
             ..KeyEvent::default()
         })
+    }
+
+    /// Whether a key can change the text of the field or where its caret is: a character (a space, Return and Tab among
+    /// them, Ctrl+V too), BackSpace, a key that moves the caret or deletes. Pause, a modifier or a function key does neither.
+    fn edits(character: &str, key_name: &str) -> bool {
+        !character.is_empty() || key_name == BACKSPACE_KEY_NAME || NAVIGATION_KEYS.contains(&key_name)
     }
 
     fn character_for_keycode(&self, api: &dyn X11Api, keycode: u8, group: usize, state: u16) -> String {
@@ -732,13 +936,19 @@ impl Shared {
     }
 
     fn fake(&self, api: &dyn X11Api, events: &[(bool, u8)]) -> Result<(), X11Error> {
-        if !events.is_empty() {
-            *lock(&self.last_keys) = Some(Instant::now());
-        }
+        let gap = *lock(&self.key_gap);
         for &(pressed, keycode) in events {
+            let sent = *lock(&self.last_keys);
+            if let Some(remaining) = sent.and_then(|sent| gap.checked_sub(sent.elapsed())).filter(|remaining| !remaining.is_zero()) {
+                // The key before reaches the server first, and the input method has it before this one comes.
+                api.sync();
+                thread::sleep(remaining);
+            }
             if !api.fake_key(pressed, keycode) {
                 return Err(failed(format!("XTest отклонил keycode {keycode}")));
             }
+            *lock(&self.last_keys) = Some(Instant::now());
+            self.step();
         }
         Ok(())
     }
@@ -751,15 +961,26 @@ impl Shared {
     fn lock_to(&self, api: &dyn X11Api, group: i32, message: &str) -> Result<(), X11Error> {
         let wanted = group.low::<u8>();
         if let Some(desktop) = self.desktop() {
+            // The group shown already is not asked for again: each switch holds the keys after it back.
+            if api.xkb_state().is_some_and(|state| state.group == wanted) {
+                return Ok(());
+            }
             // Cinnamon switches the IBus engine with the layout: keys sent just before were lost or came out in the next
             // layout (`ghbdtn,` became `ghbdtnб` and `,` on Linux Mint 22.3).
             let sent = *lock(&self.last_keys);
             if let Some(remaining) = sent.and_then(|sent| Duration::from_millis(DESKTOP_SWITCH_SETTLE_MS).checked_sub(sent.elapsed())) {
                 thread::sleep(remaining);
             }
-            if desktop.activate(wanted) && Self::group_shown(api, wanted) {
+            self.step();
+            let shown = desktop.activate(wanted) && Self::group_shown(api, wanted);
+            self.step();
+            if shown {
+                // And keys sent just after: the first BackSpace of a correction was lost (`cj` came out `cсо`).
+                thread::sleep(desktop.engine_settle());
+                self.rearm_expected();
                 return Ok(());
             }
+            self.rearm_expected();
         }
         if api.lock_group(wanted) { Ok(()) } else { Err(failed(format!("{message}{group}"))) }
     }
@@ -803,14 +1024,27 @@ impl Shared {
         }
     }
 
+    /// How long keys sent are waited for to come back.
+    fn expected_span(count: usize) -> Duration {
+        Duration::from_secs_f64(MIN_INJECTION_DEADLINE_SECONDS.max(count.to::<f64>() * INJECTION_SECONDS_PER_EVENT))
+    }
+
     fn expect(&self, sequences: &[&[(bool, u8)]]) {
         let total: usize = sequences.iter().map(|sequence| sequence.len()).sum();
         let mut expected = lock(&self.expected);
         for sequence in sequences {
             expected.queue.extend(sequence.iter().copied());
         }
-        expected.deadline =
-            Instant::now() + Duration::from_secs_f64(MIN_INJECTION_DEADLINE_SECONDS.max(total.to::<f64>() * INJECTION_SECONDS_PER_EVENT));
+        expected.deadline = Instant::now() + Self::expected_span(total);
+    }
+
+    /// The keys still expected are waited for again from now: a switch through the desktop takes its own time before they are
+    /// sent (two calls of up to `CINNAMON_DBUS_CALL_TIMEOUT_MS` and the waits around them), and past the deadline the
+    /// backend's own keys came back as the user's typing.
+    fn rearm_expected(&self) {
+        let mut expected = lock(&self.expected);
+        let deadline = Instant::now() + Self::expected_span(expected.queue.len());
+        expected.deadline = expected.deadline.max(deadline);
     }
 
     fn forget_expected(&self) {
@@ -823,6 +1057,356 @@ impl Shared {
     fn typed_after(&self, known: Option<u32>) -> bool {
         let last = *lock(&self.last_typed);
         last.zip(known).is_some_and(|(last, known)| last.wrapping_sub(known).bits::<i32>() > 0)
+    }
+
+    /// Whether corrections hold the physical keyboards: where they take long enough for the user to type into them, with an
+    /// input method that paces the keys or a desktop that switches the layout. Elsewhere a correction is typed at once, and
+    /// nothing is held.
+    fn needs_hold(&self) -> bool {
+        !lock(&self.key_gap).is_zero() || self.desktop().is_some()
+    }
+
+    /// Takes the physical keyboards for a correction (see the module's comment) and waits for the keys typed before to reach
+    /// the listener. Keyboards the server does not give (another client holds them, no XInput 2) stay with the windows: then
+    /// the correction does not erase text once input has come past it (`hold_lost`).
+    fn hold(self: &Arc<Self>) -> Result<(), X11Error> {
+        if !self.needs_hold() {
+            return Ok(());
+        }
+        let Some(api) = self.api() else { return Ok(()) };
+        let grabbed = match api.grab_keyboards() {
+            Ok(count) => count > 0,
+            Err(error) => {
+                logsetup::warning(LOGGER, &format!("Клавиатуры не придержаны на время замены: {error}"));
+                false
+            }
+        };
+        let generation = {
+            let mut hold = lock(&self.hold);
+            hold.guarded = true;
+            hold.grabbed = grabbed;
+            hold.broken = false;
+            hold.lingering = 0;
+            hold.progress = Some(Instant::now());
+            hold.generation += 1;
+            hold.generation
+        };
+        if grabbed {
+            let shared = self.clone();
+            let watchdog = thread::Builder::new().name("keyswitch-hold".to_owned()).spawn(move || shared.watch_hold(generation));
+            watchdog.map_err(|error| self.unwatched_hold(&*api, &error))?;
+        }
+        // A key the server took just before the grab is on its way to the listener: the engine collects it as typed after
+        // the word only once it is there.
+        self.record_barrier(&*api);
+        lock(&self.hold).baseline = self.user_input.load(Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// A hold no watchdog thread looks after is not kept: the keyboards go at once, with what they held, and the correction
+    /// fails.
+    fn unwatched_hold(&self, api: &dyn X11Api, error: &io::Error) -> X11Error {
+        let _inject_inner = lock(&self.inject_lock);
+        lock(&self.hold).guarded = false;
+        let lost = self.let_go(api).err().map_or_else(String::new, |replay| format!("; придержанные клавиши не набраны: {replay}"));
+        failed(format!("Не удалось запустить сторож удержания клавиатур: {error}{lost}"))
+    }
+
+    /// The correction under way took a step: the watchdog waits again.
+    fn step(&self) {
+        let mut hold = lock(&self.hold);
+        if hold.grabbed {
+            hold.progress = Some(Instant::now());
+        }
+    }
+
+    /// Waits until hold `generation` has taken no step for `idle` while no thread is inside the backend, and gives the lock
+    /// that keeps them out, with the hold marked broken. A correction thread inside the backend holds `inject_lock` and takes
+    /// a step when its typing or its wait for the desktop is done, each of them bounded: the watchdog acts on a correction
+    /// that stopped outside, never on one that types. A thread inside that takes no step for `hard` is stuck all the same,
+    /// in a wait nothing bounds: the keyboards go without the lock.
+    fn stalled(&self, generation: u64, idle: Duration, hard: Duration) -> Stall<'_> {
+        let mut hold = lock(&self.hold);
+        loop {
+            if !hold.grabbed || hold.generation != generation {
+                return Stall::Ended;
+            }
+            let quiet = hold.progress.map_or(idle, |progress| progress.elapsed());
+            let wait = match idle.checked_sub(quiet).filter(|left| !left.is_zero()) {
+                Some(left) => left,
+                None => match try_lock(&self.inject_lock) {
+                    Some(inject_inner) => {
+                        hold.broken = true;
+                        return Stall::Free(inject_inner);
+                    }
+                    None if quiet >= hard => {
+                        hold.broken = true;
+                        return Stall::Stuck;
+                    }
+                    None => Duration::from_millis(HOLD_WATCHDOG_RETRY_MS),
+                },
+            };
+            hold = self.hold_changed.wait_timeout(hold, wait).unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+
+    /// The watchdog of hold `generation`: lets the keyboards go when the correction takes no step for `hold_watchdog`, as the
+    /// end of a correction does (`let_go`), and then looks after the keys the replay left down (`settle_after`).
+    fn watch_hold(&self, generation: u64) {
+        let idle = *lock(&self.hold_watchdog);
+        let hard = *lock(&self.hold_watchdog_hard);
+        match self.stalled(generation, idle, hard) {
+            Stall::Ended => {}
+            Stall::Free(_inject_inner) => self.give_up(&format!("Замена не продвигалась {} мс", idle.as_millis())),
+            Stall::Stuck => self.give_up(&format!("Замена застряла внутри бэкенда на {} мс", hard.as_millis())),
+        }
+        self.settle_after(generation);
+    }
+
+    /// The watchdog lets the keyboards go, and says why.
+    fn give_up(&self, why: &str) {
+        logsetup::warning(LOGGER, &format!("{why}: клавиатуры отпущены сторожем"));
+        if let Some(api) = self.api()
+            && let Err(error) = self.let_go(&*api)
+        {
+            logsetup::warning(LOGGER, &format!("Придержанные клавиши не набраны: {error}"));
+        }
+    }
+
+    /// After hold `generation`, a key the replay pressed while the user still held it is let go on the XTEST device once the
+    /// keyboard has it up (`settle_xtest`), for `HOLD_SETTLE_WATCH_MS` at most: until then the server dropped a press of it
+    /// typed through XTest by another program (a Shift of Onboard, of xdotool, of a remote-control tool). The next hold and
+    /// the next correction take over from it.
+    fn settle_after(&self, generation: u64) {
+        let deadline = Instant::now() + *lock(&self.hold_settle_watch);
+        loop {
+            {
+                let hold = lock(&self.hold);
+                if hold.generation != generation || hold.xtest_down.is_empty() || Instant::now() >= deadline {
+                    return;
+                }
+            }
+            thread::sleep(Duration::from_millis(HOLD_SETTLE_POLL_MS));
+            if let (Some(_inject_inner), Some(api)) = (try_lock(&self.inject_lock), self.api())
+                && let Err(error) = self.settle_xtest(&*api)
+            {
+                logsetup::warning(LOGGER, &format!("Клавиши XTest после удержания не отпущены: {error}"));
+                return;
+            }
+        }
+    }
+
+    /// Why the correction must not erase text: the watchdog let the keyboards go, or input that edits came past the hold since
+    /// it began (a key the grab could not take, typed through XTest by another program or on a keyboard it did not take, or a
+    /// click, which may have moved the caret). Erased blindly, the text after the word would go instead of the word. A key
+    /// that edits nothing (a second Pause, a modifier) does not stop it.
+    fn hold_lost(&self) -> Option<&'static str> {
+        let hold = lock(&self.hold);
+        if !hold.guarded {
+            return None;
+        }
+        if hold.broken {
+            return Some("клавиатуры отпущены сторожем");
+        }
+        (self.user_input.load(Ordering::SeqCst) != hold.baseline).then_some("пришёл ввод, который нельзя придержать")
+    }
+
+    /// Ends the hold (`let_go`) and says how many events were typed for the user.
+    fn release_hold(&self) -> Result<i32, X11Error> {
+        let _inject_inner = lock(&self.inject_lock);
+        let (grabbed, lingering) = {
+            let mut hold = lock(&self.hold);
+            if !hold.guarded {
+                return Ok(0);
+            }
+            hold.guarded = false;
+            (hold.grabbed, hold.lingering)
+        };
+        let outcome = self.api().filter(|_| grabbed).map_or(Ok(0), |api| self.let_go(&*api));
+        if lock(&self.hold).broken {
+            return Err(failed("Клавиатуры отпущены сторожем до конца замены; проверьте текст в приложении"));
+        }
+        outcome.map(|typed| typed + lingering)
+    }
+
+    /// Lets the keyboards go, for the end of a correction and for the watchdog alike; the caller holds `inject_lock`, so one
+    /// thread does it at a time. Keys the replay left down earlier and the keyboard has up are let go first; the held keys
+    /// are typed again in rounds while the keyboards are still taken, the keys that came meanwhile in the next round; only
+    /// then do they go. Let go first, a key the user let go at once had its release dropped by the server (it had no such key
+    /// down), and the press typed after it repeated without end. The few keys that came between the last round and the
+    /// release are typed last, and a key the keyboard has up by then is let go on the XTEST device. Says how many events
+    /// reached the core keyboard, once the RECORD stream has brought them back.
+    fn let_go(&self, api: &dyn X11Api) -> Result<i32, X11Error> {
+        let mut outcome = self.settle_xtest(api);
+        for _ in 0..HOLD_RELEASE_ROUNDS {
+            if outcome.is_err() {
+                break;
+            }
+            let keys = api.held_keys();
+            if keys.is_empty() {
+                break;
+            }
+            outcome = outcome.and_then(|typed| self.replay(api, &keys).map(|count| typed + count));
+        }
+        // An injection failure must never leave the keyboards taken.
+        lock(&self.hold).grabbed = false;
+        self.hold_changed.notify_all();
+        api.ungrab_keyboards();
+        let outcome = outcome
+            .and_then(|typed| self.replay(api, &api.held_keys()).map(|count| typed + count))
+            .and_then(|typed| self.settle_xtest(api).map(|count| typed + count));
+        self.record_barrier(api);
+        outcome
+    }
+
+    /// Types held keys again through XTest, in order, and says how many events went. The core keyboard takes a press of a key
+    /// it has up and a release of a key it has down, and drops the rest (a press of a key held since before the hold, a
+    /// release that came already): those are left out, they would never come back through RECORD. A repeat goes as the server
+    /// sends one, a release and a press: two presses in a row give one (`T5` of the server probe), and a key held through
+    /// the hold typed once.
+    fn replay(&self, api: &dyn X11Api, keys: &[HeldKey]) -> Result<i32, X11Error> {
+        if keys.is_empty() {
+            return Ok(0);
+        }
+        let mut down = Self::core_down(api)?;
+        let mut events = Vec::new();
+        {
+            let mut hold = lock(&self.hold);
+            for key in keys {
+                let keycode = key.keycode;
+                let core = down.contains(&keycode);
+                if key.repeat {
+                    if core {
+                        events.push((false, keycode));
+                        events.push((true, keycode));
+                        hold.xtest_down.retain(|other| *other != keycode);
+                        hold.xtest_down.push(keycode);
+                    }
+                    continue;
+                }
+                if key.pressed == core {
+                    continue;
+                }
+                hold.xtest_down.retain(|other| *other != keycode);
+                if key.pressed {
+                    down.push(keycode);
+                    hold.xtest_down.push(keycode);
+                } else {
+                    down.retain(|other| *other != keycode);
+                }
+                events.push((key.pressed, keycode));
+            }
+        }
+        self.fake(api, &events)?;
+        Ok(events.len().to::<i32>())
+    }
+
+    /// The keys the core keyboard has down.
+    fn core_down(api: &dyn X11Api) -> Result<Vec<u8>, X11Error> {
+        api.keys_down().ok_or_else(|| failed("X-сервер не сообщил нажатые клавиши"))
+    }
+
+    /// Lets go through XTest each key the replay pressed that is not down both on a physical keyboard and on the core one: the
+    /// user let it go, or pressed it again into the next hold. The XTEST device still has it down and drops a later press of a
+    /// modifier through XTest (the Shift of a capital), and when the user let it go before the press was typed, the core
+    /// keyboard has it down and repeats it. Says how many of the releases reached the core keyboard: a release of a key it has
+    /// up reaches no window.
+    fn settle_xtest(&self, api: &dyn X11Api) -> Result<i32, X11Error> {
+        let pressed = lock(&self.hold).xtest_down.clone();
+        if pressed.is_empty() {
+            return Ok(0);
+        }
+        // Without the keyboards' own state nothing is let go: the next correction asks again.
+        let Some(physical) = api.physical_keys_down() else { return Ok(0) };
+        let core = Self::core_down(api)?;
+        let stale: Vec<u8> = pressed.into_iter().filter(|keycode| !physical.contains(keycode) || !core.contains(keycode)).collect();
+        lock(&self.hold).xtest_down.retain(|keycode| !stale.contains(keycode));
+        let releases: Vec<(bool, u8)> = stale.iter().map(|keycode| (false, *keycode)).collect();
+        self.fake(api, &releases)?;
+        Ok(stale.iter().filter(|keycode| core.contains(keycode)).count().to::<i32>())
+    }
+
+    /// Lets go through XTest each key typed after the word that the core keyboard still has down: the hold has its release,
+    /// or the user still holds it. The server drops a press of a key it has down, and typed again after the word the key came
+    /// out as nothing (`ghbdtn,` typed fast became `привт,` on GNOME 46). The release reaches the window and the listener as
+    /// the user's own; the one the hold has is then left out of the replay.
+    fn release_lingering(&self, api: &dyn X11Api, late: &[KeyEvent]) -> Result<Vec<u8>, X11Error> {
+        if late.is_empty() || !lock(&self.hold).guarded {
+            return Ok(Vec::new());
+        }
+        let down = Self::core_down(api)?;
+        let mut lingering: Vec<(bool, u8)> = Vec::new();
+        for keycode in late.iter().map(|stroke| stroke.keycode.low::<u8>()) {
+            if down.contains(&keycode) && !lingering.contains(&(false, keycode)) {
+                lingering.push((false, keycode));
+            }
+        }
+        self.fake(api, &lingering)?;
+        lock(&self.hold).lingering += lingering.len().to::<i32>();
+        Ok(lingering.into_iter().map(|(_, keycode)| keycode).collect())
+    }
+
+    /// The keys typed after the word, as they are typed again: a key let go first (`release_lingering`) that the user still
+    /// holds goes down without its last release, while the keyboards are held. Released, it stayed up on the core keyboard, and the keyboard's own repeats
+    /// of the key held on went nowhere: a key held through a correction typed one letter where it typed 30. The XTEST device
+    /// then has it down until the keyboard lets it go (`settle_xtest`).
+    fn keep_held(&self, api: &dyn X11Api, lingering: &[u8], late: &[(bool, u8)]) -> Vec<(bool, u8)> {
+        let mut events = late.to_vec();
+        // Without the grab no watchdog thread follows the key: let go on the keyboard before it is pressed again, it would stay
+        // down and repeat without end.
+        if lingering.is_empty() || !lock(&self.hold).grabbed {
+            return events;
+        }
+        let physical = api.physical_keys_down().unwrap_or_default();
+        for keycode in lingering.iter().copied().filter(|keycode| physical.contains(keycode)) {
+            let last = events.iter().rposition(|event| *event == (false, keycode)).expect("every key typed after the word is typed as a tap");
+            events.remove(last);
+            let mut hold = lock(&self.hold);
+            hold.xtest_down.retain(|other| *other != keycode);
+            hold.xtest_down.push(keycode);
+        }
+        events
+    }
+
+    /// Waits until the RECORD stream has brought back a marker sent now: every key the server took before it has reached the
+    /// listener. A stream that does not bring it within `RECORD_MARKER_WAIT_MS` is not waited for longer.
+    fn record_barrier(&self, api: &dyn X11Api) {
+        if !self.running.load(Ordering::SeqCst) {
+            return;
+        }
+        let marker = {
+            let mut markers = lock(&self.markers);
+            markers.sent = markers.sent.wrapping_add(1);
+            markers.sent
+        };
+        api.send_marker(marker);
+        let markers = lock(&self.markers);
+        let wait = Duration::from_millis(RECORD_MARKER_WAIT_MS);
+        let (markers, timeout) =
+            self.marker_seen.wait_timeout_while(markers, wait, |markers| markers.seen != marker).unwrap_or_else(PoisonError::into_inner);
+        drop(markers);
+        if timeout.timed_out() {
+            logsetup::warning(LOGGER, &format!("XRecord не вернул метку за {RECORD_MARKER_WAIT_MS} мс"));
+        }
+    }
+
+    /// The markers in requests of the control connection the RECORD stream brought: each a `NoOperation` with its number after
+    /// the header.
+    fn markers_seen(&self, data: &[u8]) {
+        let mut offset = 0;
+        let mut last = None;
+        while let Some(header) = data.get(offset..offset + X11_REQUEST_HEADER_BYTES) {
+            // The length counts the header too; a request is never shorter than it.
+            let length = usize::from(u16::from_ne_bytes([header[2], header[3]])).max(1) * X11_REQUEST_UNIT_BYTES;
+            if let (X11_NO_OPERATION_OPCODE, Some(&[first, second, third, fourth])) = (header[0], data.get(offset + X11_REQUEST_HEADER_BYTES..offset + length)) {
+                last = Some(u32::from_ne_bytes([first, second, third, fourth]));
+            }
+            offset += length;
+        }
+        if let Some(marker) = last {
+            lock(&self.markers).seen = marker;
+            self.marker_seen.notify_all();
+        }
     }
 
     fn inject_correction(&self, injection: Injection<'_>) -> Result<i32, X11Error> {
@@ -908,7 +1492,18 @@ impl Shared {
         self.expect(&[&sequence, target_boundary_sequence, source_boundary_sequence, &kept_sequence, kept_boundary_sequence]);
         api.grab_control(true);
         let outcome = (|| -> Result<(), X11Error> {
+            self.settle_xtest(&*api)?;
+            if let Some(reason) = self.hold_lost() {
+                return Err(failed(format!("Замена отменена, текст не тронут: {reason}")));
+            }
             self.lock_to(&*api, target_group, "Не удалось включить XKB-группу ")?;
+            if let Some(reason) = self.hold_lost() {
+                // The layout goes back as well: the held keys are typed again in the layout they were typed in.
+                let restored = self.lock_to(&*api, i32::from(keyboard_state.group), "Не удалось вернуть XKB-группу ");
+                let unrestored = restored.err().map_or_else(String::new, |error| format!("; {error}"));
+                return Err(failed(format!("Замена отменена, текст не тронут: {reason}{unrestored}")));
+            }
+            let lingering = self.release_lingering(&*api, late)?;
             self.fake(&*api, &sequence)?;
             self.fake(&*api, target_boundary_sequence)?;
             if !source_boundary_sequence.is_empty() {
@@ -921,7 +1516,7 @@ impl Shared {
                 self.fake(&*api, &kept_sequence)?;
                 self.fake(&*api, kept_boundary_sequence)?;
             }
-            self.fake(&*api, &late_sequence)?;
+            self.fake(&*api, &self.keep_held(&*api, &lingering, &late_sequence))?;
             api.sync();
             Ok(())
         })();
@@ -1163,9 +1758,17 @@ impl Shared {
 
     fn replace_selection(&self, selected: &SelectedText, replacement: &str, final_group: Option<i32>) -> Result<bool, SelectionError> {
         let Some(api) = self.api() else { return Err(failed("X11 backend не запущен").into()) };
-        let written = match lock(&self.selection_source).as_mut() {
-            Some(source) => source.write_selection(selected, replacement)?,
-            None => None,
+        let written = {
+            // The field writes the text itself while the keyboards are held: nothing must come past the hold first, and the
+            // watchdog must not type the held keys into the field meanwhile.
+            let _inject_inner = lock(&self.inject_lock);
+            if let Some(reason) = self.hold_lost() {
+                return Err(failed(format!("Замена выделения отменена: {reason}")).into());
+            }
+            match lock(&self.selection_source).as_mut() {
+                Some(source) => source.write_selection(selected, replacement)?,
+                None => None,
+            }
         };
         if let Some(written) = written {
             if let Some(group) = final_group {
@@ -1217,6 +1820,10 @@ impl Shared {
         self.expect(&[&typed, &reselect]);
         api.grab_control(true);
         let outcome = (|| -> Result<(), X11Error> {
+            self.settle_xtest(&*api)?;
+            if let Some(reason) = self.hold_lost() {
+                return Err(failed(format!("Замена выделения отменена: {reason}")));
+            }
             let last = (final_group.unwrap_or(original_group), reselect.clone());
             for (group, events) in runs.iter().chain(std::iter::once(&last)) {
                 self.lock_to(&*api, *group, "Не удалось включить XKB-группу ")?;
@@ -1250,11 +1857,19 @@ impl InputBackend for X11Backend {
         false
     }
 
-    /// Accepted for the shared contract; `XRecord` cannot withhold keys.
-    fn hold_input(&self) {}
+    /// Takes the physical keyboards for a correction where it needs them (see the module's comment): their keys wait, and
+    /// `release_input` types them again. A keyboard the server does not give is not an error: the correction then refuses to
+    /// erase text once input has come past it.
+    fn hold_input(&self) {
+        let _ = self.try_hold_input();
+    }
+
+    fn try_hold_input(&self) -> Result<(), BackendError> {
+        self.shared.hold()
+    }
 
     fn release_input(&self) -> Result<i32, BackendError> {
-        Ok(0)
+        self.shared.release_hold()
     }
 
     /// `XRecord` cannot defer actions; there is nothing to deliver here.
