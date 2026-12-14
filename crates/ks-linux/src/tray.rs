@@ -638,6 +638,8 @@ impl StatusNotifierItem {
         let server = self.connection.object_server();
         let _ = server.remove::<Menu, _>(MENU_PATH);
         let _ = server.remove::<Item, _>(OBJECT_PATH);
+        // The watcher thread retains a clone. Panels unregister the icon when its bus owner disappears.
+        let _ = self.connection.clone().close();
     }
 }
 
