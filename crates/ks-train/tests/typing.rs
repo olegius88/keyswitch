@@ -432,10 +432,31 @@ fn a_capture_of_the_letters_holds_them_stops_after_them_and_labels_them_by_their
 }
 
 #[test]
+fn a_capture_of_joined_numbers_of_capitals_or_of_clipped_words_holds_them_and_stops_after_them() {
+    // `С-300` and `ФСБ` as meant, asked at the space, on the pause after the token for those who stop there and, held,
+    // again beside the next word; a word of no such shape in the same message is no question of theirs.
+    use ks_context::context_model::AfterOrigin;
+    // A clipped word no word starts with: on a pause `шт` is the start of `штука` still being typed, and nothing is asked.
+    write_messages("joined.jsonl.gz", &["поставки С-300 идут сегодня", "работа в ФСБ идёт сегодня", "живу в пгт сейчас"]);
+    for (questions, token) in [("serial", "С-300"), ("upperru", "ФСБ"), ("clipped", "пгт")] {
+        let asked = |pause_share: f64| -> BTreeSet<(String, bool)> {
+            let treatment = Treatment { hold_share: 1.0, pause_share, questions: Some(questions), ..Treatment::default() };
+            let rows = captured_with(&format!("capture-{questions}-{pause_share}"), "joined.jsonl.gz", &["correct"], treatment);
+            assert!(rows.iter().all(|(item, _)| item.original == token), "{:?}", rows.iter().map(|(item, _)| &item.original).collect::<Vec<_>>());
+            rows.into_iter().map(|(item, _)| (item.trigger, item.after_origin == AfterOrigin::None)).collect()
+        };
+        let (typed, paused) = (asked(0.0), asked(1.0));
+        assert!(typed.contains(&("space".to_owned(), true)) && typed.contains(&("space".to_owned(), false)), "{questions}: {typed:?}");
+        assert!(typed.iter().all(|row| !matches!(row.0.as_str(), "pause")), "{questions}: {typed:?}");
+        assert!(paused.contains(&("pause".to_owned(), true)), "{questions}: {paused:?}");
+    }
+}
+
+#[test]
 fn a_capture_keeps_the_questions_a_recipe_names_and_verifies_against_its_files() {
     let bench = &*BENCH;
     let folder = scratch("capture");
-    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter")];
+    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru")];
     let path = manifest(&folder, 2, &classes);
     let results = capture(&bench.resources, &path, &bench.folder, &bench.model, None, false, 2).expect("captured");
     assert_eq!(results.as_object().expect("a table").len(), classes.len());

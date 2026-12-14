@@ -9,7 +9,7 @@ use ks_backend::constants::SHIFT_MASK;
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_config::config::SettingsStore;
 use ks_config::history::HistoryStore;
-use ks_context::constants::{UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
+use ks_context::constants::{SHORT_HEAD_LETTERS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
 use ks_context::context_action_features as features;
 use ks_context::context_model::{AfterOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, BeforeOrigin};
 use ks_context::input_context::InputContext;
@@ -372,8 +372,7 @@ fn keys_for(token: &str, group: i64, inverse: &HashMap<String, String>) -> Optio
 /// A job: (index, text, mode, choice, the text above it, whether Return sends the message after its last word, whether
 /// the first question about each token of the letters-and-digits head's class is answered `wait` while it is captured,
 /// whether the person stops typing after each token of letters and digits, before what ends it, whether the signs after a
-/// Latin token typed in the Russian layout are typed on that layout's own keys, whether the two before it are about words of
-/// one letter instead of tokens of letters and digits).
+/// Latin token typed in the Russian layout are typed on that layout's own keys, the tokens the two before it are about).
 #[derive(Clone)]
 pub struct Job {
     pub index: usize,
@@ -385,11 +384,66 @@ pub struct Job {
     pub hold: bool,
     pub pause: bool,
     pub russian_signs: bool,
-    pub letters: bool,
+    pub tokens: Tokens,
 }
 
-/// The class of questions a capture recipe holds and pauses at in place of the tokens of letters and digits.
+/// The classes of questions a capture recipe holds and pauses at in place of the tokens of letters and digits.
 const LETTER_QUESTIONS: &str = "letter";
+const SERIAL_QUESTIONS: &str = "serial";
+const UPPER_RUSSIAN_QUESTIONS: &str = "upperru";
+const CLIPPED_QUESTIONS: &str = "clipped";
+
+/// The tokens a job's person stops after (`Job::pause`) and whose first questions wait (`Job::hold`).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum Tokens {
+    #[default]
+    LettersAndDigits,
+    /// A word of one letter.
+    Letter,
+    /// A name with a hyphen before its number, or words with a slash between them.
+    Serial,
+    /// A token in capitals.
+    Capitals,
+    /// A word of two or three letters, not all capitals.
+    Clipped,
+}
+
+impl Tokens {
+    /// Those of a recipe that captures the questions of one class.
+    fn of(questions: Option<&str>) -> Self {
+        match questions {
+            Some(LETTER_QUESTIONS) => Tokens::Letter,
+            Some(SERIAL_QUESTIONS) => Tokens::Serial,
+            Some(UPPER_RUSSIAN_QUESTIONS) => Tokens::Capitals,
+            Some(CLIPPED_QUESTIONS) => Tokens::Clipped,
+            _ => Tokens::LettersAndDigits,
+        }
+    }
+
+    /// Whether a token without the signs around it is one of them.
+    fn named(self, token: &str) -> bool {
+        match self {
+            Tokens::LettersAndDigits => features::letters_and_digits(token),
+            Tokens::Letter => token.chars().count() == 1 && pystr::isalpha(token),
+            Tokens::Serial => features::serial_token(token),
+            Tokens::Capitals => (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&token.chars().count()) && pystr::isalpha(token) && pystr::isupper(token),
+            Tokens::Clipped => SHORT_HEAD_LETTERS.contains(&token.chars().count()) && pystr::isalpha(token) && !pystr::isupper(token),
+        }
+    }
+
+    /// Whether the engine asks about one of them.
+    fn asked(self, item: &ContextEvidence, tables: &ks_context::context_model::TermTables) -> bool {
+        let (original, alternative, before) = (&item.original, &item.alternative, &item.field.before);
+        let letters_and_digits = |letters: &str| letters_and_digits_question(letters, original, alternative, before, tables).unwrap_or(false);
+        match self {
+            Tokens::LettersAndDigits => letters_and_digits("numbered") || letters_and_digits("alnum"),
+            Tokens::Letter => features::letter_question(original, alternative, before),
+            Tokens::Serial => features::serial_question(original, before),
+            Tokens::Capitals => features::upper_russian_question(original, alternative, before, tables).unwrap_or(false),
+            Tokens::Clipped => features::clipped_question(original, alternative, before, tables).unwrap_or(false),
+        }
+    }
+}
 /// The letters of the Russian layout whose keys type signs in the English one: after a word of one letter they are the sign
 /// behind it (`yб` is `y,` typed in the other layout).
 pub(crate) const RUSSIAN_SIGN_LETTERS: &str = "хъжэбюё";
@@ -406,10 +460,9 @@ struct Spy {
     typed: Vec<(String, i64, i64)>,
     rows: Vec<Value>,
     edit: bool,
-    /// The first question about a token of the letters-and-digits head's class is answered `wait` (`Job::hold`), or about a
-    /// word of one letter (`Job::letters`).
+    /// The first question about each of the job's tokens is answered `wait` (`Job::hold`, `Job::tokens`).
     hold: bool,
-    letters: bool,
+    tokens: Tokens,
     fields: Vec<&'static str>,
 }
 
@@ -511,12 +564,9 @@ fn policy_of(resources: &Arc<Resources>, shared: &ks_context::context_policy::Sh
                 let row = captured_row(item, if converted { "convert" } else { "keep" }, &state.fields);
                 state.rows.push(row);
             }
-            // Held, a first question of either class of letters and digits waits, and the engine asks again once the next word
-            // is typed.
+            // Held, a first question about one of the job's tokens waits, and the engine asks again once the next word is typed.
             let first = item.after_origin == AfterOrigin::None && !item.revisit;
-            let asked = |letters: &str| letters_and_digits_question(letters, &item.original, &item.alternative, &item.field.before, &inner.tables).unwrap_or(false);
-            let held = if state.letters { features::letter_question(&item.original, &item.alternative, &item.field.before) } else { asked("numbered") || asked("alnum") };
-            if state.hold && first && held {
+            if state.hold && first && state.tokens.asked(item, &inner.tables) {
                 return ContextPrediction { action: ContextAction::Wait, ..result };
             }
             result
@@ -714,7 +764,7 @@ impl Typist {
         for (place, (token, intended, selected, slipped)) in steps.into_iter().enumerate() {
             let sends = job.enter && place + 1 == last;
             let named = token.trim_matches(|c: char| !c.is_alphanumeric());
-            let rests = job.pause && if job.letters { named.chars().count() == 1 && pystr::isalpha(named) } else { features::letters_and_digits(named) };
+            let rests = job.pause && job.tokens.named(named);
             if let Some(selected) = selected.filter(|value| i64::from(session.backend.group()) != *value) {
                 session.backend.set_group(selected.to::<i32>());
                 if !slipped {
@@ -801,7 +851,7 @@ impl Typist {
             state.rows.clear();
             state.edit = job.mode == EDIT_MODE;
             state.hold = job.hold;
-            state.letters = job.letters;
+            state.tokens = job.tokens;
         }
         let typed = if job.mode == EDIT_MODE { self.edit_message(job) } else { self.type_message(job) }.expect("an engine to type the message with");
         let mut state = self.spy.lock().unwrap_or_else(PoisonError::into_inner);
@@ -965,8 +1015,8 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
     // token on the pause, before any key says what ends it. Without such messages every question captured was asked at a
     // space, a sign or Return, and the head answered a question asked on a pause by nothing it was taught.
     let pause_share = recipe.float_or("pause_share", 0.0);
-    // Both are about words of one letter in a capture of the single-letter head's questions.
-    let letters = text_of(recipe, "questions") == Some(LETTER_QUESTIONS);
+    // Both are about other tokens in a capture of the questions of a head that answers others.
+    let tokens = Tokens::of(text_of(recipe, "questions"));
     // The share of messages holding a Latin token of letters and digits with a sign after it that are typed a second time, by
     // a person who writes Russian and looks for the comma where the Russian layout has it (`256пи,`): only the name comes from
     // keys pressed for the other layout. Without them every sign was typed with the keys of the English layout (`256пиб`), a
@@ -1017,7 +1067,7 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
         let choice = draw(&format!("{seed}:choice:{text}"));
         let typed = if drawn("small", message, small_share) { pystr::lower(text) } else { text.to_owned() };
         for mode in &modes {
-            jobs.push(Job { index, text: typed.clone(), mode: mode.clone(), choice, prefix: prefix.clone(), enter, hold, pause, russian_signs, letters });
+            jobs.push(Job { index, text: typed.clone(), mode: mode.clone(), choice, prefix: prefix.clone(), enter, hold, pause, russian_signs, tokens });
         }
     }
     Ok(jobs)
@@ -1149,7 +1199,10 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         "dash" => features::dash_question(original, alternative, trigger),
         "digitdot" => features::digit_dot_question(original, alternative, trigger),
         "quote" => features::quote_question(original, alternative, trigger),
+        SERIAL_QUESTIONS => features::serial_question(original, before),
         "upper" => features::upper_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
+        UPPER_RUSSIAN_QUESTIONS => features::upper_russian_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
+        CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         _ => return Err(format!("no class of questions {name}")),
     })
 }
@@ -1326,7 +1379,7 @@ fn typed_rows(bench: &Bench, model: &Path, texts: &[String], workers: usize) -> 
     for (index, text) in texts.iter().enumerate() {
         let choice = draw(&format!("{DEVCHAT_SEED}:choice:{text}"));
         for mode in TYPING_MODES {
-            jobs.push(Job { index, text: text.clone(), mode: mode.to_owned(), choice, prefix: String::new(), enter: false, hold: false, pause: false, russian_signs: false, letters: false });
+            jobs.push(Job { index, text: text.clone(), mode: mode.to_owned(), choice, prefix: String::new(), enter: false, hold: false, pause: false, russian_signs: false, tokens: Tokens::default() });
         }
     }
     let make = |worker: usize| bench.typist(model, worker, Vec::new(), false);
@@ -1905,7 +1958,7 @@ mod tests {
         let root = repository();
         let bench = Bench::new(&root.join("resources")).expect("a bench");
         let mut typist = bench.typist(&root.join("resources/models/context_policy_v1.json"), 7, Vec::new(), false).expect("a typist");
-        let job = |text: &str, mode: &str| Job { index: 0, text: text.to_owned(), mode: mode.to_owned(), choice: 0, prefix: String::new(), enter: false, hold: false, pause: false, russian_signs: false, letters: false };
+        let job = |text: &str, mode: &str| Job { index: 0, text: text.to_owned(), mode: mode.to_owned(), choice: 0, prefix: String::new(), enter: false, hold: false, pause: false, russian_signs: false, tokens: Tokens::default() };
         // No word to cut letters out of, and letters no key of the Russian layout types: nothing is edited.
         assert_eq!(typist.evaluate(&job("да нет", EDIT_MODE)), Ok(None));
         assert_eq!(typist.evaluate(&job("кіііііі", EDIT_MODE)), Ok(None));

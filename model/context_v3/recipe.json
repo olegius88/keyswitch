@@ -182,8 +182,8 @@
     "scope": "TRAIN only: the word decided at its own boundary (after_origin none). Russian abbreviations the term table counts in Russian technical text at least minimum_abbreviation_count times and abbreviation_dominance times as often as their Latin keys (`тз`, not `зк`), no lexicon word, typed as intended after the left context of a Russian row, keep; Latin terms counted at least minimum_term_count times whose Cyrillic reading is nothing, typed in the Russian layout in the same place, convert; three frames for every such term and abbreviation (the budgets cover both classes whole: a candidate that framed 800 of the 1752 terms and all 802 abbreviations kept `тз` but missed `тзь` for `npm`), the boundaries of the capital citations. Motivation: the corpus v27 candidate converted `тз` to `np` (p=0.993), `2фа`, `кз` and `ви` in the owner's typing while the token's count pulled the other way without a frame to learn from (tools/train_context_action_model.counted_token_curriculum). Not used while a frozen base is named: its frames moved the shared frequency features, and the `ша` before `hello` stayed `ша` (corpus v27 and v28 candidates)."
   },
   "frozen_base": {
-    "artifact": "model/context_v3/frozen-base-b38551fb6a1a-v103.json",
-    "sha256": "2808125e0a69698ca9795316cfe5c3691f41738259121e2f7aee698fcdc47a1c",
+    "artifact": "model/context_v3/frozen-base-d5975dae3ac2-v104.json",
+    "sha256": "3d45dafcf323b12cc8a723dee47388b191a368afe8c74c0b5726a602141a38e5",
     "labels": {
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
@@ -198,11 +198,17 @@
       }
     },
     "heads": {
-      "letter": {
+      "upperru": {
         "maximum_features": 5000
+      },
+      "serial": {
+        "maximum_features": 5000
+      },
+      "clipped": {
+        "maximum_features": 6000
       }
     },
-    "scope": "The candidate context-v3-b38551fb6a1a of cycle v102 as it is (the pair context-v3-06ca5ad8ca8f of 0.82.0 with the head `numbered|` fitted onto it), every weight fixed but those of the single-letter head `letter|`, which is fitted again whole (ks-train carry --refit letter). The candidate was stopped by the sealed test: it restored 603 of 607 as the frozen baseline did. The head had learned its answer at a letter's own space from a feature that says whether the older rules would convert, always false in its frames and true whenever the engine asks, so a rule converted the letter over any answer of the head (`x, y, z` became `ч, y, z` in three lists of ten). The feature is gone from its own questions, the sign after a letter and the list it stands in are told, and the engine's rule yields to the head's `keep`. context-v3-06ca5ad8ca8f stays the source of the labels of the older curricula."
+    "scope": "The candidate context-v3-d5975dae3ac2 of cycle v103 as it is (the pair context-v3-06ca5ad8ca8f of 0.82.0 with the head `numbered|` of cycle v102 and the single-letter head `letter|` of cycle v103), every weight fixed. Three new heads are fitted onto it. Two answer their classes alone: `upperru|` of tokens in capitals typed in Russian letters whose Russian reading is the commoner, and `serial|` of names and units joined to a number by a hyphen and of words with a slash between them. The third, `clipped|`, takes back what the rest of the model leans to convert of the tokens of two or three Russian letters that are no common word and that general text writes so. The candidate restored more than the frozen baseline in the sealed test and was stopped by its floor of no spoiled text: one Russian abbreviation typed right became Latin letters, as it does in 0.82.1. The shared weights know words by their letters and not abbreviations, and the upper-case head beside them outvoted one and lost the next; the new heads read the lean of every fixed weight as evidence. context-v3-06ca5ad8ca8f stays the source of the labels of the older curricula."
   },
   "letter_curriculum": {
     "term_sentences": 3000,
@@ -266,7 +272,7 @@
         ]
       ]
     },
-    "scope": "TRAIN and DEVELOPMENT: single-letter head factored by (after_origin, case, trusted_ru, clause_cyr), without per-letter memorization biases, role-free and without lexical shared-feature copy; 1D neighbour frequency marginals, 6-level dominance bands, ASCII-only next-word length/case/dominance, manual-switch Cyrillic KeptNextWord frames, consecutive trusted-letter Russian pairs, clause-internal English product-name positives, line-start all-caps identifier contrasts, frequent-term-before-Russian strata (`freq_next_ru`), and capitalized Russian sentence-opening / forgotten-switch single-letter strata (`upper_end_ru`, `upper_mid_ru`, `upper_end_lat`) with mid-sentence uppercase Latin symbol preservation (`KeptNextWord`), over corpus letter_curriculum and stratified real ru.stackoverflow + code frames (manifest-letter.json, schema 2; devchat excluded by qid; dev half 0..7). Since cycle v103 also the questions the engine asked, with the candidate of cycle v102, while messages of ru.stackoverflow with a letter before a sign, in a list (`int a, b`, `x, y и z`) or with a Russian word of two letters whose second key is a sign (`их` is `b[`) were typed (manifest-letter-list.json, schema 3), and letters of code lines and of English sentences with a sign after them. At its own space and on a pause a letter that is a Russian word of one letter waits for its neighbour, but is kept after a letter and a comma (captured.letter_waits). Chosen on the development sets of the cycle among the head without the sign, without the list, without the order of the pair a letter makes with the key after it, and with and without the letters of code."
+    "scope": "TRAIN and DEVELOPMENT: single-letter head factored by (after_origin, case, trusted_ru, clause_cyr), without per-letter memorization biases, role-free and without lexical shared-feature copy; 1D neighbour frequency marginals, 6-level dominance bands, ASCII-only next-word length/case/dominance, manual-switch Cyrillic KeptNextWord frames, consecutive trusted-letter Russian pairs, clause-internal English product-name positives, line-start all-caps identifier contrasts, frequent-term-before-Russian strata (`freq_next_ru`), and capitalized Russian sentence-opening / forgotten-switch single-letter strata (`upper_end_ru`, `upper_mid_ru`, `upper_end_lat`) with mid-sentence uppercase Latin symbol preservation (`KeptNextWord`), over corpus letter_curriculum and stratified real ru.stackoverflow + code frames (manifest-letter.json, schema 2; devchat excluded by qid; dev half 0..7). Since cycle v103 also the questions the engine asked, with the candidate of cycle v102, while messages of ru.stackoverflow with a letter before a sign, in a list (`int a, b`, `x, y и z`) or with a Russian word of two letters whose second key is a sign (`их` is `b[`) were typed (manifest-letter-list.json, schema 3), and letters of code lines and of English sentences with a sign after them. At its own space and on a pause a letter that is a Russian word of one letter waits for its neighbour, but is kept after a letter and a comma (captured.letter_waits). Chosen on the development sets of the cycle among the head without the sign, without the list, without the order of the pair a letter makes with the key after it, and with and without the letters of code. Since cycle v104 this curriculum fits nothing: the head is fixed in the frozen base, fitted by cycle v103 (with steps of 0.15)."
   },
   "abbreviation_curriculum": {
     "frames_per_form": 2,
@@ -1084,6 +1090,51 @@
     "convert_weight": 12.0,
     "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two letters or more and digits, typed in Russian letters after Russian text or none, whose keys are Latin letters and digits and of which anything is known in either reading (context_action_features.numbered_question), the engine asked while messages of ru.stackoverflow and sentences of the Leipzig corpora were typed (model/context_v3/captured/manifest-numbered.json). The messages are those of the letters-and-digits head's capture (alnum_curriculum), and sentences with a name or a unit general text writes apart from its number (`Ту-144`, `кв. 17`, `172 см`, `GTX 1050`), typed joined to it as a chat writes them, about 60 for each word. At most token_cap frames of one token, whatever their answer. A converted frame weighs convert_weight: both answers weigh the same in the fit at 6.62; 12 converts more of the names no text counts, chosen on the development sets of the cycle among 10, 12, 14 and 20. Half of the messages with a Latin name before a comma, a full stop, a colon, a semicolon or a question mark are typed again with that sign on the keys of the Russian layout: without them such a sign stood after tokens meant as typed alone, and the head left `rx580,` as `кч580,`. The fit takes AdaGrad steps of 0.02, which lost less on DEVELOPMENT than 0.05. Since cycle v103 this curriculum fits nothing: the head is fixed in the frozen base, fitted by cycle v102 (with steps of 0.02)."
   },
+  "serial_curriculum": {
+    "captured": {
+      "train": [
+        [
+          "model/context_v3/captured/manifest-serial-typed.json",
+          "so-typed-serial-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-serial-typed.json",
+          "so-typed-serial-latin-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-serial-typed.json",
+          "leipzig-typed-serial-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-serial-typed.json",
+          "leipzig-typed-serial-latin-train.jsonl.xz"
+        ]
+      ],
+      "development": [
+        [
+          "model/context_v3/captured/manifest-serial-typed.json",
+          "so-typed-serial-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-serial-typed.json",
+          "so-typed-serial-latin-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-serial-typed.json",
+          "leipzig-typed-serial-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-serial-typed.json",
+          "leipzig-typed-serial-latin-dev.jsonl.xz"
+        ]
+      ]
+    },
+    "sample_weight": 1.0,
+    "token_cap": 32,
+    "token_cap_whole": true,
+    "convert_weight": 24.0,
+    "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token typed in Russian letters whose parts a hyphen or a slash joins, a number among them or a slash between them, after Russian text or none (context_action_features.serial_question), the engine asked while messages of ru.stackoverflow (every developer-chat question left out) and Russian sentences of the Leipzig corpora holding such a Russian (`С-300`, `47-й`, `км/ч`) or Latin (`utf-8`, `covid-19`) token were typed five ways, three messages in ten in small letters (ks-train select --class serial-russian, serial-latin; ks-train capture; model/context_v3/captured/manifest-serial-typed.json, schema 3). At most token_cap frames of one token, whatever their answer. A converted frame weighs convert_weight, chosen on the development sets of the cycle. Until cycle v104 the frozen model answered these tokens by their letters."
+  },
   "hypothesis_curriculum": {
     "captured": {
       "train": [
@@ -1656,6 +1707,310 @@
     "token_cap": 32,
     "convert_weight": 4.14,
     "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two to five letters in capitals alone or after Russian text whose counts settle the reading (context_action_features.upper_question, upper_settled) the engine asked while ru.stackoverflow messages of 2023 (every developer-chat question left out), Russian sentences of the Leipzig corpora and the listed Tatoeba sentences holding such a token were typed six ways: as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, with a Russian word in capitals typed in the English layout after a Russian word and no switch by hand (slip_capitals), and as meant with the manual-layout protection off (ks-train select --class capitals; ks-train capture; model/context_v3/captured/manifest-upper.json, schema 2), by question and sentence into TRAIN and DEVELOPMENT; at most token_cap frames of one token with one answer. The currency codes of ISO 4217, which messages hold too rarely to teach (`UAH`, `UZS` and `KGS` are spelled no more than once in the Leipzig word lists), are framed by rule (currencies, currency_curriculum): alone and after contexts_per_code - 1 left contexts of Russian rows, as written keep, their keys in the Russian layout convert unless that reading is spelled in capitals in a table or is a Russian word; one code in five to DEVELOPMENT. A frame of a code whose pair the counts leave alive (`CRC` and `СКС`) reads no feature of the head. A converted frame weighs convert_weight = keep_importance x kept frames / converted frames of TRAIN (4 x 8 946 / 8 650), so both answers weigh the same. The tokens of one half of each family of the battery crates/ks-replay/tests/capitals.rs, by hash, and their keys give no frame (held_out): the battery counts them apart."
+  },
+  "upperru_curriculum": {
+    "captured": {
+      "train": [
+        [
+          "model/context_v3/captured/manifest-upper.json",
+          "so-upper-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-upper.json",
+          "leipzig-upper-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-upper.json",
+          "tatoeba-upper-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-upper-typed.json",
+          "so-typed-capitals-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-upper-typed.json",
+          "leipzig-typed-capitals-train.jsonl.xz"
+        ]
+      ],
+      "development": [
+        [
+          "model/context_v3/captured/manifest-upper.json",
+          "so-upper-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-upper.json",
+          "leipzig-upper-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-upper.json",
+          "tatoeba-upper-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-upper-typed.json",
+          "so-typed-capitals-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-upper-typed.json",
+          "leipzig-typed-capitals-dev.jsonl.xz"
+        ]
+      ]
+    },
+    "held_out": [
+      ":l",
+      ":r{",
+      "ac<",
+      "ack",
+      "ai",
+      "aws",
+      "ayc",
+      "azn",
+      "bg",
+      "bmw",
+      "ceo",
+      "cg<",
+      "ci",
+      "cif",
+      "cny",
+      "cpu",
+      "crm",
+      "czk",
+      "dev",
+      "dkrcv",
+      "done",
+      "eod",
+      "eof",
+      "erp",
+      "faq",
+      "gel",
+      "gfj",
+      "gj",
+      "gr",
+      "ha",
+      "help",
+      "hfy",
+      "html",
+      "http",
+      "https",
+      "huf",
+      "ibm",
+      "ide",
+      "inr",
+      "jc",
+      "jf\"",
+      "jjy",
+      "jr",
+      "json",
+      "jy",
+      "kc",
+      "kgs",
+      "krr",
+      "lmao",
+      "lng",
+      "ml",
+      "nasa",
+      "nd",
+      "nfr",
+      "ng",
+      "no",
+      "not",
+      "np",
+      "ns",
+      "nsfw",
+      "nvidia",
+      "pdf",
+      "pg",
+      "pjh",
+      "prod",
+      "r<",
+      "ram",
+      "readme",
+      "rfr",
+      "rgcc",
+      "rnhe",
+      "rofl",
+      "sdk",
+      "sek",
+      "sgd",
+      "smm",
+      "ssd",
+      "ssh",
+      "stop",
+      "tba",
+      "tc",
+      "thb",
+      "the",
+      "tot",
+      "tu\"",
+      "ui",
+      "ujcn",
+      "utm",
+      "vaw",
+      "vnd",
+      "vpn",
+      "vs",
+      "vue",
+      "vxc",
+      "whe",
+      "wifi",
+      "windows",
+      "xcd",
+      "yaml",
+      "yfnj",
+      "ylc",
+      "yt",
+      "афй",
+      "влксм",
+      "вум",
+      "вщту",
+      "геь",
+      "гост",
+      "гш",
+      "дтп",
+      "дьфщ",
+      "егэ",
+      "еиф",
+      "ери",
+      "еру",
+      "ес",
+      "еще",
+      "жд",
+      "жкх",
+      "зва",
+      "зкщв",
+      "зор",
+      "зп",
+      "ип",
+      "иьц",
+      "как",
+      "кб",
+      "кпсс",
+      "ктру",
+      "куфвьу",
+      "кфь",
+      "кщад",
+      "лкк",
+      "лпы",
+      "лс",
+      "мгу",
+      "мзт",
+      "мтв",
+      "мфц",
+      "мчс",
+      "мы",
+      "нато",
+      "ндс",
+      "не",
+      "нфьд",
+      "оаэ",
+      "ок",
+      "он",
+      "оон",
+      "ос",
+      "оыщт",
+      "пао",
+      "пк",
+      "по",
+      "пуд",
+      "ран",
+      "рга",
+      "реез",
+      "реезы",
+      "реьд",
+      "рудз",
+      "рф",
+      "сзг",
+      "скь",
+      "спб",
+      "стн",
+      "сущ",
+      "сш",
+      "сша",
+      "сял",
+      "так",
+      "тв",
+      "тз",
+      "тмшвшф",
+      "тп",
+      "тфыф",
+      "тщ",
+      "тще",
+      "ты",
+      "тыац",
+      "укз",
+      "уща",
+      "ущв",
+      "фнс",
+      "фсб",
+      "фсл",
+      "фцы",
+      "фш",
+      "фят",
+      "цру",
+      "цшаш",
+      "цштвщцы",
+      "чсв",
+      "шву",
+      "шиь",
+      "штк",
+      "ывл",
+      "ыещз",
+      "ыпв",
+      "ыул",
+      "ыыв",
+      "ыыр",
+      "ыьь",
+      "ьд"
+    ],
+    "sample_weight": 1.0,
+    "token_cap": 32,
+    "token_cap_whole": true,
+    "convert_weight": 12.0,
+    "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two to five Russian letters in capitals, after Russian text or opening one, whose Russian reading is spelled in capitals at least half as often again as the Latin one, and about one a key of which types a sign in the English layout (context_action_features.upper_russian_question), the engine asked while messages of ru.stackoverflow (every developer-chat question left out) and Russian sentences of the Leipzig corpora holding a token in capitals were typed seven ways: as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, by a person who forgets both, with a Russian word in capitals typed in the English layout after a Russian word with no switch by hand, and as meant with the manual-layout protection off (ks-train select --class capitals; ks-train capture; model/context_v3/captured/manifest-upper-typed.json, schema 3). Of the Leipzig sentences those with a token met in fewer than six before are typed (ks-train spread), so that a rare abbreviation is as present as a common one. At most token_cap frames of one token, whatever their answer. A converted frame weighs convert_weight, chosen on the development sets of the cycle. The captures of the upper-case head (manifest-upper.json) give their questions of the class too, and that head answers the tokens in capitals outside it as it did. held_out is the one of upper_curriculum. Until cycle v104 the upper-case head answered these tokens beside the frozen model, or the frozen model alone."
+  },
+  "clipped_curriculum": {
+    "captured": {
+      "train": [
+        [
+          "model/context_v3/captured/manifest-clipped-typed.json",
+          "so-typed-clipped-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-clipped-typed.json",
+          "so-typed-clipped-latin-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-clipped-typed.json",
+          "leipzig-typed-clipped-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-clipped-typed.json",
+          "leipzig-typed-clipped-latin-train.jsonl.xz"
+        ]
+      ],
+      "development": [
+        [
+          "model/context_v3/captured/manifest-clipped-typed.json",
+          "so-typed-clipped-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-clipped-typed.json",
+          "so-typed-clipped-latin-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-clipped-typed.json",
+          "leipzig-typed-clipped-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-clipped-typed.json",
+          "leipzig-typed-clipped-latin-dev.jsonl.xz"
+        ]
+      ]
+    },
+    "sample_weight": 1.0,
+    "token_cap": 32,
+    "token_cap_whole": true,
+    "convert_weight": 30.0,
+    "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two or three Russian letters, not all capitals, its keys Latin letters, after Russian text, which Russian prose uses less than 1 000 times and general text spells so (context_action_features.clipped_question: `шт`, `пгт`, `утв`, `Уфе`), where the frozen model does not leave it as typed, the engine asked while messages of ru.stackoverflow (every developer-chat question left out) and Russian sentences of the Leipzig corpora holding such a Russian token or a Latin word of the same keys after a Russian one were typed six ways: as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, as meant with the manual-layout protection off and by a person who forgets both (ks-train select --class clipped-russian, clipped-latin; ks-train spread; ks-train capture; model/context_v3/captured/manifest-clipped-typed.json, schema 3). Of the messages those with a token met in fewer than eight before are typed. At most token_cap frames of one token, whatever their answer. A converted frame weighs convert_weight, chosen on the development sets of the cycle: the head confirms a conversion where a token typed in the other layout is the likelier by about three to one. Until cycle v104 the frozen model answered these tokens, and where it doubted the detector, which knows the word of the keys."
   },
   "common_curriculum": {
     "captured": {

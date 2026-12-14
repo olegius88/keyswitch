@@ -4,7 +4,7 @@
 //! name set twice keeps its first place, as in a Python `dict`. `FeatureMap` is an `IndexMap` for that.
 
 use ks_cast::To as _;
-use crate::constants::{ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS, ACTION_FEATURE_NGRAM_ORDERS, ACTION_FEATURE_CHARACTER_WEIGHT_CAP, ACTION_FEATURE_WORD_SCORE_BOUND, ACTION_FEATURE_RAW_NGRAM_SCORE_BOUND, ACTION_FEATURE_FREQUENCY_CAP, ACTION_FEATURE_AFTER_CONTEXT_CHARACTERS, ACTION_FEATURE_CAPITALS_MIN_LETTERS, KEPT_CONTEXT_WORD_MAX_CHARACTERS, PLANNED_CONTEXT_AFTER_MAX_CHARACTERS, PLANNED_CONTEXT_WORD_MAX_CHARACTERS, ACTION_FEATURE_LENGTH_BUCKET_MAX_CHARACTERS, ACTION_FEATURE_FIELD_LABEL_MAX_CHARACTERS, ACTION_FEATURE_WORD_MAX_CHARACTERS, ACTION_FEATURE_NEIGHBOUR_WORD_COUNT, ACTION_FEATURE_NEIGHBOUR_WORD_MAX_CHARACTERS, ACTION_FEATURE_WHITESPACE_MAX_CHARACTERS, ACTION_FEATURE_SHORT_TEXT_CHARACTERS, ACTION_FEATURE_APPLICATION_NAME_CHARACTERS, ACTION_FEATURE_APPLICATION_TOKEN_COUNT, ACTION_FEATURE_ORTHO_SCORE_BOUND, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, NEIGHBOUR_HYPHENS, LETTER_VERSION_SIGNS, LETTER_SENTENCE_END_SIGNS, LETTER_SPAN_LEN_CAP, LETTER_PROSE_MIN_COUNT, LETTER_ENGLISH_WORDS, LETTER_DOMINANCE_HIGH, LETTER_WORD_LEN_CAP, CAPITALS_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, CAPITALS_HEAD_MIN_LETTERS, CAPITALS_HEAD_MAX_LETTERS, ALONE_COUNT_RATIO_BOUND, ABBREVIATION_NON_INITIAL_LETTERS, LATIN_ABBREVIATION_FEATURE_PREFIX, ALONE_HEAD_LETTERS, START_HEAD_MIN_LETTERS, START_DELTA_BAND_WIDTH, START_DELTA_BANDS, RESUME_LEADING_SIGNS, OPENING_SHORT_MAX_LETTERS, RESUME_FEATURE_PREFIX, UNKNOWN_HEAD_MIN_CHARACTERS, UNKNOWN_HEAD_SIGN_KEY_LETTERS, TERM_HEAD_MIN_LETTERS, TERM_HEAD_TRAILING_SIGNS, TERM_HEAD_LEADING_SIGN, TERM_HEAD_MIN_LATIN_BUCKET, TERM_FEATURE_PREFIX, TERM_HEAD_ENDING_LETTERS, TERM_HEAD_ENDING_BUCKET_MAX, TERM_FRAGMENT_MIN_ENDING_BUCKET, FIRST_FEATURE_PREFIX, VARIABLE_HEAD_TRIGGERS, VARIABLE_CODE_CONTEXT_CHARACTERS, VARIABLE_CODE_SIGNS, VARIABLE_FEATURE_PREFIX, CYRLETTER_HEAD_TRIGGERS, CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_HEAD_TRIGGERS, DIGIT_DOT_SIGN_LETTERS, DIGIT_DOT_SIGNS, DIGIT_DOT_FEATURE_PREFIX, QUOTE_HEAD_TRIGGERS, QUOTE_HEAD_SIGNS, QUOTE_FEATURE_PREFIX, DASH_HEAD_TRIGGERS, DASH_HEAD_MAX_DASHES, DASH_FEATURE_PREFIX, SIGN_DASH, SIGN_TOKEN_MAX_CHARACTERS, SIGN_OPERATOR_SIGNS, SIGN_FEATURE_PREFIX, DOTTED_PART_MAX_LETTERS, DOTTED_FEATURE_PREFIX, ALNUM_HEAD_MAX_CHARACTERS, ALNUM_SHAPE_MAX_RUNS, ALNUM_RUN_LENGTH_MAX, ALNUM_RATIO_BOUND, ALNUM_FEATURE_PREFIX, ALNUM_PATTERN_DIGIT, ALNUM_CAPITAL_NAME_SUFFIX, NUMBERED_FEATURE_PREFIX, NUMBERED_LATIN_LETTERS_MIN_LEAN, ALNUM_COMMON_LATIN_BUCKET, BRIEF_HEAD_LETTERS, BRIEF_SETTLED_MIN_COUNT, BRIEF_SETTLED_OTHER_MAXIMUM, BRIEF_SETTLED_DOMINANCE, BRIEF_KNOWN_MIN_COUNT, BRIEF_KNOWN_DOMINANCE, KNOWN_REPLY_FEATURE_PREFIX, BRIEF_RATIO_BOUND, BRIEF_FEATURE_PREFIX, HYPOTHESIS_MAGNITUDE_MAX, HYPOTHESIS_RATIO_BOUND, HYPOTHESIS_FEATURE_PREFIX, SHORT_HEAD_LETTERS, SHORT_HEAD_MIN_RUSSIAN_BUCKET, SHORT_HEAD_MAX_LATIN_BUCKET, SHORT_MAGNITUDE_MAX, SHORT_RATIO_BOUND, SHORT_FEATURE_PREFIX, SLIP_HEAD_MIN_LETTERS, SLIP_HEAD_MAX_LATIN_BUCKET, SLIP_PROBABILITY_BANDS, SLIP_ORTHO_BAND_WIDTH, SLIP_ORTHO_BANDS, SLIP_BEFORE_MAGNITUDE_STEP, SLIP_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_HEAD_MIN_LETTERS, UPPER_HEAD_MAX_LETTERS, UPPER_MAGNITUDE_MAX, UPPER_RATIO_BOUND, UPPER_ALIVE_MIN_CAPITALS, UPPER_ALIVE_MAX_ORDERS, UPPER_WORD_MIN_PROSE, COMMON_FEATURE_PREFIX, COMMON_HEAD_TRIGGERS, COMMON_HEAD_MIN_FOLLOWING_LEAN, FEEL_FEATURE_PREFIX, FEEL_DECISIVE_GAP, FEEL_GAP_BAND_WIDTH, FEEL_GAP_BANDS, FEEL_TYPED_BAND_WIDTH, FEEL_TYPED_BANDS};
+use crate::constants::{CLIPPED_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS, ACTION_FEATURE_NGRAM_ORDERS, ACTION_FEATURE_CHARACTER_WEIGHT_CAP, ACTION_FEATURE_WORD_SCORE_BOUND, ACTION_FEATURE_RAW_NGRAM_SCORE_BOUND, ACTION_FEATURE_FREQUENCY_CAP, ACTION_FEATURE_AFTER_CONTEXT_CHARACTERS, ACTION_FEATURE_CAPITALS_MIN_LETTERS, KEPT_CONTEXT_WORD_MAX_CHARACTERS, PLANNED_CONTEXT_AFTER_MAX_CHARACTERS, PLANNED_CONTEXT_WORD_MAX_CHARACTERS, ACTION_FEATURE_LENGTH_BUCKET_MAX_CHARACTERS, ACTION_FEATURE_FIELD_LABEL_MAX_CHARACTERS, ACTION_FEATURE_WORD_MAX_CHARACTERS, ACTION_FEATURE_NEIGHBOUR_WORD_COUNT, ACTION_FEATURE_NEIGHBOUR_WORD_MAX_CHARACTERS, ACTION_FEATURE_WHITESPACE_MAX_CHARACTERS, ACTION_FEATURE_SHORT_TEXT_CHARACTERS, ACTION_FEATURE_APPLICATION_NAME_CHARACTERS, ACTION_FEATURE_APPLICATION_TOKEN_COUNT, ACTION_FEATURE_ORTHO_SCORE_BOUND, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, NEIGHBOUR_HYPHENS, LETTER_VERSION_SIGNS, LETTER_SENTENCE_END_SIGNS, LETTER_SPAN_LEN_CAP, LETTER_PROSE_MIN_COUNT, LETTER_ENGLISH_WORDS, LETTER_DOMINANCE_HIGH, LETTER_WORD_LEN_CAP, CAPITALS_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, CAPITALS_HEAD_MIN_LETTERS, CAPITALS_HEAD_MAX_LETTERS, ALONE_COUNT_RATIO_BOUND, ABBREVIATION_NON_INITIAL_LETTERS, LATIN_ABBREVIATION_FEATURE_PREFIX, ALONE_HEAD_LETTERS, START_HEAD_MIN_LETTERS, START_DELTA_BAND_WIDTH, START_DELTA_BANDS, RESUME_LEADING_SIGNS, OPENING_SHORT_MAX_LETTERS, RESUME_FEATURE_PREFIX, UNKNOWN_HEAD_MIN_CHARACTERS, UNKNOWN_HEAD_SIGN_KEY_LETTERS, TERM_HEAD_MIN_LETTERS, TERM_HEAD_TRAILING_SIGNS, TERM_HEAD_LEADING_SIGN, TERM_HEAD_MIN_LATIN_BUCKET, TERM_FEATURE_PREFIX, TERM_HEAD_ENDING_LETTERS, TERM_HEAD_ENDING_BUCKET_MAX, TERM_FRAGMENT_MIN_ENDING_BUCKET, FIRST_FEATURE_PREFIX, VARIABLE_HEAD_TRIGGERS, VARIABLE_CODE_CONTEXT_CHARACTERS, VARIABLE_CODE_SIGNS, VARIABLE_FEATURE_PREFIX, CYRLETTER_HEAD_TRIGGERS, CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_HEAD_TRIGGERS, DIGIT_DOT_SIGN_LETTERS, DIGIT_DOT_SIGNS, DIGIT_DOT_FEATURE_PREFIX, QUOTE_HEAD_TRIGGERS, QUOTE_HEAD_SIGNS, QUOTE_FEATURE_PREFIX, DASH_HEAD_TRIGGERS, DASH_HEAD_MAX_DASHES, DASH_FEATURE_PREFIX, SIGN_DASH, SIGN_TOKEN_MAX_CHARACTERS, SIGN_OPERATOR_SIGNS, SIGN_FEATURE_PREFIX, DOTTED_PART_MAX_LETTERS, DOTTED_FEATURE_PREFIX, ALNUM_HEAD_MAX_CHARACTERS, ALNUM_SHAPE_MAX_RUNS, ALNUM_RUN_LENGTH_MAX, ALNUM_RATIO_BOUND, ALNUM_FEATURE_PREFIX, ALNUM_PATTERN_DIGIT, ALNUM_CAPITAL_NAME_SUFFIX, NUMBERED_FEATURE_PREFIX, NUMBERED_LATIN_LETTERS_MIN_LEAN, ALNUM_COMMON_LATIN_BUCKET, BRIEF_HEAD_LETTERS, BRIEF_SETTLED_MIN_COUNT, BRIEF_SETTLED_OTHER_MAXIMUM, BRIEF_SETTLED_DOMINANCE, BRIEF_KNOWN_MIN_COUNT, BRIEF_KNOWN_DOMINANCE, KNOWN_REPLY_FEATURE_PREFIX, BRIEF_RATIO_BOUND, BRIEF_FEATURE_PREFIX, HYPOTHESIS_MAGNITUDE_MAX, HYPOTHESIS_RATIO_BOUND, HYPOTHESIS_FEATURE_PREFIX, SHORT_HEAD_LETTERS, SHORT_HEAD_MIN_RUSSIAN_BUCKET, SHORT_HEAD_MAX_LATIN_BUCKET, SHORT_MAGNITUDE_MAX, SHORT_RATIO_BOUND, SHORT_FEATURE_PREFIX, SLIP_HEAD_MIN_LETTERS, SLIP_HEAD_MAX_LATIN_BUCKET, SLIP_PROBABILITY_BANDS, SLIP_ORTHO_BAND_WIDTH, SLIP_ORTHO_BANDS, SLIP_BEFORE_MAGNITUDE_STEP, SLIP_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_HEAD_MIN_LETTERS, UPPER_HEAD_MAX_LETTERS, UPPER_MAGNITUDE_MAX, UPPER_RATIO_BOUND, OWN_CLASS_DELTA_BOUND, OWN_CLASS_DELTA_UNIT, OWN_CLASS_ORDERS_UNIT, OWN_CLASS_LEAN_BAND_WIDTH, OWN_CLASS_LEAN_BANDS, OWN_CLASS_LEAN_BOUND, OWN_CLASS_LEAN_UNIT, LATIN_WORDS_BEFORE_MAX, UPPER_ALIVE_MIN_CAPITALS, UPPER_ALIVE_MAX_ORDERS, UPPER_WORD_MIN_PROSE, COMMON_FEATURE_PREFIX, COMMON_HEAD_TRIGGERS, COMMON_HEAD_MIN_FOLLOWING_LEAN, FEEL_FEATURE_PREFIX, FEEL_DECISIVE_GAP, FEEL_GAP_BAND_WIDTH, FEEL_GAP_BANDS, FEEL_TYPED_BAND_WIDTH, FEEL_TYPED_BANDS};
 use crate::context_model::{bucket_of, term_bucket, AfterOrigin, BeforeOrigin, ContextEvidence, TermTables, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_CYRILLIC_PATTERNS, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS, ALNUM_LATIN_PATTERNS, SHORT_AFTER_CYRILLIC, TERM_EDGE_SIGNS};
 use crate::feature_arena::{with_two_arenas, FeatureArena, StackStr};
 use indexmap::IndexMap;
@@ -12,6 +12,16 @@ use ks_text::layouts::{LayoutPair, RU_KEYS, US_KEYS};
 use ks_text::{pystr, ucd};
 use std::borrow::Cow;
 use std::collections::HashSet;
+
+mod capitals;
+mod clipped;
+mod serial;
+use capitals::capitals_evidence;
+pub use capitals::{upper_russian_question, upper_russian_shape};
+use clipped::clipped_evidence;
+pub use clipped::{clipped_question, clipped_shape};
+use serial::serial_evidence;
+pub use serial::{serial_pattern, serial_question, serial_token};
 
 pub type FeatureMap = IndexMap<String, f64>;
 
@@ -237,6 +247,17 @@ fn head_pairs<S: AsRef<str>>(prefix: &str, names: &[S], suffix: &str) -> Pairs {
     names.iter().map(|name| (format!("{prefix}{}{suffix}", name.as_ref()), 1.0)).collect()
 }
 
+/// What a head that answers its class alone measures, as features of that value under the head's prefix and a suffix: binary
+/// orders between the counts of the two readings, and by how much the letters of one read better. Beside the same measures in
+/// bands, each with a weight of its own, one weight for a whole measure is fitted by every question of the class, and a pair
+/// far apart (`США` 17 orders, `CIF` 5) is answered surer than one the bands were cut at.
+fn measures(prefix: &str, suffix: &str, orders: &[(&str, i64)], score_delta: f64) -> Checked<Pairs> {
+    let mut pairs: Pairs = orders.iter().map(|&(name, order)| (format!("{prefix}measure:{name}{suffix}"), order.to::<f64>() / OWN_CLASS_ORDERS_UNIT)).collect();
+    let score = bounded(score_delta, -OWN_CLASS_DELTA_BOUND, OWN_CLASS_DELTA_BOUND)? / OWN_CLASS_DELTA_UNIT;
+    pairs.push((format!("{prefix}measure:score{suffix}"), score));
+    Ok(pairs)
+}
+
 // ---------------------------------------------------------------- the shared features
 
 fn characters(features: &mut FeatureArena, label: &str, text: &str, direction: &str) {
@@ -458,23 +479,51 @@ pub fn extract_action_features(item: &ContextEvidence, tables: &TermTables) -> C
 pub(crate) fn extract_action_features_with<R>(
     item: &ContextEvidence, tables: &TermTables, consume: impl FnOnce(&FeatureArena) -> R,
 ) -> Checked<R> {
-    extract_action_features_with_letter_mode(item, tables, true, consume)
+    extract_action_features_for(item, tables, FittedHeads::TODAY, consume)
 }
 
-/// Extract action features for a model whose single-letter head is either compact (`v92+`, no shared-feature copy)
-/// or legacy (`v88` and earlier, shared-feature copy + `previous_word`/`next_word` buckets).
-pub(crate) fn extract_action_features_with_letter_mode<R>(
-    item: &ContextEvidence, tables: &TermTables, compact_letter_head: bool, consume: impl FnOnce(&FeatureArena) -> R,
+/// What the heads of a model were fitted to read, where that changed: a model fitted before reads what it was fitted on.
+#[derive(Clone, Copy)]
+pub(crate) struct FittedHeads {
+    /// The single-letter head is compact (`v92+`, no shared-feature copy) and not legacy (`v88` and earlier, shared-feature
+    /// copy + `previous_word`/`next_word` buckets).
+    pub(crate) compact_letter: bool,
+    pub(crate) own_classes: OwnClasses,
+}
+
+/// How a model answers a token in capitals typed in Russian letters (`upper_russian_question`), one whose parts a hyphen or a
+/// slash joins (`serial_question`) and one of two or three letters that is no common word (`clipped_question`), the own classes.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum OwnClasses {
+    /// By all the rest of the model, as the models before v104 answer them, and as the lean below is read.
+    Shared,
+    /// By their heads alone, which read how far the rest of the model leans to the other reading (`Shared`), where that is
+    /// known: converting against keeping, in the exponent.
+    Alone(Option<f64>),
+}
+
+impl FittedHeads {
+    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone(None) };
+}
+
+/// Extract action features as the heads of a model were fitted to read them.
+pub(crate) fn extract_action_features_for<R>(
+    item: &ContextEvidence, tables: &TermTables, heads: FittedHeads, consume: impl FnOnce(&FeatureArena) -> R,
 ) -> Checked<R> {
     with_two_arenas(|features, kept| {
-        let used_kept = fill_action_features(item, tables, compact_letter_head, features, kept)?;
+        if let OwnClasses::Alone(lean) = heads.own_classes
+            && let Some(evidence) = own_class_evidence(item, tables, lean)?
+        {
+            features.extend_pairs(evidence);
+            return Ok(consume(features));
+        }
+        let used_kept = fill_action_features(item, tables, heads.compact_letter, features, kept)?;
         Ok(consume(if used_kept { kept } else { features }))
     })
 }
 
-fn fill_action_features(
-    item: &ContextEvidence, tables: &TermTables, compact_letter_head: bool, features: &mut FeatureArena, kept: &mut FeatureArena,
-) -> Checked<bool> {
+/// The direction of a question the engine can ask, as its features name it; an error for any other question.
+fn reachable_direction(item: &ContextEvidence) -> Checked<&'static str> {
     if item.source_group != 0 && item.source_group != 1 {
         return Err(FeatureError("invalid context action direction"));
     }
@@ -497,7 +546,56 @@ fn fill_action_features(
             return Err(FeatureError("unreachable planned right context"));
         }
     }
-    let direction = if item.source_group == 0 { "0" } else { "1" };
+    Ok(if item.source_group == 0 { "0" } else { "1" })
+}
+
+/// The prefix of the head of the own class (`OwnClasses`) a question is of, None outside them.
+pub(crate) fn own_class(item: &ContextEvidence, tables: &TermTables) -> Checked<Option<&'static str>> {
+    let (original, alternative, before) = (&item.original, &item.alternative, &item.field.before);
+    Ok(if upper_russian_question(original, alternative, before, tables)? {
+        Some(UPPER_RUSSIAN_FEATURE_PREFIX)
+    } else if clipped_question(original, alternative, before, tables)? {
+        Some(CLIPPED_FEATURE_PREFIX)
+    } else if serial_question(original, before) {
+        Some(SERIAL_FEATURE_PREFIX)
+    } else {
+        None
+    })
+}
+
+/// The evidence of the classes whose heads answer alone, or None outside them. Beside the shared features a head has to
+/// outvote weights that know words by their letters and not abbreviations: `президент ФК` and `страны ЕС` leaned to `AR` and
+/// `TC` by 11 in the exponent, `в США` to `США` by 6, and weights that outvoted the one turned the other. The lean is a piece
+/// of evidence instead, worth what the counts beside it say it is.
+fn own_class_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Option<Pairs>> {
+    let evidence = match own_class(item, tables)? {
+        Some(UPPER_RUSSIAN_FEATURE_PREFIX) => capitals_evidence,
+        // The head of clipped words answers after the rest of the model, which it takes back: with no lean there is nothing to.
+        Some(CLIPPED_FEATURE_PREFIX) if lean.is_none() => return Ok(None),
+        Some(CLIPPED_FEATURE_PREFIX) => clipped_evidence,
+        Some(_) => serial_evidence,
+        None => return Ok(None),
+    };
+    reachable_direction(item)?;
+    evidence(item, tables, lean).map(Some)
+}
+
+/// The lean of the rest of the model as evidence of an own class under the head's prefix and a suffix: in bands, alone and
+/// beside each of the names given, and as a measure.
+fn lean_evidence(prefix: &str, suffix: &str, lean: Option<f64>, beside: &[&String]) -> Checked<Pairs> {
+    let Some(lean) = lean else { return Ok(Vec::new()) };
+    let banded = format!("lean:{}", band(lean, OWN_CLASS_LEAN_BAND_WIDTH, OWN_CLASS_LEAN_BANDS));
+    let names: Vec<String> = beside.iter().map(|name| format!("{banded}:{name}")).chain([banded.clone()]).collect();
+    let mut pairs = head_pairs(prefix, &names, suffix);
+    pairs.push((format!("{prefix}measure:lean{suffix}"), bounded(lean, -OWN_CLASS_LEAN_BOUND, OWN_CLASS_LEAN_BOUND)? / OWN_CLASS_LEAN_UNIT));
+    Ok(pairs)
+}
+
+fn fill_action_features(
+    item: &ContextEvidence, tables: &TermTables, compact_letter_head: bool, features: &mut FeatureArena, kept: &mut FeatureArena,
+) -> Checked<bool> {
+    let direction = reachable_direction(item)?;
+    let origin = item.after_origin;
     let origin_name = origin.as_str();
     let length = ACTION_FEATURE_LENGTH_BUCKET_MAX_CHARACTERS.min(count(&item.original).max(count(&item.alternative)));
     let baseline = flag(item.baseline_convert);
@@ -2855,12 +2953,22 @@ pub fn upper_question(original: &str, alternative: &str, before: &str, tables: &
 /// Caps Lock, which the capitals table does not count (`МЫ` and `VS`, `ЕЩЕ` and `TOT`). `ЛС` (116) and `KC` (7) stay settled.
 /// An alive pair stays with the frozen model and the lone-word, short-message and known-reply heads, as before the head.
 pub fn upper_settled(latin: &str, cyrillic: &str, tables: &TermTables) -> Checked<bool> {
+    let (latin_count, cyrillic_count) = spelled_counts(latin, cyrillic, tables)?;
+    let both = latin_count.min(cyrillic_count) >= UPPER_ALIVE_MIN_CAPITALS && (bit_length(latin_count) - bit_length(cyrillic_count)).abs() <= UPPER_ALIVE_MAX_ORDERS;
+    Ok(!both && !shouted_word(cyrillic, tables))
+}
+
+/// How often the source that spells it more often spells each reading in capitals, the Latin one first.
+fn spelled_counts(latin: &str, cyrillic: &str, tables: &TermTables) -> Checked<(u64, u64)> {
     let capitals = tables.capitals().map_err(|_| FeatureError("invalid capitals frequency table"))?;
     let spelled = |reading: &str| capitals.web(reading).max(capitals.technical(reading));
-    let (latin_count, cyrillic_count) = (spelled(latin), spelled(cyrillic));
-    let both = latin_count.min(cyrillic_count) >= UPPER_ALIVE_MIN_CAPITALS && (bit_length(latin_count) - bit_length(cyrillic_count)).abs() <= UPPER_ALIVE_MAX_ORDERS;
-    let word = tables.term("russian").count(&pystr::casefold(cyrillic)) >= UPPER_WORD_MIN_PROSE;
-    Ok(!both && !word)
+    Ok((spelled(latin), spelled(cyrillic)))
+}
+
+/// Whether a reading in capitals is a word Russian prose uses at least `UPPER_WORD_MIN_PROSE` times in any case, which is
+/// that word typed with Caps Lock (`МЫ`) far more often than an abbreviation.
+fn shouted_word(cyrillic: &str, tables: &TermTables) -> bool {
+    tables.term("russian").count(&pystr::casefold(cyrillic)) >= UPPER_WORD_MIN_PROSE
 }
 
 /// The upper-case head's evidence, all it reads: the binary order of magnitude (`UPPER_MAGNITUDE_MAX` at most) of how often
@@ -2926,6 +3034,12 @@ fn upper_evidence(item: &ContextEvidence, direction: &str, tables: &TermTables) 
     let mut pairs = head_pairs(UPPER_FEATURE_PREFIX, &["bias".to_owned(), place.clone()], &format!(":direction:{direction}"));
     pairs.extend(head_pairs(UPPER_FEATURE_PREFIX, &names, &format!(":{place}:direction:{direction}")));
     Ok(pairs)
+}
+
+/// How many of the words right before a token (`ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS`) are of Latin letters, up to
+/// `LATIN_WORDS_BEFORE_MAX`.
+fn latin_words_before(before: &str) -> usize {
+    pystr::split(last(before, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS)).into_iter().filter(|word| word.contains(|c: char| c.is_ascii_alphabetic())).count().min(LATIN_WORDS_BEFORE_MAX)
 }
 
 const RUSSIAN_LETTERS: &str = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";

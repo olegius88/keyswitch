@@ -9,7 +9,6 @@ use crate::evidence::evidence;
 use crate::physical::{hex_digest, physical, reading, sha256, translated};
 use crate::rows::{ActionRow, application_of, has_word, public_field, word_at_start};
 use crate::tools::{Lexicons, Tools};
-use ks_context::context_action_features::extract_action_features;
 use ks_context::context_model::{AfterOrigin, ContextAction, ContextEvidence};
 use ks_lang::detector::{DecideOptions, LanguageDetector};
 use ks_lang::intent_model::CorrectionTrigger;
@@ -69,7 +68,7 @@ fn rank(purpose: &str, identifier: &str) -> [u8; 32] {
 /// `_fingerprint`: what tells two frames apart to the model. The Python hashes the features' JSON; the bits of the
 /// floats tell the same values apart.
 fn fingerprint(tools: &Tools, item: &ContextEvidence) -> String {
-    let features = extract_action_features(item, &tools.tables).expect("the features of a frame");
+    let features = tools.features(item);
     let mut sorted: Vec<(&String, &f64)> = features.iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(b.0));
     let mut text = String::new();

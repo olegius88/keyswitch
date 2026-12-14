@@ -11,15 +11,16 @@
 
 use ks_cast::To as _;
 use crate::constants::{
-    ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
+    ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS, CYRLETTER_FEATURE_PREFIX,
-    DIGIT_DOT_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    DIGIT_DOT_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
-    SHORT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX,
+    SHORT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX,
 };
-use crate::context_action_features::{extract_action_features_with_letter_mode, letter_question, letter_question_legacy, resume_question_for, FeatureMap};
+use crate::context_action_features::{extract_action_features_for, own_class, FeatureError, FittedHeads, OwnClasses, letter_question, letter_question_legacy, resume_question_for, FeatureMap};
+use crate::feature_arena::FeatureArena;
 use crate::flat_table::{load_artifact, load_term_frequency, CountTable, CountTables, WeightSpec, WeightTable, ACTION_COUNT};
 use ks_lang::tables::{WordList, WordTable};
 use ks_lang::{py_sum, LanguageModel, LoadError, WordScore};
@@ -127,15 +128,25 @@ pub const ALNUM_GENERAL_LATIN_PATTERNS: &str = "general_latin_pattern";
 /// joined, where the other sections hardly count them.
 pub const ALNUM_APART_CYRILLIC: &str = "apart_cyrillic";
 pub const ALNUM_APART_LATIN: &str = "apart_latin";
-pub const ALNUM_ALPHABETS: [&str; 10] = [
+/// The sections that count the tokens whose parts a hyphen or a slash joins (`serial_pattern`: `с-#` for `С-300`, `#-й` for
+/// `47-й`, `км/ч`, `utf-#`) in general text and in text about programs together, and beside the patterns the tokens
+/// themselves where both alphabets write the pattern (`f-16`, whose keys are those of `а-16`).
+pub const ALNUM_SERIAL_CYRILLIC: &str = "serial_cyrillic";
+pub const ALNUM_SERIAL_LATIN: &str = "serial_latin";
+pub const ALNUM_ALPHABETS: [&str; 12] = [
     ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, "cyrillic", ALNUM_CYRILLIC_PATTERNS, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN,
-    ALNUM_GENERAL_LATIN_PATTERNS, "latin", ALNUM_LATIN_PATTERNS,
+    ALNUM_GENERAL_LATIN_PATTERNS, "latin", ALNUM_LATIN_PATTERNS, ALNUM_SERIAL_CYRILLIC, ALNUM_SERIAL_LATIN,
 ];
 /// The section of the short-token table that counts the words of two or three letters, Cyrillic or Latin, right after a
 /// word of Cyrillic letters on a line of Russian technical text: the common-reading head reads it. The short-token head
 /// reads `cyrillic`.
 pub const SHORT_AFTER_CYRILLIC: &str = "after_cyrillic";
-pub const SHORT_ALPHABETS: [&str; 2] = [SHORT_AFTER_CYRILLIC, "cyrillic"];
+/// The sections that count apart, of the words of two or three Russian letters that `cyrillic` counts in any spelling, those
+/// written in small letters and those with a capital at their start: `шт` 498 times and 2, `уфе` 4 and 1 664, `дшв` never,
+/// which text writes in capitals alone. The head of clipped words reads them.
+pub const SHORT_SMALL: &str = "small_cyrillic";
+pub const SHORT_TITLE: &str = "title_cyrillic";
+pub const SHORT_ALPHABETS: [&str; 4] = [SHORT_AFTER_CYRILLIC, "cyrillic", SHORT_SMALL, SHORT_TITLE];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContextEvidence {
@@ -246,6 +257,9 @@ pub struct ContextPrediction {
     pub probabilities: [f64; ACTION_COUNT],
     pub model_version: String,
     pub supported: bool,
+    /// Whether the rest of the model leaned to the other layout and the head of clipped words did not confirm it: the token
+    /// stays as typed, whatever the detector and the orthotactic model say of its keys.
+    pub doubted: bool,
 }
 
 #[must_use]
@@ -656,6 +670,9 @@ pub struct ContextModel {
     /// Whether the single-letter head uses the compact v92+ schema (`letter|bias:o:...`, no copy of shared features);
     /// false for earlier context-v3 artifacts whose `letter|` head copies shared features and uses `previous_word`/`next_word`.
     pub compact_letter_head: bool,
+    /// Whether a token in capitals typed in Russian letters, one whose parts a hyphen or a slash joins and a clipped word are
+    /// answered by their heads alone here: the head of the second has weights since v104 (`FittedHeads::own_classes`).
+    pub own_classes: bool,
     /// Whether the variable head has weights here: a letter after a word of Cyrillic letters is its class.
     pub answers_variables: bool,
     /// Whether the letters-and-digits head has weights here: a token of letters and digits in both readings is its class.
@@ -690,6 +707,7 @@ impl ContextModel {
             answers(DIGIT_DOT_FEATURE_PREFIX),
         );
         let compact_letter_head = weights.has_prefix("letter|bias:o:");
+        let own_classes = weights.has_prefix(SERIAL_FEATURE_PREFIX);
         ContextModel {
             weights,
             version: version.to_string(),
@@ -697,6 +715,7 @@ impl ContextModel {
             feature_version: CONTEXT_ACTION_FEATURE_VERSION.to::<i64>(),
             answers_letters: flags.0,
             compact_letter_head,
+            own_classes,
             answers_variables: flags.1,
             answers_alnum: flags.2,
             answers_resume: flags.3,
@@ -812,8 +831,9 @@ impl ContextModel {
         // its own: the kept-neighbour frames hold no word of one letter, so only the head knows the letters of `b` before
         // a kept `redis`. In the digit-dot head's class a reading with no letter has none to know: `2.`, the other
         // reading of `2ю`, left the head's every conversion a suggestion (candidate v81 e5). Elsewhere a reading with no
-        // letter stays unsupported: let through, `,` and `.` typed as meant became `б` and `ю` (candidate v81 e6).
-        let signs_only = features.keys().any(|name| name.starts_with(DIGIT_DOT_FEATURE_PREFIX));
+        // letter stays unsupported: let through, `,` and `.` typed as meant became `б` and `ю` (candidate v81 e6). The heads
+        // that answer their class alone read no letter in either reading (`reads_no_letters`).
+        let signs_only = features.keys().any(|name| reads_no_letters(name));
         ["source", "target"].iter().all(|label| {
             let mut lettered = features.keys().filter(|name| {
                 let bare = name.strip_prefix(LETTER_FEATURE_PREFIX).unwrap_or(name);
@@ -833,7 +853,7 @@ impl ContextModel {
 
 
     fn unsupported(&self) -> ContextPrediction {
-        ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: self.version.clone(), supported: false }
+        ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: self.version.clone(), supported: false, doubted: false }
     }
 
     /// The frozen baseline of the sealed tests answers on features of its own, with no check beyond its threshold.
@@ -853,7 +873,7 @@ impl ContextModel {
         if action == ContextAction::Convert && probabilities[selected] < self.conversion_threshold {
             action = ContextAction::Suggest;
         }
-        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported: self.supports_features(&features) }
+        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported: self.supports_features(&features), doubted: false }
     }
 
     /// Whether this model's single-letter head covers `(original, alternative, before)`.
@@ -880,47 +900,88 @@ impl ContextModel {
         if self.feature_version == BASELINE_FEATURE_VERSION {
             return self.predict_baseline(item);
         }
+        self.answered(item).unwrap_or_else(|_| self.unsupported())
+    }
+
+    fn heads(&self, own_classes: OwnClasses) -> FittedHeads {
+        FittedHeads { compact_letter: self.compact_letter_head, own_classes }
+    }
+
+    /// The answer of the whole model, and to a question of an own class that of its head (`leaning`). The head of clipped words
+    /// only takes a leaning to the other layout back: one it confirms stands as the rest of the model gave it.
+    fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
+        let asked = |own_classes| extract_action_features_for(item, &self.tables, self.heads(own_classes), |features| self.weighed(features));
+        let shared = asked(OwnClasses::Shared)?;
+        let answer = self.finish_prediction(&shared.0, shared.1);
+        let Some((class, lean)) = (if self.own_classes { self.leaning(item, &shared.0, &answer)? } else { None }) else { return Ok(answer) };
+        let (scores, supported) = asked(OwnClasses::Alone(Some(lean)))?;
+        let own = self.finish_prediction(&scores, supported);
+        Ok(match (class, own.action) {
+            (CLIPPED_FEATURE_PREFIX, ContextAction::Convert) => answer,
+            (CLIPPED_FEATURE_PREFIX, _) => ContextPrediction { doubted: true, ..own },
+            _ => own,
+        })
+    }
+
+    /// The head that answers a question alone and how far the rest of the model, whose scores and answer are given, leans to
+    /// the other reading in it; None in a question the rest answers itself. The head of clipped words is asked where the rest
+    /// of the model converts or suggests it: what the rest leaves as typed stays so.
+    fn leaning(&self, item: &ContextEvidence, scores: &[f64; ACTION_COUNT], answer: &ContextPrediction) -> Result<Option<(&'static str, f64)>, FeatureError> {
+        let leans = matches!(answer.action, ContextAction::Convert | ContextAction::Suggest);
+        Ok(own_class(item, &self.tables)?.filter(|&class| class != CLIPPED_FEATURE_PREFIX || leans).map(|class| (class, scores[1] - scores[0])))
+    }
+
+    /// The scores the weights give the features, and whether they know the letters of both readings.
+    fn weighed(&self, features: &FeatureArena) -> ([f64; ACTION_COUNT], bool) {
         let text_field = ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX;
-        let Ok((scores, supported)) = extract_action_features_with_letter_mode(item, &self.tables, self.compact_letter_head, |features| {
-            let mut scores = [0.0_f64; ACTION_COUNT];
-            let mut signs_only = false;
-            let mut saw_lettered = [false; 2];
-            let mut has_weight = [false; 2];
-            for (name, value) in features.iter() {
-                if name.starts_with(DIGIT_DOT_FEATURE_PREFIX) {
-                    signs_only = true;
-                }
-                let found = self.weights.get(name);
-                if let Some(weights) = found {
-                    for (index, &weight) in weights.iter().enumerate() {
-                        scores[index] += weight * value;
-                    }
-                }
-                let bare = name.strip_prefix(LETTER_FEATURE_PREFIX).unwrap_or(name);
-                let bare = bare.strip_prefix(KEPT_FEATURE_PREFIX).unwrap_or(bare);
-                let side = if bare.starts_with("source:char:") {
-                    Some(0usize)
-                } else if bare.starts_with("target:char:") {
-                    Some(1usize)
-                } else {
-                    None
-                };
-                if let Some(side) = side
-                    && (!saw_lettered[side] || !has_weight[side])
-                    && bare.splitn(text_field + 1, ':').nth(text_field).is_some_and(|gram| gram.chars().any(ucd::isalpha))
-                {
-                    saw_lettered[side] = true;
-                    if found.is_some() {
-                        has_weight[side] = true;
-                    }
+        let mut scores = [0.0_f64; ACTION_COUNT];
+        let mut signs_only = false;
+        let mut saw_lettered = [false; 2];
+        let mut has_weight = [false; 2];
+        for (name, value) in features.iter() {
+            if reads_no_letters(name) {
+                signs_only = true;
+            }
+            let found = self.weights.get(name);
+            if let Some(weights) = found {
+                for (index, &weight) in weights.iter().enumerate() {
+                    scores[index] += weight * value;
                 }
             }
-            let supported = (0..2).all(|side| has_weight[side] || (signs_only && !saw_lettered[side]));
-            (scores, supported)
-        }) else {
-            return self.unsupported();
-        };
-        self.finish_prediction(&scores, supported)
+            let bare = name.strip_prefix(LETTER_FEATURE_PREFIX).unwrap_or(name);
+            let bare = bare.strip_prefix(KEPT_FEATURE_PREFIX).unwrap_or(bare);
+            let side = if bare.starts_with("source:char:") {
+                Some(0usize)
+            } else if bare.starts_with("target:char:") {
+                Some(1usize)
+            } else {
+                None
+            };
+            if let Some(side) = side
+                && (!saw_lettered[side] || !has_weight[side])
+                && bare.splitn(text_field + 1, ':').nth(text_field).is_some_and(|gram| gram.chars().any(ucd::isalpha))
+            {
+                saw_lettered[side] = true;
+                if found.is_some() {
+                    has_weight[side] = true;
+                }
+            }
+        }
+        let supported = (0..2).all(|side| has_weight[side] || (signs_only && !saw_lettered[side]));
+        (scores, supported)
+    }
+
+    /// How far this model leans in a question that a head fitted onto it answers alone; None in any other (`leaning`).
+    pub fn leaning_fitted_onto(&self, item: &ContextEvidence) -> Result<Option<f64>, FeatureError> {
+        let (scores, supported) = extract_action_features_for(item, &self.tables, self.heads(OwnClasses::Shared), |features| self.weighed(features))?;
+        Ok(self.leaning(item, &scores, &self.finish_prediction(&scores, supported))?.map(|(_, lean)| lean))
+    }
+
+    /// The features of a question as a model whose heads are fitted onto this one reads them, the heads of the own classes
+    /// (`OwnClasses`) among them.
+    pub fn features_fitted_onto(&self, item: &ContextEvidence) -> Result<FeatureMap, FeatureError> {
+        let own_classes = self.leaning_fitted_onto(item)?.map_or(OwnClasses::Shared, |lean| OwnClasses::Alone(Some(lean)));
+        extract_action_features_for(item, &self.tables, self.heads(own_classes), FeatureArena::to_index_map)
     }
 
     /// The answer of the scores; scores that are no numbers are no answer.
@@ -949,8 +1010,13 @@ impl ContextModel {
         if !supported && matches!(action, ContextAction::Keep | ContextAction::Convert) {
             action = ContextAction::Suggest;
         }
-        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported }
+        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported, doubted: false }
     }
+}
+
+/// Whether the feature is of a head whose class may hold a reading with no letter the weights know.
+fn reads_no_letters(name: &str) -> bool {
+    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
 }
 
 fn integer(value: Option<&Value>) -> Option<i64> {

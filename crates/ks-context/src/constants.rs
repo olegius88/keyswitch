@@ -385,6 +385,18 @@ pub const NUMBERED_FEATURE_PREFIX: &str = "numbered|";
 // For the same reason any lean the other way asks: the seventh form, `7кл`, stays.
 pub const NUMBERED_LATIN_LETTERS_MIN_LEAN: i64 = 3;
 
+// A token typed in Russian letters whose parts a hyphen or a slash joins, a number among them or a slash between them, has a
+// head of its own under this prefix (context_action_features.serial_question): `С-300`, `47-й` and `км/ч` meant as typed,
+// `геа-8` for `utf-8`. It holds at most SERIAL_HEAD_MAX_CHARACTERS; a run of its letters or digits longer than
+// SERIAL_RUN_LENGTH_MAX is read as one of that length.
+pub const SERIAL_FEATURE_PREFIX: &str = "serial|";
+
+pub const SERIAL_HEAD_MAX_CHARACTERS: usize = 20;
+
+pub const SERIAL_RUN_LENGTH_MAX: usize = 4;
+
+pub const SERIAL_SHAPE_MAX_RUNS: usize = 6;
+
 // The question about the next word of a waiting word asked with that word's other reading before it (engine
 // decide_after_waiting_word, ContextEvidence.before_origin) has evidence of its own under this prefix: the hypothesis
 // head (context_action_features.hypothesis_question). `тыв` after `tot ` (`еще тыв`, a typo of `ты`) read as the keys of
@@ -594,6 +606,71 @@ pub const UPPER_HEAD_MAX_LETTERS: usize = 5;
 pub const UPPER_MAGNITUDE_MAX: i64 = 16;
 
 pub const UPPER_RATIO_BOUND: i64 = 8;
+
+// Such a token typed in Russian letters, after Russian text or opening one, its Russian reading spelled in capitals at least
+// UPPER_RUSSIAN_MIN_LEAD (three to two) as often as the Latin one, and one a key of which types a sign in the English layout,
+// has a head of its own under this prefix (context_action_features.upper_russian_question), which answers alone. Beside the
+// shared features the upper-case head lost where it was needed most: `президент ФК` became `президент AR`, `работает в СФ`
+// `работает в CA`, `МЧС и ВКС России` `МЧС и DRC России` (0.82.1). Elsewhere the upper-case head stays: where the token opens
+// the text, the new one left 40 of 100 Russian abbreviations typed in the English layout as typed, and it 14.
+pub const UPPER_RUSSIAN_FEATURE_PREFIX: &str = "upperru|";
+
+pub const UPPER_RUSSIAN_MIN_LEAD: (u64, u64) = (3, 2);
+
+// A token of two or three Russian letters (SHORT_HEAD_LETTERS), not all capitals, after Russian text, its keys Latin letters,
+// which Russian prose uses less than CLIPPED_MAX_PROSE times and general text spells so at least CLIPPED_MIN_WRITTEN times, has a
+// head of its own under this prefix (context_action_features.clipped_question), which takes back what the rest of the model
+// leans to convert: `шт` became `in`, `пгт` `gun` and `Уфе` `Eat` (0.82.1). Of 18 500 sentences of general text, eight of each
+// such token, the frozen model spoiled none whose word prose uses more often; and what no text spells so, `зва` (`pdf`) or
+// `дшв`, which text writes in capitals alone, is a Latin word typed in the Russian layout, which it knows. A token in small
+// letters is one too where text writes it with a capital CLIPPED_MIN_NAMED times: `в уфе` typed in haste is the city general text
+// writes `Уфе` 1 664 times, and `ше`, nine times a name, is `it`. The text before it holds CLIPPED_RUSSIAN_PER_LATIN words of Russian letters for each of Latin ones: an English
+// phrase that goes on in the Russian layout (`Sami was куздфнштп ше шт` for `replaying it in`) has more letters of those, and
+// every token the head set right on the development sets of cycle v104 had no Latin word before it.
+pub const CLIPPED_FEATURE_PREFIX: &str = "clipped|";
+
+pub const CLIPPED_MAX_PROSE: u64 = 1_000;
+
+pub const CLIPPED_MIN_WRITTEN: u64 = 5;
+
+pub const CLIPPED_MIN_NAMED: u64 = 50;
+
+pub const CLIPPED_RUSSIAN_PER_LATIN: usize = 2;
+
+// It reads the differences of two counts' orders in steps, and crossed with the rest coarsely: in bands of
+// UPPER_COARSE_WIDTH orders, up to UPPER_COARSE_BANDS either way (context_action_features::capitals).
+pub const UPPER_COARSE_WIDTH: i64 = 3;
+
+pub const UPPER_COARSE_BANDS: i64 = 3;
+
+// The heads of tokens in capitals after Russian text and of tokens joined to a number, which answer alone, read by how much the letters of one
+// reading read better than those of the other (ContextEvidence.score_delta, from -26 to 26 in the captures of cycle v104) in
+// bands of this width, up to OWN_CLASS_DELTA_BANDS either way, and count the words of Latin letters before a token up to
+// LATIN_WORDS_BEFORE_MAX.
+pub const OWN_CLASS_DELTA_BAND_WIDTH: f64 = 3.0;
+
+pub const OWN_CLASS_DELTA_BANDS: i64 = 6;
+
+pub const LATIN_WORDS_BEFORE_MAX: usize = 2;
+
+// The same measures as features of their own value (context_action_features.measures): the difference of two counts' binary
+// orders over OWN_CLASS_ORDERS_UNIT, and the score up to OWN_CLASS_DELTA_BOUND either way over OWN_CLASS_DELTA_UNIT.
+pub const OWN_CLASS_ORDERS_UNIT: f64 = 8.0;
+
+pub const OWN_CLASS_DELTA_UNIT: f64 = 12.0;
+
+pub const OWN_CLASS_DELTA_BOUND: f64 = 24.0;
+
+// How far the rest of the model leans to the other reading of such a token, in the exponent (context_action_features.
+// lean_evidence): in bands of this width up to OWN_CLASS_LEAN_BANDS either way, and as a measure up to OWN_CLASS_LEAN_BOUND
+// either way over OWN_CLASS_LEAN_UNIT.
+pub const OWN_CLASS_LEAN_BAND_WIDTH: f64 = 2.0;
+
+pub const OWN_CLASS_LEAN_BANDS: i64 = 5;
+
+pub const OWN_CLASS_LEAN_UNIT: f64 = 6.0;
+
+pub const OWN_CLASS_LEAN_BOUND: f64 = 12.0;
 
 // The head answers only a pair its counts settle (context_action_features.upper_settled), as the abbreviation and
 // short-message heads do. A pair both of whose readings are spelled in capitals at least UPPER_ALIVE_MIN_CAPITALS times
@@ -842,13 +919,13 @@ pub const MAX_CONTEXT_MODEL_FEATURES: usize = 50000;
 // LATIN_ABBREVIATION_FEATURE_PREFIX), the unknown-token head (UNKNOWN_FEATURE_PREFIX), the joined-token head
 // (JOINED_FEATURE_PREFIX), the term heads (TERM_FEATURE_PREFIX, FIRST_FEATURE_PREFIX), the short-message head
 // (BRIEF_FEATURE_PREFIX), the variable head (VARIABLE_FEATURE_PREFIX), the dotted-abbreviation head
-// (DOTTED_FEATURE_PREFIX), the letters-and-digits heads (ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX), the hypothesis head
-// (HYPOTHESIS_FEATURE_PREFIX), the short-token head (SHORT_FEATURE_PREFIX), the common-reading head
+// (DOTTED_FEATURE_PREFIX), the letters-and-digits heads (ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX), the head of names
+// and units joined to a number by a hyphen (SERIAL_FEATURE_PREFIX), the hypothesis head (HYPOTHESIS_FEATURE_PREFIX), the short-token head (SHORT_FEATURE_PREFIX), the common-reading head
 // (COMMON_FEATURE_PREFIX), the slip head (SLIP_FEATURE_PREFIX), the
 // sign head (SIGN_FEATURE_PREFIX), the resume head (RESUME_FEATURE_PREFIX), the Cyrillic-letter head
 // (CYRLETTER_FEATURE_PREFIX), the dash head (DASH_FEATURE_PREFIX), the digit-dot head (DIGIT_DOT_FEATURE_PREFIX), the
 // quote head (QUOTE_FEATURE_PREFIX), the known-reply head (KNOWN_REPLY_FEATURE_PREFIX), the upper-case head
-// (UPPER_FEATURE_PREFIX) and the feel head (FEEL_FEATURE_PREFIX), each with its own budget in the recipe.
+// (UPPER_FEATURE_PREFIX), the head of such tokens after Russian text (UPPER_RUSSIAN_FEATURE_PREFIX), the head of clipped words (CLIPPED_FEATURE_PREFIX) and the feel head (FEEL_FEATURE_PREFIX), each with its own budget in the recipe.
 // Raised from 100 000 with the unknown-token head (the 0.54.0 pair holds 98 498), and from 110 000 with the hypothesis
 // and short-token heads: the 0.61.0 pair holds 107 808, about 8.6 MB written one feature to a line, and
 // MAX_CONTEXT_ACTION_MODEL_BYTES bounds the file.

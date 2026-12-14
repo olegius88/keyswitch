@@ -1,11 +1,12 @@
 //! Keys off a word's end that are signs in the other layout are split off it, and the model is asked about the word
 //! without them (`replayed_signs`): `руддщб` is `hello,`. A short token Russian text writes whole is a word as it is:
-//! `вшэ` ends with the key of `'`, and asked about as `вш` it came out `di'`.
+//! `вшэ` ends with the key of `'`, and asked about as `вш` it came out `di'`; so is an abbreviation in capitals.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use std::sync::{Arc, Mutex};
 
 use ks_backend::KeyEvent;
+use ks_backend::constants::SHIFT_MASK;
 use ks_config::constants::DETECTION_EARLY_SWITCH;
 use ks_context::{ContextAction, ContextPrediction};
 use ks_replay::harness::{Bundle, KEYS};
@@ -28,7 +29,7 @@ fn asked_waiting(bundle: &mut Bundle, layout: usize, text: &str, waits: &'static
     session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(move |item| {
         seen.lock().expect("not poisoned").push(item.original.clone());
         let action = if item.original == waits { ContextAction::Wait } else { ContextAction::Keep };
-        ContextPrediction { action, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true }
+        ContextPrediction { action, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false }
     }));
     for character in text.chars() {
         let key = KEYS.iter().find(|key| key.characters[layout] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
@@ -40,6 +41,7 @@ fn asked_waiting(bundle: &mut Bundle, layout: usize, text: &str, waits: &'static
             character: strings[layout].clone(),
             characters: strings,
             group,
+            state: if key.shift { SHIFT_MASK } else { 0 },
             ..KeyEvent::default()
         });
     }
@@ -62,6 +64,23 @@ fn a_short_token_russian_text_writes_whole_is_asked_about_whole() {
     // A token no table counts still loses the signs off its end: `руддщб` is asked about as `руддщ` (`hello`).
     let split = asked(&mut bundle, RUSSIAN, "руддщб ");
     assert!(split.contains(&"руддщ".to_owned()), "{split:?}");
+    bundle.clean();
+}
+
+/// An abbreviation in capitals whose last letter is the key of a sign (`АЧХ` is `FX{`) is asked about whole where Russian
+/// text spells it or the sign is one no word ends in (`ГТБ` is `UN<`); asked about as `АЧ` it came out `FX{`. A Latin
+/// abbreviation and the sign after it are told apart as before: `ЫЙДЖ` is `SQL:`.
+#[test]
+fn an_abbreviation_in_capitals_is_not_cut_at_its_last_letter() {
+    let mut bundle = Bundle::load(None);
+    for (whole, cut) in [("АЧХ", "АЧ"), ("ТТХ", "ТТ"), ("ГТБ", "ГТ"), ("ОГЭ", "ОГ"), ("ПСЖ", "ПС")] {
+        for typed in [format!("из {whole} "), format!("из {whole}"), format!("{whole} и ")] {
+            let asked = asked(&mut bundle, RUSSIAN, &typed);
+            assert!(asked.contains(&whole.to_owned()) && !asked.contains(&cut.to_owned()), "{typed:?}: {asked:?}");
+        }
+    }
+    let name = asked(&mut bundle, RUSSIAN, "про ЫЙДЖ ");
+    assert!(name.contains(&"ЫЙД".to_owned()), "{name:?}");
     bundle.clean();
 }
 

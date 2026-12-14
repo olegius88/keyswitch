@@ -11,9 +11,9 @@ use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use indexmap::IndexMap;
-use ks_context::constants::{ALNUM_HEAD_MAX_CHARACTERS, OPENING_SHORT_MAX_LETTERS, RESUME_LEADING_SIGNS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
-use ks_context::context_action_features::{alnum_pattern, common_shape, dotted_question, general_pattern, general_token, kept_context_reachable, letter_list, letter_question, letters_and_digits, sign_token_asked, version_term_token, without_trailing_sign, words_of};
-use ks_context::context_model::{TermTables, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_CYRILLIC_PATTERNS, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS, ALNUM_LATIN_PATTERNS};
+use ks_context::constants::{ALNUM_PATTERN_DIGIT, ALNUM_HEAD_MAX_CHARACTERS, OPENING_SHORT_MAX_LETTERS, RESUME_LEADING_SIGNS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
+use ks_context::context_action_features::{alnum_pattern, clipped_shape, common_shape, dotted_question, general_pattern, general_token, kept_context_reachable, letter_list, letter_question, letters_and_digits, serial_pattern, serial_token, sign_token_asked, version_term_token, without_trailing_sign, words_of};
+use ks_context::context_model::{TermTables, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_CYRILLIC_PATTERNS, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS, ALNUM_LATIN_PATTERNS, ALNUM_SERIAL_CYRILLIC, ALNUM_SERIAL_LATIN};
 use ks_engine::constants::{DOUBLE_CAPITALS, DOUBLE_CAPITALS_MIN_LETTERS};
 use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
 use ks_lang::Resources;
@@ -46,6 +46,11 @@ const TERM_EDGE_SIGNS: &str = ".,!?:;\"'()[]{}<>«»-";
 /// letter before the token, which any line of text gives.
 const OPENING_LINE_ABOVE: &str = "текст\n";
 const TRAILING_SIGNS: &str = ".,;:!?)";
+/// The classes of `select` of the messages with a token of the clipped-word head's shape (`clipped_token`).
+const CLIPPED_RUSSIAN_CLASS: &str = "clipped-russian";
+const CLIPPED_LATIN_CLASS: &str = "clipped-latin";
+/// Signs stripped off both ends of a token before `spread` counts it.
+const SPREAD_EDGE_SIGNS: &str = ".,:;!?()\"'«»-";
 const ALNUM_EDGE_SIGNS: &str = ".,;:!?()\"'«»";
 const LAYOUT_ALIKE_SIGNS: &str = "-=!%*()_+";
 const CHOICE_HEX_DIGITS: usize = 8;
@@ -591,32 +596,72 @@ fn excluded_questions(members: &[PathBuf]) -> Result<HashSet<i64>, String> {
 
 /// `build_alnum`: whole tokens of letters and digits in the SO training messages, by script, and their patterns
 /// (`alnum_pattern`: `p67` and `p12` are both `p##`), each counted over every such token, the rare ones too; and the same
-/// of the sentences of the Leipzig corpora unpacked under `leipzig`, in sections of their own (`general_token`).
+/// of the sentences of the Leipzig corpora unpacked under `leipzig`, in sections of their own (`general_token`); and the
+/// tokens whose parts a hyphen or a slash joins (`serial_pattern`), of both kinds of text together.
 pub fn build_alnum(messages: &Path, members: &[PathBuf], leipzig: &Path) -> Result<BTreeMap<&'static str, BTreeMap<String, i64>>, String> {
     let left_out = excluded_questions(members)?;
     let (mut technical, mut general) = (AlnumCounts::default(), AlnumCounts::default());
+    let mut serial = [BTreeMap::new(), BTreeMap::new()];
     for line in gz_text(&messages.join("so-train.jsonl.gz"))?.lines() {
-        let row: QuestionText = serde_json::from_str(line).map_err(|error| error.to_string())?;
+        let row: QuestionText = ks_text::json::loads(line).map_err(|error| error.to_string())?;
         if !left_out.contains(&row.qid) {
             technical.add(&row.text, &pystr::casefold, &alnum_pattern);
+            count_serial(&row.text, &mut serial);
         }
     }
     let mut apart = Apart::default();
     leipzig_messages(leipzig, &mut |line| {
-        let row: QuestionText = serde_json::from_str(line).map_err(|error| error.to_string())?;
+        let row: QuestionText = ks_text::json::loads(line).map_err(|error| error.to_string())?;
         general.add(&row.text, &general_token, &general_pattern);
         apart.add(&row.text);
+        count_serial(&row.text, &mut serial);
         Ok(())
     })?;
     let ([latin, cyrillic], [latin_patterns, cyrillic_patterns]) = technical.frequent();
     let ([general_latin, general_cyrillic], [general_latin_patterns, general_cyrillic_patterns]) = general.frequent();
-    let [apart_latin, apart_cyrillic] = apart.table().map(|section| section.into_iter().filter(|(_, count)| *count >= TERM_FREQUENCY_LEAST).collect());
+    let frequent = |section: BTreeMap<String, i64>| -> BTreeMap<String, i64> { section.into_iter().filter(|(_, count)| *count >= TERM_FREQUENCY_LEAST).collect() };
+    let [apart_latin, apart_cyrillic] = apart.table().map(frequent);
+    let [serial_latin, serial_cyrillic] = serial_sections(serial.map(frequent));
     Ok(BTreeMap::from([
+        (ALNUM_SERIAL_CYRILLIC, serial_cyrillic), (ALNUM_SERIAL_LATIN, serial_latin),
         (ALNUM_APART_CYRILLIC, apart_cyrillic), (ALNUM_APART_LATIN, apart_latin),
         ("cyrillic", cyrillic), (ALNUM_CYRILLIC_PATTERNS, cyrillic_patterns), ("latin", latin), (ALNUM_LATIN_PATTERNS, latin_patterns),
         (ALNUM_GENERAL_CYRILLIC, general_cyrillic), (ALNUM_GENERAL_CYRILLIC_PATTERNS, general_cyrillic_patterns),
         (ALNUM_GENERAL_LATIN, general_latin), (ALNUM_GENERAL_LATIN_PATTERNS, general_latin_patterns),
     ]))
+}
+
+/// Counts the tokens of a text whose parts a hyphen or a slash joins by their patterns, those in Latin letters first. The
+/// slash of a Latin one is the sign its key types (`a|b`), as the Latin reading of a Russian token is asked for.
+fn count_serial(text: &str, counts: &mut [BTreeMap<String, i64>; 2]) {
+    for token in pystr::split(text) {
+        let core = pystr::strip_chars(token, TERM_EDGE_SIGNS);
+        if serial_token(core) {
+            let (pattern, token) = (serial_pattern(core), pystr::casefold(core));
+            let section = &mut counts[usize::from(!pystr::isascii(core))];
+            if pattern != token {
+                *section.entry(token).or_insert(0) += 1;
+            }
+            *section.entry(pattern).or_insert(0) += 1;
+        }
+    }
+}
+
+/// The two sections of such tokens, Latin first: every pattern, and of the tokens with their numbers those whose keys in the
+/// other layout type a pattern the other section counts too (`f-16`, as Russian text writes `а-#`): only there does the
+/// number tell the readings apart.
+fn serial_sections(counted: [BTreeMap<String, i64>; 2]) -> [BTreeMap<String, i64>; 2] {
+    let patterns: Vec<BTreeSet<String>> = counted.iter().map(|section| section.keys().filter(|name| name.contains(ALNUM_PATTERN_DIGIT)).cloned().collect()).collect();
+    let mut group = 0;
+    counted.map(|mut section| {
+        let other = &patterns[1 - group];
+        section.retain(|name, _| {
+            !name.contains(|c: char| c.is_ascii_digit())
+                || crate::physical::translated(name, group.to::<i64>()).is_ok_and(|reading| other.contains(&serial_pattern(&reading)))
+        });
+        group += 1;
+        section
+    })
 }
 
 /// Whole tokens of letters and digits and their patterns in one kind of text: those in Latin letters first, then those in
@@ -679,11 +724,14 @@ fn leipzig_files(leipzig: &Path, suffix: &str, nested: bool) -> Result<Vec<PathB
 /// The table `ks-train short` writes (`context-short-frequency.json`): how often Russian web and news text writes each token
 /// of two or three Russian letters (`cyrillic`, the short-token head's counts), and how often each token of two or three
 /// letters, Cyrillic or Latin, comes right after a word of Cyrillic letters on a line of Russian technical text
-/// (`after_cyrillic`, the common-reading head's counts: `ру` 291 times, `he` 16).
+/// (`after_cyrillic`, the common-reading head's counts: `ру` 291 times, `he` 16); and how often the first of these texts writes
+/// the token in small letters (`small_cyrillic`) and with a capital at its start (`title_cyrillic`), the clipped-word head's.
 #[derive(Serialize, Debug)]
 pub struct ShortTable {
     pub after_cyrillic: BTreeMap<String, i64>,
     pub cyrillic: BTreeMap<String, i64>,
+    pub small_cyrillic: BTreeMap<String, i64>,
+    pub title_cyrillic: BTreeMap<String, i64>,
 }
 
 /// Two or three letters of one script, casefolded: a token whose counts the short-token and common-reading heads read.
@@ -703,7 +751,7 @@ fn russian_letter(character: char) -> bool {
 /// шт`); a count under `TERM_FREQUENCY_LEAST` is cut, as in the other tables.
 pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf]) -> Result<ShortTable, String> {
     let paths = leipzig_files(leipzig, "-words.txt", true)?;
-    let mut counts: BTreeMap<String, i64> = BTreeMap::new();
+    let [mut counts, mut small, mut title]: [BTreeMap<String, i64>; 3] = Default::default();
     for path in paths {
         let text = String::from_utf8_lossy(&std::fs::read(&path).map_err(|error| error.to_string())?).into_owned();
         for line in universal_lines(&text) {
@@ -713,7 +761,13 @@ pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf]) -> Resu
             }
             let word = pystr::casefold(parts[1]);
             if SHORT_HEAD_LETTERS.contains(&word.chars().count()) && word.chars().all(russian_letter) {
-                *counts.entry(word).or_insert(0) += parts[2].trim().parse::<i64>().map_err(|_| "a count")?;
+                let count = parts[2].trim().parse::<i64>().map_err(|_| "a count")?;
+                if parts[1] == word {
+                    *small.entry(word.clone()).or_insert(0) += count;
+                } else if pystr::slice(parts[1], Some(1), None) == pystr::slice(&word, Some(1), None) {
+                    *title.entry(word.clone()).or_insert(0) += count;
+                }
+                *counts.entry(word).or_insert(0) += count;
             }
         }
     }
@@ -735,7 +789,8 @@ pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf]) -> Resu
             }
         }
     }
-    Ok(ShortTable { after_cyrillic: at_least(after, TERM_FREQUENCY_LEAST), cyrillic: at_least(counts, TERM_FREQUENCY_LEAST) })
+    let [cyrillic, small_cyrillic, title_cyrillic] = [counts, small, title].map(|counts| at_least(counts, TERM_FREQUENCY_LEAST));
+    Ok(ShortTable { after_cyrillic: at_least(after, TERM_FREQUENCY_LEAST), cyrillic, small_cyrillic, title_cyrillic })
 }
 
 /// A token the upper-case head may be asked about, spelled as written: `UPPER_HEAD_MIN_LETTERS` to `UPPER_HEAD_MAX_LETTERS`
@@ -1282,13 +1337,44 @@ fn russian_alnum_token(previous: &str, token: &str) -> bool {
     !pystr::isascii(pystr::strip_chars(token, ALNUM_EDGE_SIGNS)) && alnum_token(previous, token)
 }
 
+/// A name with a hyphen before its number or words with a slash between them, once its edge signs are stripped
+/// (`serial_token`), in Latin letters: `utf-8`.
+fn serial_latin_token(_previous: &str, token: &str) -> bool {
+    let core = pystr::strip_chars(token, TERM_EDGE_SIGNS);
+    pystr::isascii(core) && serial_token(core)
+}
+
+/// The same in Russian letters: `С-300`, `км/ч`.
+fn serial_russian_token(_previous: &str, token: &str) -> bool {
+    let core = pystr::strip_chars(token, TERM_EDGE_SIGNS);
+    !pystr::isascii(core) && serial_token(core)
+}
+
 /// A token of the upper-case head's shape (`capital_token`) once its edge signs are stripped, whose other reading is letters
-/// too, opening the message or after a word of Cyrillic letters: `USD` in `курс USD`, `США` in `в США`. The other reading is
-/// that of the keys, as the engine reads it (`ФСБ` is `AC<`); the static mapper leaves a capital whose key is a sign as it is.
+/// too or which is Russian, opening the message or after a word of Cyrillic letters: `USD` in `курс USD`, `США` in `в США`,
+/// `ФСБ` (`AC<`). The other reading is that of the keys, as the engine reads it; the static mapper leaves a capital whose key
+/// is a sign as it is.
 fn capitals_token(previous: &str, token: &str) -> bool {
     let core = pystr::strip_chars(token, TERM_EDGE_SIGNS);
     let other = crate::physical::translated(core, i64::from(!pystr::isascii(core))).unwrap_or_default();
-    capital_token(core) && pystr::isalpha(&other) && (previous.is_empty() || (has_cyrillic(previous) && !has_latin(previous)))
+    capital_token(core) && (pystr::isalpha(&other) || !pystr::isascii(core)) && (previous.is_empty() || (has_cyrillic(previous) && !has_latin(previous)))
+}
+
+/// A token of the clipped-word head's shape once its edge signs are stripped (`clipped_shape`), right after a word of Cyrillic
+/// letters or a number: typed in Russian letters (`5 шт`), or the Latin word of the same keys (`слово in`).
+fn clipped_token(previous: &str, token: &str, latin: bool, tables: &TermTables) -> bool {
+    let core = pystr::strip_chars(token, TERM_EDGE_SIGNS);
+    if pystr::isascii(core) != latin || has_latin(previous) || !previous.chars().any(char::is_alphanumeric) {
+        return false;
+    }
+    let other = crate::physical::translated(core, i64::from(!latin)).unwrap_or_default();
+    let (russian, keys) = if latin { (other.as_str(), core) } else { (core, other.as_str()) };
+    !(latin && pystr::isupper(core)) && clipped_shape(russian, keys, tables).unwrap_or(false)
+}
+
+/// The tokens of a text of one of the classes `clipped-russian` and `clipped-latin` (`clipped_token`), without their edge signs.
+fn clipped_tokens<'t>(text: &'t str, latin: bool, tables: &TermTables) -> Vec<&'t str> {
+    pystr::split(text).windows(2).filter(|pair| clipped_token(pair[0], pair[1], latin, tables)).map(|pair| pystr::strip_chars(pair[1], TERM_EDGE_SIGNS)).collect()
 }
 
 fn opening_short(text: &str) -> bool {
@@ -1371,6 +1457,8 @@ fn token_class(name: &str) -> Option<TokenClass> {
         "digitdot" => digit_dot_token,
         "digitdot-letter" => digit_letter_token,
         "capitals" => capitals_token,
+        "serial-latin" => serial_latin_token,
+        "serial-russian" => serial_russian_token,
         _ => return None,
     })
 }
@@ -1445,6 +1533,8 @@ pub fn select(request: &SelectRequest<'_>) -> Result<Value, String> {
     let class: Option<CommonClass> = match request.name {
         "common" => Some(holds_common),
         "common-opening" => Some(opens_with_common),
+        CLIPPED_RUSSIAN_CLASS => Some(|text, readings| !clipped_tokens(text, false, readings.tables).is_empty()),
+        CLIPPED_LATIN_CLASS => Some(|text, readings| !clipped_tokens(text, true, readings.tables).is_empty()),
         _ => None,
     };
     let common = request.common.zip(class);
@@ -1460,7 +1550,7 @@ pub fn select(request: &SelectRequest<'_>) -> Result<Value, String> {
         ("alnum-apart-latin" | "alnum-apart-russian", Some(leipzig)) => {
             let mut apart = Apart::default();
             leipzig_messages(leipzig, &mut |line| {
-                let row: QuestionText = serde_json::from_str(line).map_err(|error| error.to_string())?;
+                let row: QuestionText = ks_text::json::loads(line).map_err(|error| error.to_string())?;
                 apart.add(&row.text);
                 Ok(())
             })?;
@@ -1518,6 +1608,51 @@ pub fn select(request: &SelectRequest<'_>) -> Result<Value, String> {
 
 fn text_key(text: &str) -> String {
     hex(&Sha256::digest(text.as_bytes()))
+}
+
+/// The tokens of a message that `spread` counts, for the classes it knows.
+type SpreadTokens<'a> = &'a dyn Fn(&str) -> HashSet<String>;
+
+/// The tokens in capitals of a message (`select --class capitals`).
+fn capitals_of(text: &str) -> HashSet<String> {
+    pystr::split(text).into_iter().map(|word| pystr::strip_chars(word, SPREAD_EDGE_SIGNS)).filter(|word| capital_token(word)).map(str::to_owned).collect()
+}
+
+/// What `spread` did: the messages it read, those it took, the tokens they hold and the most messages a token was let into.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct Spread {
+    pub messages: usize,
+    pub taken: usize,
+    pub tokens: usize,
+    pub most: usize,
+}
+
+/// `spread`: of messages with a token of a class of `select`, one in capitals or a clipped word, in the order of their digests, those with one
+/// met in fewer than `most` of the messages taken before. Sentences of news write `США` a thousand times as often as a rare
+/// abbreviation; a capture of the first of them taught the upper-case head the few common ones.
+pub fn spread(messages: &Path, most: usize, out: &Path, tokens_of: SpreadTokens<'_>) -> Result<Spread, String> {
+    let text = gz_text(messages)?;
+    let mut rows: Vec<(String, &str, HashSet<String>)> = Vec::new();
+    for line in text.lines() {
+        let row: QuestionText = ks_text::json::loads(line).map_err(|error| error.to_string())?;
+        rows.push((text_key(&row.text), line, tokens_of(&row.text)));
+    }
+    rows.sort_by(|one, other| (&one.0, one.1).cmp(&(&other.0, other.1)));
+    let mut met: HashMap<String, usize> = HashMap::new();
+    let mut writer = GzWriter::create(out)?;
+    let mut taken = 0;
+    for (_, line, tokens) in &rows {
+        if !tokens.iter().any(|token| met.get(token).copied().unwrap_or(0) < most) {
+            continue;
+        }
+        for token in tokens {
+            *met.entry(token.clone()).or_default() += 1;
+        }
+        writer.line(line)?;
+        taken += 1;
+    }
+    writer.close()?;
+    Ok(Spread { messages: rows.len(), taken, tokens: met.len(), most })
 }
 
 fn code_like(token: &str) -> bool {
@@ -2173,7 +2308,7 @@ pub fn command(arguments: &[String], root: &Path, resources: &std::sync::Arc<Res
         Some("short") => {
             let table = build_short(&required("--leipzig")?, &required("--messages")?, &repeated("--members"))?;
             std::fs::write(required("--out")?, ks_text::json::dumps(&table, &indented) + "\n").map_err(|error| error.to_string())?;
-            Ok(json!({"after_cyrillic": table.after_cyrillic.len(), "cyrillic": table.cyrillic.len()}))
+            Ok(json!({"after_cyrillic": table.after_cyrillic.len(), "cyrillic": table.cyrillic.len(), "small_cyrillic": table.small_cyrillic.len(), "title_cyrillic": table.title_cyrillic.len()}))
         }
         Some("capitals") => {
             let minimum: i64 = required("--minimum-count")?.to_string_lossy().parse().map_err(|_| "--minimum-count is a number")?;
@@ -2190,12 +2325,26 @@ pub fn command(arguments: &[String], root: &Path, resources: &std::sync::Arc<Res
             let messages = if leipzig.is_some() { PathBuf::new() } else { required("--messages")? };
             // The classes of the common-reading head read the packaged count tables and the Russian lexicon of the tree.
             let (tables, russian) = match name.as_str() {
-                "common" | "common-opening" => (Some(TermTables::load(&root.join("resources/models")).map_err(|error| error.message)?), Some(resources.engine_language_model("ru_RU").map_err(|error| error.message)?)),
+                "common" | "common-opening" | CLIPPED_RUSSIAN_CLASS | CLIPPED_LATIN_CLASS => (Some(TermTables::load(&root.join("resources/models")).map_err(|error| error.message)?), Some(resources.engine_language_model("ru_RU").map_err(|error| error.message)?)),
                 _ => (None, None),
             };
             let known = |word: &str| russian.as_ref().is_some_and(|model| model.score(word).known);
             let readings = tables.as_ref().map(|tables| CommonReadings { tables, known: &known });
             select(&SelectRequest { messages: &messages, leipzig: leipzig.as_deref(), members: &repeated("--members"), name, development_share: share, out: &required("--out")?, prefix, only: only.as_deref(), common: readings.as_ref() })
+        }
+        Some("spread") => {
+            let most: usize = required("--most")?.to_string_lossy().parse().map_err(|_| "--most is a number")?;
+            let name = option("--class").map(|name| name.to_string_lossy().into_owned());
+            let (messages, out) = (required("--messages")?, required("--out")?);
+            let report = match name.as_deref() {
+                None | Some("capitals") => spread(&messages, most, &out, &capitals_of),
+                Some(name @ (CLIPPED_RUSSIAN_CLASS | CLIPPED_LATIN_CLASS)) => {
+                    let tables = TermTables::load(&root.join("resources/models")).map_err(|error| error.message)?;
+                    spread(&messages, most, &out, &|text| clipped_tokens(text, name == CLIPPED_LATIN_CLASS, &tables).into_iter().map(str::to_owned).collect())
+                }
+                Some(name) => Err(format!("no tokens of the class {name} to spread")),
+            }?;
+            Ok(json!(report))
         }
         Some("devchat-messages") => build_devchat(root, &required("--comments")?, &required("--dump")?, &required("--out")?, &repeated("--earlier")),
         Some("letter-frames") => {

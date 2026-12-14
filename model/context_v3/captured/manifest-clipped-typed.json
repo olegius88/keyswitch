@@ -1,0 +1,286 @@
+{
+ "schema_version": 3,
+ "columns": [
+  "count",
+  "original",
+  "alternative",
+  "source_group",
+  "trigger",
+  "baseline_convert",
+  "source_known",
+  "target_known",
+  "score_delta",
+  "literal_tail",
+  "boundary_text",
+  "after_origin",
+  "before_origin",
+  "source_typo",
+  "target_typo",
+  "source_opening",
+  "target_opening",
+  "inside",
+  "revisit",
+  "before",
+  "after",
+  "role",
+  "label"
+ ],
+ "sources": [
+  {
+   "file": "so-typed-clipped-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 6000 messages that hold Latin and Russian words and 6000 Russian ones, each with a token of two or three Russian letters that is no common word of prose (`шт`, `пгт`, `утв`, `Уфе`) (ks-train select --class clipped-russian; ks-train spread --most 8, 2 for DEVELOPMENT: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-clipped-russian-spread-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-so-clipped-russian-train",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "4d50b4b2b4ffbd7d1756ca075fd6e828c8a22f2e5aaf549b694257f8ea6a88de",
+   "rows": 35520,
+   "unique": 9868
+  },
+  {
+   "file": "so-typed-clipped-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 9000 messages that hold Latin and Russian words and 9000 Russian ones, each with a Latin word of two or three letters after a Russian word (`в pr`) (ks-train select --class clipped-latin; ks-train spread --most 8, 2 for DEVELOPMENT: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-clipped-latin-spread-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 9000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-so-clipped-latin-train",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "9a63be89783a4537072bc51d408dc750e987a7ce1b3d07992ceb65e455cf065b",
+   "rows": 5363,
+   "unique": 2603
+  },
+  {
+   "file": "leipzig-typed-clipped-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection)",
+   "origin": "Leipzig Corpora Collection, Russian news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "up to 16000 messages that hold Latin and Russian words and 16000 Russian ones, each with a token of two or three Russian letters that is no common word of prose (`шт`, `пгт`, `утв`, `Уфе`) (ks-train select --class clipped-russian; ks-train spread --most 8, 2 for DEVELOPMENT: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "leipzig-clipped-russian-spread-train.jsonl.gz",
+    "kinds": [
+     "prose"
+    ],
+    "count": 16000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-leipzig-clipped-russian-train",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "58d03b347b69d09f3fa62f9a73f419fd9f52f20fdb07aad576b19be40824f834",
+   "rows": 86723,
+   "unique": 27621
+  },
+  {
+   "file": "leipzig-typed-clipped-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection)",
+   "origin": "Leipzig Corpora Collection, Russian news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "up to 5000 messages that hold Latin and Russian words and 5000 Russian ones, each with a Latin word of two or three letters after a Russian word (`в pr`) (ks-train select --class clipped-latin; ks-train spread --most 8, 2 for DEVELOPMENT: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "leipzig-clipped-latin-spread-train.jsonl.gz",
+    "kinds": [
+     "prose"
+    ],
+    "count": 5000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-leipzig-clipped-latin-train",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "0d97de522fdae9109bf040a0f7319c8c58597427b6ddeb20000456619ae9d26e",
+   "rows": 3484,
+   "unique": 1540
+  },
+  {
+   "file": "so-typed-clipped-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 1500 messages that hold Latin and Russian words and 1500 Russian ones, each with a token of two or three Russian letters that is no common word of prose (`шт`, `пгт`, `утв`, `Уфе`) (ks-train select --class clipped-russian; ks-train spread --most 8, 2 for DEVELOPMENT: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-clipped-russian-spread-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1500,
+    "russian_share": 1.0,
+    "seed": "capture-v104-so-clipped-russian-dev",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "f90068003d4ac586bd3520fbfea9bdda95e113ba72284a755595197ce66f3eae",
+   "rows": 8314,
+   "unique": 2320
+  },
+  {
+   "file": "so-typed-clipped-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 2250 messages that hold Latin and Russian words and 2250 Russian ones, each with a Latin word of two or three letters after a Russian word (`в pr`) (ks-train select --class clipped-latin; ks-train spread --most 8, 2 for DEVELOPMENT: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-clipped-latin-spread-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 2250,
+    "russian_share": 1.0,
+    "seed": "capture-v104-so-clipped-latin-dev",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "963506d239e63830151862c359dddc23b1d012a9d637c186484a356f7a529c71",
+   "rows": 1284,
+   "unique": 624
+  },
+  {
+   "file": "leipzig-typed-clipped-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection)",
+   "origin": "Leipzig Corpora Collection, Russian news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "up to 4000 messages that hold Latin and Russian words and 4000 Russian ones, each with a token of two or three Russian letters that is no common word of prose (`шт`, `пгт`, `утв`, `Уфе`) (ks-train select --class clipped-russian; ks-train spread --most 8, 2 for DEVELOPMENT: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "leipzig-clipped-russian-spread-dev.jsonl.gz",
+    "kinds": [
+     "prose"
+    ],
+    "count": 4000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-leipzig-clipped-russian-dev",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "65c09a0b9ac9857b537fab726b3bf8a10318035db7d10468d2f76b14272bf8d3",
+   "rows": 21391,
+   "unique": 6820
+  },
+  {
+   "file": "leipzig-typed-clipped-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection)",
+   "origin": "Leipzig Corpora Collection, Russian news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "up to 1250 messages that hold Latin and Russian words and 1250 Russian ones, each with a Latin word of two or three letters after a Russian word (`в pr`) (ks-train select --class clipped-latin; ks-train spread --most 8, 2 for DEVELOPMENT: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "leipzig-clipped-latin-spread-dev.jsonl.gz",
+    "kinds": [
+     "prose"
+    ],
+    "count": 1250,
+    "russian_share": 1.0,
+    "seed": "capture-v104-leipzig-clipped-latin-dev",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "27bb9ec20dbe42b144aa40a83fa963686160c1bb3b545d1c278485aab957ecb8",
+   "rows": 766,
+   "unique": 348
+  }
+ ]
+}

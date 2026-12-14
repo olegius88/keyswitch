@@ -3,9 +3,12 @@
 //! by its meaning whether the text should be converted, kept, or either is right (both readings are abbreviations in use:
 //! `РК` and `HR`, `США` and `CIF`). A token of a pair the counts leave alive (context_action_features.upper_settled: `CI`
 //! and `СШ`, `МЫ` typed with Caps Lock) is no question of the head: it is typed as the pair of 0.73.0 typed it, which the
-//! case records (`RELEASED`). Half of each family is held out of the head's training frames by hash (the recipe's
-//! upper_curriculum.held_out) and counted apart from the other half. The numbers are printed by group; the floors hold
-//! for a pair that carries the head, and a pair without it is only measured.
+//! case records (`RELEASED`), but for a Russian one typed as meant that the head of abbreviations in Russian letters answers
+//! (context_action_features.upper_russian_question, cycle v104), which a pair carrying that head keeps by its meaning: 0.73.0
+//! made `WF` of `ЦА`, and so does a pair without it.
+//! Half of each family is held out of the training frames of both heads by hash (the recipe's upper_curriculum.held_out) and
+//! counted apart from the other half. The numbers are printed by group; the floors hold for a pair that carries the head,
+//! and a pair without it is only measured.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use std::collections::BTreeMap;
@@ -14,7 +17,7 @@ use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
 use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_RESPECT_MANUAL_LAYOUT};
 use ks_context::constants::UPPER_FEATURE_PREFIX;
-use ks_context::context_action_features::{upper_settled, upper_shape};
+use ks_context::context_action_features::{upper_russian_question, upper_settled, upper_shape};
 use ks_context::context_model::TermTables;
 use ks_replay::harness::{Bundle, KEYS, PhysicalKey, Session, reference_tree};
 use sha2::{Digest, Sha256};
@@ -261,15 +264,22 @@ fn readings(token: &str) -> (String, String) {
     if token.is_ascii() { (token.to_owned(), keys_of(token, 0)) } else { (keys_of(token, 1), token.to_owned()) }
 }
 
-/// Whether the counts leave a token's pair alive, so that the head does not answer it (`upper_settled`).
+/// Whether the counts leave a token's pair alive (`upper_settled`), both readings letters, so that the upper-case head does
+/// not answer it.
 fn alive(token: &str, tables: &TermTables) -> bool {
     let (latin, cyrillic) = readings(token);
     let other = if token.is_ascii() { &cyrillic } else { &latin };
-    upper_shape(token, other, "") && !upper_settled(&latin, &cyrillic, tables).expect("the shipped capitals table")
+    latin.chars().all(char::is_alphabetic) && upper_shape(token, other, "") && !upper_settled(&latin, &cyrillic, tables).expect("the shipped capitals table")
 }
 
-/// A token of an alive pair expects what 0.73.0 typed, case by case (`RELEASED`).
-fn released(cases: &mut [Case], tables: &TermTables) {
+/// Whether the case is a Russian abbreviation typed as meant that the head of such tokens answers (`upper_russian_question`).
+fn answered_in_russian(case: &Case, tables: &TermTables) -> bool {
+    case.want == Want::Keep && !case.token.is_ascii() && upper_russian_question(&case.token, &keys_of(&case.token, 1), "", tables).expect("the shipped capitals table")
+}
+
+/// A token of an alive pair expects what 0.73.0 typed, case by case (`RELEASED`); one the head of abbreviations in Russian
+/// letters answers keeps the want of its meaning where the pair carries that head (`russian_head`).
+fn released(cases: &mut [Case], tables: &TermTables, russian_head: bool) {
     let mut place: BTreeMap<(&str, String), usize> = BTreeMap::new();
     for case in cases.iter_mut().filter(|case| alive(&case.token, tables)) {
         let index = place.entry((case.family, case.token.clone())).or_insert(0);
@@ -285,12 +295,14 @@ fn released(cases: &mut [Case], tables: &TermTables) {
                 _ => Answer::Neither,
             })
             .collect();
-        case.want = Want::Released([pair[0], pair[1]]);
+        if !(russian_head && answered_in_russian(case, tables)) {
+            case.want = Want::Released([pair[0], pair[1]]);
+        }
         *index += 1;
     }
 }
 
-fn all_cases(tables: &TermTables) -> Vec<Case> {
+fn all_cases(tables: &TermTables, russian_head: bool) -> Vec<Case> {
     let mut cases = Vec::new();
     for token in LATIN {
         latin_cases("latin", token, &mut cases);
@@ -321,7 +333,7 @@ fn all_cases(tables: &TermTables) -> Vec<Case> {
         latin_cases("on-purpose", token, &mut purpose);
         cases.extend(purpose.into_iter().filter(|case| case.frame.starts_with("kept")));
     }
-    released(&mut cases, tables);
+    released(&mut cases, tables, russian_head);
     cases
 }
 
@@ -367,12 +379,13 @@ fn words_in_capitals() {
     let probe = bundle.session("firefox", 0, Vec::new());
     let answers = probe.core.context_policy.model.as_ref().is_some_and(|model| model.weights.has_prefix(UPPER_FEATURE_PREFIX));
     let version = probe.core.context_policy.model.as_ref().map_or_else(String::new, |model| model.version.clone());
+    let russian_head = probe.core.context_policy.model.as_ref().is_some_and(|model| model.own_classes);
     bundle.give_back(probe);
     let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
     let mut families: BTreeMap<String, Tally> = BTreeMap::new();
     let mut misses: Vec<String> = Vec::new();
     let tables = TermTables::load(&reference_tree().join("resources/models")).expect("the shipped tables");
-    for case in all_cases(&tables) {
+    for case in all_cases(&tables, russian_head) {
         let half = if held_out(&case.token) { "held-out" } else { "seen" };
         for field in [false, true] {
             let shown = typed(&mut bundle, &case, field);

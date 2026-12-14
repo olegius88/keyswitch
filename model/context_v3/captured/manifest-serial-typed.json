@@ -1,0 +1,286 @@
+{
+ "schema_version": 3,
+ "columns": [
+  "count",
+  "original",
+  "alternative",
+  "source_group",
+  "trigger",
+  "baseline_convert",
+  "source_known",
+  "target_known",
+  "score_delta",
+  "literal_tail",
+  "boundary_text",
+  "after_origin",
+  "before_origin",
+  "source_typo",
+  "target_typo",
+  "source_opening",
+  "target_opening",
+  "inside",
+  "revisit",
+  "before",
+  "after",
+  "role",
+  "label"
+ ],
+ "sources": [
+  {
+   "file": "so-typed-serial-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 5000 messages that hold Latin and Russian words and 5000 Russian ones, each with a Russian name or unit joined to a number by a hyphen, or Russian words with a slash between them (`С-300`, `47-й`, `км/ч`) (ks-train select --class serial-russian); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; three messages in ten typed in small letters, as one types in haste; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-serial-russian-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-so-serial-russian-train",
+    "questions": "serial",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34,
+    "small_share": 0.3
+   },
+   "sha256": "257afc9fe846f77a0a036d128359892dd3da59006feedf5459056fcdbde06602",
+   "rows": 25162,
+   "unique": 8491
+  },
+  {
+   "file": "so-typed-serial-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 6000 messages that hold Latin and Russian words and 6000 Russian ones, each with a Latin name joined to a number by a hyphen (`utf-8`, `covid-19`) (ks-train select --class serial-latin); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; three messages in ten typed in small letters, as one types in haste; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-serial-latin-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-so-serial-latin-train",
+    "questions": "serial",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34,
+    "small_share": 0.3
+   },
+   "sha256": "5cdf50f3fc48ff03982af9d4cb0e48831e627fb449253fd2f9cee907d8fa56b0",
+   "rows": 10894,
+   "unique": 5767
+  },
+  {
+   "file": "leipzig-typed-serial-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection)",
+   "origin": "Leipzig Corpora Collection, Russian news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "up to 14000 messages that hold Latin and Russian words and 14000 Russian ones, each with a Russian name or unit joined to a number by a hyphen, or Russian words with a slash between them (`С-300`, `47-й`, `км/ч`) (ks-train select --class serial-russian); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; three messages in ten typed in small letters, as one types in haste; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "leipzig-serial-russian-train.jsonl.gz",
+    "kinds": [
+     "prose"
+    ],
+    "count": 14000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-leipzig-serial-russian-train",
+    "questions": "serial",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34,
+    "small_share": 0.3
+   },
+   "sha256": "01559d0ec8a9c551cefd84325e0674391f14aad02676c55eca99a0909a5ca891",
+   "rows": 137903,
+   "unique": 44733
+  },
+  {
+   "file": "leipzig-typed-serial-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection)",
+   "origin": "Leipzig Corpora Collection, Russian news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "up to 6000 messages that hold Latin and Russian words and 6000 Russian ones, each with a Latin name joined to a number by a hyphen (`utf-8`, `covid-19`) (ks-train select --class serial-latin); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; three messages in ten typed in small letters, as one types in haste; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "leipzig-serial-latin-train.jsonl.gz",
+    "kinds": [
+     "prose"
+    ],
+    "count": 6000,
+    "russian_share": 1.0,
+    "seed": "capture-v104-leipzig-serial-latin-train",
+    "questions": "serial",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34,
+    "small_share": 0.3
+   },
+   "sha256": "bbe2d544bd3a2f68d9700c81e17d13cd2cb68336ad3d7cc5458ba579dc2185cd",
+   "rows": 16380,
+   "unique": 8613
+  },
+  {
+   "file": "so-typed-serial-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 1250 messages that hold Latin and Russian words and 1250 Russian ones, each with a Russian name or unit joined to a number by a hyphen, or Russian words with a slash between them (`С-300`, `47-й`, `км/ч`) (ks-train select --class serial-russian); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; three messages in ten typed in small letters, as one types in haste; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-serial-russian-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1250,
+    "russian_share": 1.0,
+    "seed": "capture-v104-so-serial-russian-dev",
+    "questions": "serial",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34,
+    "small_share": 0.3
+   },
+   "sha256": "92d11068b04fd8ea5db202931f401c41165b29f8609982499a62d56ae23a3010",
+   "rows": 6342,
+   "unique": 2116
+  },
+  {
+   "file": "so-typed-serial-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 1500 messages that hold Latin and Russian words and 1500 Russian ones, each with a Latin name joined to a number by a hyphen (`utf-8`, `covid-19`) (ks-train select --class serial-latin); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; three messages in ten typed in small letters, as one types in haste; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-serial-latin-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1500,
+    "russian_share": 1.0,
+    "seed": "capture-v104-so-serial-latin-dev",
+    "questions": "serial",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34,
+    "small_share": 0.3
+   },
+   "sha256": "9d79e6e6dcfc380a8265ccafa2ef7f73418a8ffe80c02bed9efd4b46eec4a2db",
+   "rows": 2731,
+   "unique": 1464
+  },
+  {
+   "file": "leipzig-typed-serial-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection)",
+   "origin": "Leipzig Corpora Collection, Russian news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "up to 3500 messages that hold Latin and Russian words and 3500 Russian ones, each with a Russian name or unit joined to a number by a hyphen, or Russian words with a slash between them (`С-300`, `47-й`, `км/ч`) (ks-train select --class serial-russian); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; three messages in ten typed in small letters, as one types in haste; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "leipzig-serial-russian-dev.jsonl.gz",
+    "kinds": [
+     "prose"
+    ],
+    "count": 3500,
+    "russian_share": 1.0,
+    "seed": "capture-v104-leipzig-serial-russian-dev",
+    "questions": "serial",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34,
+    "small_share": 0.3
+   },
+   "sha256": "7da7ea4007b1555ae9b3851ed86d22b8b715e321831561b0a9ca296aaffb9ab7",
+   "rows": 34563,
+   "unique": 11336
+  },
+  {
+   "file": "leipzig-typed-serial-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection)",
+   "origin": "Leipzig Corpora Collection, Russian news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "up to 1500 messages that hold Latin and Russian words and 1500 Russian ones, each with a Latin name joined to a number by a hyphen (`utf-8`, `covid-19`) (ks-train select --class serial-latin); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; three messages in ten typed in small letters, as one types in haste; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "leipzig-serial-latin-dev.jsonl.gz",
+    "kinds": [
+     "prose"
+    ],
+    "count": 1500,
+    "russian_share": 1.0,
+    "seed": "capture-v104-leipzig-serial-latin-dev",
+    "questions": "serial",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34,
+    "small_share": 0.3
+   },
+   "sha256": "e56d902dc02e051b653810c1da8af769d3e4f61d5f7a77725c4d48548acf9ba5",
+   "rows": 4055,
+   "unique": 2175
+  }
+ ]
+}

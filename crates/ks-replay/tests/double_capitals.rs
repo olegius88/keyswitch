@@ -173,7 +173,7 @@ fn a_converted_word_taken_back_with_its_neighbour_has_its_capitals_as_typed() {
     let prediction = |action: ContextAction| {
         let mut probabilities = [0.0; 4];
         probabilities[usize::from(action == ContextAction::Convert)] = 1.0;
-        ContextPrediction { action, probability: 1.0, probabilities, model_version: "test".to_owned(), supported: true }
+        ContextPrediction { action, probability: 1.0, probabilities, model_version: "test".to_owned(), supported: true, doubted: false }
     };
     // Both words convert alone; asked again with the next word after it, the first one stays.
     let model = session.core.context_policy.model.as_mut().expect("a model");

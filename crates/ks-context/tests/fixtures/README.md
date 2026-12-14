@@ -18,5 +18,8 @@ letter families, units after digits, earlier readings, names of one capital lett
 text to the head (12.12.2026): 32 rows of `predict_synthetic`, with zero other feature, question or prediction changes,
 written back the same way. The `numbered|` features and question of a token of two letters or more and digits are the Rust
 code's that gave such tokens a head of their own (13.12.2026): 30 rows of `predict_synthetic`, whose `alnum|` features went,
-and 58 that name the new question, with zero other changes, written back the same way. Every other row is still the
+and 58 that name the new question, with zero other changes, written back the same way. The features of a token in
+capitals typed in Russian letters, which a head of its own answers without the shared features beside it, are the Rust
+code's that made it so (14.12.2026): 47 rows of `predict` (5), `predict_synthetic` (36) and `predict_decisions` (6), whose
+features are all `upperru|` now, with zero question changes, written back the same way. Every other row is still the
 Python's answer. A prediction is compared only while the installed pair is the one that answered it.

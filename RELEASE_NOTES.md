@@ -2,7 +2,7 @@
 
 ## Русский
 
-В этом выпуске новая модель для слов из двух и более букв с цифрами. Рост, вес, модели самолётов и другие такие слова, набранные правильно, вдвое реже превращаются в латиницу (`рост 172см вес 70кг` становился `рост 172cv dtc 70ru`), отдельные буквы в перечислениях вроде `x, y, z` больше не становятся русскими словами, а знак после английского слова в русской фразе остаётся таким, каким набран.
+В этом выпуске новая модель, которая гораздо реже портит правильно набранные русские сокращения, единицы и короткие слова. `самолёты ВКС`, `С-300`, `50 км/ч`, `5 шт` и `пгт` остаются как набраны (раньше бывало `DRC`, `C-300/`, `rv|x/`, `in` и `gun`), рост и вес с цифрами, модели самолётов и другие такие слова вдвое реже превращаются в латиницу (`рост 172см вес 70кг` становился `рост 172cv dtc 70ru`), отдельные буквы в перечислениях вроде `x, y, z` больше не становятся русскими словами, а знак после английского слова в русской фразе остаётся таким, каким набран.
 
 ### Файлы выпуска
 
@@ -25,7 +25,10 @@
 - Латинское название с цифрами, набранное в русской раскладке, чаще переводится: `обжал кабель rj45 криво` (раньше оставалось `ко45`), `модель gpt4 врёт` (`пзе4`), `приставка ps5? дорого` (`зы5?`), `видеокарта rx580 старая` (`кч580`, в Telegram).
 - Знак сразу после английского слова, набранного в русской раскладке, остаётся таким, каким набран: `запись в ьз4? проверь` становится `запись в mp4? проверь` (раньше `mp4&`), `выложил на пшерги.` — `выложил на github.` (`github/`), `ставь вщслук: он проще` — `ставь docker: он проще` (`docker^`), `нужен вщслук; потом база` — `нужен docker; потом база` (`docker$`). Косая черта, за которой путь продолжается, остаётся косой чертой: `ыкс.ьфшт` — это `src/main`.
 - Русское слово на «х» или «ю», набранное в английской раскладке, не теряет последнюю букву, когда раннее переключение выключено: `cthdbcf[` становится `сервисах` (раньше `сервиса[`), `utythfwb.` — `генерацию` (раньше `генераци.`).
-- Буквы в перечислении остаются как набраны: `координаты x, y, z точки` больше не становится `координаты x, y, я точки`, `пишет f(a, b, c) в коде` — `пишет f(a, и, с) в коде`, `нужны диски C, D и E` — `нужны диски C, В и E`. На 993 проверочных фразах с такими буквами 0.82.1 портила 354, новая версия — LISTS.
+- Буквы в перечислении остаются как набраны: `координаты x, y, z точки` больше не становится `координаты x, y, я точки`, `пишет f(a, b, c) в коде` — `пишет f(a, и, с) в коде`, `нужны диски C, D и E` — `нужны диски C, В и E`. На 993 проверочных фразах с такими буквами 0.82.1 портила 354, новая версия — 65.
+- Русское сокращение заглавными, набранное правильно, чаще остаётся как набрано: `самолёты ВКС вылетели утром` больше не становится `самолёты DRC вылетели утром`, `ФК проиграл в гостях` — `AR проиграл в гостях`, `АЧХ усилителя ровная` — `FX{ усилителя ровная`. На 6000 проверочных предложений с такими словами 0.82.1 портила 117, новая версия — 48.
+- Названия и порядковые номера с числом через дефис и единицы через косую черту — тоже: `подойдут даже С-300.` больше не становится `подойдут даже C-300/`, `стоит на 2-й платформе` — `стоит на 2-q платформе`, `едет 50 км/ч.` — `едет 50 rv|x/`. Из 6000 таких предложений 0.82.1 портила 206, новая версия — 14.
+- Короткие слова, единицы и названия из двух-трёх букв — тоже: `купил 5 шт, хватит` больше не становится `купил 5 in? хватит`, `живу в пгт под Тверью` — `живу в gun под Тверью`, `план утв. директором` — `план end/ директором`, `храм свт. Николая` — `храм cdn/ Николая`. Из 7500 таких предложений 0.82.1 портила 256, новая версия — 103.
 - Заглавная буква со знаком в английском тексте тоже остаётся: `plan R, all of them` больше не становится `plan Кб all of them`, `with a J, or` — `with a Об or`.
 - Программа знает короткие слова «её», «ем», «ел», «ой», «ох», «ух», «эх», «хм», «аж», «ус», «щи», «ёж»: `Я сейчас ем в кафе` больше не становится `Я сейчас tv d кафе`, а `ещё её нет`, `ух ты` и `а я ем`, набранные в английской раскладке, переводятся (раньше оставались латиницей).
 - Запись журнала больше не задерживает набор: раньше медленный диск мог придержать клавишу на время записи строки.
@@ -43,7 +46,7 @@
 
 ## English
 
-This release brings a new model for words of two letters or more and digits. Heights, weights, aircraft and other such words, typed right, turn into Latin letters half as often (`рост 172см вес 70кг` became `рост 172cv dtc 70ru`), letters one after another, such as `x, y, z`, no longer turn into Russian words, and a sign after an English word of a Russian sentence stays the sign that was typed.
+This release brings a new model that spoils Russian abbreviations, units and short words typed right far less often. `самолёты ВКС`, `С-300`, `50 км/ч`, `5 шт` and `пгт` stay as typed (they could become `DRC`, `C-300/`, `rv|x/`, `in` and `gun`), heights and weights, aircraft and other words with digits turn into Latin letters half as often (`рост 172см вес 70кг` became `рост 172cv dtc 70ru`), letters one after another, such as `x, y, z`, no longer turn into Russian words, and a sign after an English word of a Russian sentence stays the sign that was typed.
 
 ### Release files
 
@@ -66,7 +69,10 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - A Latin name with digits typed in the Russian layout is converted more often: `обжал кабель rj45 криво` (it stayed `ко45`), `модель gpt4 врёт` (`пзе4`), `приставка ps5? дорого` (`зы5?`), `видеокарта rx580 старая` (`кч580`, in Telegram).
 - A sign right after an English word typed in the Russian layout stays the sign that was typed: `запись в ьз4? проверь` is `запись в mp4? проверь` (it became `mp4&`), `выложил на пшерги.` is `выложил на github.` (`github/`), `ставь вщслук: он проще` is `ставь docker: он проще` (`docker^`), `нужен вщслук; потом база` is `нужен docker; потом база` (`docker$`). A slash that goes on into a path stays a slash: `ыкс.ьфшт` is `src/main`.
 - A Russian word that ends in `х` or `ю`, typed in the English layout, keeps its last letter when the early switch is off: `cthdbcf[` is `сервисах` (it became `сервиса[`), `utythfwb.` is `генерацию` (`генераци.`).
-- Letters one after another stay as typed: `координаты x, y, z точки` no longer becomes `координаты x, y, я точки`, `пишет f(a, b, c) в коде` `пишет f(a, и, с) в коде`, nor `нужны диски C, D и E` `нужны диски C, В и E`. Of 993 check phrases with such letters 0.82.1 spoiled 354 and the new version spoils LISTS.
+- Letters one after another stay as typed: `координаты x, y, z точки` no longer becomes `координаты x, y, я точки`, `пишет f(a, b, c) в коде` `пишет f(a, и, с) в коде`, nor `нужны диски C, D и E` `нужны диски C, В и E`. Of 993 check phrases with such letters 0.82.1 spoiled 354 and the new version spoils 65.
+- A Russian abbreviation in capitals typed right stays as typed more often: `самолёты ВКС вылетели утром` no longer becomes `самолёты DRC вылетели утром`, `ФК проиграл в гостях` `AR проиграл в гостях`, nor `АЧХ усилителя ровная` `FX{ усилителя ровная`. Of 6000 check sentences with such words 0.82.1 spoiled 117 and the new version spoils 48.
+- So do names and ordinals joined to a number by a hyphen and units with a slash: `подойдут даже С-300.` no longer becomes `подойдут даже C-300/`, `стоит на 2-й платформе` `стоит на 2-q платформе`, nor `едет 50 км/ч.` `едет 50 rv|x/`. Of 6000 such sentences 0.82.1 spoiled 206 and the new version spoils 14.
+- So do short words, units and names of two or three letters: `купил 5 шт, хватит` no longer becomes `купил 5 in? хватит`, `живу в пгт под Тверью` `живу в gun под Тверью`, `план утв. директором` `план end/ директором`, nor `храм свт. Николая` `храм cdn/ Николая`. Of 7500 such sentences 0.82.1 spoiled 256 and the new version spoils 103.
 - A capital letter and a sign in an English text stay too: `plan R, all of them` no longer becomes `plan Кб all of them`, nor `with a J, or` `with a Об or`.
 - The short Russian words `её`, `ем`, `ел`, `ой`, `ох`, `ух`, `эх`, `хм`, `аж`, `ус`, `щи` and `ёж` are known now: `Я сейчас ем в кафе` no longer becomes `Я сейчас tv d кафе`, and `ещё её нет`, `ух ты` and `а я ем` typed in the English layout are converted (they stayed Latin).
 - Writing the log no longer holds the typing back: a slow disk could hold a key for as long as it wrote a line.

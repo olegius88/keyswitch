@@ -2,7 +2,6 @@
 use crate::rows::{ActionRow, words_of, word_at_start};
 use crate::physical::{translated, variant_choice};
 use crate::tools::Tools;
-use ks_context::context_action_features::extract_action_features;
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence};
 use ks_context::context_policy::{EvidenceOptions, evidence_for_decision};
 use ks_lang::detector::{DecideOptions, LanguageDetector};
@@ -131,7 +130,7 @@ pub fn frame_evidence(tools: &Tools, row: &ActionRow, split: &str, detector: &La
 
 /// The features of a frame, sorted by name, as the epochs read them.
 pub fn sorted_features(tools: &Tools, item: &ContextEvidence) -> Vec<(String, f64)> {
-    let features = extract_action_features(item, &tools.tables).expect("the features of a frame");
+    let features = tools.features(item);
     let mut sorted: Vec<(String, f64)> = features.into_iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
     sorted

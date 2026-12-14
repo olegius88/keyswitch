@@ -5,7 +5,7 @@ mod support;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use flate2::read::MultiGzDecoder;
-use ks_context::context_model::{ALNUM_ALPHABETS, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS};
+use ks_context::context_model::{ALNUM_ALPHABETS, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS, ALNUM_SERIAL_CYRILLIC, ALNUM_SERIAL_LATIN};
 use ks_train::apart::Apart;
 use ks_train::messages::{post_messages, unescape};
 use serde_json::{Value, json};
@@ -238,6 +238,9 @@ fn the_tables_of_words_count_what_the_pools_hold() {
         (ALNUM_GENERAL_CYRILLIC, counted(&[("М4", 6), ("пс5", 8)])),
         (ALNUM_GENERAL_CYRILLIC_PATTERNS, counted(&[("М#", 6), ("пс#", 10)])),
         (ALNUM_GENERAL_LATIN, counted(&[("4K", 6)])),
+        // A name joined to its number by a hyphen, by its letters and with any number.
+        (ALNUM_SERIAL_CYRILLIC, counted(&[("ту-#", 6)])),
+        (ALNUM_SERIAL_LATIN, counted(&[])),
         (ALNUM_GENERAL_LATIN_PATTERNS, counted(&[("#K", 6)])),
         (ALNUM_APART_CYRILLIC, counted(&[("ту#", 6), ("кв#", 6), ("#см", 6)])),
         (ALNUM_APART_LATIN, counted(&[("gtx#", 6)])),
@@ -262,7 +265,7 @@ fn the_tables_of_words_count_what_the_pools_hold() {
     std::fs::write(leipzig.join("x-file"), b"").expect("a file");
     std::fs::write(leipzig.join("x-1/notes.txt"), b"").expect("a file");
     std::fs::write(inner.join("notes.txt"), b"").expect("a file");
-    std::fs::write(inner.join("ru-words.txt"), "1\tда\t10\n2\tнет\t3\n3\tдлинное\t100\n4\tya\t100\nкороткая\n5\tДА\t2\n").expect("a file");
+    std::fs::write(inner.join("ru-words.txt"), "1\tда\t10\n2\tнет\t3\n3\tдлинное\t100\n4\tya\t100\nкороткая\n5\tДА\t2\n6\tДа\t5\n7\tШТ\t9\n").expect("a file");
     // The words right after a word of Cyrillic letters on a line of the ru.stackoverflow messages: digits and signs between
     // them aside, nothing first on a line or after a Latin word, no question of the developer chat.
     let short_messages = sources.folder.join("short-messages");
@@ -280,7 +283,8 @@ fn the_tables_of_words_count_what_the_pools_hold() {
     let output = run_short(&short_arguments(&leipzig, &short_messages));
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let short: ShortTable = serde_json::from_slice(&std::fs::read(&table).expect("a table")).expect("json");
-    assert_eq!(short.cyrillic, BTreeMap::from([("да".to_owned(), 12)]));
+    assert_eq!(short.cyrillic, BTreeMap::from([("да".to_owned(), 17), ("шт".to_owned(), 9)]));
+    assert_eq!((short.small_cyrillic, short.title_cyrillic), (BTreeMap::from([("да".to_owned(), 10)]), BTreeMap::from([("да".to_owned(), 5)])));
     assert_eq!(short.after_cyrillic, BTreeMap::from([("if".to_owned(), 5), ("ру".to_owned(), 6), ("шт".to_owned(), 5)]));
     assert!(!run_short(&short_arguments(&leipzig, Path::new("/nonexistent"))).status.success());
     std::fs::write(inner.join("ru-words.txt"), "1\tда\tmany\n").expect("a file");
@@ -302,6 +306,8 @@ fn the_tables_of_words_count_what_the_pools_hold() {
 struct ShortTable {
     after_cyrillic: BTreeMap<String, i64>,
     cyrillic: BTreeMap<String, i64>,
+    small_cyrillic: BTreeMap<String, i64>,
+    title_cyrillic: BTreeMap<String, i64>,
 }
 
 /// How many messages `ks-train select` wrote to each part.
@@ -322,7 +328,7 @@ fn a_class_selects_its_messages() {
     let messages = sources.out.join("so-train.jsonl.gz");
     let out = sources.folder.join("selected");
     let mut found = 0;
-    for class in ["opening-short", "slippable", "formula", "resume", "cyrletter-russian", "quote-opener", "variable", "dotted", "dotted-latin", "dotted-russian", "alnum-latin", "alnum-russian", "cyrletter-latin", "letter-latin", "letter-russian", "letter-sign", "dash", "digitdot", "digitdot-letter", "capitals"] {
+    for class in ["opening-short", "slippable", "formula", "resume", "cyrletter-russian", "quote-opener", "variable", "dotted", "dotted-latin", "dotted-russian", "alnum-latin", "alnum-russian", "cyrletter-latin", "letter-latin", "letter-russian", "letter-sign", "dash", "digitdot", "digitdot-letter", "capitals", "serial-latin", "serial-russian"] {
         let output = tool("select", &["--messages".as_ref(), messages.as_os_str(), "--class".as_ref(), class.as_ref(), "--development-share".as_ref(), "0.5".as_ref(), "--out".as_ref(), out.as_os_str()]);
         assert!(output.status.success(), "{class}: {}", String::from_utf8_lossy(&output.stderr));
         let said: Value = serde_json::from_slice(&output.stdout).expect("json");
@@ -383,6 +389,16 @@ fn a_class_selects_its_messages() {
     gz_write(&letters, "{\"qid\": 1, \"text\": \"метод int a, b тут\"}\n{\"qid\": 2, \"text\": \"точки x, y и z тут\"}\n{\"qid\": 3, \"text\": \"docker их там\"}\n{\"qid\": 4, \"text\": \"слово их там\"}\n{\"qid\": 5, \"text\": \"docker и дом\"}\n{\"qid\": 6, \"text\": \"docker дом\"}\n".as_bytes());
     for (class, count) in [("letter-latin", 2), ("letter-russian", 1), ("letter-sign", 1)] {
         let output = tool("select", &["--messages".as_ref(), letters.as_os_str(), "--class".as_ref(), class.as_ref(), "--development-share".as_ref(), "0.0".as_ref(), "--out".as_ref(), out.as_os_str(), "--prefix".as_ref(), class.as_ref()]);
+        assert!(output.status.success(), "{class}: {}", String::from_utf8_lossy(&output.stderr));
+        let said: SelectSummary = ks_text::json::loads(&output.stdout).expect("json");
+        assert_eq!((said.messages.train, said.messages.dev), (count, 0), "{class}");
+    }
+    // Names and units joined to a number by a hyphen, words with a slash between them, by their letters; and capitals with a
+    // letter whose key types a sign, which the upper-case head is asked about as typed in Russian letters.
+    let joined = sources.folder.join("joined.jsonl.gz");
+    gz_write(&joined, "{\"qid\": 1, \"text\": \"поставки С-300, потом\"}\n{\"qid\": 2, \"text\": \"файл в utf-8 тут\"}\n{\"qid\": 3, \"text\": \"едем 90 км/ч тут\"}\n{\"qid\": 4, \"text\": \"кто-то из ФСБ тут\"}\n{\"qid\": 5, \"text\": \"купил 5 шт, утром\"}\n{\"qid\": 6, \"text\": \"живу в Уфе давно\"}\n{\"qid\": 7, \"text\": \"открыл pr утром\"}\n{\"qid\": 8, \"text\": \"docker шт тут, он уже не был там\"}\n".as_bytes());
+    for (class, count) in [("serial-russian", 2), ("serial-latin", 1), ("capitals", 1), ("clipped-russian", 2), ("clipped-latin", 1)] {
+        let output = tool("select", &["--messages".as_ref(), joined.as_os_str(), "--class".as_ref(), class.as_ref(), "--development-share".as_ref(), "0.0".as_ref(), "--out".as_ref(), out.as_os_str(), "--prefix".as_ref(), class.as_ref()]);
         assert!(output.status.success(), "{class}: {}", String::from_utf8_lossy(&output.stderr));
         let said: SelectSummary = ks_text::json::loads(&output.stdout).expect("json");
         assert_eq!((said.messages.train, said.messages.dev), (count, 0), "{class}");
@@ -733,7 +749,38 @@ fn the_sentences_of_the_leipzig_corpora_are_selected_as_messages() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let rows: Vec<Selected> = gz_lines(&out.join("leipzig-capitals-train.jsonl.gz")).iter().map(|line| ks_text::json::loads(line).expect("a message")).collect();
     let texts: Vec<&str> = rows.iter().map(|row| row.text.as_str()).collect();
-    assert_eq!(texts, ["Курс USD вырос сегодня утром", "В США ввели санкции вчера", "ГЫВ опять растёт тут"]);
-    assert_eq!((rows[2].qid, rows[0].mix.as_str()), (10_000_001, "mixed"));
+    assert_eq!(texts, ["Курс USD вырос сегодня утром", "В США ввели санкции вчера", "Сегодня утром ФСБ задержала его", "ГЫВ опять растёт тут", "тут ФСБ и всё"]);
+    assert_eq!((rows[3].qid, rows[0].mix.as_str()), (10_000_001, "mixed"));
     assert!(!tool("select", &["--leipzig".as_ref(), "/nonexistent".as_ref(), "--class".as_ref(), "capitals".as_ref(), "--development-share".as_ref(), "0.0".as_ref(), "--out".as_ref(), out.as_os_str()]).status.success());
+}
+
+#[test]
+fn a_rare_abbreviation_is_taken_as_often_as_a_common_one() {
+    let folder = scratch("messages-spread");
+    let (from, out) = (folder.join("capitals.jsonl.gz"), folder.join("spread.jsonl.gz"));
+    // Six messages of `США`, one of them with `ФСБ`, and one of `СГПУ`; a token in small letters is none.
+    let texts = ["в США жарко", "США и Куба", "уехал в США", "(США) снова", "сам США", "ФСБ и США", "студент СГПУ", "без сокращений"];
+    let lines: Vec<String> = texts.iter().enumerate().map(|(index, text)| format!("{{\"qid\":{index},\"text\":\"{text}\"}}\n")).collect();
+    gz_write(&from, lines.concat().as_bytes());
+    let spread = |most: &str, out: &Path| tool("spread", &["--messages".as_ref(), from.as_os_str(), "--most".as_ref(), most.as_ref(), "--out".as_ref(), out.as_os_str()]);
+    let output = spread("2", &out);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let taken = gz_lines(&out).join("\n");
+    // Two messages of `США` at least, and a third only for the token beside it; both rare ones whatever their place.
+    assert!((2..=3).contains(&taken.matches("США").count()) && taken.contains("ФСБ") && taken.contains("СГПУ") && !taken.contains("без"), "{taken}");
+    let told = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(told.contains("\"messages\": 8") && told.contains("\"tokens\": 3"), "{told}");
+    assert!(!spread("many", &out).status.success() && !spread("2", Path::new("/nonexistent/out")).status.success());
+    // The same of the tokens of two or three letters that are no common word, of one alphabet or the other.
+    let clipped = folder.join("clipped.jsonl.gz");
+    let texts = ["купил 5 шт сразу", "ещё 7 шт сразу", "и 8 шт сразу", "живу в Уфе давно", "открыл pr утром", "это не всё"];
+    let lines: Vec<String> = texts.iter().enumerate().map(|(index, text)| format!("{{\"qid\":{index},\"text\":\"{text}\"}}\n")).collect();
+    gz_write(&clipped, lines.concat().as_bytes());
+    let of = |class: &str| tool("spread", &["--messages".as_ref(), clipped.as_os_str(), "--most".as_ref(), "1".as_ref(), "--class".as_ref(), class.as_ref(), "--out".as_ref(), out.as_os_str()]);
+    for (class, kept, taken) in [("clipped-russian", "Уфе", 2), ("clipped-latin", "pr", 1)] {
+        assert!(of(class).status.success(), "{class}");
+        let written = gz_lines(&out);
+        assert!(written.len() == taken && written.iter().any(|line| line.contains(kept)), "{class}: {written:?}");
+    }
+    assert!(of("capitals").status.success() && !of("serial-latin").status.success());
 }

@@ -6,7 +6,7 @@ use crate::curricula::{self, Curriculum};
 use crate::physical::reading;
 use crate::rows::ActionRow;
 use crate::tools::{Options, Tools};
-use ks_context::constants::{CAPITALS_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX, DOTTED_FEATURE_PREFIX, ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX, HYPOTHESIS_FEATURE_PREFIX, SHORT_FEATURE_PREFIX, SLIP_FEATURE_PREFIX, SIGN_FEATURE_PREFIX, RESUME_FEATURE_PREFIX, CYRLETTER_FEATURE_PREFIX, DASH_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, QUOTE_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
+use ks_context::constants::{CAPITALS_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX, DOTTED_FEATURE_PREFIX, ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, HYPOTHESIS_FEATURE_PREFIX, SHORT_FEATURE_PREFIX, SLIP_FEATURE_PREFIX, SIGN_FEATURE_PREFIX, RESUME_FEATURE_PREFIX, CYRLETTER_FEATURE_PREFIX, DASH_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, QUOTE_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
 use ks_context::context_action_features as f;
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence};
 use ks_text::pystr;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 /// The heads a frozen base can carry besides the kept-neighbour question, by the recipe's name.
-pub const HEAD_PREFIXES: [(&str, &str); 28] = [
+pub const HEAD_PREFIXES: [(&str, &str); 31] = [
     ("capitals", CAPITALS_FEATURE_PREFIX),
     ("alone", ALONE_FEATURE_PREFIX),
     ("start", START_FEATURE_PREFIX),
@@ -31,6 +31,7 @@ pub const HEAD_PREFIXES: [(&str, &str); 28] = [
     ("dotted", DOTTED_FEATURE_PREFIX),
     ("alnum", ALNUM_FEATURE_PREFIX),
     ("numbered", NUMBERED_FEATURE_PREFIX),
+    ("serial", SERIAL_FEATURE_PREFIX),
     ("hypothesis", HYPOTHESIS_FEATURE_PREFIX),
     ("short", SHORT_FEATURE_PREFIX),
     ("slip", SLIP_FEATURE_PREFIX),
@@ -42,13 +43,15 @@ pub const HEAD_PREFIXES: [(&str, &str); 28] = [
     ("quote", QUOTE_FEATURE_PREFIX),
     ("knownreply", KNOWN_REPLY_FEATURE_PREFIX),
     ("upper", UPPER_FEATURE_PREFIX),
+    ("upperru", UPPER_RUSSIAN_FEATURE_PREFIX),
+    ("clipped", CLIPPED_FEATURE_PREFIX),
     ("common", COMMON_FEATURE_PREFIX),
     ("feel", FEEL_FEATURE_PREFIX),
 ];
 
 /// The heads whose own frames of DEVELOPMENT choose their epoch, by feature prefix: the name their epoch goes by in the
 /// seal and the recipe's key of their curriculum.
-pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 22] = [
+pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 25] = [
     (LETTER_FEATURE_PREFIX, "letter", "letter_curriculum"),
     (JOINED_FEATURE_PREFIX, "joined", "joined_token_curriculum"),
     (TERM_FEATURE_PREFIX, "term", "term_curriculum"),
@@ -58,6 +61,7 @@ pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 22] = [
     (DOTTED_FEATURE_PREFIX, "dotted", "dotted_curriculum"),
     (ALNUM_FEATURE_PREFIX, "alnum", "alnum_curriculum"),
     (NUMBERED_FEATURE_PREFIX, "numbered", "numbered_curriculum"),
+    (SERIAL_FEATURE_PREFIX, "serial", "serial_curriculum"),
     (HYPOTHESIS_FEATURE_PREFIX, "hypothesis", "hypothesis_curriculum"),
     (SHORT_FEATURE_PREFIX, "short", "short_curriculum"),
     (SLIP_FEATURE_PREFIX, "slip", "slip_curriculum"),
@@ -69,6 +73,8 @@ pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 22] = [
     (QUOTE_FEATURE_PREFIX, "quote", "quote_curriculum"),
     (KNOWN_REPLY_FEATURE_PREFIX, "knownreply", "brief_curriculum"),
     (UPPER_FEATURE_PREFIX, "upper", "upper_curriculum"),
+    (UPPER_RUSSIAN_FEATURE_PREFIX, "upperru", "upperru_curriculum"),
+    (CLIPPED_FEATURE_PREFIX, "clipped", "clipped_curriculum"),
     (COMMON_FEATURE_PREFIX, "common", "common_curriculum"),
     (FEEL_FEATURE_PREFIX, "feel", "feel_curriculum"),
 ];
@@ -93,6 +99,7 @@ pub fn own_curriculum(tools: &Tools, label: &str, split: &str, source_rows: &[Co
         "dotted" => captured_head_curriculum(tools, split, options, &|item| f::dotted_question(&item.original, &item.alternative), "dotted"),
         "alnum" => captured_head_curriculum(tools, split, options, &|item| f::alnum_question(&item.original, &item.alternative, &item.field.before, t).expect("a question"), "alnum"),
         "numbered" => captured_head_curriculum(tools, split, options, &|item| f::numbered_question(&item.original, &item.alternative, &item.field.before, t).expect("a question"), "numbered"),
+        "serial" => captured_head_curriculum(tools, split, options, &|item| f::serial_question(&item.original, &item.field.before), "serial"),
         "hypothesis" => {
             let held = options.held_out();
             captured_head_curriculum(tools, split, options, &|item| f::hypothesis_question(item) && !held.contains(&pystr::casefold(&item.original)) && !held.contains(&pystr::casefold(&item.alternative)), "hypothesis")
@@ -117,6 +124,17 @@ pub fn own_curriculum(tools: &Tools, label: &str, split: &str, source_rows: &[Co
         "dash" => captured_head_curriculum(tools, split, options, &|item| f::dash_question(&item.original, &item.alternative, &item.trigger), "dash"),
         "digitdot" => captured_head_curriculum(tools, split, options, &|item| f::digit_dot_question(&item.original, &item.alternative, &item.trigger), "digitdot"),
         "quote" => captured_head_curriculum(tools, split, options, &|item| f::quote_question(&item.original, &item.alternative, &item.trigger), "quote"),
+        "clipped" => {
+            // The head answers only where the model it is fitted onto does not leave the token as typed.
+            let asked = |item: &ContextEvidence| f::clipped_question(&item.original, &item.alternative, &item.field.before, t).expect("the packaged short-token table");
+            captured_head_curriculum(tools, split, options, &|item| asked(item) && tools.leans(item), "clipped")
+        }
+        "upperru" => {
+            let held = options.held_out();
+            let free = |text: &str| !held.contains(&pystr::casefold(text));
+            let asked = |item: &ContextEvidence| f::upper_russian_question(&item.original, &item.alternative, &item.field.before, t).expect("the packaged capitals table");
+            captured_head_curriculum(tools, split, options, &|item| asked(item) && free(&item.original) && free(&item.alternative), "upperru")
+        }
         "upper" => {
             // The engine's questions about tokens in capitals while real messages were typed, and the authored frames of
             // the currency codes, which the messages hold too rarely.
@@ -149,12 +167,15 @@ pub fn head_question(tools: &Tools, original: &str, alternative: &str, before: &
     let variable = has(VARIABLE_FEATURE_PREFIX) && f::variable_question(original, alternative, before, trigger);
     let alnum = has(ALNUM_FEATURE_PREFIX) && f::alnum_question(original, alternative, before, t).expect("a question");
     let numbered = has(NUMBERED_FEATURE_PREFIX) && f::numbered_question(original, alternative, before, t).expect("a question");
+    let serial = has(SERIAL_FEATURE_PREFIX) && f::serial_question(original, before);
     let cyrletter = has(CYRLETTER_FEATURE_PREFIX) && f::cyrletter_question(original, alternative, before, trigger);
     let digit_dot = has(DIGIT_DOT_FEATURE_PREFIX) && f::digit_dot_question(original, alternative, trigger);
     let upper = has(UPPER_FEATURE_PREFIX) && f::upper_question(original, alternative, before, t).expect("the packaged capitals table");
+    let upper_russian = has(UPPER_RUSSIAN_FEATURE_PREFIX) && f::upper_russian_question(original, alternative, before, t).expect("the packaged capitals table");
+    let clipped = has(CLIPPED_FEATURE_PREFIX) && f::clipped_question(original, alternative, before, t).expect("the packaged short-token table");
     if origin == AfterOrigin::KeptNextWord {
         let sign = has(SIGN_FEATURE_PREFIX) && f::sign_question(original, alternative, before, after, trigger, origin);
-        return has(KEPT_FEATURE_PREFIX) || letter || variable || alnum || numbered || sign || cyrletter || digit_dot || upper;
+        return has(KEPT_FEATURE_PREFIX) || letter || variable || alnum || numbered || serial || sign || cyrletter || digit_dot || upper || upper_russian || clipped;
     }
     letter
         || (has(CAPITALS_FEATURE_PREFIX) && f::capitals_question(original, before))
@@ -171,6 +192,7 @@ pub fn head_question(tools: &Tools, original: &str, alternative: &str, before: &
         || (has(DOTTED_FEATURE_PREFIX) && f::dotted_question(original, alternative))
         || alnum
         || numbered
+        || serial
         || (has(SHORT_FEATURE_PREFIX) && before_origin == BeforeOrigin::Field && f::short_question(original, before, t).expect("a question"))
         || (has(COMMON_FEATURE_PREFIX) && before_origin == BeforeOrigin::Field && f::common_question(original, before, trigger, t).expect("a question"))
         || (has(SLIP_FEATURE_PREFIX) && before_origin == BeforeOrigin::Field && f::slip_question(original, before, t))
@@ -181,4 +203,6 @@ pub fn head_question(tools: &Tools, original: &str, alternative: &str, before: &
         || (has(QUOTE_FEATURE_PREFIX) && f::quote_question(original, alternative, trigger))
         || (has(KNOWN_REPLY_FEATURE_PREFIX) && f::known_reply_question(original, alternative, before, after, t).expect("the packaged capitals table"))
         || upper
+        || upper_russian
+        || clipped
 }

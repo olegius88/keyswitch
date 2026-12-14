@@ -70,6 +70,9 @@ pub const WHOLE_TOKEN_WORD_MIN_LETTERS: usize = 4;
 pub const NATURAL_SOURCE_BOUNDARY_NGRAM_FLOOR: f64 = -0.25;
 /// The keys of the letter `х` as the English layout types them: a bracket opened at the end of a word, which no text has.
 pub const OPENING_BRACKETS: [&str; 2] = ["[", "{"];
+/// The signs the keys of `Х` and `Б` type in the English layout: a word in capitals that ends in one of these letters is no
+/// word and a sign, which opens something and ends nothing (`АЧХ` is `FX{`, `ГТБ` is `UN<`).
+pub const OPENING_SIGNS_OF_CAPITALS: [&str; 2] = ["{", "<"];
 pub const PAUSE_TRAILING_MAX_KEYS: usize = 8;
 /// The longest run of letters a pause takes for the start of a word still being typed (`word_begun`); the shortest is
 /// `PAUSE_WORD_START_LETTERS`, and as many words begin with either: `PAUSE_WORD_START_MIN_WORDS`, or fewer words that

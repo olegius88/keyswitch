@@ -209,7 +209,7 @@ impl PrefixModel {
         if action == ContextAction::Convert && probability < self.conversion_threshold {
             action = ContextAction::Wait;
         }
-        ContextPrediction { action, probability, probabilities, model_version: self.version.clone(), supported: true }
+        ContextPrediction { action, probability, probabilities, model_version: self.version.clone(), supported: true, doubted: false }
     }
 
     pub(crate) fn predict_arena(&self, values: &FeatureArena) -> ContextPrediction {

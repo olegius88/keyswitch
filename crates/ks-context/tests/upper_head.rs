@@ -169,7 +169,8 @@ fn the_lone_word_and_short_message_heads_give_up_only_what_the_head_takes() {
     let features = extract_action_features(&alive, &tables).expect("features");
     assert!(features.keys().any(|name| name.starts_with(ALONE_FEATURE_PREFIX)));
     assert!(!features.keys().any(|name| name.starts_with(UPPER_FEATURE_PREFIX)));
-    let mut settled = evidence("ЛС", "KC", "");
+    // So does a settled one, typed in the English layout: in Russian letters it is the next head's (`upper_russian_question`).
+    let mut settled = evidence("KC", "ЛС", "");
     "pause".clone_into(&mut settled.trigger);
     let features = extract_action_features(&settled, &tables).expect("features");
     assert!(!features.keys().any(|name| name.starts_with(ALONE_FEATURE_PREFIX)));

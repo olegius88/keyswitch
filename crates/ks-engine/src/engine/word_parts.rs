@@ -3,8 +3,8 @@
 use super::decide::WordOptions;
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON, OPENING_BRACKETS};
-use ks_context::constants::SHORT_HEAD_MIN_RUSSIAN_BUCKET;
+use crate::constants::{JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON, OPENING_BRACKETS, OPENING_SIGNS_OF_CAPITALS};
+use ks_context::constants::{SHORT_HEAD_MIN_RUSSIAN_BUCKET, UPPER_HEAD_MAX_LETTERS};
 use ks_context::context_action_features::digit_dot_question;
 use ks_context::context_model::{ContextAction, bucket_of};
 use ks_context::context_policy::ends_with_typed;
@@ -644,13 +644,15 @@ impl EngineCore {
                 .any(|stroke| !(pystr::isalpha(&stroke.character) || pystr::isalpha(stroke.character_for(target)) || Self::joins_parts(stroke)))
             || self.model(source_group).score(&text_for_group(strokes, source_group)).known
             || self.short_token_counted(&text_for_group(strokes, source_group))
+            || self.abbreviation_whole(&text_for_group(strokes, source_group), strokes.last().map_or("", |last| last.character_for(target)))
         {
             // A token with digits or other signs inside (`з+1ю` for `p+1.`) is judged whole, as before,
             // and so is one whose rest is a single letter: `чё` is not `ч` with a backtick. A key that is
             // a letter in the other layout is a letter of the word: `Ct,z/` is `Себя.`; a sign typed the
             // same in both layouts joins its parts (joins_parts): `mongo-cthdbcf/` is `mongo-сервиса.`.
             // A short token Russian text writes whole is as much a word as one the lexicon holds: `вшэ` (the
-            // `э` is the key of `'`) was asked about as `вш` and came out `di'`.
+            // `э` is the key of `'`) was asked about as `вш` and came out `di'`. So is an abbreviation in capitals: `АЧХ`
+            // was asked about as `АЧ` and came out `FX{`.
             return 0;
         }
         count
@@ -662,6 +664,18 @@ impl EngineCore {
         self.term_frequency().is_ok_and(|tables| {
             tables.short().is_ok_and(|short| bucket_of(short.alphabet("cyrillic").count(&pystr::casefold(token))) >= SHORT_HEAD_MIN_RUSSIAN_BUCKET)
         })
+    }
+
+    /// Whether a token typed in Russian letters is an abbreviation whose last letter is no sign, `meant` in the other
+    /// layout: one of up to `UPPER_HEAD_MAX_LETTERS` capitals that Russian text spells so (`АЧХ`, `ТТХ`, by the table of
+    /// words in capitals), or any whose last key types a sign that opens something (`ГТБ` is `UN<`), as no word ends in
+    /// one. The model is asked about the whole token then; `ЫЙДЖ` is `SQL:` still.
+    fn abbreviation_whole(&self, token: &str, meant: &str) -> bool {
+        pystr::isupper(token)
+            && pystr::isalpha(token)
+            && pystr::len(token) <= UPPER_HEAD_MAX_LETTERS
+            && (OPENING_SIGNS_OF_CAPITALS.contains(&meant)
+                || self.term_frequency().is_ok_and(|tables| tables.capitals().is_ok_and(|capitals| capitals.web(token) + capitals.technical(token) > 0)))
     }
 
     pub fn with_signs(&self, plan: &PlanRef, signs: &[Stroke]) -> PlanRef {

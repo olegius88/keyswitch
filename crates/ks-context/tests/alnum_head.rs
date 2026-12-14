@@ -42,7 +42,7 @@ fn head(original: &str, alternative: &str, before: &str) -> BTreeSet<String> {
 fn a_token_too_rare_to_be_counted_whole_is_asked_by_its_pattern_or_an_earlier_reading() {
     assert_eq!(
         ALNUM_ALPHABETS,
-        ["apart_cyrillic", "apart_latin", "cyrillic", "cyrillic_pattern", "general_cyrillic", "general_cyrillic_pattern", "general_latin", "general_latin_pattern", "latin", "latin_pattern"]
+        ["apart_cyrillic", "apart_latin", "cyrillic", "cyrillic_pattern", "general_cyrillic", "general_cyrillic_pattern", "general_latin", "general_latin_pattern", "latin", "latin_pattern", "serial_cyrillic", "serial_latin"]
     );
     assert_eq!(alnum_pattern("З93"), "з##");
     assert_eq!(alnum_pattern("p93"), "p##");

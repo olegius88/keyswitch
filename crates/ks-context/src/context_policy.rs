@@ -6,7 +6,7 @@ use crate::constants::{
     WORD_QUOTES,
 };
 use crate::context_action_features::{
-    alnum_question, cyrletter_question, digit_dot_question, unknown_question, variable_question, FeatureError,
+    alnum_question, cyrletter_question, digit_dot_question, unknown_question, upper_russian_question, variable_question, FeatureError,
 };
 use crate::context_model::{one_typo_from_word, term_bucket, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, TermTables};
 use crate::input_context::{Clock, FieldContext, FieldReader, InputContext};
@@ -741,14 +741,16 @@ impl ContextPolicy {
         };
         let decision = if prediction.action == ContextAction::Convert && !slang && (!lone || is_short_word_override(&baseline)) {
             converted("решение контекстной модели")
-        } else if prediction.action == ContextAction::Suggest && baseline.should_convert && action_model && !slang && !lone {
+        } else if prediction.action == ContextAction::Suggest && baseline.should_convert && action_model && !slang && !lone && !prediction.doubted {
             // The model leans to the other layout without its threshold's certainty, and the detector, which the model was
             // asked to overrule, converts: two verdicts of the same direction. A word no lexicon holds (`byzpt` for
             // `инязе`, `ntby` for `теин`) was left as typed at a suggestion while the baseline pair converted it, and in
             // the owner's typing (0.44-0.53) such words were meant converted in 6 of the 7 cases of more than one letter.
             // Measured on the owner's field batteries: 15 more words converted right, 20 fewer missed, no more converted
             // wrongly; the development and calibration sequences lost no restoration and corrupted nothing. One live word
-            // of the seven was meant as typed (`lokim`). A curated short word converts on a suggestion too: left to wait
+            // of the seven was meant as typed (`lokim`). The doubt of the head of clipped words is no such leaning: at it, the
+            // detector, which knows the word of the keys and not `пгт`, made `gun` of it (cycle v104). A curated short word
+            // converts on a suggestion too: left to wait
             // for its neighbour, `b[` after `the.hoster` stayed where `их` was meant. The model's wait still delays it
             // below.
             converted(SUGGESTION_CONFIRMED_REASON)
@@ -799,14 +801,18 @@ impl ContextPolicy {
             .to_string();
             decision
         };
-        let suggest = prediction.action == ContextAction::Suggest;
+        let (suggest, doubted) = (prediction.action == ContextAction::Suggest, prediction.doubted);
         let mut result = ContextResult::new(decision);
         result.prediction = Some(prediction);
         result.field = Some(field.clone());
         result.policy_applied = true;
         result.decision_source = "context_model".to_string();
         result.fallback_reason = ignored_read.to_string();
-        if model.feature_version != 3 || suggest {
+        // An abbreviation or a clipped word follows the spelling of no language, and the head that answers it alone has read how
+        // often Russian text writes it: at its doubt, which leaned to neither reading, `ВКС` and `ЧГК` came out `DRC` and `XUR`
+        // on that licence (cycle v104).
+        let abbreviation = doubted || (model.own_classes && upper_russian_question(&baseline.original, alternative, &field.before, tables)?);
+        if model.feature_version != 3 || (suggest && !abbreviation) {
             // A feature-version-3 model decides alone, but when it only suggests the other layout, the orthotactic model
             // may settle it: the keys of a word no lexicon holds (`byzpt` for `инязе`, `ntby` for `теин`) were left as
             // typed at a suggestion, while the baseline pair converted them on that licence. Its keep and wait stand.

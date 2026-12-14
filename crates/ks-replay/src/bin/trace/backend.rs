@@ -638,7 +638,7 @@ pub(crate) fn answering_model(tape: Arc<Mutex<Tape>>, attributes: &Value, tables
     let version = model.version.clone();
     model.answer = Some(Arc::new(move |item: &ContextEvidence| {
         let call = tape.lock().unwrap_or_else(PoisonError::into_inner).take("m", "predict", evidence_value(item));
-        let unsupported = || ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: version.clone(), supported: false };
+        let unsupported = || ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: version.clone(), supported: false, doubted: false };
         let Some(call) = call else { return unsupported() };
         let answer = &call["r"];
         let action = match answer["action"].as_str() {
@@ -657,6 +657,7 @@ pub(crate) fn answering_model(tape: Arc<Mutex<Tape>>, attributes: &Value, tables
             probabilities,
             model_version: answer["model_version"].as_str().unwrap_or("").to_owned(),
             supported: answer["supported"].as_bool().unwrap_or(false),
+            doubted: false,
         }
     }));
     model

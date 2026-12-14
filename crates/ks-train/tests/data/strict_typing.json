@@ -570,7 +570,7 @@
     "src/messages.rs": {
      "literal_compares": 4,
      "string_key_index": 19,
-     "value_tokens": 66
+     "value_tokens": 64
     },
     "src/mixed.rs": {
      "literal_compares": 18,
@@ -870,7 +870,7 @@
    },
    "literal_compares": 250,
    "string_key_index": 2813,
-   "value_tokens": 3707
+   "value_tokens": 3705
   },
   "ks-ui": {
    "expect_roots": 1,

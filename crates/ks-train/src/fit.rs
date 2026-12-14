@@ -181,7 +181,7 @@ pub fn load_inputs(root: &Path, resource_dir: &Path, corpus: &Path, options: Val
     let models_dir = resource_dir.join("models");
     let portable = reference_models(root, &resources, false)?;
     let refused = refused_aliases(corpus, ledger)?;
-    let tools = Tools::new(root, resources.clone(), portable.clone(), refused)?;
+    let mut tools = Tools::new(root, resources.clone(), portable.clone(), refused)?;
     let lexicons_spelling = reference_models(root, &resources, true)?;
     let mut source_rows = HashMap::new();
     let mut frames = HashMap::new();
@@ -205,7 +205,9 @@ pub fn load_inputs(root: &Path, resource_dir: &Path, corpus: &Path, options: Val
         detectors.insert(profile.clone(), LanguageDetector::new(scorers, intent.clone(), resources.protected_tokens()).map_err(|error| error.name.to_string())?);
     }
     let ortho = OrthoModel::load(&artifact_path(resource_dir), None, None, Some(resources)).map_err(|error| error.name.to_string())?;
-    let base = if frozen_heads(&options)?.is_empty() { named_base(root, &models_dir, &options, "frozen_base")? } else { None };
+    let onto_heads = !frozen_heads(&options)?.is_empty();
+    let frozen = named_base(root, &models_dir, &options, "frozen_base")?;
+    let base = if onto_heads { tools.fitted_onto = frozen; None } else { frozen };
     Ok(FitInputs { options, source_rows, frames, tools, ortho, lexicons_spelling, profiles, base, detectors, models_dir })
 }
 
@@ -252,9 +254,9 @@ fn tail_curricula(inputs: &FitInputs) -> Result<Curriculum, String> {
     add("unknown_token_curriculum", curriculum_or_absent(inputs.recipe_part("unknown_token_curriculum"), |options| curricula::unknown_token_curriculum(tools, TRAIN, rows, options)));
     for (key, label) in [
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
-        ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
+        ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("common_curriculum", "common"), ("feel_curriculum", "feel"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("common_curriculum", "common"), ("feel_curriculum", "feel"),
     ] {
         add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
     }

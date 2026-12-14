@@ -20,7 +20,7 @@ fn typed(bundle: &mut Bundle, parts: &[(usize, &str)], answer: fn(&ContextEviden
     let mut session = bundle.session("app", i32::from(parts[0].0 == RUSSIAN), Vec::new());
     session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
     session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(move |item| {
-        ContextPrediction { action: answer(item), probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true }
+        ContextPrediction { action: answer(item), probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false }
     }));
     for (layout, text) in parts {
         session.backend.set_group(i32::from(*layout == RUSSIAN));

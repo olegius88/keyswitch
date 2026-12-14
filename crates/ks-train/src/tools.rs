@@ -4,7 +4,8 @@ use ks_cast::To as _;
 use crate::corpus::{checksum, read_json};
 use crate::physical::{expanded_aliases, translated};
 use ks_context::context_action_features as features;
-use ks_context::context_model::{TermTables, term_bucket};
+use ks_context::context_action_features::FeatureMap;
+use ks_context::context_model::{ContextEvidence, ContextModel, TermTables, term_bucket};
 use ks_lang::identifier_lexicon::IdentifierLexicon;
 use ks_lang::{LanguageModel, Resources, WordList};
 use ks_text::pystr;
@@ -30,13 +31,25 @@ pub struct Tools {
     pub portable: Lexicons,
     pub refused: BTreeSet<String>,
     onboard_capitals: OnceLock<HashSet<String>>,
+    /// The model the heads of a fit are fitted onto: those that answer a class alone read how far it leans.
+    pub fitted_onto: Option<ContextModel>,
 }
 
 impl Tools {
     pub fn new(root: &Path, resources: Arc<Resources>, portable: Lexicons, refused: BTreeSet<String>) -> Result<Tools, String> {
         let tables = TermTables::load(&resources.resource_dir().join("models")).map_err(|error| error.name.to_string())?;
         let identifiers = resources.identifier_lexicon().0;
-        Ok(Tools { root: root.to_path_buf(), resources, tables: Arc::new(tables), identifiers, portable, refused, onboard_capitals: OnceLock::new() })
+        Ok(Tools { root: root.to_path_buf(), resources, tables: Arc::new(tables), identifiers, portable, refused, onboard_capitals: OnceLock::new(), fitted_onto: None })
+    }
+
+    /// The features of a frame as the model being fitted reads them.
+    pub fn features(&self, item: &ContextEvidence) -> FeatureMap {
+        self.fitted_onto.as_ref().map_or_else(|| features::extract_action_features(item, &self.tables), |model| model.features_fitted_onto(item)).expect("the features of a frame")
+    }
+
+    /// Whether the head of its own class answers the question alone beside the model the heads are fitted onto.
+    pub fn leans(&self, item: &ContextEvidence) -> bool {
+        self.fitted_onto.as_ref().is_none_or(|model| model.leaning_fitted_onto(item).expect("the features of a frame").is_some())
     }
 
     pub fn term_bucket(&self, text: &str, alphabet: &str) -> &'static str {
