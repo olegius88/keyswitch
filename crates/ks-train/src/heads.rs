@@ -162,15 +162,16 @@ pub fn own_curriculum(tools: &Tools, label: &str, split: &str, source_rows: &[Co
         "knownreply" => Ok(asked_replies(curricula::brief_curriculum(tools, split, options), |row| f::known_reply_question(&row.original, &reading(&row.original, 0), "", "", t))),
         "reply" => {
             // Its epoch is chosen on the labels it is fitted on; the report gives the frames and those labelled anew.
-            let (rows, _) = asked_replies(curricula::brief_curriculum(tools, split, options), |row| f::reply_question(&row.original, &reading(&row.original, 0), "", "", row.trigger, t));
+            let (rows, _) = asked_replies(curricula::brief_curriculum(tools, split, options), |row| f::reply_question(&row.original, &reading(&row.original, 0), "", "", row.trigger, &row.literal_tail, t));
             Ok(curricula::reply_labels(tools, rows))
         }
         _ => Err(format!("no curriculum of a head {label}")),
     }
 }
 
-/// `head_question`: whether the features of a frame hold one of these prefixes.
-pub fn head_question(tools: &Tools, original: &str, alternative: &str, before: &str, after: &str, trigger: &str, origin: AfterOrigin, prefixes: &BTreeSet<String>, before_origin: BeforeOrigin) -> bool {
+/// `head_question`: whether the features of a frame hold one of these prefixes. `literal_tail` is the signs typed right after
+/// the word, which the reply head's question reads.
+pub fn head_question(tools: &Tools, original: &str, alternative: &str, before: &str, after: &str, trigger: &str, literal_tail: &str, origin: AfterOrigin, prefixes: &BTreeSet<String>, before_origin: BeforeOrigin) -> bool {
     let has = |prefix: &str| prefixes.contains(prefix);
     let t = &tools.tables;
     if has(HYPOTHESIS_FEATURE_PREFIX) && before_origin == BeforeOrigin::PlannedPreviousReading && origin != AfterOrigin::KeptNextWord {
@@ -215,7 +216,7 @@ pub fn head_question(tools: &Tools, original: &str, alternative: &str, before: &
         || digit_dot
         || (has(QUOTE_FEATURE_PREFIX) && f::quote_question(original, alternative, trigger))
         || (has(KNOWN_REPLY_FEATURE_PREFIX) && f::known_reply_question(original, alternative, before, after, t).expect("the packaged capitals table"))
-        || (has(REPLY_FEATURE_PREFIX) && f::reply_question(original, alternative, before, after, trigger, t).expect("the packaged capitals table"))
+        || (has(REPLY_FEATURE_PREFIX) && f::reply_question(original, alternative, before, after, trigger, literal_tail, t).expect("the packaged capitals table"))
         || upper
         || upper_russian
         || clipped

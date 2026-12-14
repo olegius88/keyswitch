@@ -564,7 +564,7 @@ pub(crate) fn own_class(item: &ContextEvidence, tables: &TermTables) -> Checked<
         Some(CLIPPED_FEATURE_PREFIX)
     } else if serial_question(original, before) {
         Some(SERIAL_FEATURE_PREFIX)
-    } else if reply_question(original, alternative, before, &item.field.after, &item.trigger, tables)? {
+    } else if reply_question(original, alternative, before, &item.field.after, &item.trigger, &item.literal_tail, tables)? {
         Some(REPLY_FEATURE_PREFIX)
     } else {
         None
@@ -2875,9 +2875,11 @@ pub fn known_reply_question(original: &str, alternative: &str, before: &str, aft
 /// A short reply (`known_reply_question`) ended by a space or by Enter, which sends a message: the question the reply head
 /// answers alone. Of the 115 tokens of the class, 0.82.1 waited 1.5 s on seven at a space (`jr` for `ок`, `tot` for `еще`,
 /// `xtv` for `чем`) and kept two, and suggested `tot` sent with Enter, at p 0.989, which leaves it Latin; at a pause and at a
-/// sign the rest of the model answers, as before: a pause in the middle of an English word (`gr` of `great`) is no reply.
-pub fn reply_question(original: &str, alternative: &str, before: &str, after: &str, trigger: &str, tables: &TermTables) -> Checked<bool> {
-    Ok(REPLY_HEAD_TRIGGERS.contains(&trigger) && known_reply_question(original, alternative, before, after, tables)?)
+/// sign the rest of the model answers, as before: a pause in the middle of an English word (`gr` of `great`) is no reply. So
+/// does it at the space or Enter after a sign typed right after the token (`literal_tail`): the head converts every token it
+/// is asked, and `Jr.` of a signature in English, asked at the space after the dot, became `Ок.` in the development split.
+pub fn reply_question(original: &str, alternative: &str, before: &str, after: &str, trigger: &str, literal_tail: &str, tables: &TermTables) -> Checked<bool> {
+    Ok(REPLY_HEAD_TRIGGERS.contains(&trigger) && literal_tail.is_empty() && known_reply_question(original, alternative, before, after, tables)?)
 }
 
 /// The known-reply head's evidence: whether a lexicon of the profile knows the token as typed, the boundary that ended it,

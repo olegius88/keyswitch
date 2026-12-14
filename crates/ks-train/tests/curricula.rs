@@ -431,7 +431,7 @@ fn each_head_asks_its_question_of_the_frames_it_is_for_and_of_no_others() {
                 for trigger in ["space", "enter"] {
                     for origin in origins {
                         for before_origin in befores {
-                            let asked = ks_train::heads::head_question(&TOOLS, word, &alternative, before, after, trigger, origin, set, before_origin);
+                            let asked = ks_train::heads::head_question(&TOOLS, word, &alternative, before, after, trigger, "", origin, set, before_origin);
                             answers.entry(name.clone()).or_default()[usize::from(asked)] = true;
                         }
                     }
@@ -882,6 +882,9 @@ fn the_tail_curriculum_types_a_word_with_its_signs_as_meant_and_with_the_same_ke
 fn a_short_reply_at_a_space_or_at_enter_is_labelled_converted() {
     let tools = &*TOOLS;
     let frame = |original: &str, trigger: &'static str, action: ContextAction| ActionRow::new(format!("{original}:{trigger}"), original, 0, public_field("Telegram", "", ""), trigger, action, "test", "");
+    // `Jr.` of a signature in English, asked at the space after the dot, is no reply.
+    let mut signed = frame("Jr", "space", ContextAction::Keep);
+    ".".clone_into(&mut signed.literal_tail);
     let rows = vec![
         frame("jr", "space", ContextAction::Wait),
         frame("tot", "enter", ContextAction::Suggest),
@@ -889,11 +892,12 @@ fn a_short_reply_at_a_space_or_at_enter_is_labelled_converted() {
         frame("jr", "space", ContextAction::Convert),
         frame("jr", "pause", ContextAction::Wait),
         frame("house", "space", ContextAction::Keep),
+        signed,
     ];
     let (labelled, report) = c::reply_labels(tools, rows);
-    assert_eq!(report.to_string(), r#"{"frames":6,"relabelled":3}"#);
+    assert_eq!(report.to_string(), r#"{"frames":7,"relabelled":3}"#);
     let actions: Vec<ContextAction> = labelled.iter().map(|row| row.action).collect();
-    assert_eq!(actions, [ContextAction::Convert, ContextAction::Convert, ContextAction::Convert, ContextAction::Convert, ContextAction::Wait, ContextAction::Keep]);
+    assert_eq!(actions, [ContextAction::Convert, ContextAction::Convert, ContextAction::Convert, ContextAction::Convert, ContextAction::Wait, ContextAction::Keep, ContextAction::Keep]);
     // The reply head's epoch is chosen on frames labelled the same way.
     let recipe = recipe();
     if recipe.get("brief_curriculum").is_some() {

@@ -35,18 +35,25 @@ fn head(item: &ContextEvidence, tables: &TermTables) -> BTreeSet<String> {
 fn the_class_is_a_known_reply_alone_in_the_field_ended_by_a_space() {
     let tables = tables();
     for (original, alternative) in [("jr", "ок"), ("tot", "еще"), ("Jr", "Ок"), ("xtv", "чем"), ("yt", "не")] {
-        assert_eq!(reply_question(original, alternative, "", "", "space", &tables), Ok(true), "{original}");
+        assert_eq!(reply_question(original, alternative, "", "", "space", "", &tables), Ok(true), "{original}");
     }
     // Enter sends the message: `tot` sent so was suggested at p 0.989 and stayed Latin.
-    assert_eq!(reply_question("tot", "еще", "", "", "enter", &tables), Ok(true));
+    assert_eq!(reply_question("tot", "еще", "", "", "enter", "", &tables), Ok(true));
     // At a pause and at a sign the rest of the model answers: a pause in the middle of an English word is no reply.
     for trigger in ["pause", "punctuation", "tab"] {
         assert_eq!(known_reply_question("jr", "ок", "", "", &tables), Ok(true));
-        assert_eq!(reply_question("jr", "ок", "", "", trigger, &tables), Ok(false), "{trigger}");
+        assert_eq!(reply_question("jr", "ок", "", "", trigger, "", &tables), Ok(false), "{trigger}");
+    }
+    // And at the space or Enter after a sign typed right after it: `Jr.` of a signature in English is no reply.
+    for (tail, trigger) in [(".", "space"), (".", "enter"), ("/", "space"), ("!", "enter")] {
+        assert_eq!(reply_question("Jr", "Ок", "", "", trigger, tail, &tables), Ok(false), "{tail} {trigger}");
+        let mut item = asked("Jr", "Ок", trigger, " ");
+        tail.clone_into(&mut item.literal_tail);
+        assert!(head(&item, &tables).is_empty(), "{tail} {trigger}");
     }
     // After a word, before one, typed as meant, in capitals, and a token technical text writes (`lf`, 132 times) are none.
     for (original, alternative, before, after) in [("jr", "ок", "ну ", ""), ("jr", "ок", "", "ltkfq"), ("ок", "jr", "", ""), ("JR", "ОК", "", ""), ("lf", "да", "", "")] {
-        assert_eq!(reply_question(original, alternative, before, after, "space", &tables), Ok(false), "{original} {before:?} {after:?}");
+        assert_eq!(reply_question(original, alternative, before, after, "space", "", &tables), Ok(false), "{original} {before:?} {after:?}");
         let mut item = asked(original, alternative, "space", " ");
         item.field.before = before.to_owned();
         item.field.after = after.to_owned();
@@ -95,6 +102,10 @@ fn a_model_fitted_before_answers_the_class_as_it_did_and_todays_by_its_head_alon
     "ltkfq".clone_into(&mut beside.field.after);
     beside.after_origin = AfterOrigin::KeptNextWord;
     assert_eq!(today.predict(&beside).action, ContextAction::Wait);
+    // And after a sign typed right after the token: `Jr.` of a signature in English.
+    let mut signed = asked("Jr", "Ок", "space", " ");
+    ".".clone_into(&mut signed.literal_tail);
+    assert_eq!(today.predict(&signed).action, ContextAction::Wait);
     // A head short of the threshold leaves the rest's answer: the wait a pause converts, not a suggestion that stays.
     let unsure = model(vec![shared, kept_shared, serial, ("reply|bias", [0.0, 4.0, 0.0, 0.0])]);
     let answer = unsure.predict(&item);

@@ -1378,7 +1378,7 @@ pub fn reply_labels(tools: &Tools, rows: Vec<ActionRow>) -> Curriculum {
     let rows = rows
         .into_iter()
         .map(|mut row| {
-            if row.action != Convert && features::reply_question(&row.original, &reading(&row.original, row.group), &row.field.before, &row.field.after, row.trigger, &tools.tables).expect("the packaged capitals table") {
+            if row.action != Convert && features::reply_question(&row.original, &reading(&row.original, row.group), &row.field.before, &row.field.after, row.trigger, &row.literal_tail, &tools.tables).expect("the packaged capitals table") {
                 row.action = Convert;
                 relabelled += 1;
             }

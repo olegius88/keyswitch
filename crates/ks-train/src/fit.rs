@@ -345,12 +345,12 @@ fn head_frame(tools: &Tools, frame: &Frame, prefixes: &BTreeSet<String>) -> bool
     match frame {
         Frame::Row(row) => {
             tail(&row.original, &row.literal_tail, row.group)
-                || head_question(tools, &row.original, &reading(&row.original, row.group), &row.field.before, &row.field.after, row.trigger, row.after_origin, prefixes, row.before_origin)
+                || head_question(tools, &row.original, &reading(&row.original, row.group), &row.field.before, &row.field.after, row.trigger, &row.literal_tail, row.after_origin, prefixes, row.before_origin)
         }
         Frame::Span(span) => {
             let item = &span.evidence;
             tail(&item.original, &item.literal_tail, item.source_group)
-                || head_question(tools, &item.original, &item.alternative, &item.field.before, &item.field.after, &item.trigger, item.after_origin, prefixes, item.before_origin)
+                || head_question(tools, &item.original, &item.alternative, &item.field.before, &item.field.after, &item.trigger, &item.literal_tail, item.after_origin, prefixes, item.before_origin)
         }
     }
 }
