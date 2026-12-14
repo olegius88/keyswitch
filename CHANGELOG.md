@@ -5,6 +5,7 @@ All notable changes to KeySwitch are documented in this file.
 ## Unreleased
 
 - Linux: hiding the indicator in the settings takes the icon off the panel whole. KDE Plasma kept an empty place for each time it was hidden: the icon left the bus, but the connection it was served on stayed open (#82).
+- Windows: the settings window closed to the tray while maximized or minimized no longer comes up empty and white when it is opened again. Windows restores such a window without `WM_SHOWWINDOW`, the message the window made its pages on with the solid background; they are made now on the message Windows sends each time the window is shown (#81).
 - Linux, Wayland: what is typed through RustDesk is switched too. KeySwitch read no keys of the keyboard RustDesk types the remote side's keys with: its name has the word `uinput`, and it declares the buttons of a mouse, a gamepad and a stylus besides its keys (#83).
 
 ## 0.82.1 — 2026-12-13
