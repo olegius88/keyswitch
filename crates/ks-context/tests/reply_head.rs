@@ -15,15 +15,13 @@ fn tables() -> TermTables {
     TermTables::load(&PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/models"))).expect("the shipped tables")
 }
 
-/// A token typed in the English layout alone in a field, ended by `trigger`.
-fn asked(original: &str, alternative: &str, trigger: &str) -> ContextEvidence {
+/// A token typed in the English layout alone in a field, ended by `trigger`, which types `boundary`.
+fn asked(original: &str, alternative: &str, trigger: &str, boundary: &str) -> ContextEvidence {
     let mut field = FieldContext::new("telegram", "1");
     field.role = FieldRole::Text;
     let mut item = ContextEvidence::new(original, alternative, 0, field);
     trigger.clone_into(&mut item.trigger);
-    if trigger == "space" {
-        " ".clone_into(&mut item.boundary_text);
-    }
+    boundary.clone_into(&mut item.boundary_text);
     item
 }
 
@@ -49,7 +47,7 @@ fn the_class_is_a_known_reply_alone_in_the_field_ended_by_a_space() {
     // After a word, before one, typed as meant, in capitals, and a token technical text writes (`lf`, 132 times) are none.
     for (original, alternative, before, after) in [("jr", "ок", "ну ", ""), ("jr", "ок", "", "ltkfq"), ("ок", "jr", "", ""), ("JR", "ОК", "", ""), ("lf", "да", "", "")] {
         assert_eq!(reply_question(original, alternative, before, after, "space", &tables), Ok(false), "{original} {before:?} {after:?}");
-        let mut item = asked(original, alternative, "space");
+        let mut item = asked(original, alternative, "space", " ");
         item.field.before = before.to_owned();
         item.field.after = after.to_owned();
         assert!(head(&item, &tables).is_empty(), "{original} {before:?} {after:?}");
@@ -59,7 +57,7 @@ fn the_class_is_a_known_reply_alone_in_the_field_ended_by_a_space() {
 #[test]
 fn the_head_reads_the_lexicon_the_boundary_the_case_the_application_and_the_counts() {
     let tables = tables();
-    let mut item = asked("jr", "ок", "space");
+    let mut item = asked("jr", "ок", "space", " ");
     item.source_known = true;
     let read = head(&item, &tables);
     for told in ["bias", "known:1", "trigger:space", "case:lower", "app:telegram", "known:1:trigger:space", "known:1:case:lower", "known:1:app:telegram", "measure:ratio", "measure:score"] {
@@ -71,7 +69,7 @@ fn the_head_reads_the_lexicon_the_boundary_the_case_the_application_and_the_coun
     assert!(read.iter().all(|name| !name.contains("lean")), "{read:?}");
     let features = extract_action_features(&item, &tables).expect("features");
     assert!(features.keys().all(|name| name.starts_with(REPLY_FEATURE_PREFIX)), "{features:?}");
-    let mut title = asked("Tot", "Еще", "space");
+    let mut title = asked("Tot", "Еще", "space", " ");
     title.field.application = String::new();
     let read = head(&title, &tables);
     assert!(read.contains("known:0") && read.contains("case:title") && read.contains("app:none"), "{read:?}");
@@ -85,15 +83,15 @@ fn a_model_fitted_before_answers_the_class_as_it_did_and_todays_by_its_head_alon
     let model = |entries: Vec<(&'static str, [f64; 4])>| ContextModel::new(WeightTable::from_entries(entries), "context-v3-replies", 0.99, tables.clone());
     let (plain, v104, today) = (model(vec![shared, kept_shared]), model(vec![shared, kept_shared, serial]), model(vec![shared, kept_shared, serial, reply]));
     assert!(!v104.answers_replies && today.answers_replies && v104.own_classes);
-    let item = asked("jr", "ок", "space");
+    let item = asked("jr", "ок", "space", " ");
     assert_eq!(plain.predict(&item).action, ContextAction::Wait);
     assert_eq!(v104.predict(&item).action, ContextAction::Wait);
     let answer = today.predict(&item);
     assert!(answer.action == ContextAction::Convert && answer.supported, "{answer:?}");
     // The head answers at Enter too; at a pause and beside the next word the rest of the model answers.
-    assert_eq!(today.predict(&asked("jr", "ок", "enter")).action, ContextAction::Convert);
-    assert_eq!(today.predict(&asked("jr", "ок", "pause")).action, ContextAction::Wait);
-    let mut beside = asked("jr", "ок", "space");
+    assert_eq!(today.predict(&asked("jr", "ок", "enter", "")).action, ContextAction::Convert);
+    assert_eq!(today.predict(&asked("jr", "ок", "pause", "")).action, ContextAction::Wait);
+    let mut beside = asked("jr", "ок", "space", " ");
     "ltkfq".clone_into(&mut beside.field.after);
     beside.after_origin = AfterOrigin::KeptNextWord;
     assert_eq!(today.predict(&beside).action, ContextAction::Wait);
@@ -107,7 +105,7 @@ fn a_model_fitted_before_answers_the_class_as_it_did_and_todays_by_its_head_alon
 fn the_head_reads_how_far_the_rest_of_the_model_leans() {
     let tables = Arc::new(tables());
     let model = |convert: f64| ContextModel::new(WeightTable::from_entries(vec![("bias", [0.0, convert, 0.0, 0.0]), ("serial|bias", [4.0, 0.0, 0.0, 0.0])]), "context-v3-lean", 0.99, tables.clone());
-    let item = asked("jr", "ок", "space");
+    let item = asked("jr", "ок", "space", " ");
     let read = model(3.0).features_fitted_onto(&item).expect("features");
     assert_eq!(read.get("reply|measure:lean"), Some(&0.5));
     assert!(read.contains_key("reply|lean:1:trigger:space") && read.contains_key("reply|lean:1"), "{read:?}");
