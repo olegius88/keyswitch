@@ -1,21 +1,28 @@
 //! The X server reached with `x11rb`: the Python's ctypes calls into libX11, libXtst and libxkbcommon, spoken as protocol.
 //!
 //! Two connections are opened, as the Python opens two displays: the control connection sends requests, and the data
-//! connection only receives the RECORD stream (a blocked read on it must not hold the control one). Every call that can
-//! fail returns the failure as a value; nothing here panics on a server's answer.
+//! connection only receives the RECORD stream (a blocked read on it must not hold the control one). A third one, opened on
+//! the first hold, grabs the physical keyboards and receives their keys meanwhile. Every call that can fail returns the
+//! failure as a value; nothing here panics on a server's answer.
 
 use ks_cast::To as _;
+use std::io::IoSlice;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use x11rb::connection::Connection;
+use x11rb::connection::{Connection, RequestConnection as _};
+use x11rb::protocol::Event;
 use x11rb::protocol::record::{self, ConnectionExt as _};
+use x11rb::protocol::xinput::{self, ConnectionExt as _};
 use x11rb::protocol::xkb::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{self, AtomEnum, ConnectionExt as _};
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
 
-use crate::constants::{X11_BUTTON_PRESS, X11_KEY_PRESS, X11_KEY_RELEASE, XKB_USE_CORE_KBD, XRECORD_ALL_CLIENTS};
-use crate::x11_backend::{RecordChunk, X11Api, X11Error, XkbState};
+use crate::constants::{
+    BITS_PER_BYTE, X11_BUTTON_PRESS, X11_KEY_PRESS, X11_KEY_RELEASE, X11_MARKER_BYTES, X11_NO_OPERATION_OPCODE, X11_REQUEST_HEADER_BYTES,
+    X11_REQUEST_UNIT_BYTES, XINPUT_MAJOR_VERSION, XINPUT_MINOR_VERSION, XKB_USE_CORE_KBD, XRECORD_ALL_CLIENTS, XTEST_DEVICE_NAME_MARK,
+};
+use crate::x11_backend::{HeldKey, RecordChunk, X11Api, X11Error, XkbState};
 use crate::xkb_keymap::{KeyMap, KeySyms, KeyType, TypeEntry};
 
 /// Opens the display named by `DISPLAY`, twice, and checks that XKB answers.
@@ -51,19 +58,114 @@ pub fn connect() -> Result<Arc<dyn X11Api>, X11Error> {
         control,
         record,
         screen,
+        display,
         xkb_version: format!("{}.{}", used.server_major, used.server_minor),
         keymap: Mutex::new(None),
         pid_atom: Mutex::new(None),
+        grab: Mutex::new(None),
     }))
 }
 
+/// The connection that grabs the physical keyboards, and the devices it holds.
+struct Grab {
+    connection: RustConnection,
+    root: u32,
+    devices: Vec<u16>,
+}
+
+impl Grab {
+    /// Opens the display once more and announces XInput 2, without which the server sends no XI2 events.
+    fn open(display: &str, screen: usize) -> Result<Grab, String> {
+        let (connection, _) = RustConnection::connect(Some(display)).map_err(|error| error.to_string())?;
+        let version = connection
+            .xinput_xi_query_version(XINPUT_MAJOR_VERSION, XINPUT_MINOR_VERSION)
+            .map_err(|error| error.to_string())?
+            .reply()
+            .map_err(|error| error.to_string())?;
+        if (version.major_version, version.minor_version) < (XINPUT_MAJOR_VERSION, 0) {
+            return Err(format!("XInput {}.{} без XI2", version.major_version, version.minor_version));
+        }
+        let root = connection.setup().roots.get(screen).map_or(0, |screen| screen.root);
+        Ok(Grab { connection, root, devices: Vec::new() })
+    }
+
+    /// A round trip: every event the server sent before it is in the connection's queue after it. False on a connection
+    /// that failed.
+    fn sync(&self) -> bool {
+        self.connection.get_input_focus().is_ok_and(|cookie| cookie.reply().is_ok())
+    }
+
+    /// The slave keyboards of real devices: every one but the XTest one.
+    fn keyboards(&self) -> Result<Vec<u16>, String> {
+        let devices = self.connection.xinput_xi_query_device(xinput::Device::ALL).map_err(|error| error.to_string())?.reply().map_err(|error| error.to_string())?;
+        Ok(devices
+            .infos
+            .into_iter()
+            .filter(|device| {
+                device.type_ == xinput::DeviceType::SLAVE_KEYBOARD && device.enabled && !String::from_utf8_lossy(&device.name).contains(XTEST_DEVICE_NAME_MARK)
+            })
+            .map(|device| device.deviceid)
+            .collect())
+    }
+
+    /// Grabs every physical keyboard. Every request goes before the first answer is read: one round trip for all of them. An
+    /// error is one of the connection: the caller closes it, and the server lets go of whatever it had taken.
+    fn take(&mut self) -> Result<usize, String> {
+        let mask = [u32::from(xinput::XIEventMask::KEY_PRESS | xinput::XIEventMask::KEY_RELEASE)];
+        let mut cookies = Vec::new();
+        for device in self.keyboards()? {
+            let cookie = self.connection.xinput_xi_grab_device(
+                self.root,
+                x11rb::CURRENT_TIME,
+                x11rb::NONE,
+                device,
+                xproto::GrabMode::ASYNC,
+                xproto::GrabMode::ASYNC,
+                xinput::GrabOwner::NO_OWNER,
+                &mask,
+            );
+            cookies.push((device, cookie.map_err(|error| error.to_string())?));
+        }
+        for (device, cookie) in cookies {
+            // A keyboard another client holds (`AlreadyGrabbed`) is left with it.
+            if cookie.reply().map_err(|error| error.to_string())?.status == xproto::GrabStatus::SUCCESS {
+                self.devices.push(device);
+            }
+        }
+        Ok(self.devices.len())
+    }
+
+    /// The keys the physical keyboards have down, by `QueryDeviceState` of XInput 1.
+    fn physical_keys(&self) -> Option<Vec<u8>> {
+        let mut cookies = Vec::new();
+        // XInput 1 names a device by a byte; a keyboard past it cannot be asked.
+        for device in self.keyboards().ok()?.into_iter().filter_map(|device| u8::try_from(device).ok()) {
+            cookies.push(self.connection.xinput_query_device_state(device).ok()?);
+        }
+        let mut down = Vec::new();
+        for cookie in cookies {
+            for class in cookie.reply().ok()?.classes {
+                if let xinput::InputStateData::Key(state) = class.data {
+                    for keycode in keys_in(&state.keys) {
+                        if !down.contains(&keycode) {
+                            down.push(keycode);
+                        }
+                    }
+                }
+            }
+        }
+        Some(down)
+    }
+}
 pub struct XcbApi {
     control: RustConnection,
     record: RustConnection,
     screen: usize,
+    display: String,
     xkb_version: String,
     keymap: Mutex<Option<Arc<KeyMap>>>,
     pid_atom: Mutex<Option<u32>>,
+    grab: Mutex<Option<Grab>>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -161,8 +263,10 @@ impl X11Api for XcbApi {
 
     fn record_create_context(&self) -> Result<u32, String> {
         let context = self.control.generate_id().map_err(|error| error.to_string())?;
+        // The backend's own `NoOperation` comes back as a marker after the keys before it (`record_barrier`).
         let range = record::Range {
             device_events: record::Range8 { first: X11_KEY_PRESS, last: X11_BUTTON_PRESS },
+            core_requests: record::Range8 { first: X11_NO_OPERATION_OPCODE, last: X11_NO_OPERATION_OPCODE },
             ..record::Range::default()
         };
         self.control
@@ -176,7 +280,7 @@ impl X11Api for XcbApi {
     fn record_enable(&self, context: u32, sink: &mut dyn FnMut(RecordChunk)) -> Result<(), String> {
         for reply in self.record.record_enable_context(context).map_err(|error| error.to_string())? {
             let reply = reply.map_err(|error| error.to_string())?;
-            sink(RecordChunk { category: reply.category, client_swapped: reply.client_swapped, data: reply.data });
+            sink(RecordChunk { category: reply.category, client_swapped: reply.client_swapped, client: reply.xid_base, data: reply.data });
         }
         Ok(())
     }
@@ -279,4 +383,83 @@ impl X11Api for XcbApi {
         let aux = xproto::ConfigureWindowAux::new().x(x).y(y).stack_mode(xproto::StackMode::ABOVE);
         let _ = self.control.configure_window(window, &aux);
     }
+
+    fn grab_keyboards(&self) -> Result<usize, String> {
+        let mut grab = locked(&self.grab);
+        if grab.is_none() {
+            *grab = Some(Grab::open(&self.display, self.screen)?);
+        }
+        let taken = grab.as_mut().expect("just opened").take();
+        if taken.is_err() {
+            // Closed, the connection lets go of what it took, and the next hold opens another.
+            *grab = None;
+        }
+        taken
+    }
+
+    fn held_keys(&self) -> Vec<HeldKey> {
+        let mut guard = locked(&self.grab);
+        let Some(grab) = guard.as_ref() else { return Vec::new() };
+        if !grab.sync() {
+            *guard = None;
+            return Vec::new();
+        }
+        let mut keys = Vec::new();
+        while let Ok(Some(event)) = grab.connection.poll_for_event() {
+            let (pressed, event) = if let Event::XinputKeyPress(event) = event {
+                (true, event)
+            } else if let Event::XinputKeyRelease(event) = event {
+                (false, event)
+            } else {
+                continue;
+            };
+            let Ok(keycode) = u8::try_from(event.detail) else { continue };
+            keys.push(HeldKey { pressed, keycode, repeat: event.flags.contains(xinput::KeyEventFlags::KEY_REPEAT) });
+        }
+        keys
+    }
+
+    fn ungrab_keyboards(&self) {
+        let mut guard = locked(&self.grab);
+        let Some(grab) = guard.as_mut() else { return };
+        for device in std::mem::take(&mut grab.devices) {
+            let _ = grab.connection.xinput_xi_ungrab_device(x11rb::CURRENT_TIME, device);
+        }
+        if !grab.sync() {
+            *guard = None;
+        }
+    }
+
+    fn physical_keys_down(&self) -> Option<Vec<u8>> {
+        let mut guard = locked(&self.grab);
+        if guard.is_none() {
+            *guard = Grab::open(&self.display, self.screen).ok();
+        }
+        guard.as_ref()?.physical_keys()
+    }
+
+    fn send_marker(&self, marker: u32) {
+        let units = ((X11_REQUEST_HEADER_BYTES + X11_MARKER_BYTES) / X11_REQUEST_UNIT_BYTES).low::<u16>().to_ne_bytes();
+        let number = marker.to_ne_bytes();
+        let request = [X11_NO_OPERATION_OPCODE, 0, units[0], units[1], number[0], number[1], number[2], number[3]];
+        let _ = self.control.send_request_without_reply(&[IoSlice::new(&request)], Vec::new());
+        let _ = self.control.flush();
+    }
+
+    fn marker_client(&self) -> u32 {
+        self.control.setup().resource_id_base
+    }
+
+    fn keys_down(&self) -> Option<Vec<u8>> {
+        let reply = self.control.query_keymap().ok()?.reply().ok()?;
+        Some(keys_in(&reply.keys).collect())
+    }
+}
+
+/// The keycodes a key bitmap of the server has set (`QueryKeymap`, `QueryDeviceState`): a bit a key, the lowest first.
+fn keys_in(bitmap: &[u8]) -> impl Iterator<Item = u8> + '_ {
+    (u8::MIN..=u8::MAX).filter(|keycode| {
+        let bit = usize::from(*keycode);
+        bitmap.get(bit / BITS_PER_BYTE).is_some_and(|byte| byte & (1 << (bit % BITS_PER_BYTE)) != 0)
+    })
 }

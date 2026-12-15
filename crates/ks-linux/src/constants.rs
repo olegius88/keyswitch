@@ -5,6 +5,7 @@ pub const X11_KEY_PRESS: u8 = 2;
 pub const X11_BUTTON_PRESS: u8 = 4;
 pub const X11_KEY_RELEASE: u8 = 3;
 pub const XRECORD_FROM_SERVER: u8 = 0;
+pub const XRECORD_FROM_CLIENT: u8 = 1;
 pub const XRECORD_START_OF_DATA: u8 = 4;
 pub const XRECORD_ALL_CLIENTS: u32 = 3;
 pub const XKB_USE_CORE_KBD: u16 = 0x0100;
@@ -16,6 +17,7 @@ pub const XKB_GROUP_STATE_MASK: u16 = 0x3;
 pub const MAX_TRACKED_FOCUS_WINDOWS: usize = 256;
 pub const MAX_WINDOW_ANCESTOR_DEPTH: usize = 16;
 pub const BACKSPACE_KEYSYM: u32 = 0xFF08;
+pub const BACKSPACE_KEY_NAME: &str = "BackSpace";
 pub const SHIFT_L_KEYSYM: u32 = 0xFFE1;
 pub const LEFT_KEYSYM: u32 = 0xFF51;
 /// Ctrl+V, which pastes the text of an abbreviation (`X11Backend::inject_text_expansion`).
@@ -23,6 +25,17 @@ pub const CONTROL_L_KEYSYM: u32 = 0xFFE3;
 pub const V_KEYSYM: u32 = 0x0076;
 pub const X11_MIN_KEYCODE: u8 = 8;
 pub const X11_MAX_KEYCODE: u8 = 255;
+/// `NoOperation`: the request the backend sends through the RECORD stream as a marker, with a number after its header.
+pub const X11_NO_OPERATION_OPCODE: u8 = 127;
+pub const X11_REQUEST_HEADER_BYTES: usize = 4;
+pub const X11_MARKER_BYTES: usize = 4;
+/// A request's length counts units of this many bytes.
+pub const X11_REQUEST_UNIT_BYTES: usize = 4;
+/// What an XTest device has in its name: "Virtual core XTEST keyboard".
+pub const XTEST_DEVICE_NAME_MARK: &str = "XTEST";
+/// The XInput version the hold asks for: XI2 grabs a slave keyboard.
+pub const XINPUT_MAJOR_VERSION: u16 = 2;
+pub const XINPUT_MINOR_VERSION: u16 = 2;
 
 pub const KEYBOARD_LISTENER_START_TIMEOUT_SECONDS: f64 = 5.0;
 pub const KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS: f64 = 2.0;
@@ -36,6 +49,42 @@ pub const DESKTOP_GROUP_POLL_MS: u64 = 5;
 /// switches the IBus engine with the layout, and keys still on their way were lost or came out in the next layout (no loss
 /// from 150 ms on in 25 switches on Linux Mint 22.3, losses below 100 ms).
 pub const DESKTOP_SWITCH_SETTLE_MS: u64 = 250;
+/// After the desktop has switched the group, keys are held back this long: Cinnamon goes on to switch the IBus engine, and
+/// keys sent meanwhile were handled wrong although the server already showed the new group. A correction sent after the
+/// switch (two BackSpaces and two keys, `INPUT_METHOD_KEY_GAP_MS` apart) came out right in 7 of 15 runs at once, 8 of 15
+/// after 50 ms, 20 of 20 after 100, 150 and 200 ms (Linux Mint 22.3); with no gap between the keys, 13, 8 and 10 of 20.
+pub const DESKTOP_ENGINE_SETTLE_MS: u64 = 150;
+/// With an input method in the session, keys sent at once came out of order or went missing: it takes them after the X
+/// server, one at a time. On Linux Mint 22.3 (IBus) a burst like a correction's, 11 erasures and `я ожидал, что` typed
+/// again, came through whole in 4 of 30 runs with no gap between the events, 27 with 1 ms, 29 with 2 ms, 30 with 3 and 5 ms.
+/// Each key the backend sends waits until this long has passed since the one before.
+pub const INPUT_METHOD_KEY_GAP_MS: u64 = 4;
+/// The variables that name the input method of a session: the toolkits' modules by name, and `XMODIFIERS` as `@im=<name>`.
+pub const INPUT_METHOD_MODULE_VARIABLES: [&str; 2] = ["GTK_IM_MODULE", "QT_IM_MODULE"];
+pub const XMODIFIERS_VARIABLE: &str = "XMODIFIERS";
+pub const XMODIFIERS_INPUT_METHOD_PREFIX: &str = "@im=";
+/// The input methods that take keys after the server: IBus (measured above) and Fcitx.
+pub const PACED_INPUT_METHODS: [&str; 3] = ["ibus", "fcitx", "fcitx5"];
+/// The RECORD stream is waited for this long to bring back a marker, so that the keys the server handled before it have reached
+/// the engine: within a few milliseconds on Linux Mint 22.3.
+pub const RECORD_MARKER_WAIT_MS: u64 = 250;
+/// The physical keyboards held through a correction are let go after this long without a step of it (a key sent, a layout
+/// switched): KeySwitch hangs, and the user's keys must not stay held. A correction takes 0.2 to 0.4 s on Linux Mint 22.3.
+pub const HOLD_WATCHDOG_IDLE_MS: u64 = 1500;
+/// At the end of a correction the held keys are typed again in rounds, the keys that came meanwhile in the next one, at most
+/// this many before the keyboards are let go.
+pub const HOLD_RELEASE_ROUNDS: usize = 8;
+/// A watchdog that finds the correction stalled while it is inside the backend (typing, or waiting for the desktop) looks
+/// again this much later.
+pub const HOLD_WATCHDOG_RETRY_MS: u64 = 50;
+/// A correction inside the backend that takes no step for this long is stuck, and the watchdog lets the keyboards go all the
+/// same: the longest step that is not, a layout asked of the desktop, is two calls of up to a second each and 0.3 s of waiting
+/// for the server to show the group.
+pub const HOLD_WATCHDOG_STUCK_MS: u64 = 4000;
+/// After a hold, a key the replay pressed while the user still held it is looked at this often, for this long, to be let go
+/// on the XTEST device once the keyboard has it up.
+pub const HOLD_SETTLE_POLL_MS: u64 = 50;
+pub const HOLD_SETTLE_WATCH_MS: u64 = 5000;
 
 /// The X11 clipboard (`x11_clipboard`): how long the program that holds it may take to answer everything it is asked at
 /// once, its text for `{clipboard}` or all it holds before the text of an abbreviation takes its place. One that has not
@@ -109,6 +158,31 @@ pub const CINNAMON_ACTIVATE_INPUT_SOURCE: &str = "ActivateInputSourceIndex";
 pub const CINNAMON_XKB_SOURCE: &str = "xkb";
 pub const CINNAMON_LAYOUTS_PER_KEYMAP: usize = 3;
 pub const CINNAMON_DBUS_CALL_TIMEOUT_MS: u64 = 1000;
+
+/// GNOME Shell on X11 keeps the layout group itself too: it is asked of KeySwitch's extension of the Shell, which the Shell's
+/// own interface turns on (`org.gnome.Shell.Extensions` at `/org/gnome/Shell` of GNOME Shell 46).
+pub const GNOME_SHELL_OBJECT_PATH: &str = "/org/gnome/Shell";
+pub const GNOME_SHELL_ENABLE_EXTENSION: &str = "EnableExtension";
+pub const GNOME_SHELL_GET_STATE: &str = "GetState";
+pub const GNOME_SHELL_ACTIVATE_LAYOUT: &str = "ActivateLayout";
+pub const GNOME_SHELL_CALL_TIMEOUT_MS: u64 = 1000;
+/// A desktop that keeps the group (Cinnamon, GNOME Shell with KeySwitch's extension) is asked whether it answers this many
+/// times, this far apart, each time allowed to turn the extension on: the program may start before the desktop is on the
+/// session bus or has loaded its extensions. Then this far apart, without turning anything on: an extension the user turns on
+/// later is picked up, one the user turned off is left off.
+pub const DESKTOP_ATTACH_EAGER_ATTEMPTS: usize = 30;
+pub const DESKTOP_ATTACH_EAGER_RETRY_MS: u64 = 2000;
+pub const DESKTOP_ATTACH_PATIENT_RETRY_MS: u64 = 30_000;
+/// `DESKTOP_ENGINE_SETTLE_MS` of GNOME Shell 46 on Xorg: two BackSpaces and two keys sent 150 ms after its switch came out
+/// right in 30 of 32 runs (the first letter came out in the old layout), 200, 250 and 300 ms after it in 20 of 20.
+pub const GNOME_ENGINE_SETTLE_MS: u64 = 300;
+/// The Shell builds its keymap of three layouts at most, as Cinnamon does (`MAX_LAYOUTS_PER_GROUP - 1` in
+/// `keyboardManager.js` of GNOME Shell 46): the fourth group holds the layout of the interface's language.
+pub const GNOME_LAYOUTS_PER_KEYMAP: usize = 3;
+/// `XDG_CURRENT_DESKTOP` names GNOME Shell sessions by this name, and GNOME Flashback, which runs without the Shell, by the
+/// other.
+pub const GNOME_DESKTOP_NAME: &str = "GNOME";
+pub const GNOME_FLASHBACK_DESKTOP_NAME: &str = "GNOME-Flashback";
 
 pub const ATSPI_MAX_TRAVERSED_CHILDREN: usize = 64;
 pub const ATSPI_MAX_VISITED_NODES: usize = 128;
@@ -191,8 +265,8 @@ pub const WAV_FMT_CHUNK_BYTES: u32 = 16;
 pub const WAV_FORMAT_PCM: u16 = 1;
 pub const WAV_CHANNELS: u16 = 1;
 pub const WAV_BITS_PER_SAMPLE: u16 = 16;
-/// The one count of bits in a byte of this crate: for the samples of the chime, and for the key bitmaps of evdev
-/// (`wayland_native`).
+/// The one count of bits in a byte of this crate: for the samples of the chime, for the key bitmaps of evdev
+/// (`wayland_native`) and for those of the X server (`XQueryKeymap`, a bit a key, in `x11_native`).
 pub const BITS_PER_BYTE: usize = 8;
 /// libcanberra, opened when the first sound needs it: its library, the id of every sound the program plays through it
 /// (to ask whether it still plays and to stop it), and the properties of a sound (`canberra.h`).

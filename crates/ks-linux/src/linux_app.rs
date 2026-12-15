@@ -187,6 +187,8 @@ pub fn selection_factory() -> SelectionFactory {
 pub fn new_backend() -> Arc<X11Backend> {
     let backend = Arc::new(X11Backend::new(Box::new(x11_native::connect), Some(selection_factory())));
     crate::cinnamon_native::attach(&backend);
+    crate::gnome_x11_native::attach(&backend);
+    backend.pace_for_input_method(|variable| std::env::var(variable).ok());
     backend.use_clipboard(Arc::new(crate::x11_clipboard_native::connect));
     backend
 }
