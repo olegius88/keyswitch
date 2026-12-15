@@ -1243,15 +1243,18 @@ mod scenario {
         outcome.map_err(|error| format!("{name}: {error}"))
     }
 
-    /// One combination for the last word and the selection's layout, Pause for both, in a program started for it: the word
-    /// just typed is converted, and the line selected with no word typed is converted in its place.
-    fn shared_hotkey(editor: &Editor, binary: &Path) -> Result<(), String> {
+    /// Pause in a program started for it: the word just typed is converted, and the line selected with no word typed is
+    /// converted in its place. With `shared` the selection's layout has Pause too, and the selection is converted as that
+    /// command converts it; without, Pause converts the selection UI Automation reports.
+    fn shared_hotkey(editor: &Editor, binary: &Path, shared: bool) -> Result<(), String> {
         let root = std::env::temp_dir().join(format!("keyswitch-e2e-shared-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         editor.empty();
         std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
         configure(&root, &[])?;
-        SettingsStore::new(Some(root.join("config/config.json"))).write(HOTKEYS_SELECTION_LAYOUT, "Pause".to_owned(), true).map_err(|error| format!("{error:?}"))?;
+        if shared {
+            SettingsStore::new(Some(root.join("config/config.json"))).write(HOTKEYS_SELECTION_LAYOUT, "Pause".to_owned(), true).map_err(|error| format!("{error:?}"))?;
+        }
         let mut child = start(binary, &root)?;
         let outcome = (|| -> Result<(), String> {
             if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
@@ -1293,7 +1296,7 @@ mod scenario {
             println!("{}", log.lines().rev().take(30).collect::<Vec<&str>>().join("\n"));
         }
         let _ = std::fs::remove_dir_all(&root);
-        outcome.map_err(|error| format!("one combination for both: {error}"))
+        outcome.map_err(|error| format!("{}: {error}", if shared { "one combination for both" } else { "Pause on a selection" }))
     }
 
     /// Every place a hint shows on Windows, and that the card never takes the front or a key.
@@ -1389,7 +1392,7 @@ mod scenario {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
+        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {

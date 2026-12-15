@@ -26,7 +26,7 @@ use ks_config::logsetup::{LogStatus, log_directory, log_path, log_status, rotati
 use ks_config::constants::HINTS_SETTING;
 use ks_ui::hints::{HintView, Place};
 use ks_ui::windows_ui_model::{
-    BOTH_SHIFTS_TOGGLE_TITLE, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE,
+    BOTH_SHIFTS_TOGGLE_TITLE, CONVERT_LAST_HOTKEY_DESCRIPTION, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE,
     REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, SELECTION_HOTKEY_DESCRIPTIONS, snippet_template_hint, both_shifts_toggle_subtitle,
     double_tap_converts_description, hotkey_refusal, hotkey_title, settings_window_title, snippet_count_text, snippet_preview, snippet_settings,
     sound_file_label, SnippetEditor,
@@ -1735,7 +1735,7 @@ impl Builder<'_> {
         let commands = group("Команды");
         // The commands are called as in the other windows: a combination another command has is refused by its title.
         commands.add(&self.hotkey_row("hotkeys.toggle", hotkey_title("hotkeys.toggle"), "Временно выключает автоматические исправления"));
-        commands.add(&self.hotkey_row("hotkeys.convert_last", hotkey_title("hotkeys.convert_last"), "Меняет раскладку принудительно, без решения словаря"));
+        commands.add(&self.hotkey_row("hotkeys.convert_last", hotkey_title("hotkeys.convert_last"), CONVERT_LAST_HOTKEY_DESCRIPTION));
         commands.add(&self.single_key_row(DETECTION_CONVERT_LAST_KEY.path(), CONVERT_LAST_KEY_TITLE, CONVERT_LAST_KEY_DESCRIPTION, &CONVERT_LAST_KEY_LABELS));
         commands.add(&self.hotkey_row(
             "hotkeys.undo",

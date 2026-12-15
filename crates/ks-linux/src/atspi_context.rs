@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
 use ks_backend::selected_text::SOURCE_ATSPI;
 use ks_backend::{
-    BackendError, FieldContext, FieldRole, ManagedFieldReader, ReaderFailure, RefusalReason, SelectedText, SelectionError,
-    SelectionRefused,
+    BackendError, FieldContext, FieldRole, ManagedFieldReader, ReaderFailure, RefusalReason, ReportedSelection, SelectedText,
+    SelectionError, SelectionRefused,
 };
 use ks_config::constants::SELECTION_COMMAND_MAX_CHARACTERS;
 use ks_text::pystr;
@@ -228,8 +228,9 @@ impl AtspiFieldReader {
     /// The text selected in the focused field, for the selection hotkeys; a refusal when there is none to change: no field
     /// found or no text in it, a password field, a field the user cannot edit, no selection or several. The selection's
     /// bounds are passed to `get_text` as they come: its end is "the first character past the desired range"
-    /// (`docs.gtk.org/atspi2/method.Text.get_text.html`).
-    pub fn read_selection(&self, application: &str, window: i64) -> Result<SelectedText, SelectionError> {
+    /// (`docs.gtk.org/atspi2/method.Text.get_text.html`). It covers the field when it runs from its first character to
+    /// past its last (`character_count`).
+    pub fn read_selection(&self, application: &str, window: i64) -> Result<ReportedSelection, SelectionError> {
         let found = self.focused(application, window, Self::deadline()).map_err(|_| refused(RefusalReason::Unsupported))?;
         let Some((node, _field_id)) = found else { return Err(refused(RefusalReason::Unsupported)) };
         let api = &*self.api;
@@ -255,8 +256,9 @@ impl AtspiFieldReader {
         if only_password_masks(&selected) {
             return Err(refused(RefusalReason::SensitiveField));
         }
+        let whole_field = start == 0 && api.character_count(&node).is_ok_and(|count| count <= end);
         *self.read.borrow_mut() = Some(ReadSelection { node, start, end, selected: selected.clone() });
-        Ok(SelectedText { text: selected, source: SOURCE_ATSPI.to_owned() })
+        Ok(ReportedSelection { selected: SelectedText { text: selected, source: SOURCE_ATSPI.to_owned() }, whole_field })
     }
 
     /// Writes `replacement` over the selection last read, through the field's `EditableText`; None without one.
@@ -332,7 +334,7 @@ impl AtspiSelectionReader {
 }
 
 impl SelectionSource for AtspiSelectionReader {
-    fn read_selection(&mut self, application: &str, window: i64) -> Result<SelectedText, SelectionError> {
+    fn read_selection(&mut self, application: &str, window: i64) -> Result<ReportedSelection, SelectionError> {
         if self.reader.is_none() {
             // No accessibility bus: the program's selection cannot be read.
             let api = (self.connect)().map_err(|_| refused(RefusalReason::Unsupported))?;

@@ -98,6 +98,13 @@ pub const SELECTION_HOTKEY_DESCRIPTIONS: [(&str, &str); 3] = [
          (Privet → Привет). Мягкий знак эта таблица не передаёт",
     ),
 ];
+/// What every settings window says of `hotkeys.convert_last`.
+pub const CONVERT_LAST_HOTKEY_DESCRIPTION: &str =
+    "Меняет раскладку последнего слова, даже если KeySwitch решил его не трогать. Если слова нет, а вы выделили текст \
+     мышью или клавишами, меняет раскладку выделенного текста; если нет и выделения, переключает раскладку. Выделение \
+     берётся, только если программа сама сообщает о нём; где не сообщает (например, Chrome, Firefox и программы на \
+     Electron в macOS), выделенный текст переводит сочетание «Сменить раскладку выделенного текста». Двойное нажатие \
+     предлагает правило переключения для этого слова";
 /// The titles of the settings the hints name, in every settings window.
 pub const EARLY_SWITCH_TITLE: &str = "Ранняя смена раскладки";
 /// The settings under this prefix are the hotkeys.
@@ -419,8 +426,7 @@ pub fn hotkey_settings() -> Vec<SettingSpec> {
         spec(
             HOTKEYS_CONVERT_LAST.path(),
             hotkey_title(HOTKEYS_CONVERT_LAST.path()),
-            "Ручная смена раскладки уже введённого слова. Двойное нажатие предлагает правило \
-             переключения для этого слова.",
+            &format!("{CONVERT_LAST_HOTKEY_DESCRIPTION}."),
             Text,
         ),
         choice(

@@ -39,7 +39,8 @@ use ks_backend::constants::{
 use ks_backend::selected_text::{SOURCE_CLIPBOARD, SOURCE_UIA};
 use ks_backend::{
     BackendError, BackendProbe, FocusInfo, HookGap, InputBackend, InputDelay, InputDelayReport, Injection, KeyDisposition,
-    KeyEvent, KeyFilter, KeyListener, RefusalReason, ScreenAnchor, SelectedText, SelectionError, SelectionRefused, TextExpansion,
+    KeyEvent, KeyFilter, KeyListener, RefusalReason, ReportedSelection, ScreenAnchor, SelectedText, SelectionError, SelectionRefused,
+    TextExpansion,
 };
 use ks_config::config::SettingsStore;
 use ks_config::constants::{APPLICATIONS_REMOTE_KEY_INTERVAL_MS, DEFAULT_REMOTE_KEY_INTERVAL_MS};
@@ -326,8 +327,9 @@ fn caret_after(field: &FieldText, shown: &str) -> Option<usize> {
 
 /// UI Automation as the selection hotkeys ask it (`windows_context::WindowsFieldReader`).
 pub trait SelectionReader: Send {
-    /// The selected text, None where UI Automation cannot say, or why the selection is not one to type over.
-    fn read_selection(&self, window: i64) -> Result<Option<SelectedText>, SelectionError>;
+    /// The selected text and whether it covers the field, None where UI Automation cannot say, or why the selection is not
+    /// one to type over.
+    fn read_selection(&self, window: i64) -> Result<Option<ReportedSelection>, SelectionError>;
     /// Whether the focused element of `window` is an edit field, which may still have no text pattern.
     fn focused_editable(&self, window: i64) -> Result<bool, SelectionError>;
 }
@@ -940,6 +942,10 @@ impl InputBackend for WindowsBackend {
 
     fn read_selection(&self, application: &str, window: i64) -> Result<SelectedText, SelectionError> {
         self.inner.read_selection(application, window)
+    }
+
+    fn read_reported_selection(&self, _application: &str, window: i64) -> Result<ReportedSelection, SelectionError> {
+        self.inner.reported_selection(window)
     }
 
     fn replace_selection(
@@ -2495,8 +2501,8 @@ impl Inner {
         let clipboard = {
             let mut slot = lock(&self.selection_reader);
             let reader = self.uia_reader(&mut slot);
-            if let Some(selected) = Self::uia_selection(reader, field)? {
-                return Ok(selected);
+            if let Some(reported) = Self::uia_selection(reader, field)? {
+                return Ok(reported.selected);
             }
             let Some(clipboard) = clipboard else {
                 return Err(refused(RefusalReason::Unsupported));
@@ -2508,8 +2514,8 @@ impl Inner {
                 let deadline = self.clock.monotonic() + SELECTION_ACCESSIBILITY_WAIT_SECONDS;
                 while !field_found && self.clock.monotonic() < deadline {
                     self.clock.sleep(SELECTION_ACCESSIBILITY_POLL_SECONDS);
-                    if let Some(selected) = Self::uia_selection(reader, field)? {
-                        return Ok(selected);
+                    if let Some(reported) = Self::uia_selection(reader, field)? {
+                        return Ok(reported.selected);
                     }
                     field_found = Self::uia_editable(reader, field);
                 }
@@ -2520,6 +2526,19 @@ impl Inner {
             clipboard
         };
         self.copied_selection(clipboard)
+    }
+
+    /// The selected text as UI Automation reports it, and nothing more (`InputBackend::read_reported_selection`): no copy,
+    /// and no wait for a Chromium window to build its accessibility tree. A console keeps out, as it does of
+    /// `read_selection`; a field UI Automation cannot read is `Unsupported`.
+    fn reported_selection(&self, window: i64) -> Result<ReportedSelection, SelectionError> {
+        let foreground = self.api.foreground_window();
+        if self.api.selection_api().is_some_and(|clipboard| CONSOLE_WINDOW_CLASSES.contains(&clipboard.window_class(foreground).as_str())) {
+            return Err(refused(RefusalReason::Terminal));
+        }
+        let field = if window != 0 { window } else { foreground };
+        let mut slot = lock(&self.selection_reader);
+        Self::uia_selection(self.uia_reader(&mut slot), field)?.ok_or_else(|| refused(RefusalReason::Unsupported))
     }
 
     fn uia_reader<'a>(&self, slot: &'a mut Option<Box<dyn SelectionReader>>) -> Option<&'a dyn SelectionReader> {
@@ -2533,7 +2552,7 @@ impl Inner {
         slot.as_deref()
     }
 
-    fn uia_selection(reader: Option<&dyn SelectionReader>, window: i64) -> Result<Option<SelectedText>, SelectionRefused> {
+    fn uia_selection(reader: Option<&dyn SelectionReader>, window: i64) -> Result<Option<ReportedSelection>, SelectionRefused> {
         let Some(reader) = reader else {
             return Ok(None);
         };
@@ -2714,7 +2733,7 @@ impl Inner {
             while !shown && self.clock.monotonic() < confirm {
                 self.clock.sleep(SELECTION_CLIPBOARD_POLL_SECONDS);
                 let result = Self::uia_selection(reader, field).unwrap_or(None);
-                shown = result.is_some_and(|result| result.text == replacement);
+                shown = result.is_some_and(|result| result.selected.text == replacement);
             }
             Ok(shown)
         })();

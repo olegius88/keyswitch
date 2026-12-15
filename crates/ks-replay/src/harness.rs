@@ -2,7 +2,7 @@
 
 use ks_cast::To as _;
 use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
-use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, InputBackend, RefusalReason, SelectedText, SelectionError, SelectionRefused, Injection, KeyEvent, KeyFilter, KeyListener, TextExpansion};
+use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, InputBackend, RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused, Injection, KeyEvent, KeyFilter, KeyListener, TextExpansion};
 use ks_config::config::SettingsStore;
 use ks_config::history::HistoryStore;
 use ks_config::logsetup;
@@ -123,6 +123,13 @@ struct EditorState {
     panicking: bool,
     swallows: bool,
     selection: Option<String>,
+    /// The window does not report its selection to the accessibility interface: only a copy reads it.
+    selection_unreported: bool,
+    /// Why the selection is not read, whatever is selected (a terminal, text that cannot be edited); or a read that fails.
+    selection_refusal: Option<RefusalReason>,
+    selection_read_fails: bool,
+    /// Writing over the selection fails, after it was read.
+    selection_write_fails: bool,
     own: bool,
     key_window: Option<i64>,
     release_fails: bool,
@@ -164,7 +171,7 @@ impl Backend {
     #[must_use]
     pub fn new(application: &str, group: i32, text: Vec<char>) -> Backend {
         let caret = text.len();
-        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false }) }
+        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, selection_unreported: false, selection_refusal: None, selection_read_fails: false, selection_write_fails: false, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false }) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, EditorState> {
@@ -227,6 +234,26 @@ impl Backend {
     /// What the window has selected; None for nothing.
     pub fn set_selection(&self, selection: Option<&str>) {
         self.lock().selection = selection.map(str::to_owned);
+    }
+
+    /// The window keeps its selection from the accessibility interface, as Chrome does on macOS: only a copy reads it.
+    pub fn set_selection_unreported(&self, unreported: bool) {
+        self.lock().selection_unreported = unreported;
+    }
+
+    /// Every read of the selection is refused for `reason` (None: read as it is), as in a terminal or a page.
+    pub fn set_selection_refusal(&self, reason: Option<RefusalReason>) {
+        self.lock().selection_refusal = reason;
+    }
+
+    /// Every read of the selection fails, as with a program that stopped answering.
+    pub fn set_selection_read_fails(&self, fails: bool) {
+        self.lock().selection_read_fails = fails;
+    }
+
+    /// Every write over the selection fails, as with a window that closed while it was written.
+    pub fn set_selection_write_fails(&self, fails: bool) {
+        self.lock().selection_write_fails = fails;
     }
 
     /// Asking for the layout takes this long, as with a window that hangs.
@@ -517,15 +544,32 @@ impl InputBackend for Backend {
     }
 
     fn read_selection(&self, _application: &str, _window: i64) -> Result<SelectedText, SelectionError> {
-        match self.lock().selection.clone() {
+        let state = self.lock();
+        if state.selection_read_fails {
+            return Err(SelectionError::Failed(BackendError::Failed("the program does not answer".to_owned())));
+        }
+        if let Some(reason) = state.selection_refusal {
+            return Err(SelectionRefused::new(reason).into());
+        }
+        match state.selection.clone() {
             Some(text) => Ok(SelectedText { text, source: "clipboard".to_owned() }),
             None => Err(SelectionRefused::new(RefusalReason::NoSelection).into()),
         }
     }
 
+    /// The selection as the window reports it; it covers the field when it is all the text there.
+    fn read_reported_selection(&self, application: &str, window: i64) -> Result<ReportedSelection, SelectionError> {
+        if self.lock().selection_unreported {
+            return Err(SelectionRefused::new(RefusalReason::Unsupported).into());
+        }
+        let selected = self.read_selection(application, window)?;
+        let whole_field = self.lock().text.iter().copied().eq(selected.text.chars());
+        Ok(ReportedSelection { selected, whole_field })
+    }
+
     fn replace_selection(&self, _selected: &SelectedText, replacement: &str, final_group: Option<i32>) -> Result<bool, SelectionError> {
         let mut state = self.lock();
-        if state.failing {
+        if state.failing || state.selection_write_fails {
             return Err(SelectionError::Failed(BackendError::Failed("the window is gone".to_owned())));
         }
         state.selection = Some(replacement.to_owned());

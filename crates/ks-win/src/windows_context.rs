@@ -29,8 +29,8 @@ use std::time::Instant;
 use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
 use ks_backend::selected_text::SOURCE_UIA;
 use ks_backend::{
-    BackendError, FieldContext, FieldRole, ManagedFieldReader, ReaderFailure, RefusalReason, SelectedText, SelectionError,
-    SelectionRefused,
+    BackendError, FieldContext, FieldRole, ManagedFieldReader, ReaderFailure, RefusalReason, ReportedSelection, SelectedText,
+    SelectionError, SelectionRefused,
 };
 use ks_text::pystr;
 use windows_sys::Win32::Foundation::{SysFreeString, SysStringLen};
@@ -743,8 +743,9 @@ impl WindowsFieldReader {
     /// None where UI Automation cannot say (no text pattern, another process in focus): the clipboard is asked then.
     /// `SelectionRefused` where it can and the selection is not one to type over: a password field, no selection or several,
     /// text that says it is read-only, or an embedded object (a picture in a rich editor) that typing would delete. One
-    /// character past the hotkeys' bound is read, so that a longer selection is told apart.
-    pub fn read_selection(&self, window: i64) -> Result<Option<SelectedText>, SelectionFailure> {
+    /// character past the hotkeys' bound is read, so that a longer selection is told apart. The selection covers the field
+    /// when both its ends are those of the field's document range.
+    pub fn read_selection(&self, window: i64) -> Result<Option<ReportedSelection>, SelectionFailure> {
         let automation = self.automation()?;
         let element = focused_element(automation)?;
         if i64::from(element_process_id(&element)?) != process_for_window(window) {
@@ -775,7 +776,10 @@ impl WindowsFieldReader {
         if text.contains(UIA_EMBEDDED_OBJECT_CHARACTER) {
             return Err(RefusalReason::Untypeable.into());
         }
-        Ok(Some(SelectedText { text, source: SOURCE_UIA.to_owned() }))
+        let field = pattern.get_used(PATTERN_DOCUMENT_RANGE)?;
+        let whole_field = compare_endpoints(&selection, ENDPOINT_START, &field, ENDPOINT_START)? == 0
+            && compare_endpoints(&selection, ENDPOINT_END, &field, ENDPOINT_END)? == 0;
+        Ok(Some(ReportedSelection { selected: SelectedText { text, source: SOURCE_UIA.to_owned() }, whole_field }))
     }
 
     /// Whether the focused element of `window` is an edit field, which may still have no text pattern.
@@ -850,7 +854,7 @@ impl ManagedFieldReader for WindowsFieldReader {
 }
 
 impl SelectionReader for WindowsFieldReader {
-    fn read_selection(&self, window: i64) -> Result<Option<SelectedText>, SelectionError> {
+    fn read_selection(&self, window: i64) -> Result<Option<ReportedSelection>, SelectionError> {
         WindowsFieldReader::read_selection(self, window).map_err(SelectionError::from)
     }
 

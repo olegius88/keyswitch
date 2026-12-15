@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use ks_backend::constants::{COMPLETED_ACTION_EVENT_COUNT, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK};
 use ks_backend::constants::{ALT_MASK, CONTROL_MASK, SUPER_MASK};
 use ks_backend::input_delay::{InputDelay, InputDelayReport};
-use ks_backend::selected_text::{RefusalReason, SelectedText, SelectionError, SelectionRefused};
+use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::{
     BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyDisposition, KeyEvent, KeyFilter, KeyListener, ScreenAnchor, TextExpansion,
 };
@@ -1193,7 +1193,7 @@ impl Inner {
         Ok(steps.is_some())
     }
 
-    fn read_selection(&self, application: &str, window: i64, process: crate::x11_backend::ProcessForWindow) -> Result<SelectedText, SelectionError> {
+    fn read_selection(&self, application: &str, window: i64, process: crate::x11_backend::ProcessForWindow) -> Result<ReportedSelection, SelectionError> {
         if window != 0 && self.api.window_is_password(window) {
             return Err(SelectionRefused::new(RefusalReason::SensitiveField).into());
         }
@@ -1376,6 +1376,11 @@ impl InputBackend for WaylandBackend {
     /// The text selected in the focused field, through AT-SPI; never in a field the compositor says is a password field (GNOME
     /// Shell draws its own prompts, which AT-SPI does not read).
     fn read_selection(&self, application: &str, window: i64) -> Result<SelectedText, SelectionError> {
+        self.read_reported_selection(application, window).map(|reported| reported.selected)
+    }
+
+    /// AT-SPI is the one source of the selection here (`AtspiSelectionReader`): nothing is ever copied.
+    fn read_reported_selection(&self, application: &str, window: i64) -> Result<ReportedSelection, SelectionError> {
         self.inner.read_selection(application, window, self.process_for_window())
     }
 
