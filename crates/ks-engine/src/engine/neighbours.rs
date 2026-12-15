@@ -2,7 +2,8 @@
 
 use super::logging::technical_event;
 use super::*;
-use ks_context::context_action_features::{cyrletter_question, letter_list, sign_token_asked, term_question, variable_question};
+use crate::constants::{LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP};
+use ks_context::context_action_features::{cyrletter_question, letter_list, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
 use ks_context::input_context::CONTEXT_TTL;
@@ -564,7 +565,7 @@ impl EngineCore {
             return None;
         }
         let boundary = boundary.clone();
-        Some(ProvisionalWord { plan: paused.plan.replaced_with(|plan| plan.boundary = Some(boundary)), window: paused.window, deadline: paused.deadline })
+        Some(ProvisionalWord { plan: paused.plan.replaced_with(|plan| plan.boundary = Some(boundary)), ..paused.clone() })
     }
 
     /// How a word asked again with its converted neighbour names that right context.
@@ -621,58 +622,126 @@ impl EngineCore {
     /// once more with the converted next word after it, exactly as a waiting word
     /// is (`resolve_context_wait`). If the model no longer converts it, one
     /// correction returns both: `vs code`. The engine only asks; the model decides.
-    /// Only a word that opened its text is asked again.
+    ///
+    /// `next` is the correction of what was typed after the word: the next word's own; the one that takes a waiting word
+    /// with it (`b Bcvfbk`, `и Исмаил`); or, for a word the early switch took back while it was typed, the text as it
+    /// stands, with the keys in `typed`. Between the two may stand signs that read the same in either layout
+    /// (`ProvisionalWord.between`): `Rtew - хорошая` goes back to `Кеуц - хорошая`.
+    ///
+    /// Or the next word was typed right, the layout put back by hand before it (`revert_before_picked_word`): its keys are in
+    /// the word's own layout already (`picked_tail`) and stay as typed.
     ///
     /// `signs` are the keys split off the next word's end, which converted without them: `сщвуб` is `code,`. They go
     /// back with the pair, `мы сщвуб` becoming `vs code,`; the model is asked about the word itself, as without them.
-    pub fn revert_with_next_word(
-        &mut self, provisional: Option<&ProvisionalWord>, strokes: &[Stroke], signs: &[Stroke], boundary: Option<&Stroke>,
-        decision: &DetectionDecision, application: &str,
-    ) -> EngineResult<Option<(PlanRef, DetectionDecision)>> {
-        let Some(provisional) = provisional else {
+    pub fn revert_with_next_word(&mut self, provisional: Option<&ProvisionalWord>, next: &CorrectionPlan, signs: &[Stroke]) -> EngineResult<Option<PlanRef>> {
+        let Some(provisional) = provisional.filter(|_| self.context_assists()) else {
             return Ok(None);
         };
-        if !decision.should_convert || !self.context_assists() {
-            return Ok(None);
-        }
         let applied = provisional.plan.clone();
         let (Some(revisit), Some(applied_boundary)) = (applied.revisit.clone(), applied.boundary.clone()) else {
             return Ok(None);
         };
-        if decision.target_group != applied.source_group
+        // The next word's keys are all in the layout the conversion set, unless an early switch took it back or the user did.
+        let switched = !next.typed.is_empty();
+        let (converted, picked) = next.strokes.split_at(next.strokes.len() - next.picked_tail);
+        let ends_in = if picked.is_empty() { applied.target_group } else { applied.source_group };
+        let typed_in = |strokes: &[Stroke], group: i64| strokes.iter().all(|stroke| i64::from(stroke.group) == group);
+        if next.source_group != applied.target_group
+            || next.target_group != applied.source_group
             || self.monotonic() > provisional.deadline
             || provisional.window != self.focus_or_zero()
-            || applied.application != application
-            || strokes.iter().chain(signs).any(|stroke| i64::from(stroke.group) != applied.target_group)
+            || applied.application != next.application
+            || !(switched || (typed_in(converted, applied.target_group) && typed_in(picked, ends_in) && typed_in(signs, ends_in)))
         {
             return Ok(None);
         }
-        let original = format!("{}{}{}", applied.replacement, applied_boundary.character, decision.original);
-        let closing = boundary.filter(|boundary| !boundary.deferred).cloned();
-        let typed_signs = text_for_group(signs, applied.target_group);
+        let between = format!("{}{}", applied_boundary.character, text_for_group(&provisional.between, applied.target_group));
+        let original = format!("{}{between}{}", applied.replacement, next.original);
+        let closing = next.boundary.clone().filter(|boundary| !boundary.deferred);
+        let typed_signs = text_for_group(signs, ends_in);
         if !self.context_policy.stream.text.ends_with(&format!("{original}{typed_signs}{}", closing.as_ref().map_or("", |closing| closing.character.as_str()))) {
             return Ok(None);
         }
         let (baseline, field) = &*revisit;
-        if self.stays_converted(&applied, baseline, field.as_ref(), &decision.replacement)? {
+        // The rest of the model was fitted on a next word that converted at its own end, right after the word. Asked beside
+        // one an early switch took back, or past signs or a word that waited, it took terms back (`css - это`): there the
+        // question is for the second look, which is fitted on it. So is the one beside a word typed right.
+        let beyond = switched || next.picked_tail != 0 || !provisional.between.is_empty() || next.mode == "context_phrase";
+        if (beyond && !self.looked_at_again(&applied, field.as_ref(), &next.replacement)) || self.stays_converted(&applied, baseline, field.as_ref(), &next.replacement)? {
             return Ok(None);
         }
         technical_event!(
             self.shared, "converted_word_reverted", "previous_characters": pystr::len(&applied.original),
-            "next_characters": pystr::len(&decision.original),
+            "next_characters": pystr::len(&next.original), "switched": switched, "picked": next.picked_tail != 0,
+            "between": provisional.between.len(),
         );
         // A conversion that fixed the case of its word typed other keys than the user's (`replaced`): the word goes back as
         // typed, with its two capitals.
         let mut keys = if applied.replaced.is_empty() { applied.strokes.clone() } else { applied.replaced.clone() };
-        keys.push(applied_boundary.clone());
-        keys.extend(strokes.iter().cloned());
-        let replacement = format!("{}{}{}", applied.original, applied_boundary.character, decision.replacement);
+        keys.push(applied_boundary);
+        keys.extend(provisional.between.iter().chain(&next.strokes).cloned());
         let plan = Arc::new(CorrectionPlan {
             mode: "context_phrase",
             context_field: self.context_field_id(),
-            ..CorrectionPlan::new(keys, closing, applied.target_group, applied.source_group, original, replacement, decision.confidence, application)
+            typed: if switched { format!("{}{between}{}", applied.replacement, next.typed) } else { String::new() },
+            picked_tail: next.picked_tail,
+            ..CorrectionPlan::new(
+                keys, closing, applied.target_group, applied.source_group, original, format!("{}{between}{}", applied.original, next.replacement), next.confidence, &applied.application,
+            )
         });
-        Ok(Some((self.with_signs(&plan, signs), decision.clone())))
+        Ok(Some(self.with_signs(&plan, signs)))
+    }
+
+    /// A converted word taken back by a next word typed right: the user saw the layout change, put it back by hand and typed
+    /// on. That word is not analysed, or is kept, and nothing asked about the one before it: `Умут` the program had turned
+    /// into `Even` stayed beside `привет`, where the same word typed in the layout the program set takes it back.
+    ///
+    /// `picked` is the correction the next word brought already, of words before it that the program had left as typed
+    /// (`b Исмаил`, `и Исмаил`); without one the word itself is the neighbour, `signs` being those typed after it.
+    pub fn revert_before_picked_word(
+        &mut self, provisional: Option<&ProvisionalWord>, picked: Option<&PlanRef>, strokes: &[Stroke], signs: &[Stroke], boundary: &Stroke, application: &str,
+    ) -> EngineResult<Option<PlanRef>> {
+        if let Some(picked) = picked {
+            return self.revert_with_next_word(provisional, picked, &[]);
+        }
+        let Some(applied) = provisional.map(|provisional| provisional.plan.clone()) else {
+            return Ok(None);
+        };
+        let typed = text_for_group(strokes, applied.source_group);
+        if !any_alpha(&typed) {
+            // A number or a dash says nothing of the layout: the word after it may (`still_provisional`).
+            return Ok(None);
+        }
+        let next = CorrectionPlan {
+            picked_tail: strokes.len(),
+            ..CorrectionPlan::new(
+                strokes.to_vec(), Some(boundary.clone()), applied.target_group, applied.source_group, typed.clone(), typed, UNSCORED_CORRECTION_CONFIDENCE, application,
+            )
+        };
+        self.revert_with_next_word(provisional, &next, signs)
+    }
+
+    /// A converted word the next word may still take back, after a token that says nothing of the layout: one that waits for
+    /// the word after it, whose keys go with that word, or signs that read the same in either layout (`plan`, ended by
+    /// `boundary`), which stay between the two.
+    #[must_use]
+    pub fn still_provisional(provisional: Option<ProvisionalWord>, plan: &CorrectionPlan, boundary: &Stroke, waits: bool) -> Option<ProvisionalWord> {
+        let mut provisional = provisional?;
+        if waits {
+            return Some(provisional);
+        }
+        if !Self::reads_alike(plan) || boundary.character != " " || boundary.deferred {
+            return None;
+        }
+        provisional.between.extend(plan.strokes.iter().cloned());
+        provisional.between.push(boundary.clone());
+        Some(provisional)
+    }
+
+    /// Whether the model has a second look at `word`, a converted one, with `next` after it (`second_question`).
+    fn looked_at_again(&self, word: &CorrectionPlan, field: Option<&FieldContext>, next: &str) -> bool {
+        self.context_policy.model.as_ref().is_some_and(|model| model.looks_twice)
+            && second_question(&word.original, &word.replacement, field.map_or("", |field| field.before.as_str()), "", next, Self::neighbour_origin(&word.replacement), true)
     }
 
     /// Whether the conversion `word` makes stands before `next`, a word of the layout `word` was typed in.
@@ -686,13 +755,15 @@ impl EngineCore {
             // one does (`e is an irrational number`).
             return Ok(true);
         }
-        if baseline.reason == STRANDED_SHORT_WORD_REASON || term_question(&word.original, field.map_or("", |field| field.before.as_str()), &tables) {
+        let before = field.map_or("", |field| field.before.as_str());
+        if baseline.reason == STRANDED_SHORT_WORD_REASON || (term_question(&word.original, before, &tables) && !self.looked_at_again(word, field, next)) {
             // A Russian word of one letter the rule set after an English term in a Russian phrase (`sendapi и`), or a
             // term of the term head's class converted into Latin letters (`qemu`, `gpu`): the next word going the
             // other way is what a Russian phrase holds around a term, no sign that the word went back. Asked again,
             // the model took them back (`и botcorp` became `b botcorp`, `в dev` `d dev`, `qemu чтобы` `йуьг чтобы`,
             // `gpu но` `пзг но`, `принимай зк и` with `pr`; field typing, 0.43.0-0.59.0). A word of no such
-            // class is still asked about: `кз в` went back to `кз`, and `rp` had been wrong.
+            // class is still asked about: `кз в` went back to `кз`, and `rp` had been wrong. So is a term the second look
+            // reads, which is fitted on such questions: `Умут` is the keys of `Even`, a word as common as a term.
             return Ok(true);
         }
         // The question is how to read the word now that its neighbour went the other
@@ -716,7 +787,14 @@ impl EngineCore {
             "converts": again.decision.should_convert,
             "opened_text": field.is_none_or(|field| pystr::strip(&field.before).is_empty()),
         );
-        Ok(again.decision.should_convert)
+        // A name or an abbreviation typed in the Russian layout, which the second look reads, goes back only where the model
+        // finds its Latin reading the less likely one. It was converted at the threshold once, and a Russian word after a Latin
+        // name is what Russian text holds: a doubt leaves it. Asked to be as sure again, the model took back 29 in a hundred of
+        // the names converted right in developers' messages (`Vue на`, `JAR с`, `CD привода`); asked so, 4 in a hundred, and
+        // every name converted wrongly there. Of a word in small letters a doubt tells more: it is as often no word of either
+        // layout, and as typed it is at least what was typed.
+        let likelier = again.prediction.is_some_and(|prediction| prediction.probabilities[1] >= LATIN_WORD_STAYS_PROBABILITY);
+        Ok(again.decision.should_convert || (likelier && word.source_group == RUSSIAN_LAYOUT_GROUP && self.looked_at_again(word, field, next)))
     }
 
     /// Remember the words left as typed at a space until a later word shows their layout.

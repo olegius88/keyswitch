@@ -80,6 +80,8 @@ fn the_class_is_a_pair_whose_russian_reading_is_the_commoner_in_capitals() {
     ] {
         assert!(!asked(original, alternative, "мы обсуждали "), "{original}");
     }
+    // `СПб` ends in no comma: Russian text writes the word so, and the head of cycle v104 made `CG,` of it.
+    assert!(upper_russian_shape("СПб", "CG,", "приехал в ") && !asked("СПб", "CG,", "приехал в ") && !asked("СПб", "CG,", "") && asked("СПГб", "CGU,", "приехал в "));
     // Where it opens the text as well, and not after English text.
     assert!(asked("ФСБ", "AC<", "") && asked("ФК", "AR", "") && !asked("ФК", "AR", "the price in ") && !asked("РР", "HH", ""));
     // A table that does not load is no answer.
@@ -87,7 +89,7 @@ fn the_class_is_a_pair_whose_russian_reading_is_the_commoner_in_capitals() {
     std::fs::create_dir_all(&folder).expect("a folder");
     std::fs::copy(models().join("context-term-frequency.json"), folder.join("context-term-frequency.json")).expect("the term table");
     let without = TermTables::load(&folder).expect("the term table loads");
-    assert!(upper_russian_question("США", "CIF", "курс ", &without).is_err());
+    assert!(upper_russian_question("США", "CIF", "курс ", &without).is_err() && upper_russian_question("СПб", "CG,", "в ", &without).is_err());
     assert!(extract_action_features(&evidence("США", "CIF", "курс "), &without).is_err());
     // A token with the key of a sign needs no table to be asked about, and one to be answered.
     assert_eq!(upper_russian_question("ФСБ", "AC<", "", &without), Ok(true));

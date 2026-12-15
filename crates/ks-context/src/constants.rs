@@ -324,6 +324,36 @@ pub const REPLY_FEATURE_PREFIX: &str = "reply|";
 // message. A pause stops in the middle of an English word too (`gr` of `great`).
 pub const REPLY_HEAD_TRIGGERS: &[&str] = &["space", "enter"];
 
+// The second look at a word that opens with a capital letter or has a sign of a sentence at its end
+// (context_action_features::second_question) has evidence of its own under this prefix, added to that of the rest of the
+// model. On 1.4 million questions asked while open English and Russian sentences were typed (cycle v106), the model without
+// it turned 150 words typed as meant and left 8 000 typed in the wrong layout, most of them a step under the threshold; in
+// 32 rehearsals of the sealed test, 17 of the 20 spoiled rows and most of the 59 lost ones were such words.
+pub const SECOND_FEATURE_PREFIX: &str = "second|";
+
+// Its class: a word of so many letters, with one of these signs at its end.
+pub const SECOND_MIN_LETTERS: usize = 2;
+
+pub const SECOND_SENTENCE_SIGNS: &str = ".,!?;:\"')";
+
+// Its facts: the words before counted up to this many, the letters up to this many, and the difference of the mean
+// orthotactic scores of the two readings in bands of one, up to this many either way.
+pub const SECOND_RUN_CAP: usize = 4;
+
+pub const SECOND_LETTERS_CAP: usize = 6;
+
+pub const SECOND_ORTHO_BANDS: i64 = 5;
+
+// How far the rest of the model leans to the other reading, in the exponent: in bands of one up to so many either way, as a
+// measure in this unit, and beside each fact in wider bands.
+pub const SECOND_LEAN_BANDS: i64 = 12;
+
+pub const SECOND_LEAN_UNIT: f64 = 10.0;
+
+pub const SECOND_LEAN_WIDE_BAND_WIDTH: f64 = 3.0;
+
+pub const SECOND_LEAN_WIDE_BANDS: i64 = 4;
+
 // A word asked with the signs typed after it (`ContextEvidence::literal_tail`) has evidence of its own under this prefix: the
 // tail head (context_action_features::tail_question). The shared features read the signs as typed, and the corpus gave a
 // word typed in the other layout the sign of its text: `шва.` came as `idf` and `.`, never as `idf` and `/`, the keys a user

@@ -67,11 +67,15 @@ fn spelled_in_all(latin: &str, cyrillic: &str, tables: &TermTables) -> Checked<(
 /// counts are too near to tell its readings apart (`РР` 62 and `HH` 55): given them, this head converted fewer (the battery of
 /// words in capitals, cycle v104). So does a token typed in the English layout, where the upper-case head lacked little (9 of 14 000
 /// sentences) and this one left `LH` meant as `ДР`. Whatever the counts, a token a key of which types a sign is asked about: no
-/// text writes `T"{`, while `ЕЭХ`, which no text writes either, is three letters (the frozen model converted it). The question
-/// reads the token, its other reading, the text before it and the tables, as the trainer routes frames by them; a table that
-/// does not load is an error.
+/// text writes `T"{`, while `ЕЭХ`, which no text writes either, is three letters (the frozen model converted it). `СПб` is no
+/// token in capitals with a comma typed after it: Russian text writes it so (`TermTables::written_capitals`), and this head,
+/// which had met no such word, made `CG,` of it (cycle v106). The question reads the token, its other reading, the text before
+/// it and the tables, as the trainer routes frames by them; a table that does not load is an error.
 pub fn upper_russian_question(original: &str, alternative: &str, before: &str, tables: &TermTables) -> Checked<bool> {
     if !upper_russian_shape(original, alternative, before) {
+        return Ok(false);
+    }
+    if !pystr::isupper(original) && tables.written_capitals().map_err(|_| FeatureError("invalid double capitals frequency table"))?.contains(original) {
         return Ok(false);
     }
     let (original, alternative) = capital_core(original, alternative);

@@ -358,6 +358,8 @@ pub const SENTENCE_END_SIGNS: &str = ".!?…";
 #[derive(Clone, Debug)]
 pub struct ProvisionalWord {
     pub plan: PlanRef,
+    /// The signs typed after its space that read the same in either layout, each with its own space (`- `).
+    pub between: Strokes,
     pub window: i64,
     pub deadline: f64,
 }

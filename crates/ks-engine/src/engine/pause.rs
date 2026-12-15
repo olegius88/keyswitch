@@ -424,7 +424,8 @@ impl EngineCore {
                 // As at a space, a word converted without the sign split off its end is the word gone the other way, and
                 // the sign goes back with the pair (`мы сщвуб`, `vs code,`).
                 if trailing.is_empty() {
-                    joint = self.revert_with_next_word(provisional.as_ref(), &strokes, &signs, None, &decision, &application)?;
+                    let next = self.plan_from_decision(&strokes, None, &application, &decision, "pause");
+                    joint = self.revert_with_next_word(provisional.as_ref(), &next, &signs)?.map(|plan| (plan, decision.clone()));
                 }
                 if joint.is_none() {
                     let base = self.plan_from_decision(&strokes, None, &application, &decision, "pause");
@@ -440,10 +441,12 @@ impl EngineCore {
             joint = self.resolve_context_wait(waiting.as_ref(), &strokes, None, &decision, &application, &alternatives, false)?;
             if let (Some(found), Some(waited)) = (joint.clone(), waiting.as_ref()) {
                 let taken = self.take_along(&kept, &found.0, pystr::len(&waited.plan.original), &application, false)?;
+                let taken = self.revert_with_next_word(provisional.as_ref(), &taken, &[])?.unwrap_or(taken);
                 joint = Some((taken, found.1));
             }
             if joint.is_none() {
-                joint = self.revert_with_next_word(provisional.as_ref(), &strokes, &[], None, &decision, &application)?;
+                let next = self.plan_from_decision(&strokes, None, &application, &decision, "pause");
+                joint = self.revert_with_next_word(provisional.as_ref(), &next, &[])?.map(|plan| (plan, decision.clone()));
             }
             if joint.is_none() {
                 let base = self.plan_from_decision(&strokes, None, &application, &decision, "pause");

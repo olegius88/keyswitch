@@ -257,6 +257,8 @@ impl EngineCore {
             let unsplit = head == 0 && trailing.is_empty() && signs.is_empty() && !switched;
             if let (Some(found), Some(waited)) = (&joint, &waiting) {
                 let taken = self.take_along(&kept, &found.0, pystr::len(&waited.plan.original), &application, switched)?;
+                // The converted word before the one that waited goes back with the two of them (`Even b Bcvfbk`).
+                let taken = self.revert_with_next_word(provisional.as_ref(), &taken, &[])?.unwrap_or(taken);
                 joint = Some((taken, found.1.clone()));
             } else {
                 let mut matched = false;
@@ -302,8 +304,9 @@ impl EngineCore {
             // A token whose head converts alone instead of the whole is no word gone the other way, nor one to take the
             // words before it along. A word that converted without the sign split off its end is one (`мы сщвуб`, `vs code,`):
             // the sign goes back with it.
-            if joint.is_none() && trailing.is_empty() && head == 0 && !head_alone {
-                joint = self.revert_with_next_word(provisional.as_ref(), &strokes, &signs, Some(boundary), &decided, &application)?;
+            if joint.is_none() && trailing.is_empty() && head == 0 && !head_alone && decided.should_convert {
+                let next = self.plan_from_decision(&strokes, Some(boundary), &application, &decided, "boundary");
+                joint = self.revert_with_next_word(provisional.as_ref(), &next, &signs)?.map(|plan| (plan, decided.clone()));
             }
             if joint.is_none() && head == 0 && decided.should_convert && !head_alone {
                 let base = self.plan_from_decision(&strokes, Some(boundary), &application, &decided, "boundary");
@@ -318,7 +321,10 @@ impl EngineCore {
                     typed: text_for_group(&strokes, origin),
                     ..CorrectionPlan::new(strokes.clone(), Some(boundary.clone()), origin, source_group, original.clone(), original.clone(), decided.confidence, &application)
                 });
-                let taken = self.take_along(&kept, &base, pystr::len(&original), &application, true)?;
+                let taken = match self.revert_with_next_word(provisional.as_ref(), &base, &[])? {
+                    Some(reverted) => reverted,
+                    None => self.take_along(&kept, &base, pystr::len(&original), &application, true)?,
+                };
                 if taken.mode == "context_phrase" {
                     joint = Some((taken, neighbour.clone()));
                 } else if let Some(signed) = self.boundary_sign_after_early(
@@ -443,6 +449,15 @@ impl EngineCore {
                     self.pending = Some(typo);
                     self.learning_prompt_after = None;
                     self.pending_trigger_keycode = i64::from(boundary.keycode);
+                } else if !waits
+                    && alone.is_none()
+                    && head == 0
+                    && let Some(reverted) = self.revert_before_picked_word(provisional.as_ref(), None, &strokes, &trailing, boundary, &application)?
+                {
+                    // Typed right past a dash the picked layout had been for (`Even - привет`).
+                    self.pending = Some(reverted);
+                    self.learning_prompt_after = None;
+                    self.pending_trigger_keycode = i64::from(boundary.keycode);
                 }
                 // The word stays in its layout for good: only now may its case be fixed. A word going with another
                 // correction may yet be converted, and a conversion types the keys as they were typed.
@@ -472,8 +487,10 @@ impl EngineCore {
                         }))
                     };
                     self.keep_for_next_word(kept, word, boundary);
-                    if !waits && alone.is_none() && !has_typo {
-                        self.provisional = self.provisional_after_pause(paused.as_ref(), &strokes, source_group, boundary);
+                    if alone.is_none() && !has_typo {
+                        self.provisional = self
+                            .provisional_after_pause(paused.as_ref(), &strokes, source_group, boundary)
+                            .or_else(|| Self::still_provisional(provisional, &plan, boundary, waits));
                     }
                 } else if inside.is_none() && !trailing.is_empty() && head == 0 && self.sign_reads_as_letter(&plan) {
                     // The boundary model split a sign off the end of the word and the word
@@ -513,7 +530,14 @@ impl EngineCore {
                 None if manual_layout_protected => self.take_along_before_picked_word(&kept, &token, boundary, source_group, &application, analyzable)?,
                 None => None,
             };
-            if let Some(found) = picked {
+            // The word converted before it goes back when the model no longer converts it with this one after it.
+            let provisional = provisional.filter(|_| analyzable && !excluded);
+            let signs_after = strokes_of(&[&signs, &trailing]);
+            let reverted = self.revert_before_picked_word(provisional.as_ref(), picked.as_ref(), &strokes, &signs_after, boundary, &application)?;
+            if reverted.is_none() && picked.is_none() {
+                self.provisional = Self::still_provisional(provisional, &plan, boundary, false);
+            }
+            if let Some(found) = reverted.or(picked) {
                 self.log_pending_dropped("superseded_by_boundary");
                 self.pending = Some(found);
                 self.learning_prompt_after = None;

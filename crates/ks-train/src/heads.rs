@@ -1,12 +1,12 @@
 //! The heads a model carries beside its word-at-a-boundary weights: their feature prefixes, their curricula, and which
 //! frames ask a question of one (`HEAD_PREFIXES`, `OWN_EPOCH_HEADS`, `head_question`).
-use crate::captured::captured_head_curriculum;
+use crate::captured::{SecondOptions, captured_head_curriculum, second_curriculum};
 use crate::corpus::CorpusRow;
 use crate::curricula::{self, Curriculum};
 use crate::physical::reading;
 use crate::rows::ActionRow;
 use crate::tools::{Options, Tools};
-use ks_context::constants::{CAPITALS_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX, DOTTED_FEATURE_PREFIX, ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, HYPOTHESIS_FEATURE_PREFIX, SHORT_FEATURE_PREFIX, SLIP_FEATURE_PREFIX, SIGN_FEATURE_PREFIX, RESUME_FEATURE_PREFIX, CYRLETTER_FEATURE_PREFIX, DASH_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, QUOTE_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
+use ks_context::constants::{CAPITALS_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX, DOTTED_FEATURE_PREFIX, ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, HYPOTHESIS_FEATURE_PREFIX, SHORT_FEATURE_PREFIX, SLIP_FEATURE_PREFIX, SIGN_FEATURE_PREFIX, RESUME_FEATURE_PREFIX, CYRLETTER_FEATURE_PREFIX, DASH_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, QUOTE_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
 use ks_context::context_action_features as f;
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence};
 use ks_text::pystr;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 /// The heads a frozen base can carry besides the kept-neighbour question, by the recipe's name.
-pub const HEAD_PREFIXES: [(&str, &str); 33] = [
+pub const HEAD_PREFIXES: [(&str, &str); 34] = [
     ("capitals", CAPITALS_FEATURE_PREFIX),
     ("alone", ALONE_FEATURE_PREFIX),
     ("start", START_FEATURE_PREFIX),
@@ -49,11 +49,12 @@ pub const HEAD_PREFIXES: [(&str, &str); 33] = [
     ("common", COMMON_FEATURE_PREFIX),
     ("feel", FEEL_FEATURE_PREFIX),
     ("tail", TAIL_FEATURE_PREFIX),
+    ("second", SECOND_FEATURE_PREFIX),
 ];
 
 /// The heads whose own frames of DEVELOPMENT choose their epoch, by feature prefix: the name their epoch goes by in the
 /// seal and the recipe's key of their curriculum.
-pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 27] = [
+pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 28] = [
     (LETTER_FEATURE_PREFIX, "letter", "letter_curriculum"),
     (JOINED_FEATURE_PREFIX, "joined", "joined_token_curriculum"),
     (TERM_FEATURE_PREFIX, "term", "term_curriculum"),
@@ -81,6 +82,7 @@ pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 27] = [
     (COMMON_FEATURE_PREFIX, "common", "common_curriculum"),
     (FEEL_FEATURE_PREFIX, "feel", "feel_curriculum"),
     (TAIL_FEATURE_PREFIX, "tail", "tail_curriculum"),
+    (SECOND_FEATURE_PREFIX, "second", "second_curriculum"),
 ];
 
 /// A recipe without a curriculum's options frames nothing.
@@ -159,6 +161,7 @@ pub fn own_curriculum(tools: &Tools, label: &str, split: &str, source_rows: &[Co
         }
         "feel" => curricula::feel_curriculum(tools, split, source_rows, &curricula::FeelOptions::deserialize(options).map_err(|error| format!("the recipe's feel_curriculum: {error}"))?),
         "tail" => Ok(curricula::tail_curriculum(tools, split, source_rows, &curricula::TailOptions::deserialize(options).map_err(|error| format!("the recipe's tail_curriculum: {error}"))?)),
+        "second" => second_curriculum(tools, split, &SecondOptions::deserialize(options).map_err(|error| format!("the recipe's second_curriculum: {error}"))?, label),
         "knownreply" => Ok(asked_replies(curricula::brief_curriculum(tools, split, options), |row| f::known_reply_question(&row.original, &reading(&row.original, 0), "", "", t))),
         "reply" => {
             // Its epoch is chosen on the labels it is fitted on; the report gives the frames and those labelled anew.

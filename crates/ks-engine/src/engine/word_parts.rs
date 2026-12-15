@@ -683,8 +683,11 @@ impl EngineCore {
             return plan.clone();
         }
         plan.replaced_with(|plan| {
+            // After a word typed in the layout the user picked for it the signs are typed in that layout, and stay with it.
+            let picked = plan.picked_tail != 0;
+            plan.picked_tail += if picked { signs.len() } else { 0 };
             plan.strokes.extend(signs.iter().cloned());
-            plan.original.push_str(&text_for_group(signs, plan.source_group));
+            plan.original.push_str(&text_for_group(signs, if picked { plan.target_group } else { plan.source_group }));
             plan.replacement.push_str(&text_for_group(signs, plan.target_group));
         })
     }

@@ -15,7 +15,8 @@ use ks_replay::harness::{Bundle, KEYS, Session};
 const ENGLISH: usize = 0;
 const RUSSIAN: usize = 1;
 
-/// The keys of `text` as layout `layout` types them, in the layout the window is in, then a second with no key.
+/// The keys of `text` as layout `layout` types them, in the layout the window is in, a tenth of a second apart, then a second
+/// with no key.
 fn type_keys(session: &mut Session, text: &str, layout: usize) {
     for character in text.chars() {
         let key = KEYS.iter().find(|key| key.characters[layout] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
@@ -31,6 +32,7 @@ fn type_keys(session: &mut Session, text: &str, layout: usize) {
             state: if key.shift { SHIFT_MASK } else { 0 },
             ..KeyEvent::default()
         });
+        session.idle(0.1);
     }
     session.idle(1.0);
 }
@@ -103,5 +105,113 @@ fn a_converted_word_the_model_still_converts_stays_and_its_neighbour_keeps_its_s
     let mut bundle = Bundle::load(None);
     assert_eq!(typed(&mut bundle, "vs ", "сщвуб ", ContextAction::Convert), "мы code, ");
     assert_eq!(typed(&mut bundle, "vs ", "сщвуб", ContextAction::Convert), "мы code,");
+    bundle.clean();
+}
+
+/// `Vs ` typed in English and converted, then each of `next`: with the keys of the Russian layout in the layout the program set,
+/// or in a layout picked by hand first. The model converts every word alone, waits with `ф`, and takes `Мы` back when it is asked
+/// again. `early`: the early switch is on, which does nothing while a short word waits, and the first word is `Even`, the keys of
+/// `Умут`; `twice`: the model has a second look.
+fn typed_beyond(bundle: &mut Bundle, next: &[(Option<i32>, &str)], early: bool, twice: bool) -> String {
+    let mut session = bundle.session("app", 0, Vec::new());
+    session.core.settings.write(DETECTION_EARLY_SWITCH, early, false).expect("in memory");
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    let shipped = std::mem::replace(&mut model.looks_twice, twice);
+    model.answer = Some(Arc::new(|item| {
+        prediction(match (item.original.as_str(), item.field.after.is_empty()) {
+            ("Vs" | "Even", false) | ("code" | "sandwich" | "-" | "5", _) => ContextAction::Keep,
+            ("ф", true) => ContextAction::Wait,
+            _ => ContextAction::Convert,
+        })
+    }));
+    let (first, converted) = if early { ("Even ", "Умут ") } else { ("Vs ", "Мы ") };
+    type_keys(&mut session, first, ENGLISH);
+    assert_eq!(shown(&session), converted);
+    for (picked, text) in next {
+        if let Some(layout) = picked {
+            session.select_layout(*layout);
+        }
+        type_keys(&mut session, text, picked.map_or(RUSSIAN, |layout| usize::try_from(layout).expect("a layout")));
+    }
+    let text = shown(&session);
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    (model.answer, model.looks_twice) = (None, shipped);
+    bundle.give_back(session);
+    text
+}
+
+/// The next word does not always convert at its own end right after the word: the early switch takes it back while it is
+/// typed, a dash stands before it, or a word that waits. The second look is asked there too, and no other model is.
+#[test]
+fn a_converted_word_goes_back_past_an_early_switch_a_dash_and_a_waiting_word() {
+    let mut bundle = Bundle::load(None);
+    for (next, early, back, stays) in [
+        (vec![(None, "ыфтвцшср ")], true, "Even sandwich ", "Умут sandwich "),
+        (vec![(None, "- "), (None, "сщву ")], false, "Vs - code ", "Мы - code "),
+        (vec![(None, "- "), (None, "- "), (None, "сщву")], false, "Vs - - code", "Мы - - code"),
+        (vec![(None, "ф "), (None, "сщву ")], false, "Vs a code ", "Мы a code "),
+        (vec![(None, "ф "), (None, "сщву")], false, "Vs a code", "Мы a code"),
+        // A number reads the same in either layout too.
+        (vec![(None, "5 "), (None, "сщву ")], false, "Vs 5 code ", "Мы 5 code "),
+    ] {
+        assert_eq!(typed_beyond(&mut bundle, &next, early, true), back, "{next:?}");
+        assert_eq!(typed_beyond(&mut bundle, &next, early, false), stays, "{next:?} without a second look");
+    }
+    bundle.clean();
+}
+
+/// The user saw the layout change, put it back by hand and typed on: the next word is right as typed, and no conversion of it
+/// asks about the one before.
+#[test]
+fn a_converted_word_goes_back_before_a_word_typed_right_in_the_layout_put_back_by_hand() {
+    const PICKED: Option<i32> = Some(0);
+    let mut bundle = Bundle::load(None);
+    for (next, back, stays) in [
+        (vec![(PICKED, "code ")], "Vs code ", "Мы code "),
+        // With a sign typed after it, and past a dash the layout was picked for, which says nothing of the layout.
+        (vec![(PICKED, "code, ")], "Vs code, ", "Мы code, "),
+        (vec![(PICKED, "- "), (None, "сщву ")], "Vs - code ", "Мы - code "),
+        // A word waiting before it converts with it, and the two of them take the first one back.
+        (vec![(None, "ф "), (PICKED, "code ")], "Vs a code ", "Мы a code "),
+        // The second word after it asks nothing more.
+        (vec![(PICKED, "code "), (None, "сщву ")], "Vs code code ", "Мы code code "),
+    ] {
+        assert_eq!(typed_beyond(&mut bundle, &next, false, true), back, "{next:?}");
+        assert_eq!(typed_beyond(&mut bundle, &next, false, false), stays, "{next:?} without a second look");
+    }
+    bundle.clean();
+}
+
+/// `first` typed in the layout `layout` and converted, then `next`, whose keys went with the layout: the text when the model
+/// gives the conversion the probability `converts` as it is asked again.
+fn asked_again_with(bundle: &mut Bundle, layout: usize, first: &str, next: &str, converts: f64) -> String {
+    let mut session = bundle.session("app", i32::try_from(layout).expect("a layout"), Vec::new());
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    let shipped = std::mem::replace(&mut model.looks_twice, true);
+    model.answer = Some(Arc::new(move |item| {
+        if item.revisit {
+            let action = if converts > 0.5 { ContextAction::Suggest } else { ContextAction::Keep };
+            return ContextPrediction { probability: converts.max(1.0 - converts), probabilities: [1.0 - converts, converts, 0.0, 0.0], ..prediction(action) };
+        }
+        prediction(ContextAction::Convert)
+    }));
+    type_keys(&mut session, first, layout);
+    type_keys(&mut session, next, 1 - layout);
+    let text = shown(&session);
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    (model.answer, model.looks_twice) = (None, shipped);
+    bundle.give_back(session);
+    text
+}
+
+/// A Latin name in a Russian message is followed by a Russian word as a rule: a doubt leaves its conversion, and it goes back
+/// only where the model finds the typed reading the likelier one. A word converted into Russian goes back at any doubt.
+#[test]
+fn a_word_converted_into_latin_letters_goes_back_only_where_its_typed_reading_is_the_likelier() {
+    let mut bundle = Bundle::load(None);
+    assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Мгу ", "rjvgjytyn ", 0.6), "Vue компонент ");
+    assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Мгу ", "rjvgjytyn ", 0.4), "Мгу компонент ");
+    assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Vs ", "сщву ", 0.6), "Vs code ");
     bundle.clean();
 }

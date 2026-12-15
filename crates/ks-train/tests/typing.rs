@@ -107,7 +107,7 @@ fn every_mode_types_every_message() {
         assert!(summary["summary"][mode]["n"].as_i64().expect("a count") > 0, "{mode}");
     }
     let mut more = base_recipe();
-    more["modes"] = json!(["slip", "slip_letter", "slip_letter_back", "slip_capitals", "unprotected", "us_signs"]);
+    more["modes"] = json!(["slip", "slip_letter", "slip_letter_back", "slip_capitals", "slip_latin", "unprotected", "us_signs"]);
     let summary = typed(&more, "more-modes");
     assert!(summary["summary"].as_object().expect("a table").len() >= 4);
     let mut edit = base_recipe();
@@ -450,6 +450,25 @@ fn a_capture_of_joined_numbers_of_capitals_or_of_clipped_words_holds_them_and_st
         assert!(typed.iter().all(|row| !matches!(row.0.as_str(), "pause")), "{questions}: {typed:?}");
         assert!(paused.contains(&("pause".to_owned(), true)), "{questions}: {paused:?}");
     }
+}
+
+#[test]
+fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_again_converts_them_boldly() {
+    // `Abu` is the keys of `Фиг` and `Dj` those of `Во`: typed as meant, such a word converts when the model leans to its other
+    // reading at all, and the next word, whose keys went with the layout, has it asked again.
+    write_messages("twins.jsonl.gz", &["Abu came home", "Dj is here", "Привет, Abu came"]);
+    let asked = |questions: &str| -> Vec<(ks_context::context_model::ContextEvidence, &'static str)> {
+        let treatment = Treatment { pause_share: 1.0, questions: Some(questions), ..Treatment::default() };
+        let rows = captured_with(&format!("capture-{questions}"), "twins.jsonl.gz", &["correct"], treatment);
+        assert!(!rows.is_empty(), "{questions}");
+        rows.into_iter().map(|(item, label)| (item, ks_context::context_model::ACTIONS[label].as_str())).collect()
+    };
+    let shown = |rows: &[(ks_context::context_model::ContextEvidence, &'static str)]| format!("{:?}", rows.iter().map(|(item, label)| (&item.original, &item.trigger, &item.field.after, item.revisit, *label)).collect::<Vec<_>>());
+    let every = asked("second");
+    assert!(every.iter().any(|(item, _)| matches!(item.original.as_str(), "Abu" | "Dj") && matches!(item.trigger.as_str(), "pause") && !item.revisit), "{}", shown(&every));
+    let again = asked("second-again");
+    assert!(again.iter().all(|(item, _)| item.revisit && !item.field.after.is_empty()), "{}", shown(&again));
+    assert!(again.iter().any(|(item, label)| matches!(item.original.as_str(), "Abu" | "Dj") && matches!(*label, "keep")), "{}", shown(&again));
 }
 
 #[test]

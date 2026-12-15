@@ -29,6 +29,7 @@ pub mod intent;
 pub mod kernel;
 pub mod licenses;
 pub mod lookahead;
+pub mod mean_head;
 pub mod messages;
 pub mod mixed;
 pub mod ortho;

@@ -55,6 +55,11 @@ fn probabilities(data: &Packed, row: usize, weights: &[f64], p: &mut [f64; ACTIO
             *slot += weight * value;
         }
     }
+    softmax(p);
+}
+
+/// The probabilities of the actions given their exponents, in place.
+pub(crate) fn softmax(p: &mut [f64; ACTIONS]) {
     let mut maximum = p[0];
     for value in &p[1..] {
         if *value > maximum {

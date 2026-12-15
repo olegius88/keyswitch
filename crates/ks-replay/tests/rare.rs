@@ -1227,7 +1227,7 @@ fn what_is_asked_of_a_lone_letter_and_of_a_waiting_word_directly() {
         assert!(core.decide_with_kept_neighbour(&waiting, &next, &space, &other, "firefox").expect("no failure").is_none());
     }
     // A word converted at a pause stays open only for a plain space.
-    let paused = ks_engine::engine::ProvisionalWord { plan: plan("ghbdtn", "привет", None), window: core.focus_or_zero(), deadline: f64::MAX };
+    let paused = ks_engine::engine::ProvisionalWord { plan: plan("ghbdtn", "привет", None), between: Vec::new(), window: core.focus_or_zero(), deadline: f64::MAX };
     let deferred = Arc::new(KeyEvent { deferred: true, ..(*space).clone() });
     assert!(core.provisional_after_pause(Some(&paused), &next, 1, &deferred).is_none());
     let _ = core.provisional_after_pause(Some(&paused), &next, 1, &space);

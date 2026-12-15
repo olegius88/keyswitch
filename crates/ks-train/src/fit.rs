@@ -9,6 +9,7 @@ use crate::heads::{HEAD_PREFIXES, OWN_EPOCH_HEADS, head_question, own_curriculum
 use crate::historical::historical_curriculum;
 use crate::kernel::{self, Packed};
 use crate::lookahead;
+use crate::mean_head::{HeadFrames, MeanHead, Repeats, mean_head};
 use crate::physical::{expanded_aliases, hex, reading, sha256};
 use crate::rows::{ActionRow, action_rows, select_rows, training_order};
 use crate::selection::{EpochSelection, Qualifying, ThresholdOptions, assess_epoch, choose_threshold, metrics, select_features, settled_epoch};
@@ -16,7 +17,7 @@ use crate::replay::Replayer;
 use crate::spans::{SpanCurriculum, SpanFrame, build_span_curriculum};
 use crate::tools::{Lexicons, Options, Tools, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, LOG_LOSS_PROBABILITY_FLOOR};
-use ks_context::constants::{ALONE_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
+use ks_context::constants::{ALONE_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
 use ks_context::context_action_features::{FeatureMap, extract_action_features, tail_question};
 use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextModel};
 use ks_context::flat_table::WeightTable;
@@ -39,6 +40,8 @@ const VERSION_HASH_CHARACTERS: usize = 12;
 const REPORT_JSON_INDENT: usize = 2;
 pub const ARTIFACT: &str = "context-action.json";
 pub const SEAL: &str = "candidate-seal.json";
+/// The category of the frames of the second look's curriculum.
+const SECOND_CATEGORY: &str = "second";
 const SEALED_BEFORE_TEST: &str = "sealed-before-test";
 const REJECTED_BEFORE_TEST: &str = "rejected-before-test";
 
@@ -136,12 +139,33 @@ fn head_prefix(name: &str) -> Result<&'static str, String> {
     HEAD_PREFIXES.iter().find(|head| head.0 == name).map(|head| head.1).ok_or_else(|| format!("no head {name}"))
 }
 
+/// How many features a head fitted onto a frozen base may have, and how it is fitted where it is the mean of several fits of
+/// its own (`mean_head`); without that it is fitted once beside the others, with its features of most mass.
+#[derive(Clone, Copy)]
+struct Budget {
+    features: usize,
+    repeats: Option<Repeats>,
+}
+
 /// `frozen_heads`: the heads fitted onto a frozen base: feature prefix -> feature budget.
-fn frozen_heads(options: &Value) -> Result<BTreeMap<String, usize>, String> {
+fn frozen_heads(options: &Value) -> Result<BTreeMap<String, Budget>, String> {
     let mut heads = BTreeMap::new();
     if let Some(table) = options.get("frozen_base").filter(|value| !value.is_null()).and_then(|value| value.get("heads")).and_then(Value::as_object) {
         for (name, head) in table {
-            heads.insert(head_prefix(name)?.to_owned(), head.int("maximum_features").to::<usize>());
+            let (prefix, features) = (head_prefix(name)?, head.int("maximum_features").to::<usize>());
+            let repeats = match head.get("mean_of") {
+                None => None,
+                Some(_) if OWN_EPOCH_HEADS.iter().all(|own| own.0 != prefix) => return Err(format!("{name}: the mean of several fits needs development frames of the head's own")),
+                Some(mean) => Some(Repeats {
+                    fits: mean.int("fits").to::<usize>(),
+                    share: mean.float("share"),
+                    ranking_epochs: mean.int("ranking_epochs").to::<usize>(),
+                    epochs: mean.int("epochs").to::<usize>(),
+                    maximum: features,
+                    rate: mean.float("learning_rate"),
+                }),
+            };
+            heads.insert(prefix.to_owned(), Budget { features, repeats });
         }
     }
     Ok(heads)
@@ -256,7 +280,7 @@ fn tail_curricula(inputs: &FitInputs) -> Result<Curriculum, String> {
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
         ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
     ] {
         add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
     }
@@ -340,9 +364,13 @@ fn prepared_frames(rows: Vec<ActionRow>, spans: Vec<SpanFrame>, split: &str) -> 
 }
 
 fn head_frame(tools: &Tools, frame: &Frame, prefixes: &BTreeSet<String>) -> bool {
-    // The tail head's class is read from the signs after the word, which the other heads' questions do not take.
+    // The tail head's class is read from the signs after the word, which the other heads' questions do not take. The second
+    // look is fitted on the frames of its own curriculum alone: a corpus row of its class is one the base was fitted on, and its
+    // frames fit no other head.
     let tail = |original: &str, literal_tail: &str, group: i64| prefixes.contains(TAIL_FEATURE_PREFIX) && tail_question(original, literal_tail, group);
     match frame {
+        // Its frames fit no other head: those labels are the second look's, which the other heads were not fitted on.
+        Frame::Row(row) if row.category == SECOND_CATEGORY => prefixes.contains(SECOND_FEATURE_PREFIX),
         Frame::Row(row) => {
             tail(&row.original, &row.literal_tail, row.group)
                 || head_question(tools, &row.original, &reading(&row.original, row.group), &row.field.before, &row.field.after, row.trigger, &row.literal_tail, row.after_origin, prefixes, row.before_origin)
@@ -446,8 +474,10 @@ fn columns_of(inputs: &FitInputs, vocabulary: &mut Vocabulary, profile: &str, sp
         }
     });
     eprintln!("{profile}/{split}: features of {} frames in {:.1} s on {} threads", frames.len(), started.elapsed().as_secs_f64(), jobs.max(1));
-    let mut columns = Columns::default();
-    for chunk in done.into_inner().expect("the workers finished").into_iter().flatten() {
+    let done: Vec<Chunk> = done.into_inner().expect("the workers finished").into_iter().flatten().collect();
+    let entries = done.iter().map(|chunk| chunk.ids.len()).sum();
+    let mut columns = Columns { ids: Vec::with_capacity(entries), values: Vec::with_capacity(entries), ..Columns::default() };
+    for chunk in done {
         let mapping: Vec<u32> = chunk.names.iter().map(|name| vocabulary.id(name)).collect();
         columns.ids.extend(chunk.ids.iter().map(|id| mapping[(*id).to::<usize>()]));
         columns.values.extend_from_slice(&chunk.values);
@@ -608,6 +638,16 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
             if split == TRAIN
                 && let Some(prefixes) = &heads {
                     entries.retain(|frame| head_frame(tools, frame, prefixes));
+                    if prefixes.contains(SECOND_FEATURE_PREFIX) {
+                        // A question of the second look's curriculum that a head answers alone as its frame is read, with the
+                        // detector's and the orthotactic model's evidence, would fit that head on the second look's labels.
+                        let detector = inputs.detector(profile);
+                        let onto = tools.fitted_onto.as_ref().ok_or("the second look is fitted onto a frozen model")?;
+                        entries.retain(|frame| match frame {
+                            Frame::Row(row) if row.category == SECOND_CATEGORY => onto.leaning_fitted_onto(&frame_evidence(tools, row, split, detector, Some(&inputs.ortho))).is_ok_and(|lean| lean.is_none()),
+                            _ => true,
+                        });
+                    }
                     eprintln!("{profile}/{split}: {} frames ask a question of a head", entries.len());
                 }
             stages.frames(&format!("entries-{profile}-{split}"), &entries);
@@ -685,7 +725,9 @@ impl FeatureSet {
     }
 
     fn packed(&self, parts: &[&Columns], column: &[i64]) -> Packed {
-        let mut result = Packed { offsets: vec![0], ..Packed::default() };
+        // Room for every entry at once: a vector that doubles as it grows holds gigabytes twice over.
+        let entries = parts.iter().map(|part| part.ids.len()).sum();
+        let mut result = Packed { offsets: vec![0], indices: Vec::with_capacity(entries), values: Vec::with_capacity(entries), ..Packed::default() };
         for part in parts {
             let mut position = 0;
             for (row, count) in part.counts.iter().enumerate() {
@@ -733,6 +775,11 @@ fn base_weights(names: &[String], base: &ContextModel) -> Vec<f64> {
     weights
 }
 
+/// A mask in the shape of the accumulators that `trainable_frames` reads: finite at the features of `prefix` alone.
+fn own_mask(names: &[String], prefix: &str) -> Vec<f64> {
+    names.iter().flat_map(|name| [if name.starts_with(prefix) { 1.0 } else { f64::INFINITY }; ACTIONS]).collect()
+}
+
 /// `trainable_frames`: the frames that hold a feature whose `AdaGrad` accumulator is finite, in their order.
 fn trainable_frames(data: &Packed, accumulators: &[f64]) -> Packed {
     let mut result = Packed { offsets: vec![0], ..Packed::default() };
@@ -747,6 +794,27 @@ fn trainable_frames(data: &Packed, accumulators: &[f64]) -> Packed {
         }
     }
     result
+}
+
+/// The head of the feature prefix `prefix`, fitted onto `base` as the mean of several fits (`mean_head`): the weights of the
+/// features it keeps. `masses` are those of its features in TRAIN.
+fn repeated_head(inputs: &FitInputs, features: &FeatureSet, base: &ContextModel, prefix: &str, masses: &HashMap<String, f64>, repeats: &Repeats, jobs: usize) -> Result<(BTreeMap<String, [f64; ACTIONS]>, MeanHead), String> {
+    let profiles = &inputs.profiles;
+    let candidates = select_features(masses, inputs.options.float("minimum_feature_mass"), usize::MAX)?;
+    let mut names: Vec<String> = base.weights.names().chain(candidates.iter().cloned()).collect();
+    names.sort();
+    let index: HashMap<&str, u32> = names.iter().enumerate().map(|(position, name)| (name.as_str(), position.to::<u32>())).collect();
+    let column: Vec<i64> = features.names.iter().map(|name| index.get(name.as_str()).map_or(-1, |position| i64::from(*position))).collect();
+    let label = OWN_EPOCH_HEADS.iter().find(|head| head.0 == prefix).expect("a head with development frames of its own (`frozen_heads`)").1;
+    let (rows, _) = own_curriculum(&inputs.tools, label, DEVELOPMENT, &inputs.source_rows[DEVELOPMENT], &inputs.options)?;
+    let checks = profiles.iter().map(|profile| own_rows(inputs, &rows, profile, inputs.options.float("keep_importance"), &index)).collect();
+    let places = candidates.iter().map(|name| (index[name.as_str()].to::<usize>(), masses[name])).collect();
+    let parts: Vec<&Columns> = profiles.iter().map(|profile| features.part(profile, TRAIN)).collect();
+    let frames = HeadFrames::new(features.packed(&parts, &column), checks, &base_weights(&names, base), places).map_err(|error| format!("{label}: {error}"))?;
+    println!("{label}: {} features, frames of TRAIN and DEVELOPMENT {:?}", candidates.len(), frames.rows());
+    let mean = mean_head(&frames, repeats, jobs);
+    println!("{label}: the mean of {} fits, development_loss={:.9}, each {:?}", repeats.fits, mean.loss, mean.epochs);
+    Ok((mean.weights.iter().map(|&(place, row)| (names[place].clone(), row)).collect(), mean))
 }
 
 fn best_of(scores: &[f64]) -> usize {
@@ -939,16 +1007,26 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     let start = base.as_ref().or(warm.as_ref());
     let own: Vec<&str> = std::iter::once(KEPT_FEATURE_PREFIX).chain(HEAD_PREFIXES.iter().map(|head| head.1)).collect();
     let carried = base.as_ref().map_or_default(carried_prefixes);
-    let mut budgets: Vec<(String, usize)> = vec![(KEPT_FEATURE_PREFIX.to_owned(), kept_options.int("maximum_features").to::<usize>())];
+    let mut budgets: Vec<(String, Budget)> = vec![(KEPT_FEATURE_PREFIX.to_owned(), Budget { features: kept_options.int("maximum_features").to::<usize>(), repeats: None })];
     budgets.extend(heads.iter().map(|(prefix, budget)| (prefix.clone(), *budget)));
     budgets.retain(|(prefix, _)| !carried.contains(prefix));
     let mut names: Vec<String> = if let Some(model) = start { model.weights.names().collect() } else {
         let plain: HashMap<String, f64> = masses.iter().filter(|(name, _)| !own.iter().any(|prefix| name.starts_with(prefix))).map(|(name, mass)| (name.clone(), *mass)).collect();
         select_features(&plain, minimum, options.int("maximum_features").to::<usize>())?
     };
+    // A head that is the mean of several fits of its own is fitted first, and stands while the others are.
+    let mut standing: BTreeMap<String, [f64; ACTIONS]> = BTreeMap::new();
+    let mut means: Vec<(String, MeanHead)> = Vec::new();
     for (prefix, budget) in &budgets {
         let part: HashMap<String, f64> = masses.iter().filter(|(name, _)| name.starts_with(prefix.as_str())).map(|(name, mass)| (name.clone(), *mass)).collect();
-        names.extend(select_features(&part, minimum, *budget)?);
+        if let (Some(model), Some(repeats)) = (&base, &budget.repeats) {
+            let (weights, mean) = repeated_head(&inputs, &features, model, prefix, &part, repeats, request.jobs)?;
+            names.extend(weights.keys().cloned());
+            standing.extend(weights);
+            means.push((prefix.clone(), mean));
+        } else {
+            names.extend(select_features(&part, minimum, budget.features)?);
+        }
     }
     names.sort();
     let index: HashMap<&str, u32> = names.iter().enumerate().map(|(position, name)| (name.as_str(), position.to::<u32>())).collect();
@@ -968,8 +1046,12 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     let mut accumulators = vec![1.0; names.len() * ACTIONS];
     if let Some(model) = &base {
         for (position, name) in names.iter().enumerate() {
-            if model.weights.get(name).is_some() {
-                accumulators[position * ACTIONS..(position + 1) * ACTIONS].fill(f64::INFINITY);
+            let range = position * ACTIONS..(position + 1) * ACTIONS;
+            if let Some(row) = standing.get(name) {
+                weights[range.clone()].copy_from_slice(row);
+                accumulators[range].fill(f64::INFINITY);
+            } else if model.weights.get(name).is_some() {
+                accumulators[range].fill(f64::INFINITY);
             }
         }
         // The epochs read only the frames that hold a weight the fit can move: the others step nothing.
@@ -990,19 +1072,24 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     let kept_mass = total_mass(&kept_check);
     let mut own_checks: Vec<(&str, &str, Vec<(String, Packed)>, f64, Vec<usize>)> = Vec::new();
     for (prefix, label, _key) in OWN_EPOCH_HEADS {
-        if base.is_none() || !heads.contains_key(prefix) {
+        if base.is_none() || heads.get(prefix).is_none_or(|head| head.repeats.is_some()) {
             continue;
         }
         let (frames, _) = own_curriculum(tools, label, DEVELOPMENT, &inputs.source_rows[DEVELOPMENT], &options)?;
         println!("features {label}-development: {} per profile", frames.len());
-        if frames.is_empty() {
+        // A head's epoch is chosen by the frames it answers: a frame of its curriculum that holds none of its features is answered
+        // by the rest of the model, and with the second look among the heads the epochs would move that loss too (the head of
+        // clipped words came out of its third epoch instead of its second, cycle v106).
+        let own = own_mask(&names, prefix);
+        let checks: Vec<(String, Packed)> = profiles.iter().map(|profile| (profile.clone(), trainable_frames(&own_rows(&inputs, &frames, profile, keep_importance, &index), &own))).collect();
+        if checks.iter().all(|(_, check)| check.rows() == 0) {
             continue;
         }
-        let checks: Vec<(String, Packed)> = profiles.iter().map(|profile| (profile.clone(), own_rows(&inputs, &frames, profile, keep_importance, &index))).collect();
         let mass = total_mass(&checks);
         let slots: Vec<usize> = names.iter().enumerate().filter(|(_, name)| name.starts_with(prefix)).flat_map(|(position, _)| (0..ACTIONS).map(move |action| position * ACTIONS + action)).collect();
         own_checks.push((prefix, label, checks, mass, slots));
     }
+    let standing_slots: Vec<usize> = names.iter().enumerate().filter(|(_, name)| standing.contains_key(*name)).flat_map(|(position, _)| position * ACTIONS..(position + 1) * ACTIONS).collect();
     let mut own_best: Vec<(Vec<f64>, usize, f64)> = own_checks.iter().map(|_| (Vec::new(), 0, f64::INFINITY)).collect();
     let (mut kept_best, mut kept_epoch, mut kept_loss) = (Vec::new(), 0, f64::INFINITY);
     let mut qualifying: Vec<Qualifying> = Vec::new();
@@ -1037,11 +1124,9 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
                 record.insert(format!("{label}_development_loss"), json!(loss));
                 println!("epoch {}: {label}_development_loss={loss:.9}, best={}", epoch + 1, own_best[slot].1);
             }
-            // The other heads are ranked without the heads of their own epoch.
-            for (_, _, _, _, slots) in &own_checks {
-                for slot in slots {
-                    current[*slot] = 0.0;
-                }
+            // The other heads are ranked without the heads of their own epoch and those that stand.
+            for slot in own_checks.iter().flat_map(|check| &check.4).chain(&standing_slots) {
+                current[*slot] = 0.0;
             }
             if base.is_some() && heads.is_empty() {
                 history.push(Value::Object(record.clone()));
@@ -1083,6 +1168,8 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
             let range = position * ACTIONS..(position + 1) * ACTIONS;
             if name.starts_with(KEPT_FEATURE_PREFIX) {
                 best[range.clone()].copy_from_slice(&kept_best[range]);
+            } else if let Some(row) = standing.get(name) {
+                best[range].copy_from_slice(row);
             } else if let Some(slot) = own_checks.iter().enumerate().position(|(slot, check)| name.starts_with(check.0) && own_best[slot].1 != 0) {
                 best[range.clone()].copy_from_slice(&own_best[slot].0[range]);
             }
@@ -1143,6 +1230,10 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     }
     let own_labels: Vec<&str> = own_checks.iter().map(|check| check.1).collect();
     record_own_epochs(&mut development_record, &own_labels, &own_best);
+    for (prefix, mean) in &means {
+        let each: Vec<Value> = mean.epochs.iter().map(|(epoch, loss)| json!({"selected_epoch": epoch, "loss": loss})).collect();
+        development_record["means"][prefix.trim_end_matches('|')] = json!({"features": mean.weights.len(), "loss": mean.loss, "fits": each});
+    }
     let by_profile = |make: &dyn Fn(&str) -> Option<Value>| -> Value {
         let mut table = Map::new();
         for profile in &profiles {
@@ -1447,6 +1538,17 @@ mod tests {
         let (model, version) = shared_ortho(Err(ks_lang::LoadError::value("gone")));
         assert!(model.is_none());
         assert_eq!(version, "unavailable: ValueError");
+    }
+
+    #[test]
+    fn a_head_is_fitted_several_times_over_only_with_development_frames_of_its_own() {
+        let mean_of = json!({"fits": 3, "share": 0.7, "ranking_epochs": 2, "epochs": 6, "learning_rate": 0.15});
+        let options = |name: &str| json!({"frozen_base": {"heads": {name: {"maximum_features": 300, "mean_of": mean_of}, "serial": {"maximum_features": 50}}}});
+        let heads = frozen_heads(&options("second")).unwrap();
+        let expected = Repeats { fits: 3, share: 0.7, ranking_epochs: 2, epochs: 6, maximum: 300, rate: 0.15 };
+        assert_eq!((heads[SECOND_FEATURE_PREFIX].features, heads[SECOND_FEATURE_PREFIX].repeats), (300, Some(expected)));
+        assert!(heads.values().any(|head| head.features == 50 && head.repeats.is_none()));
+        assert!(frozen_heads(&options("abbreviation")).is_err_and(|error| error.contains("development frames of the head's own")));
     }
 
     #[test]

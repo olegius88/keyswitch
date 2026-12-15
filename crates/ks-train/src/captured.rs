@@ -1,7 +1,7 @@
 //! The questions the engine asked while public text was typed the way a person types it (`tools/mixed_typing.py capture`),
 //! pinned by SHA-256 in their manifests, and the curricula read from them.
 use ks_cast::To as _;
-use crate::corpus::{checksum, read_json};
+use crate::corpus::{DEVELOPMENT, checksum, read_json};
 use crate::curricula::{Counts, Curriculum, curated};
 use crate::physical::{hex, variant_choice};
 use crate::rows::{ActionRow, APPLICATIONS, cyrillic_letter, field_of, has_word, word_at_start};
@@ -19,6 +19,13 @@ use std::path::{Path, PathBuf};
 use ContextAction::{Convert, Keep, Suggest, Wait};
 
 const PLANNED_CONTEXT_WORD_MAX_CHARACTERS: usize = 3;
+/// The answers of the model under the second look that stand by far: a conversion that leans to the other reading by so much in
+/// the exponent, a word kept that leans to it by so little, and a wait or a suggestion this probable.
+const SETTLED_CONVERT_LEAN: f64 = 9.0;
+const SETTLED_KEEP_LEAN: f64 = -7.0;
+const SETTLED_PROBABILITY: f64 = 0.999;
+/// The places a settled question is drawn among.
+const SETTLED_DRAWS: usize = 10_000;
 /// The columns of a captured row of every schema: how often it was asked and the evidence up to how the word after it was
 /// given; the left context's origin, from schema 2; the rest of the evidence; whether the question is the engine's second
 /// about a word it converted (`ContextEvidence.revisit`), from schema 3; the text around the word and the label.
@@ -230,10 +237,7 @@ pub fn captured_source_curriculum(tools: &Tools, source: &CapturedSource, option
         let identifier = format!("captured:{stem}:{}", hex(key));
         let application = APPLICATIONS[variant_choice(&identifier, "application", APPLICATIONS.len())];
         let field = field_of(application, "captured", &item.field.before, &item.field.after, item.field.role);
-        let mut origin = item.after_origin;
-        if origin == AfterOrigin::PlannedNextConversion && pystr::len(&item.original) > PLANNED_CONTEXT_WORD_MAX_CHARACTERS {
-            origin = AfterOrigin::Field;
-        }
+        let origin = framed_origin(item);
         if origin == AfterOrigin::PlannedNextConversion && word_at_start(pystr::lstrip(&item.field.after)).is_none() {
             // The engine plans a next word only once one was typed.
             counts.add("skipped_planned_without_word");
@@ -266,7 +270,7 @@ pub fn captured_source_curriculum(tools: &Tools, source: &CapturedSource, option
     Ok((result, report))
 }
 
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 struct CapturedOptions {
     #[serde(default)]
     sample_weight: f64,
@@ -291,7 +295,7 @@ const fn one_f64() -> f64 {
 /// `captured_head_curriculum`: a head's frames of one split: the questions about tokens of its class.
 pub fn captured_head_curriculum(tools: &Tools, split: &str, options: &Value, question: &dyn Fn(&ContextEvidence) -> bool, category: &str) -> Result<Curriculum, String> {
     let parsed = <CapturedOptions as serde::Deserialize>::deserialize(options).map_err(|error| error.to_string())?;
-    captured_head_frames(tools, split, &parsed, question, category, false)
+    captured_head_frames(tools, split, &parsed, question, category, &|_, label| matches!(label, Keep | Convert).then_some((label, 1.0)))
 }
 
 /// Whether a word of one letter with no sign after it waits for the next word, whatever was meant. At its space or on a
@@ -315,11 +319,113 @@ fn letter_waits(item: &ContextEvidence, label: ContextAction) -> bool {
 /// such as the single-letter head `letter|`), and labelling so what `letter_waits` says.
 pub fn captured_head_curriculum_with_wait(tools: &Tools, split: &str, options: &Value, question: &dyn Fn(&ContextEvidence) -> bool, category: &str) -> Result<Curriculum, String> {
     let parsed = <CapturedOptions as serde::Deserialize>::deserialize(options).map_err(|error| error.to_string())?;
-    captured_head_frames(tools, split, &parsed, question, category, true)
+    captured_head_frames(tools, split, &parsed, question, category, &|item, label| {
+        let label = if letter_waits(item, label) { Wait } else { label };
+        (label != Suggest).then_some((label, 1.0))
+    })
 }
 
+/// Whether the first word of a field with nothing after it waits for the next one, whatever was meant: a word too short to
+/// tell by itself, or one both of whose readings are words (`Ешь`, the keys of `Tim`), as the corpus labels such a word.
+fn opening_waits(tools: &Tools, item: &ContextEvidence) -> bool {
+    let plausible = |text: &str, group: i64| tools.plausible_reading(text, group);
+    item.literal_tail.is_empty()
+        && !has_word(&item.field.before)
+        && !has_word(&item.field.after)
+        && (tools.deferred_isolated(&item.original, &item.alternative, item.source_group) || (plausible(&item.original, item.source_group) && plausible(&item.alternative, 1 - item.source_group)))
+}
+
+/// What the second look is fitted on beside the options of every captured curriculum.
+#[derive(serde::Deserialize)]
+pub struct SecondOptions {
+    #[serde(flatten)]
+    captured: CapturedOptions,
+    /// The share of the questions the model it is fitted onto settles already that are framed, and that of its conversions
+    /// among them, a tenth as many.
+    settled_share: f64,
+    settled_convert_share: f64,
+    /// The weight of a converted frame of DEVELOPMENT, the frames that choose each fit's epoch, where it is not that of TRAIN.
+    /// The weight of TRAIN moves where the head settles between converting and keeping; weighed so, the frames that judge it
+    /// chose the fifth to ninth epoch of twelve, before the head had learned the Russian words typed in the other layout on the
+    /// keys of signs (`dt,` for `веб` in a Russian sentence stayed). With each answer weighed alike they choose the twelfth, and
+    /// of the words of ordinary text typed in the other layout the head leaves 1046 in 12 403 instead of 1160 (cycle v106).
+    #[serde(default)]
+    development_convert_weight: Option<f64>,
+    /// How many times its share a settled question of TRAIN weighs (1 where the recipe names none). The loss of an answer the
+    /// model under the head gives rightly and by far is next to nothing until the head brings it near the threshold, and the
+    /// head took about ten from such answers both ways: `dt,` for `веб` in a Russian sentence, +15.6 under it, came to +5.2
+    /// and stayed as typed, and `об` typed right came near a conversion in the captured questions.
+    /// Weighed three times their share, the words of ordinary text typed right that the head turns go from 40 to 28 in
+    /// 12 403 and those typed in the other layout that it leaves from 1000 to 958; twice or five times, both are worse
+    /// (cycle v106). The frames of DEVELOPMENT weigh their share alone.
+    #[serde(default)]
+    settled_weight: Option<f64>,
+}
+
+/// The frames of the second look (`second_question`): the questions of its class that no head answers alone beside the model
+/// it is fitted onto. Of those that model answers rightly and by far (`SETTLED_CONVERT_LEAN`, `SETTLED_KEEP_LEAN`,
+/// `SETTLED_PROBABILITY`), a share is drawn by digest (`settled_share`, `settled_convert_share`) and weighs for those left
+/// out: they teach that the answer stands. With the weight of the share alone the head had mostly the hard words to learn
+/// from and grew wary of the plain ones: of the words of ordinary text typed in the other layout it left 1264 in 12 403
+/// where, weighed so, it leaves 904, and turned 49 typed right against 41 (cycle v106). The first word of a field waits where
+/// `opening_waits` says: without these frames the head turned `Ешь`, `Руку` and `Ищи` into `Tim`, `Here` and `Bob`, which the
+/// model under it had left for the next word.
+pub fn second_curriculum(tools: &Tools, split: &str, options: &SecondOptions, category: &str) -> Result<Curriculum, String> {
+    let model = tools.fitted_onto.as_ref().ok_or("the second look is fitted onto a frozen model")?;
+    // The question as its frame asks it: the other reading is that of the keys, which the engine's may not be, and the boundary
+    // one the trainer names.
+    let framed = |item: &ContextEvidence| {
+        let alternative = crate::physical::translated(&item.original, item.source_group).ok()?;
+        Some(ContextEvidence { alternative, after_origin: framed_origin(item), trigger: static_trigger(&item.trigger).to_owned(), ..item.clone() })
+    };
+    let asked = |item: &ContextEvidence| {
+        // A question no engine asks any more has no features.
+        framed(item).is_some_and(|item| {
+            features::second_question(&item.original, &item.alternative, &item.field.before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit) && model.leaning_fitted_onto(&item).is_ok_and(|lean| lean.is_none())
+        })
+    };
+    let mut captured = options.captured.clone();
+    if let (DEVELOPMENT, Some(weight)) = (split, options.development_convert_weight) {
+        captured.convert_weight = weight;
+    }
+    let settled_weight = if split == DEVELOPMENT { 1.0 } else { options.settled_weight.unwrap_or(1.0) };
+    captured_head_frames(tools, split, &captured, &asked, category, &|item, label| {
+        let label = match label {
+            Keep | Convert if !opening_waits(tools, item) => label,
+            Keep | Convert if matches!(item.trigger.as_str(), "enter" | "tab" | "punctuation") => Suggest,
+            Keep | Convert => Wait,
+            Wait | Suggest => return None,
+        };
+        let answer = model.predict(&framed(item).expect("a question asked")).probabilities;
+        let lean = (answer[1] / answer[0].max(f64::MIN_POSITIVE)).ln();
+        let settled = match label {
+            Convert => lean >= SETTLED_CONVERT_LEAN,
+            Keep => lean <= SETTLED_KEEP_LEAN,
+            Wait => answer[2] >= SETTLED_PROBABILITY,
+            Suggest => answer[3] >= SETTLED_PROBABILITY,
+        };
+        let place = || [item.original.as_str(), &item.trigger, &item.literal_tail, &item.field.before, &item.field.after, item.after_origin.as_str()].join("\n");
+        if !settled {
+            return Some((label, 1.0));
+        }
+        let share = if label == Convert { options.settled_convert_share } else { options.settled_share };
+        (variant_choice(&place(), "settled", SETTLED_DRAWS).to::<f64>() < share * SETTLED_DRAWS.to::<f64>()).then(|| (label, share.recip() * settled_weight))
+    })
+}
+
+/// The origin of the word after a captured one as its frame names it: of a word longer than the engine holds for its next one,
+/// the text after it was there before.
+fn framed_origin(item: &ContextEvidence) -> AfterOrigin {
+    if item.after_origin == AfterOrigin::PlannedNextConversion && pystr::len(&item.original) > PLANNED_CONTEXT_WORD_MAX_CHARACTERS { AfterOrigin::Field } else { item.after_origin }
+}
+
+/// A captured curriculum: the questions `question` takes, each framed with the action `answer` gives its label and weighing
+/// for as many questions as it says, or left out where that gives none.
 #[expect(clippy::float_cmp, reason = "the exact double is the meaning here, as it is in the Python this was checked against")]
-fn captured_head_frames(tools: &Tools, split: &str, options: &CapturedOptions, question: &dyn Fn(&ContextEvidence) -> bool, category: &str, allow_wait: bool) -> Result<Curriculum, String> {
+fn captured_head_frames(
+    tools: &Tools, split: &str, options: &CapturedOptions, question: &dyn Fn(&ContextEvidence) -> bool, category: &str,
+    answer: &dyn Fn(&ContextEvidence, ContextAction) -> Option<(ContextAction, f64)>,
+) -> Result<Curriculum, String> {
     let named: Vec<(String, String)> = options
         .captured
         .get(split)
@@ -337,15 +443,11 @@ fn captured_head_frames(tools: &Tools, split: &str, options: &CapturedOptions, q
         let sources = captured_sources(&tools.root.join(manifest))?;
         let source = sources.iter().find(|item| file_name(&item.path) == *name).ok_or_else(|| format!("no captured file {name}"))?;
         for (item, label) in captured_rows(source)? {
-            let action = if allow_wait && letter_waits(&item, ACTIONS[label]) { Wait } else { ACTIONS[label] };
-            let allowed = matches!(action, Keep | Convert) || (allow_wait && action == Wait);
-            if !allowed || !question(&item) {
+            if !question(&item) {
                 continue;
             }
-            let mut origin = item.after_origin;
-            if origin == AfterOrigin::PlannedNextConversion && pystr::len(&item.original) > PLANNED_CONTEXT_WORD_MAX_CHARACTERS {
-                origin = AfterOrigin::Field;
-            }
+            let Some((action, stands_for)) = answer(&item, ACTIONS[label]) else { continue };
+            let origin = framed_origin(&item);
             if origin == AfterOrigin::KeptNextWord && !features::kept_context_reachable(&item.original, &item.trigger, &item.boundary_text, &item.field.after) {
                 // A next word kept as typed that the engine passes no further: no such question is asked.
                 counts.add("skipped_unreachable_kept");
@@ -372,10 +474,10 @@ fn captured_head_frames(tools: &Tools, split: &str, options: &CapturedOptions, q
             counts.add(format!("{name}:{}", action.as_str()));
             let factor = match action {
                 Convert => convert_weight,
-                Wait => wait_weight,
-                Keep | Suggest => 1.0,
+                Wait | Suggest => wait_weight,
+                Keep => 1.0,
             };
-            let mass = weight * factor;
+            let mass = weight * factor * stands_for;
             let mut row = ActionRow::new(identifier, item.original.as_str(), item.source_group, field, static_trigger(&item.trigger), action, category, item.boundary_text.as_str()).weighing(mass).originating(origin);
             row.literal_tail.clone_from(&item.literal_tail);
             row.before_origin = item.before_origin;

@@ -16,6 +16,7 @@ use std::collections::HashSet;
 mod capitals;
 mod clipped;
 mod reply;
+mod second;
 mod serial;
 mod tail;
 use capitals::capitals_evidence;
@@ -23,6 +24,8 @@ pub use capitals::{upper_russian_question, upper_russian_shape};
 use clipped::clipped_evidence;
 pub use clipped::{clipped_question, clipped_shape};
 use reply::reply_evidence;
+use second::second_evidence;
+pub use second::second_question;
 use serial::serial_evidence;
 pub use serial::{serial_pattern, serial_question, serial_token};
 use tail::tail_evidence;
@@ -494,6 +497,9 @@ pub(crate) struct FittedHeads {
     /// copy + `previous_word`/`next_word` buckets).
     pub(crate) compact_letter: bool,
     pub(crate) own_classes: OwnClasses,
+    /// The second look is taken (`second_question`) with this lean of the rest of the model; None where the model has none, or
+    /// the question is of an own class.
+    pub(crate) second: Option<f64>,
 }
 
 /// How a model answers a token in capitals typed in Russian letters (`upper_russian_question`), one whose parts a hyphen or a
@@ -509,7 +515,7 @@ pub(crate) enum OwnClasses {
 }
 
 impl FittedHeads {
-    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone(None) };
+    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone(None), second: None };
 }
 
 /// Extract action features as the heads of a model were fitted to read them.
@@ -524,7 +530,12 @@ pub(crate) fn extract_action_features_for<R>(
             return Ok(consume(features));
         }
         let used_kept = fill_action_features(item, tables, heads.compact_letter, features, kept)?;
-        Ok(consume(if used_kept { kept } else { features }))
+        let filled = if used_kept { kept } else { features };
+        if let Some(lean) = heads.second {
+            let evidence = second_evidence(item, filled, tables, lean)?;
+            filled.extend_pairs(evidence);
+        }
+        Ok(consume(filled))
     })
 }
 

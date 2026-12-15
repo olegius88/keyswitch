@@ -2,9 +2,10 @@
 #![expect(clippy::disallowed_types, clippy::disallowed_macros, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
 mod support;
 
-use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
+use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction, ContextModel};
+use ks_context::flat_table::WeightTable;
 use ks_lang::Resources;
-use ks_train::captured::{after_origin_of, captured_head_curriculum, captured_head_curriculum_with_wait, captured_rows, captured_source_curriculum, captured_sources, group_of_word, role_of};
+use ks_train::captured::{SecondOptions, second_curriculum, after_origin_of, captured_head_curriculum, captured_head_curriculum_with_wait, captured_rows, captured_source_curriculum, captured_sources, group_of_word, role_of};
 use ks_train::heads::own_curriculum;
 use ks_train::tools::{Tools, reference_models};
 use serde_json::{Map, Value, json};
@@ -336,6 +337,93 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         framed.insert(head, frames.iter().map(|frame| (frame.original.clone(), frame.field.before.clone())).collect::<Vec<_>>());
     }
     assert_eq!(framed.get("common"), Some(&vec![("ру".to_owned(), "сайт майл ".to_owned())]));
+}
+
+/// The recipe of the second look over one file, as the recipe spells it: of the questions settled `share` is framed, of the
+/// conversions among them too.
+fn second_options(manifest: &Path, share: Option<f64>) -> String {
+    let share = share.map_or_else(String::new, |share| format!(r#", "settled_share": {share:?}, "settled_convert_share": {share:?}"#));
+    let manifest = manifest.display().to_string();
+    format!(r#"{{"captured": {{"train": [[{manifest:?}, "second.jsonl.xz"]]}}, "sample_weight": 1.0, "convert_weight": 2.0, "wait_weight": 3.0{share}}}"#)
+}
+
+fn options_of(text: &str) -> Result<SecondOptions, String> {
+    ks_text::json::loads(text).map_err(|error| error.to_string())
+}
+
+#[test]
+fn the_second_look_frames_what_the_model_under_it_leaves_open() {
+    let model_of = |sure: bool| {
+        // Every word typed in Russian letters is kept by far, every other converted by far.
+        let entries = [("direction:1", [30.0, 0.0, 0.0, 0.0]), ("direction:0", [0.0, 30.0, 0.0, 0.0])];
+        ContextModel::new(WeightTable::from_entries(if sure { entries.to_vec() } else { Vec::new() }), "context-v3-second", 0.99, TOOLS.tables.clone())
+    };
+    let asked = |original: &str, alternative: &str, group: i64, before: &str, trigger: &str, label: &str| {
+        question(1, original, alternative, group, &[("before", before.into()), ("trigger", trigger.into()), ("label", label.into())])
+    };
+    let rows = [
+        // Both readings are words: the first word of a field waits for the next one, and is a suggestion at a Return.
+        asked("Руку", "Here", 1, "", "pause", "keep"),
+        asked("Ешь", "Tim", 1, "", "enter", "convert"),
+        // After a word the text's answer stands.
+        asked("Руку", "Here", 1, "мама: ", "space", "keep"),
+        asked("Ghbdtn", "Привет", 0, "это ", "space", "convert"),
+        // A label of the engine's own, and words of no second look: no capital, a head's own class.
+        asked("Ghbdtn", "Привет", 0, "это ", "space", "wait"),
+        asked("Ghbdtn", "Привет", 0, "это ", "space", "suggest"),
+        asked("ghbdtn", "привет", 0, "это ", "space", "convert"),
+    ];
+    let manifest = manifest_of("second.jsonl.xz", 1, &rows);
+    let framed = |model: Option<ContextModel>, share: f64| {
+        let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
+        tools.fitted_onto = model;
+        second_curriculum(&tools, "train", &options_of(&second_options(&manifest, Some(share))).expect("the options"), "second")
+    };
+    let answers = |frames: &[ks_train::rows::ActionRow]| -> Vec<(String, &'static str, f64)> {
+        let mut all: Vec<_> = frames.iter().map(|frame| (frame.original.clone(), frame.action.as_str(), frame.sample_weight)).collect();
+        all.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
+        all
+    };
+    let every = [("Ghbdtn", "convert", 2.0), ("Ешь", "suggest", 3.0), ("Руку", "keep", 1.0), ("Руку", "wait", 3.0)].map(|(word, action, weight)| (word.to_owned(), action, weight));
+    // A model that settles nothing leaves every question, and so does the whole share of those a sure one settles.
+    for (sure, share) in [(false, 0.0), (true, 1.0)] {
+        let (frames, report) = framed(Some(model_of(sure)), share).expect("the frames");
+        assert_eq!(answers(&frames), every, "{sure} {report}");
+        assert!(frames.iter().all(|frame| frame.identifier.starts_with("second:")), "{report}");
+    }
+    // A settled question drawn weighs for those left out: of the conversions a half is drawn here, of the words kept a quarter.
+    let rows: Vec<_> = (0..64)
+        .flat_map(|row| [asked("Ghbdtn", "Привет", 0, &format!("это {row} "), "space", "convert"), asked("Руку", "Here", 1, &format!("это {row} "), "space", "keep")])
+        .collect();
+    let many = manifest_of("many.jsonl.xz", 1, &rows);
+    let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
+    tools.fitted_onto = Some(model_of(true));
+    let options = second_options(&many, Some(0.5)).replace("second.jsonl.xz", "many.jsonl.xz").replace(r#""settled_share": 0.5"#, r#""settled_share": 0.25"#);
+    let (frames, _) = second_curriculum(&tools, "train", &options_of(&options).expect("the options"), "second").expect("the frames");
+    let weights = |action: &str| -> Vec<f64> { frames.iter().filter(|frame| frame.action.as_str() == action).map(|frame| frame.sample_weight).collect() };
+    let (converted, kept) = (weights("convert"), weights("keep"));
+    assert!(converted.len() > kept.len() && !kept.is_empty() && converted.len() < 64, "{} {}", converted.len(), kept.len());
+    assert!(converted.iter().chain(&kept).all(|weight| (weight - 4.0).abs() < f64::EPSILON), "{converted:?} {kept:?}");
+    // The frames of DEVELOPMENT weigh a conversion by a weight of their own where the recipe names one, those of TRAIN as before.
+    let apart = options.replace(r#""convert_weight": 2.0"#, r#""convert_weight": 2.0, "development_convert_weight": 0.5"#).replace(r#""train": "#, r#""development": "#);
+    let (frames, _) = second_curriculum(&tools, "development", &options_of(&apart).expect("the options"), "second").expect("the frames");
+    let weighed = |action: &str| -> Vec<f64> { frames.iter().filter(|frame| frame.action.as_str() == action).map(|frame| frame.sample_weight).collect() };
+    assert_eq!((weighed("convert").len(), weighed("keep").len()), (converted.len(), kept.len()));
+    // A settled question of TRAIN weighs the times its share the recipe names; one of DEVELOPMENT its share alone.
+    let heavier = apart.replace(r#""development_convert_weight": 0.5"#, r#""development_convert_weight": 0.5, "settled_weight": 3.0"#);
+    let (development, _) = second_curriculum(&tools, "development", &options_of(&heavier).expect("the options"), "second").expect("the frames");
+    assert!(development.iter().zip(&frames).all(|(new, old)| (new.sample_weight - old.sample_weight).abs() < f64::EPSILON));
+    let trained = options.replace(r#""wait_weight": 3.0"#, r#""wait_weight": 3.0, "settled_weight": 3.0"#);
+    let (heavy, _) = second_curriculum(&tools, "train", &options_of(&trained).expect("the options"), "second").expect("the frames");
+    assert!(heavy.iter().all(|frame| (frame.sample_weight - 12.0).abs() < f64::EPSILON) && heavy.len() == converted.len() + kept.len());
+    assert!(weighed("convert").iter().all(|weight| (weight - 1.0).abs() < f64::EPSILON) && weighed("keep").iter().all(|weight| (weight - 4.0).abs() < f64::EPSILON), "{:?} {:?}", weighed("convert"), weighed("keep"));
+    // Of those a sure model settles none is drawn: the two it leaves open stay.
+    let (frames, report) = framed(Some(model_of(true)), 0.0).expect("the frames");
+    assert_eq!(answers(&frames), [every[1].clone(), every[3].clone()], "{report}");
+    let missing = framed(None, 1.0).expect_err("no model under it");
+    assert!(missing.contains("fitted onto"), "{missing}");
+    let nameless = options_of(&second_options(&manifest, None)).err().expect("no share");
+    assert!(nameless.contains("settled_share"), "{nameless}");
 }
 
 #[test]

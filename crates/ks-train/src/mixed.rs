@@ -34,6 +34,10 @@ const LETTER_SLIP_BACK_MODE: &str = "slip_letter_back";
 /// The slip mode with the slipped word a Russian abbreviation in capitals (`США` typed `CIF` after `в `): a message holds
 /// one such word among many others, and the plain slip mode lands on it once in as many messages.
 const CAPITALS_SLIP_MODE: &str = "slip_capitals";
+/// The slip mode in English: the slipped word is an English one after an English one (`the МСК` for `the VCR`).
+const LATIN_SLIP_MODE: &str = "slip_latin";
+/// The modes where the layout changes unseen in front of one word.
+const SLIP_MODES: [&str; 5] = [SLIP_MODE, LETTER_SLIP_MODE, LETTER_SLIP_BACK_MODE, CAPITALS_SLIP_MODE, LATIN_SLIP_MODE];
 /// Signs a word of the message may carry at its ends, set aside when the slip modes read the word.
 const SLIP_EDGE_SIGNS: &str = ".,!?:;\"'()";
 const UNPROTECTED_MODE: &str = "unprotected";
@@ -127,16 +131,17 @@ fn plan(tokens: &[&str], mode: &str, choice: u64) -> Option<(i64, Vec<Step>)> {
         }
     }
     let transitions: Vec<usize> = (1..tokens.len()).filter(|index| intended[*index] != intended[*index - 1]).collect();
-    if matches!(mode, SLIP_MODE | LETTER_SLIP_MODE | LETTER_SLIP_BACK_MODE | CAPITALS_SLIP_MODE) {
+    if SLIP_MODES.contains(&mode) {
         let trusted = ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
+        let language = i64::from(mode != LATIN_SLIP_MODE);
         let slips: Vec<usize> = (1..tokens.len())
             .filter(|index| {
                 let token = tokens[*index];
-                intended[*index - 1] == 1
-                    && intended[*index] == 1
-                    && script(token) == Some(1)
+                intended[*index - 1] == language
+                    && intended[*index] == language
+                    && script(token) == Some(language)
                     && match mode {
-                        SLIP_MODE => true,
+                        SLIP_MODE | LATIN_SLIP_MODE => true,
                         CAPITALS_SLIP_MODE => capital_slip(token),
                         _ => trusted.contains(&pystr::casefold(token).as_str()),
                     }
@@ -392,6 +397,14 @@ const LETTER_QUESTIONS: &str = "letter";
 const SERIAL_QUESTIONS: &str = "serial";
 const UPPER_RUSSIAN_QUESTIONS: &str = "upperru";
 const CLIPPED_QUESTIONS: &str = "clipped";
+const SECOND_QUESTIONS: &str = "second";
+/// Of the questions of the second look those about a word converted already, asked again beside a next word that went back
+/// the other way (`revert_with_next_word`).
+const SECOND_AGAIN_QUESTIONS: &str = "second-again";
+/// The probability from which a word converts while such questions are captured. The model converts from 0.99 up, wrongly
+/// once in thousands of words, and a word it converted wrongly is what these questions are about: from 0.6 up sixty thousand
+/// pieces of English sentences gave 141 of them (cycle v106).
+const EAGER_CONVERSION: f64 = 0.01;
 
 /// The tokens a job's person stops after (`Job::pause`) and whose first questions wait (`Job::hold`).
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -406,6 +419,11 @@ pub enum Tokens {
     Capitals,
     /// A word of two or three letters, not all capitals.
     Clipped,
+    /// Every word of two letters or more. The sealed test rests after each word, and so does a person who reads what came out:
+    /// of 2.6 million questions of plain sentences captured without this (cycle v106) not one was asked at a pause.
+    Word,
+    /// The same words, each converted from `EAGER_CONVERSION` up.
+    Converted,
 }
 
 impl Tokens {
@@ -416,6 +434,8 @@ impl Tokens {
             Some(SERIAL_QUESTIONS) => Tokens::Serial,
             Some(UPPER_RUSSIAN_QUESTIONS) => Tokens::Capitals,
             Some(CLIPPED_QUESTIONS) => Tokens::Clipped,
+            Some(SECOND_QUESTIONS) => Tokens::Word,
+            Some(SECOND_AGAIN_QUESTIONS) => Tokens::Converted,
             _ => Tokens::LettersAndDigits,
         }
     }
@@ -428,6 +448,7 @@ impl Tokens {
             Tokens::Serial => features::serial_token(token),
             Tokens::Capitals => (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&token.chars().count()) && pystr::isalpha(token) && pystr::isupper(token),
             Tokens::Clipped => SHORT_HEAD_LETTERS.contains(&token.chars().count()) && pystr::isalpha(token) && !pystr::isupper(token),
+            Tokens::Word | Tokens::Converted => token.chars().filter(|&character| is_alpha(character)).count() > 1,
         }
     }
 
@@ -441,6 +462,7 @@ impl Tokens {
             Tokens::Serial => features::serial_question(original, before),
             Tokens::Capitals => features::upper_russian_question(original, alternative, before, tables).unwrap_or(false),
             Tokens::Clipped => features::clipped_question(original, alternative, before, tables).unwrap_or(false),
+            Tokens::Word | Tokens::Converted => features::second_question(original, alternative, before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit),
         }
     }
 }
@@ -568,6 +590,9 @@ fn policy_of(resources: &Arc<Resources>, shared: &ks_context::context_policy::Sh
             let first = item.after_origin == AfterOrigin::None && !item.revisit;
             if state.hold && first && state.tokens.asked(item, &inner.tables) {
                 return ContextPrediction { action: ContextAction::Wait, ..result };
+            }
+            if state.tokens == Tokens::Converted && first && state.tokens.named(&item.original) &&result.probabilities[1] >= EAGER_CONVERSION {
+                return ContextPrediction { action: ContextAction::Convert, ..result };
             }
             result
         }));
@@ -737,7 +762,7 @@ impl Typist {
         let tokens = pystr::split(&job.text);
         let Some((start, steps)) = plan(&tokens, &job.mode, job.choice) else { return Ok(None) };
         let mut session = self.session(start, false)?;
-        if matches!(job.mode.as_str(), SLIP_MODE | LETTER_SLIP_MODE | LETTER_SLIP_BACK_MODE | CAPITALS_SLIP_MODE) {
+        if SLIP_MODES.contains(&job.mode.as_str()) {
             // A layout the engine did not select is no switch by hand that protects the next word.
             session.settings.set("detection.respect_manual_layout", json!(false), false).expect("in memory");
             session.settings.set("detection.early_switch", json!(false), false).expect("in memory");
@@ -994,8 +1019,8 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
     } else {
         recipe.get("modes").map_or_else(|| TYPING_MODES.iter().map(|mode| (*mode).to_owned()).collect(), string_list)
     };
-    let known = [EDIT_MODE, SLIP_MODE, LETTER_SLIP_MODE, LETTER_SLIP_BACK_MODE, CAPITALS_SLIP_MODE, UNPROTECTED_MODE, US_SIGNS_MODE, BELIEVE_RU_MODE];
-    if modes.iter().any(|mode| !known.contains(&mode.as_str()) && !TYPING_MODES.contains(&mode.as_str())) {
+    let known = [EDIT_MODE, UNPROTECTED_MODE, US_SIGNS_MODE, BELIEVE_RU_MODE];
+    if modes.iter().any(|mode| !known.contains(&mode.as_str()) && !SLIP_MODES.contains(&mode.as_str()) && !TYPING_MODES.contains(&mode.as_str())) {
         return Err(format!("unknown typing modes: {modes:?}"));
     }
     let seed = recipe["seed"].as_str().unwrap_or("");
@@ -1181,6 +1206,7 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
     let origin = crate::captured::after_origin_of(at("after_origin"));
     let (original, alternative, trigger) = (at("original"), at("alternative"), at("trigger"));
     let left_field = !fields.contains(&"before_origin") || at("before_origin") == BeforeOrigin::Field.as_str();
+    let revisit = fields.iter().position(|name| *name == "revisit").is_some_and(|column| row[column] == json!(true));
     Ok(match name {
         LETTER_QUESTIONS => features::letter_question(original, alternative, before),
         "variable" => features::variable_question(original, alternative, before, trigger),
@@ -1203,6 +1229,8 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         "upper" => features::upper_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         UPPER_RUSSIAN_QUESTIONS => features::upper_russian_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
+        SECOND_QUESTIONS => features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
+        SECOND_AGAIN_QUESTIONS => revisit && features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         _ => return Err(format!("no class of questions {name}")),
     })
 }
@@ -1739,6 +1767,13 @@ mod tests {
         assert!(plan(&["123", "456"], "correct", 0).is_none());
         // No word of the layout a slip lands in.
         assert!(plan(&["hello", "world"], SLIP_MODE, 0).is_none());
+        assert!(plan(&["привет", "мир"], LATIN_SLIP_MODE, 0).is_none());
+        let (start, steps) = plan(&["привет", "the", "VCR", "works"], LATIN_SLIP_MODE, 0).expect("a plan");
+        assert_eq!(start, 1);
+        // The word after a Russian one is a change of layout, no slip; the words after the slip go on in its layout.
+        assert_eq!(steps[1], ("the".to_owned(), 0, Some(0), false));
+        assert_eq!(steps[2], ("VCR".to_owned(), 0, Some(1), true));
+        assert_eq!(steps[3], ("works".to_owned(), 0, None, false));
         // No one-letter word to slip on, or none with a word after it.
         assert!(plan(&["привет", "мир"], LETTER_SLIP_MODE, 0).is_none());
         assert!(plan(&["привет", "и"], LETTER_SLIP_BACK_MODE, 0).is_none());

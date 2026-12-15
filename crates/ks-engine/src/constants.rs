@@ -58,6 +58,9 @@ pub const JOINED_HEAD_UNASKED_ACTION: &str = "unasked";
 pub const ORTHO_DECISION_SOURCE: &str = "ortho_model";
 /// The Russian layout group index in the engine's `[us, ru]` model pair.
 pub const RUSSIAN_LAYOUT_GROUP: i64 = 1;
+/// The probability of its Latin reading from which a word converted out of the Russian layout stays converted when the next
+/// word goes the other way (`stays_converted`): the likelier reading of the two.
+pub const LATIN_WORD_STAYS_PROBABILITY: f64 = 0.5;
 /// Why a token typed right after a layout picked by hand stays as typed up to its last joining sign.
 pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана вручную";
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;
