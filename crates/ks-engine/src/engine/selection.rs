@@ -238,26 +238,24 @@ impl EngineCore {
                 }
                 return !handed_back;
             }
-            Err(SelectionError::Failed(_)) if or_else && !replacing => {
-                // Nothing was written: a press with nothing else to do switches the layout, as with a selection that
-                // cannot be read.
-                let mut fields = lengths(selected.as_ref(), &plan);
-                fields.insert("error".into(), json!("BackendError"));
-                fields.insert("application".into(), json!(application));
-                fields.insert("handed_back".into(), json!(true));
-                self.log_selection(command, "failed", started, fields);
-                return false;
-            }
             Err(SelectionError::Failed(error)) => {
-                // The type names the failure for the log; the message, which names the step, goes to the status line.
-                self.note_unconfirmed_switch(&error);
-                self.clear_word(None, "selection_failed");
+                // Nothing was written yet: a press with something else to do does it, and switches the layout (its own
+                // event in the log), as with a selection that cannot be read.
+                let handed_back = or_else && !replacing;
+                if !handed_back {
+                    // The type names the failure for the log; the message, which names the step, goes to the status line.
+                    self.note_unconfirmed_switch(&error);
+                    self.clear_word(None, "selection_failed");
+                }
                 let mut fields = lengths(selected.as_ref(), &plan);
                 // The type names the failure for the log.
                 let name = if matches!(error, ks_backend::BackendError::LayoutSwitchUnconfirmed { .. }) { "LayoutSwitchUnconfirmed" } else { "BackendError" };
                 fields.insert("error".into(), json!(name));
                 fields.insert("application".into(), json!(application));
                 self.log_selection(command, "failed", started, fields);
+                if handed_back {
+                    return false;
+                }
                 self.shared.update(Update { last_error: Some(error.to_string()), ..Update::default() });
                 self.report_selection_outcome("Ошибка замены выделения · проверьте текст в приложении".to_owned());
                 return true;
