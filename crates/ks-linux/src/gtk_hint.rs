@@ -66,14 +66,29 @@ pub fn hint_content(view: &HintView, focusable: bool, clicked: &HintClicked) -> 
     text.add_controller(gesture);
     text.set_cursor_from_name(view.opens.as_ref().map(|_| "pointer"));
     content.append(&text);
+    // The choices (the other names of an abbreviation just added) go in a row of flat buttons under the text.
+    if !view.choices.is_empty() {
+        let choices = gtk::Box::builder().spacing(LEARNING_PROMPT_GTK_SPACING_PIXELS).halign(gtk::Align::Start).build();
+        for (place, label) in view.choices.iter().enumerate() {
+            let button = gtk::Button::builder().label(label.as_str()).focusable(focusable).focus_on_click(focusable).build();
+            button.add_css_class("flat");
+            let on_button = clicked.clone();
+            button.connect_clicked(move |_| on_button(id, Click::Choice(place)));
+            choices.append(&button);
+        }
+        content.append(&choices);
+    }
+    // A card with nothing to press (the text of an abbreviation begun) has no buttons.
     let buttons = gtk::Box::builder().spacing(LEARNING_PROMPT_GTK_SPACING_PIXELS).halign(gtk::Align::End).build();
-    for (label, click) in [(view.never, Click::Never), (view.ok, Click::Ok)] {
+    for (label, click) in [(view.never, Click::Never), (view.ok, Click::Ok)].into_iter().filter(|(label, _)| !label.is_empty()) {
         let button = gtk::Button::builder().label(label).focusable(focusable).focus_on_click(focusable).build();
         let on_button = clicked.clone();
         button.connect_clicked(move |_| on_button(id, click));
         buttons.append(&button);
     }
-    content.append(&buttons);
+    if buttons.first_child().is_some() {
+        content.append(&buttons);
+    }
     content
 }
 

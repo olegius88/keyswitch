@@ -161,6 +161,8 @@ pub struct CorrectionPlan {
     pub typed_after: usize,
     // An abbreviation's text (mode `snippet`) that holds the clipboard's text: the backend pastes it (`TextExpansion::paste`).
     pub paste: bool,
+    // An abbreviation's text put in with the Tab that waits for it (`general.snippets_ghost`): the Tab goes no further.
+    pub takes_action: bool,
 }
 
 impl CorrectionPlan {
@@ -193,6 +195,7 @@ impl CorrectionPlan {
             replaced: Vec::new(),
             typed_after: 0,
             paste: false,
+            takes_action: false,
         }
     }
 
@@ -401,6 +404,18 @@ impl KeptWord {
             after_caret_move: waited.after_caret_move,
         }
     }
+}
+
+/// The text of an abbreviation whose beginning was just typed, shown at the caret while it is there
+/// (`general.snippets_ghost`): Tab puts it in place of what was typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnippetGhost {
+    pub trigger: String,
+    /// How many characters of the abbreviation were typed.
+    pub typed: usize,
+    /// The text Tab puts in, with the date and the time of now; the clipboard's text is named, not read
+    /// (`SNIPPET_GHOST_CLIPBOARD`).
+    pub text: String,
 }
 
 /// The rule a double press of the conversion hotkey offers to set up.

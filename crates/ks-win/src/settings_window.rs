@@ -35,7 +35,7 @@ use windows_sys::Win32::System::SystemServices::{SS_ENDELLIPSIS, SS_LEFT, SS_NOP
 use windows_sys::Win32::UI::Controls::{
     DRAWITEMSTRUCT, SetScrollInfo,
     ICC_STANDARD_CLASSES, ICC_UPDOWN_CLASS, ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, NM_DBLCLK, NMHDR, NMUPDOWN,
-    TTF_IDISHWND, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_SETTIPBKCOLOR, TTM_SETTIPTEXTCOLOR, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
+    TTF_IDISHWND, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_SETMAXTIPWIDTH, TTM_SETTIPBKCOLOR, TTM_SETTIPTEXTCOLOR, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
     UDM_SETPOS32, UDM_SETRANGE32, UDN_DELTAPOS, UDS_ARROWKEYS, UDS_NOTHOUSANDS,
 };
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow};
@@ -53,14 +53,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_OVERLAPPEDWINDOW, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
-use crate::constants::{SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS};
+use crate::constants::{SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
 use crate::hint_layout::settings_page;
 use crate::win32_controls::{self as w32, Brushes, Fonts, MessageKind, Themed, scaled};
 use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
 use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, ShowMessage, WindowBackdrop, builds_on, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
-use crate::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
+use crate::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor, description_parts};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
 const ID_BASE: usize = 1000;
@@ -933,6 +933,8 @@ impl Ui {
         unsafe { windows_sys::Win32::UI::Controls::SetWindowTheme(tooltip, empty.as_ptr(), empty.as_ptr()) };
         w32::send(tooltip, TTM_SETTIPBKCOLOR, 0x0040_302b, 0);
         w32::send(tooltip, TTM_SETTIPTEXTCOLOR, 0x00ff_ffff, 0);
+        // A whole description wraps instead of running across the screen.
+        w32::send(tooltip, TTM_SETMAXTIPWIDTH, 0, scaled(SETTINGS_TOOLTIP_WIDTH_PIXELS, dpi).to::<isize>());
         controls.tooltip = tooltip;
         drop(fonts);
         *self.controls.borrow_mut() = controls;
@@ -2706,12 +2708,19 @@ impl Builder<'_> {
         } else {
             updown
         };
-        let description = self.label_window(&spec.description, LabelStyle::Muted);
+        // The first sentence under the title; the whole description when the pointer rests on it (SS_NOTIFY lets the
+        // label have the mouse, and with it the tooltip).
+        let (shown, whole) = description_parts(&spec.description);
+        let description = self.label_window(&shown, LabelStyle::Muted);
+        if let Some(whole) = whole {
+            w32::add_style(description, SS_NOTIFY);
+            self.add_tooltip(description, &whole);
+        }
         let reset_id = self.id(Action::Reset(index));
         let reset = w32::create_window("BUTTON", RESET_BUTTON_LABEL, WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON.to::<u32>(), 0, self.panel, reset_id, (0, 0, 10, 10));
         w32::set_font(reset, fonts.small);
         w32::apply_control_theme(reset, dark, Themed::Explorer);
-        self.add_tooltip(reset);
+        self.add_tooltip(reset, RESET_BUTTON_HINT);
         drop(fonts);
         ui.settings_controls.borrow_mut().push(SettingControl { spec: spec.clone(), title, control, updown, reset });
         let modified = !ui.settings().is_default(&spec.path);
@@ -2727,12 +2736,12 @@ impl Builder<'_> {
         Node::Setting(SettingNode { index, kind: spec.kind, title, control, updown, reset, description, marker: RECT { left: 0, top: 0, right: 0, bottom: 0 } })
     }
 
-    fn add_tooltip(&self, tool: HWND) {
+    fn add_tooltip(&self, tool: HWND, text: &str) {
         let tooltip = self.ui.controls.borrow().tooltip;
         if tooltip.is_null() {
             return;
         }
-        let text = wide(RESET_BUTTON_HINT);
+        let text = wide(text);
         // SAFETY: TTTOOLINFOW is plain data; the text lives through the call, which copies it.
         let mut info: TTTOOLINFOW = unsafe { std::mem::zeroed() };
         info.cbSize = (size_of::<TTTOOLINFOW>()).low::<u32>();
@@ -2981,7 +2990,7 @@ impl Builder<'_> {
         let (del_snippet, _) = self.button_cell("Удалить выбранное", Button::DeleteSnippets, 0);
         let (clear_snippets, _) = self.button_cell("Удалить все", Button::ClearSnippets, gap);
         let snippet_actions = flow_row(vec![del_snippet, clear_snippets, self.spacer()], self.px(STANDARD_GAP_PIXELS));
-        let mut snippet_rows: Vec<Node> = snippet_settings(true, true).iter().map(|spec| self.setting(spec)).collect();
+        let mut snippet_rows: Vec<Node> = snippet_settings(true, true, true).iter().map(|spec| self.setting(spec)).collect();
         snippet_rows.extend([snippets_count_node, snippets_list_node, snippet_status_node, trigger_row, replacement_node, snippet_hint, snippet_actions]);
         let snippets_section = self.section("Сокращения (расширитель текста)", snippet_rows);
         let reset_note = self.label("Вернуть все параметры по умолчанию. История и правила переключения сохранятся.", LabelStyle::Normal, 0, 0);

@@ -23,6 +23,14 @@ pub const LEFT_KEYSYM: u32 = 0xFF51;
 /// Ctrl+V, which pastes the text of an abbreviation (`X11Backend::inject_text_expansion`).
 pub const CONTROL_L_KEYSYM: u32 = 0xFFE3;
 pub const V_KEYSYM: u32 = 0x0076;
+/// Tab, grabbed while the text of an abbreviation is shown at the caret (`X11Backend::want_tab`).
+pub const TAB_KEYSYM: u32 = 0xFF09;
+pub const TAB_KEY_NAME: &str = "Tab";
+/// The modifiers of a core state (its low byte), and those a grab of Tab leaves to the key: Caps Lock (`LockMask`) and
+/// Num Lock (`Mod2Mask`), which change no Tab. A Tab with any other (Shift, Ctrl, Alt) is the window's.
+pub const X11_MODIFIER_BITS: u16 = 0xFF;
+pub const X11_LOCK_MODIFIER: u16 = 1 << 1;
+pub const X11_NUM_LOCK_MODIFIER: u16 = 1 << 4;
 pub const X11_MIN_KEYCODE: u8 = 8;
 pub const X11_MAX_KEYCODE: u8 = 255;
 /// `NoOperation`: the request the backend sends through the RECORD stream as a marker, with a number after its header.

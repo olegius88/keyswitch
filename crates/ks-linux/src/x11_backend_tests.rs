@@ -73,6 +73,10 @@ enum Call {
     TakeKeyboards,
     LetKeyboardsGo,
     Marker(u32),
+    /// Tab grabbed while the text of an abbreviation is shown, let go, and the keyboard its press took given back.
+    GrabKey(u8),
+    UngrabKey(u8),
+    EndKeyGrab,
 }
 
 #[derive(Default)]
@@ -118,6 +122,8 @@ struct FakeState {
     after_ungrab: Vec<(bool, u8)>,
     /// Whether the RECORD stream brings markers back.
     echo_markers: bool,
+    /// Whether another client grabs Tab already.
+    key_taken: bool,
 }
 
 impl FakeState {
@@ -327,6 +333,18 @@ impl X11Api for Fake {
     fn physical_keys_down(&self) -> Option<Vec<u8>> {
         self.with(|state| state.physical.clone())
     }
+    fn grab_key(&self, keycode: u8) -> bool {
+        self.with(|state| {
+            state.calls.push(Call::GrabKey(keycode));
+            !state.key_taken
+        })
+    }
+    fn ungrab_key(&self, keycode: u8) {
+        self.with(|state| state.calls.push(Call::UngrabKey(keycode)));
+    }
+    fn end_key_grab(&self) {
+        self.with(|state| state.calls.push(Call::EndKeyGrab));
+    }
 }
 
 /// The resource id base of the fake's control connection.
@@ -450,6 +468,57 @@ fn return_and_tab_carry_their_control_characters_and_a_wheel_is_only_a_turn() {
     let click = backend.shared.decode_event(&*fake, &payload(4, 1, 0, 9)).expect("a click");
     assert_eq!((click.key_name.as_str(), click.group, click.timestamp, click.characters.len()), ("Pointer", -1, 9, 2));
     assert!(backend.shared.decode_event(&*fake, &payload(6, 1, 0, 9)).is_none(), "a motion is not a key");
+}
+
+/// While the text of an abbreviation is shown, Tab is grabbed: its press comes `deferred` and gives the keyboard back at
+/// once, its release comes `deferred` too, and the engine's answer types it or drops it. A Tab with Shift or Ctrl, a Tab
+/// when nothing is shown, and one the server would not grab are the window's, as every key is on X11.
+#[test]
+fn a_tab_grabbed_while_a_text_is_shown_waits_for_the_engine() {
+    let fake = Fake::new();
+    let unopened = fake.backend();
+    unopened.want_tab(true);
+    assert!(fake.calls().is_empty(), "no server, nothing grabbed");
+    let backend = opened(&fake);
+    let tab = |state: u16| backend.shared.decode_event(&*fake, &payload(2, TAB, state, 1)).expect("tab");
+    assert!(!tab(0).deferred, "nothing shown: the window's");
+    assert_eq!(backend.complete_action(true), Ok(0), "no Tab owed");
+    backend.want_tab(true);
+    backend.want_tab(true);
+    assert_eq!(fake.calls(), [Call::GrabKey(TAB)], "grabbed once");
+    for modifiers in [1, 4, 8] {
+        assert!(!tab(modifiers).deferred, "Shift, Ctrl, Alt: not grabbed");
+    }
+    // Caps Lock, Num Lock and the group change no Tab.
+    let taken = tab(2 | 16 | 1 << 13);
+    assert!(taken.deferred && fake.calls().ends_with(&[Call::EndKeyGrab]));
+    let typed = *lock(&backend.shared.last_typed);
+    assert!(backend.shared.decode_event(&*fake, &payload(3, TAB, 0, 2)).expect("its release").deferred);
+    assert!(!backend.shared.decode_event(&*fake, &payload(3, TAB, 0, 3)).expect("a release after").deferred);
+    assert_eq!(*lock(&backend.shared.last_typed), typed, "no key typed in the window");
+    // Typed now: the grab goes first, and the Tab comes back as the backend's own.
+    assert_eq!(backend.complete_action(true), Ok(2));
+    let grabs: Vec<Call> = fake.calls().into_iter().filter(|call| matches!(call, Call::GrabKey(_) | Call::UngrabKey(_) | Call::EndKeyGrab | Call::Fake(..))).collect();
+    assert!(grabs.ends_with(&[Call::EndKeyGrab, Call::UngrabKey(TAB), Call::Fake(true, TAB), Call::Fake(false, TAB)]), "{grabs:?}");
+    assert!(backend.shared.decode_event(&*fake, &payload(2, TAB, 0, 4)).expect("its echo").synthetic);
+    // Dropped: the text went in for it.
+    backend.want_tab(true);
+    assert!(tab(0).deferred);
+    backend.want_tab(false);
+    let before = fake.calls().len();
+    assert_eq!(backend.complete_action(false), Ok(0));
+    assert_eq!(fake.calls().len(), before, "nothing typed");
+    // A key XTest refuses fails the answer.
+    backend.want_tab(true);
+    assert!(tab(0).deferred);
+    fake.with(|state| state.fail_fake = Some(state.fakes_seen));
+    assert!(backend.complete_action(true).is_err());
+    assert_eq!(expected_len(&backend), 0);
+    // A server that grabs nothing leaves Tab to the window.
+    fake.with(|state| state.key_taken = true);
+    backend.want_tab(true);
+    assert!(!tab(0).deferred);
+    backend.want_tab(false);
 }
 
 #[test]
@@ -766,6 +835,9 @@ fn an_injection_needs_an_open_backend_and_the_keys_it_types() {
         fn marker_client(&self) -> u32 { self.0.marker_client() }
         fn keys_down(&self) -> Option<Vec<u8>> { self.0.keys_down() }
         fn physical_keys_down(&self) -> Option<Vec<u8>> { self.0.physical_keys_down() }
+        fn grab_key(&self, keycode: u8) -> bool { self.0.grab_key(keycode) }
+        fn ungrab_key(&self, keycode: u8) { self.0.ungrab_key(keycode) }
+        fn end_key_grab(&self) { self.0.end_key_grab() }
     }
     let api: Arc<dyn X11Api> = Arc::new(NoBackspace(Fake::new()));
     let broken = X11Backend::new(Box::new(move || Ok(api.clone())), None);

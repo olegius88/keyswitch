@@ -210,6 +210,10 @@ pub trait InputBackend: Send + Sync {
     fn release_input(&self) -> Result<i32, BackendError>;
     /// Delivers a withheld Enter/Tab, or forgets it; says how many key events it sent.
     fn complete_action(&self, deliver: bool) -> Result<i32, BackendError>;
+    /// Whether a Tab is wanted back from the window: true while an abbreviation's text is shown at the caret, whose Tab
+    /// takes it. A backend that keeps keys back by the key filter needs nothing more; one that only watches the keys
+    /// (X11) takes the Tab from the window for that while, and marks it `deferred`.
+    fn want_tab(&self, _wanted: bool) {}
     fn stop(&self);
     fn close(&self);
     fn current_group(&self) -> Result<i32, BackendError>;

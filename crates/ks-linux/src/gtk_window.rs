@@ -29,6 +29,7 @@ use ks_ui::windows_ui_model::{
     BOTH_SHIFTS_TOGGLE_TITLE, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE,
     REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, snippet_template_hint, both_shifts_toggle_subtitle, double_tap_converts_description,
     hotkey_problem_text, settings_window_title, snippet_count_text, snippet_preview, snippet_settings, sound_file_label, SnippetEditor,
+    description_parts,
 };
 use ks_context::typo_correction::{
     CORRECT_TYPOS_ENGLISH_DESCRIPTION, CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_TITLE, correct_typos_description,
@@ -242,6 +243,16 @@ fn image(name: &str) -> gtk::Image {
 
 fn action_row(title: &str, subtitle: &str) -> adw::ActionRow {
     adw::ActionRow::builder().title(title).subtitle(subtitle).build()
+}
+
+/// A setting's row says the first sentence of its description under the title; the whole of it is the row's tooltip
+/// (`description_parts`). Returns what the row says.
+fn quiet(row: &impl IsA<adw::ActionRow>, description: &str) -> String {
+    let (shown, whole) = description_parts(description);
+    let row = row.upcast_ref::<adw::ActionRow>();
+    row.set_subtitle(&shown);
+    row.set_tooltip_text(whole.as_deref());
+    shown
 }
 
 fn group(title: &str) -> adw::PreferencesGroup {
@@ -1289,7 +1300,8 @@ impl Builder<'_> {
     }
 
     fn switch_row(&self, path: &str, title: &str, subtitle: &str) -> adw::SwitchRow {
-        let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).build();
+        let row = adw::SwitchRow::builder().title(title).build();
+        quiet(&row, subtitle);
         row.set_active(setting_flag(&self.services.settings, path, false));
         let settings = self.settings();
         let key = path.to_owned();
@@ -1302,7 +1314,7 @@ impl Builder<'_> {
     fn spin_row(&self, path: &str, title: &str, subtitle: &str, range: (f64, f64, f64), digits: u32, default: f64) -> adw::SpinRow {
         let row = adw::SpinRow::with_range(range.0, range.1, range.2);
         row.set_title(title);
-        row.set_subtitle(subtitle);
+        quiet(&row, subtitle);
         row.set_digits(digits);
         row.set_value(setting_number(&self.services.settings, path, default));
         let settings = self.settings();
@@ -1321,7 +1333,8 @@ impl Builder<'_> {
     }
 
     fn combo_row(&self, path: &str, title: &str, subtitle: &str, labels: &[&str], keys: Vec<String>, selected: u32, track: bool) -> adw::ComboRow {
-        let row = adw::ComboRow::builder().title(title).subtitle(subtitle).model(&gtk::StringList::new(labels)).build();
+        let row = adw::ComboRow::builder().title(title).model(&gtk::StringList::new(labels)).build();
+        quiet(&row, subtitle);
         row.set_selected(selected);
         let settings = self.settings();
         let key = path.to_owned();
@@ -1371,22 +1384,24 @@ impl Builder<'_> {
         let names: Vec<&str> = choices.iter().map(|(key, _)| *key).collect();
         let labels: Vec<&str> = choices.iter().map(|(_, label)| *label).collect();
         let current = setting_text(&self.services.settings, path, DEFAULT_LAYOUT_SWITCH_KEY);
-        let row = adw::ComboRow::builder().title(title).subtitle(subtitle).model(&gtk::StringList::new(&labels)).build();
+        let row = adw::ComboRow::builder().title(title).model(&gtk::StringList::new(&labels)).build();
+        let subtitle = quiet(&row, subtitle);
         row.set_selected(index_of(&names, &current, 0));
         let (settings, key) = (self.settings(), path.to_owned());
         let keys: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
-        let said = SaidRow { row: row.upcast_ref::<adw::ActionRow>().downgrade(), subtitle: subtitle.to_owned() };
+        let said = SaidRow { row: row.upcast_ref::<adw::ActionRow>().downgrade(), subtitle };
         row.connect_selected_notify(move |row| choose_single_key(&settings, &key, &keys, row, &said));
         self.register(path, Control::Combo(row.clone()));
         row
     }
 
     fn hotkey_row(&self, path: &str, title: &str, subtitle: &str) -> adw::ActionRow {
-        let row = action_row(title, subtitle);
+        let row = action_row(title, "");
+        let subtitle = quiet(&row, subtitle);
         let entry = gtk::Entry::builder().text(setting_text(&self.services.settings, path, "").as_str()).width_chars(HOTKEY_ENTRY_WIDTH_CHARACTERS).valign(gtk::Align::Center).build();
         let (settings, key) = (self.settings(), path.to_owned());
         // The row says under its title what is wrong with a hotkey that was not stored, and its own words again once one is.
-        let said = Rc::new(SaidRow { row: row.downgrade(), subtitle: subtitle.to_owned() });
+        let said = Rc::new(SaidRow { row: row.downgrade(), subtitle });
         entry.connect_activate({
             let (settings, key, said) = (settings.clone(), key.clone(), said.clone());
             move |entry| save_hotkey(&settings, &key, entry, &said)
@@ -1601,7 +1616,7 @@ impl Builder<'_> {
         let snippets_group = group_with("Сокращения (расширитель текста)", "Короткое слово раскрывается в заданный текст.");
         // Which keys end an abbreviation: on X11 the hook only watches, and an Enter or a Tab reaches the window first.
         let wayland = self.wayland;
-        for spec in snippet_settings(wayland, !wayland) {
+        for spec in snippet_settings(wayland, !wayland, !wayland) {
             snippets_group.add(&self.switch_row(&spec.path, &spec.title, &spec.description));
         }
         let snippets_status = action_row("Сокращения пользователя", &snippet_count_text(self.services.engine.snippets.count()));

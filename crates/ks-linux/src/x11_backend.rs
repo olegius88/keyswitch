@@ -38,7 +38,7 @@ use crate::constants::{
     CLIPBOARD_ANSWER_TIMEOUT_SECONDS, CONTROL_L_KEYSYM, DESKTOP_ENGINE_SETTLE_MS, DESKTOP_GROUP_POLL_MS, DESKTOP_GROUP_WAIT_MS,
     DESKTOP_SWITCH_SETTLE_MS, GNOME_DESKTOP_NAME, GNOME_FLASHBACK_DESKTOP_NAME, GNOME_LAYOUTS_PER_KEYMAP, HOLD_RELEASE_ROUNDS,
     HOLD_SETTLE_POLL_MS, HOLD_SETTLE_WATCH_MS, HOLD_WATCHDOG_IDLE_MS, HOLD_WATCHDOG_RETRY_MS, HOLD_WATCHDOG_STUCK_MS,
-    INJECTION_SECONDS_PER_EVENT, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
+    INJECTION_SECONDS_PER_EVENT, TAB_KEYSYM, TAB_KEY_NAME, X11_LOCK_MODIFIER, X11_MODIFIER_BITS, X11_NUM_LOCK_MODIFIER, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
     KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
     MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES,
     TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
@@ -183,6 +183,15 @@ pub trait X11Api: Send + Sync {
     /// The keys the physical keyboards have down (`XQueryDeviceState` of each slave keyboard but an XTest one), grabbed or
     /// not; None when the server does not answer.
     fn physical_keys_down(&self) -> Option<Vec<u8>>;
+    /// `XGrabKey` of `keycode` on the root window, with no modifier but Caps Lock and Num Lock, on a connection of its own:
+    /// a press of it comes to this client and not to the window, and RECORD still tells of it. False when the server
+    /// refuses (another client grabs that key).
+    fn grab_key(&self, keycode: u8) -> bool;
+    /// `XUngrabKey` of `keycode` and `XUngrabKeyboard`, and a round trip: the key goes to the window again.
+    fn ungrab_key(&self, keycode: u8);
+    /// `XUngrabKeyboard` on that connection: the whole keyboard a press of the grabbed key took goes to the window again
+    /// at once, not when the key comes up; the keys after it reach the window, and the key's own release does too.
+    fn end_key_grab(&self);
 }
 
 /// A desktop that keeps the layout group itself: Cinnamon puts back at once any group another client locks, so the program
@@ -388,6 +397,12 @@ struct Shared {
     user_input: AtomicU64,
     markers: Mutex<Markers>,
     marker_seen: Condvar,
+    /// Tab is grabbed (`want_tab`): the text of an abbreviation is shown at the caret, and Tab puts it in.
+    tab_grabbed: AtomicBool,
+    /// A Tab taken from the window waits for the engine's answer (`complete_action`), and its release comes marked
+    /// `deferred` too.
+    tab_owed: AtomicBool,
+    tab_up_owed: AtomicBool,
 }
 
 /// Observe all core keyboard events and inject deterministic corrections.
@@ -433,6 +448,9 @@ impl X11Backend {
                 user_input: AtomicU64::new(0),
                 markers: Mutex::new(Markers::default()),
                 marker_seen: Condvar::new(),
+                tab_grabbed: AtomicBool::new(false),
+                tab_owed: AtomicBool::new(false),
+                tab_up_owed: AtomicBool::new(false),
             }),
         }
     }
@@ -700,10 +718,12 @@ impl Shared {
             "\t".clone_into(&mut character);
         }
         let synthetic = self.consume_expected(pressed, keycode);
-        if pressed && !synthetic && !MODIFIER_KEYS.contains(&key_name.as_str()) {
+        // A Tab the grab took never reached the window: no key typed there, and the engine answers for it.
+        let deferred = !synthetic && key_name == TAB_KEY_NAME && self.tab_taken(api, pressed, state);
+        if pressed && !synthetic && !deferred && !MODIFIER_KEYS.contains(&key_name.as_str()) {
             *lock(&self.last_typed) = Some(time);
         }
-        if pressed && !synthetic && Self::edits(&character, &key_name) {
+        if pressed && !synthetic && !deferred && Self::edits(&character, &key_name) {
             self.user_input.fetch_add(1, Ordering::SeqCst);
         }
         // The window that has the keyboard as this key is read. The server gave the key to its window before it told of
@@ -722,8 +742,63 @@ impl Shared {
             timestamp,
             synthetic,
             window,
+            deferred,
             ..KeyEvent::default()
         })
+    }
+
+    /// Whether this Tab is one the grab took from the window (`want_tab`): pressed with no modifier but Caps Lock and Num
+    /// Lock while Tab is grabbed, or the release of such a press. The grab of the keyboard its press started ends at
+    /// once: the keys typed after it go to the window, not to KeySwitch.
+    fn tab_taken(&self, api: &dyn X11Api, pressed: bool, state: u16) -> bool {
+        if !pressed {
+            return self.tab_up_owed.swap(false, Ordering::SeqCst);
+        }
+        let modifiers = state & X11_MODIFIER_BITS & !(X11_LOCK_MODIFIER | X11_NUM_LOCK_MODIFIER);
+        if modifiers != 0 || !self.tab_grabbed.load(Ordering::SeqCst) {
+            return false;
+        }
+        api.end_key_grab();
+        self.tab_owed.store(true, Ordering::SeqCst);
+        self.tab_up_owed.store(true, Ordering::SeqCst);
+        true
+    }
+
+    /// `want_tab`: Tab grabbed while the text of an abbreviation is shown, let go once it is not.
+    fn want_tab(&self, wanted: bool) {
+        if wanted == self.tab_grabbed.load(Ordering::SeqCst) {
+            return;
+        }
+        let Some(api) = self.api() else { return };
+        let keycode = api.keycode_for_keysym(TAB_KEYSYM);
+        if wanted {
+            // A server that refuses leaves Tab to the window: the text is shown, and a space or a sign still puts it in.
+            self.tab_grabbed.store(keycode != 0 && api.grab_key(keycode), Ordering::SeqCst);
+        } else {
+            api.ungrab_key(keycode);
+            self.tab_grabbed.store(false, Ordering::SeqCst);
+        }
+    }
+
+    /// `complete_action`: a Tab the grab took goes to the window now (`deliver`), or is dropped; its own keys come back
+    /// through RECORD as the backend's.
+    fn complete_tab(&self, deliver: bool) -> Result<i32, X11Error> {
+        if !self.tab_owed.swap(false, Ordering::SeqCst) || !deliver {
+            return Ok(0);
+        }
+        let Some(api) = self.api() else { return Ok(0) };
+        // The grab goes first, or the Tab typed would come back to KeySwitch.
+        self.want_tab(false);
+        let _guard = lock(&self.inject_lock);
+        let keycode = api.keycode_for_keysym(TAB_KEYSYM);
+        let events = [(true, keycode), (false, keycode)];
+        self.expect(&[&events]);
+        if let Err(error) = self.fake(api.as_ref(), &events) {
+            self.forget_expected();
+            return Err(error);
+        }
+        api.flush();
+        Ok(2)
     }
 
     /// Whether a key can change the text of the field or where its caret is: a character (a space, Return and Tab among
@@ -1888,9 +1963,16 @@ impl InputBackend for X11Backend {
         self.shared.release_hold()
     }
 
-    /// `XRecord` cannot defer actions; there is nothing to deliver here.
-    fn complete_action(&self, _deliver: bool) -> Result<i32, BackendError> {
-        Ok(0)
+    /// `XRecord` cannot defer actions, but for a Tab grabbed while the text of an abbreviation is shown (`want_tab`): that
+    /// one is typed now, or dropped.
+    fn complete_action(&self, deliver: bool) -> Result<i32, BackendError> {
+        self.shared.complete_tab(deliver)
+    }
+
+    /// Tab is grabbed from the windows while the text of an abbreviation is shown at the caret; its press comes marked
+    /// `deferred`, and `complete_action` types it or drops it.
+    fn want_tab(&self, wanted: bool) {
+        self.shared.want_tab(wanted);
     }
 
     fn stop(&self) {

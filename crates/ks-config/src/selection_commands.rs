@@ -13,7 +13,7 @@
 use ks_cast::To as _;
 use crate::constants::{
     BASIC_MULTILINGUAL_PLANE_MAX_CODEPOINT, HOTKEY_SELECTION_CASE, HOTKEY_SELECTION_LAYOUT,
-    HOTKEY_SELECTION_TRANSLITERATE, SELECTION_COMMAND_MAX_CHARACTERS,
+    HOTKEY_SELECTION_SNIPPET, HOTKEY_SELECTION_TRANSLITERATE, SELECTION_COMMAND_MAX_CHARACTERS,
 };
 use crate::selection_text::{convert_layout, cycle_case, transliterate};
 use ks_text::russian_text::{quantity, CHARACTERS};
@@ -62,6 +62,8 @@ pub enum SelectionCommand {
     Layout,
     Case,
     Transliterate,
+    /// The selection becomes an abbreviation (`snippets::chosen_trigger` names it); the text stays as it is.
+    Snippet,
 }
 
 impl SelectionCommand {
@@ -72,6 +74,7 @@ impl SelectionCommand {
             SelectionCommand::Layout => "layout",
             SelectionCommand::Case => "case",
             SelectionCommand::Transliterate => "transliterate",
+            SelectionCommand::Snippet => "snippet",
         }
     }
 
@@ -82,15 +85,17 @@ impl SelectionCommand {
             SelectionCommand::Layout => "Раскладка выделения изменена",
             SelectionCommand::Case => "Регистр выделения изменён",
             SelectionCommand::Transliterate => "Выделение транслитерировано",
+            SelectionCommand::Snippet => "Сокращение добавлено",
         }
     }
 }
 
 /// COMMANDS: the command of each selection hotkey, by its name under `hotkeys`.
-pub const COMMANDS: [(&str, SelectionCommand); 3] = [
+pub const COMMANDS: [(&str, SelectionCommand); 4] = [
     (HOTKEY_SELECTION_LAYOUT, SelectionCommand::Layout),
     (HOTKEY_SELECTION_CASE, SelectionCommand::Case),
     (HOTKEY_SELECTION_TRANSLITERATE, SelectionCommand::Transliterate),
+    (HOTKEY_SELECTION_SNIPPET, SelectionCommand::Snippet),
 ];
 
 /// `COMMANDS.get(name)`.
@@ -147,6 +152,8 @@ pub fn plan_selection(
     layout_names: &[String],
 ) -> Result<SelectionPlan, SelectionRefused> {
     match command {
+        // Nothing is typed over the selection: it is kept as an abbreviation's text instead.
+        SelectionCommand::Snippet => Ok(SelectionPlan { replacement: text.to_owned(), source_group: None, target_group: None }),
         SelectionCommand::Case => Ok(SelectionPlan { replacement: cycle_case(text), source_group: None, target_group: None }),
         SelectionCommand::Transliterate => {
             // Only a selection of soft signs comes out empty (ICAO leaves Ь out); typing nothing would replace nothing.
@@ -335,6 +342,9 @@ mod tests {
         assert!(plan.changes("ghbdtn"));
         let plan = plan_selection(SelectionCommand::Case, "привет", 0, &names()).unwrap();
         assert_eq!((plan.replacement.as_str(), plan.source_group), ("ПРИВЕТ", None));
+        let plan = plan_selection(SelectionCommand::Snippet, "a\nb", 0, &names()).unwrap();
+        assert!(!plan.changes("a\nb"), "the text an abbreviation is made of stays as it is");
+        assert_eq!(SelectionCommand::Snippet.title(), "Сокращение добавлено");
         assert_eq!(plan_selection(SelectionCommand::Transliterate, "ьь", 0, &names()).unwrap_err().reason, RefusalReason::EmptyResult);
         assert_eq!(plan_selection(SelectionCommand::Layout, "ghbdtn", 0, &["us".to_string()]).unwrap_err().reason, RefusalReason::NoLayout);
         // Out of range current group: the tie goes to the US layout.

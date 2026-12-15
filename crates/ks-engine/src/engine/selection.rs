@@ -3,7 +3,10 @@
 use super::logging::technical_event;
 use super::{Value, pystr, EngineCore, MANUAL_RELEASE_TIMEOUT_SECONDS, sorted_keycodes, Update, ms};
 use ks_backend::{RefusalReason, SelectedText, SelectionError, SelectionRefused};
+use super::snippet::AddedSnippet;
+use crate::constants::{SNIPPET_UNNAMED, SNIPPET_UNREAD};
 use ks_config::selection_commands::{checked_selection, command_of_hotkey, plan_selection, refusal_message, PendingSelection, SelectionCommand, SelectionPlan};
+use ks_config::snippets::{chosen_trigger, proposed_triggers, selected_snippet_text};
 use serde_json::{json, Map};
 
 fn lengths(selected: Option<&SelectedText>, plan: &SelectionPlan) -> Map<String, Value> {
@@ -106,6 +109,32 @@ impl EngineCore {
         self.selection_command(command, false);
     }
 
+    /// `hotkeys.selection_snippet`: the selected text, read as the other commands read it, becomes an abbreviation named
+    /// by its first letters (`chosen_trigger`); the windows say so at the caret with the other names it may have
+    /// (`AddedSnippet`). The text is left as it is, line breaks and all: nothing is typed over it. The message that says
+    /// why it was not added, or None when it was.
+    fn add_selected_snippet(&self, selected: &str) -> Option<String> {
+        let text = selected_snippet_text(selected);
+        if text.is_empty() {
+            return Some(refusal_message(RefusalReason::NoSelection));
+        }
+        let names = proposed_triggers(&text);
+        let store = self.snippets.clone();
+        let saved = chosen_trigger(&names, |name| store.has(name), |name| self.models.iter().any(|model| model.is_known(name)))
+            .ok_or_else(|| SNIPPET_UNNAMED.to_owned())
+            .and_then(|name| store.save(None, &name, &text).map_err(|error| error.to_string()));
+        match saved {
+            Ok(snippet) => {
+                let added = AddedSnippet::new(&snippet, names, store);
+                for callback in self.shared.snippet_added_callbacks() {
+                    callback(&added);
+                }
+                None
+            }
+            Err(message) => Some(message),
+        }
+    }
+
     /// A double tap of the layout switch key with no word to convert: the selection is converted as the selection hotkey of
     /// the layout converts it. With nothing selected, or where the selection cannot be read, it does what the conversion
     /// hotkey does with nothing to convert.
@@ -145,6 +174,10 @@ impl EngineCore {
         let mut outcome: Result<(), SelectionError> = (|| {
             hold.map_err(SelectionError::Failed)?;
             selected = Some(backend.read_selection(&application, focus.map_or(0, |focus| focus.window))?);
+            if command == SelectionCommand::Snippet {
+                // Kept as it is: nothing to plan or to type.
+                return Ok(());
+            }
             let text = checked_selection(&selected.as_ref().expect("just read").text)?.to_owned();
             let group = backend.current_group().map_err(SelectionError::Failed)?;
             plan = plan_selection(command, &text, i64::from(group), &self.layout_names())?;
@@ -185,12 +218,14 @@ impl EngineCore {
                 fields.insert("application".into(), json!(application));
                 self.log_selection(command, "failed", started, fields);
                 self.shared.update(Update { last_error: Some(error.to_string()), ..Update::default() });
-                self.report_selection_outcome("Ошибка замены выделения · проверьте текст в приложении".to_owned());
+                let message = if command == SelectionCommand::Snippet { SNIPPET_UNREAD } else { "Ошибка замены выделения · проверьте текст в приложении" };
+                self.report_selection_outcome(message.to_owned());
                 return true;
             }
             Ok(()) => {}
         }
-        let changed = selected.as_ref().is_some_and(|selected| plan.changes(&selected.text));
+        let refused = (command == SelectionCommand::Snippet).then(|| self.add_selected_snippet(selected.as_ref().map_or("", |selected| &selected.text)));
+        let changed = refused.is_none() && selected.as_ref().is_some_and(|selected| plan.changes(&selected.text));
         if changed {
             // The text around the caret is no longer what the engine saw typed.
             self.clear_word(None, "selection_replaced");
@@ -208,7 +243,18 @@ impl EngineCore {
         let mut fields = lengths(selected.as_ref(), &plan);
         fields.insert("application".into(), json!(application));
         fields.insert("reselected".into(), json!(reselected));
-        self.log_selection(command, if changed { "applied" } else { "unchanged" }, started, fields);
+        let outcome = match &refused {
+            Some(Some(_)) => "refused",
+            Some(None) => "applied",
+            None if changed => "applied",
+            None => "unchanged",
+        };
+        self.log_selection(command, outcome, started, fields);
+        if let Some(Some(message)) = refused {
+            self.report_selection_outcome(message);
+            return true;
+        }
+        let changed = changed || refused.is_some();
         self.shared.update(Update {
             last_action: Some(if changed { command.title().to_owned() } else { "Выделение не изменилось".to_owned() }),
             last_error: Some(String::new()),

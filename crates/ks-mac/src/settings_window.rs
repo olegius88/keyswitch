@@ -13,7 +13,7 @@ use ks_engine::LearningPrompt;
 use ks_engine::engine::{Hotkey, single_key_conflict};
 use ks_engine::rule_editor::{RuleDraft, build_rule, draft_from_prompt, layout_hint, prompt_word_line};
 use ks_ui::hints::{HintView, Place};
-use ks_ui::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
+use ks_ui::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor, description_parts};
 use ks_updates::UpdateSnapshot;
 use objc2::encode::{Encode, Encoding, RefEncode};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
@@ -245,9 +245,17 @@ fn add(parent: Id, child: Id) {
 
 /// A wrapping label placed at `y`; says how tall it came out.
 fn label(parent: Id, text: &str, y: f64, small: bool) -> f64 {
+    label_with_tip(parent, text, None, y, small)
+}
+
+/// A label that shows `tip` when the pointer rests on it.
+fn label_with_tip(parent: Id, text: &str, tip: Option<&str>, y: f64, small: bool) -> f64 {
     // SAFETY: messages on the main thread; the label stays alive as a subview of its parent.
     unsafe {
         let field: Id = msg_send![class!(NSTextField), wrappingLabelWithString: string(text)];
+        if let Some(tip) = tip {
+            let _: () = msg_send![field, setToolTip: string(tip)];
+        }
         if small {
             let font: Id = msg_send![class!(NSFont), systemFontOfSize: 11.0_f64];
             let _: () = msg_send![field, setFont: font];
@@ -413,7 +421,9 @@ impl Ui {
         self.controls.push(control);
         self.specs.push(spec.clone());
         if !spec.description.is_empty() {
-            y += label(page, &spec.description, y, true);
+            // The first sentence under the control; the whole description when the pointer rests on it.
+            let (shown, whole) = description_parts(&spec.description);
+            y += label_with_tip(page, &shown, whole.as_deref(), y, true);
         }
         y + 10.0
     }
@@ -1043,7 +1053,7 @@ fn build_page(ui: &mut Ui, identifier: &str, page: Id) -> f64 {
             button(page, target, "Удалить все", ACTION_CLEAR_RULES, MARGIN + 150.0, y, 140.0);
             y += 40.0;
             y = ui.add_specs(page, &rule_settings(), y);
-            y = ui.add_specs(page, &snippet_settings(true, true), y);
+            y = ui.add_specs(page, &snippet_settings(true, true, true), y);
             y += label(page, "Сокращения (расширитель текста)", y, false) + 4.0;
             ui.snippets = text_area(page, y, 100.0, false);
             y += 110.0;

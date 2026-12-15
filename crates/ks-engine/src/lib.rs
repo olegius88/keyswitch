@@ -15,6 +15,6 @@ pub mod rule_editor;
 pub mod unicode_category;
 
 pub use engine::{
-    CorrectionPlan, EngineCore, EngineError, EngineParts, EngineSnapshot, Hotkey, KeySwitchEngine, LearningPrompt, RememberedWord, Shared,
-    Stroke,
+    AddedSnippet, CorrectionPlan, EngineCore, EngineError, EngineParts, EngineSnapshot, Hotkey, KeySwitchEngine, LearningPrompt, RememberedWord, Shared,
+    SnippetGhost, Stroke,
 };

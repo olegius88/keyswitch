@@ -41,6 +41,7 @@ pub(crate) const BACKSPACE_KEYSYM: u32 = 0xff08;
 pub(crate) const SHIFT_L_KEYSYM: u32 = 0xffe1;
 pub(crate) const SHIFT_R_KEYSYM: u32 = 0xffe2;
 pub(crate) const ESCAPE_KEYSYM: u32 = 0xff1b;
+pub(crate) const TAB_KEYSYM: u32 = 0xff09;
 const LEFT_BUTTON: u8 = 1;
 /// The window manager the keyboard is tried against, and how long it takes to start.
 pub(crate) const WINDOW_MANAGER: &str = "xfwm4";

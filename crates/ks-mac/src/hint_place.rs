@@ -6,10 +6,12 @@
 //! read from the tree is turned into `AppKit`'s by [`appkit_frame`] when it is drawn, on the main thread, the only one
 //! that may ask `AppKit` how tall the primary display is.
 
+use ks_cast::To as _;
 use ks_ui::hints::{Click, SettingsPage};
 
 use crate::constants::{
-    HINT_BUTTON_HEIGHT_POINTS, HINT_BUTTON_ROW_GAP_POINTS, HINT_CARD_PADDING_POINTS, HINT_CLICK_NEVER, HINT_CLICK_OK, HINT_CLICK_TEXT, HINT_CLICKS_PER_SLOT,
+    HINT_BUTTON_HEIGHT_POINTS, HINT_BUTTON_ROW_GAP_POINTS, HINT_CARD_PADDING_POINTS, HINT_CHOICES_MAX, HINT_CLICK_FIRST_CHOICE, HINT_CLICK_NEVER, HINT_CLICK_OK,
+    HINT_CLICK_TEXT, HINT_CLICKS_PER_SLOT,
     HINT_FIRST_PAGE_SLOT, HINT_PANEL_GAP_POINTS, HINT_SCREEN_MARGIN_POINTS,
 };
 use crate::macos_context::{AccessibilityAPI, SECURE_TEXT_FIELD_SUBROLE, SELECTED_RANGE_ATTRIBUTE, SUBROLE_ATTRIBUTE};
@@ -152,10 +154,11 @@ pub struct CardLayout {
     pub buttons_y: f64,
 }
 
+/// A card with no `buttons` (the text of an abbreviation begun) has no row for them.
 #[must_use]
-pub fn card_layout(text_height: f64) -> CardLayout {
+pub fn card_layout(text_height: f64, buttons: bool) -> CardLayout {
     let buttons_y = HINT_CARD_PADDING_POINTS;
-    let text_y = buttons_y + HINT_BUTTON_HEIGHT_POINTS + HINT_BUTTON_ROW_GAP_POINTS;
+    let text_y = if buttons { buttons_y + HINT_BUTTON_HEIGHT_POINTS + HINT_BUTTON_ROW_GAP_POINTS } else { buttons_y };
     CardLayout { height: text_y + text_height + HINT_CARD_PADDING_POINTS, text_y, buttons_y }
 }
 
@@ -172,6 +175,7 @@ pub fn tag_of(slot: isize, click: Click) -> isize {
         Click::Ok | Click::Closed => HINT_CLICK_OK,
         Click::Never => HINT_CLICK_NEVER,
         Click::Text => HINT_CLICK_TEXT,
+        Click::Choice(place) => HINT_CLICK_FIRST_CHOICE + place.to::<isize>().min(HINT_CHOICES_MAX - 1),
     };
     slot * HINT_CLICKS_PER_SLOT + code
 }
@@ -182,7 +186,8 @@ pub fn click_of(tag: isize) -> (isize, Click) {
     let click = match tag.rem_euclid(HINT_CLICKS_PER_SLOT) {
         HINT_CLICK_NEVER => Click::Never,
         HINT_CLICK_TEXT => Click::Text,
-        _ => Click::Ok,
+        HINT_CLICK_OK => Click::Ok,
+        choice => Click::Choice((choice - HINT_CLICK_FIRST_CHOICE).to::<usize>()),
     };
     (tag.div_euclid(HINT_CLICKS_PER_SLOT), click)
 }
@@ -377,7 +382,8 @@ mod tests {
 
     #[test]
     fn a_card_is_the_text_over_its_buttons_inside_the_padding() {
-        let layout = card_layout(40.0);
+        assert!(same(card_layout(40.0, false).text_y, HINT_CARD_PADDING_POINTS));
+        let layout = card_layout(40.0, true);
         assert!(same(layout.buttons_y, HINT_CARD_PADDING_POINTS));
         assert!(same(layout.text_y, HINT_CARD_PADDING_POINTS + HINT_BUTTON_HEIGHT_POINTS + HINT_BUTTON_ROW_GAP_POINTS));
         assert!(same(layout.height, layout.text_y + 40.0 + HINT_CARD_PADDING_POINTS));
@@ -386,13 +392,14 @@ mod tests {
     #[test]
     fn a_tag_says_its_card_and_its_button() {
         for slot in [PANEL_SLOT, page_slot(0), page_slot(5)] {
-            for click in [Click::Ok, Click::Never, Click::Text] {
+            for click in [Click::Ok, Click::Never, Click::Text, Click::Choice(0), Click::Choice(7)] {
                 assert_eq!(click_of(tag_of(slot, click)), (slot, click));
             }
         }
         assert_eq!(tag_of(PANEL_SLOT, Click::Closed), tag_of(PANEL_SLOT, Click::Ok));
         assert_eq!(click_of(tag_of(page_slot(5), Click::Never)).0, 6);
-        assert_eq!(click_of(-1), (-1, Click::Text));
+        assert_eq!(click_of(-1), (-1, Click::Choice(7)));
+        assert_eq!(tag_of(PANEL_SLOT, Click::Choice(20)), tag_of(PANEL_SLOT, Click::Choice(7)));
     }
 
     #[test]
