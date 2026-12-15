@@ -88,6 +88,10 @@ pub const PREFIX_MIN_CHARACTERS: usize = 4;
 pub const BASIC_MULTILINGUAL_PLANE_MAX_CODEPOINT: u32 = 65535;
 pub const ACTION_TIMEOUT_SECONDS: f64 = 2.0;
 pub const CONTEXT_WAIT_SETTLE_MIN_SECONDS: f64 = 1.5;
+/// How many pauses read the field again for a word whose field, read at its space, showed another text
+/// (`engine/unread.rs`). The word still waits for the next word's read after them; a word converted long after it was
+/// typed would change under the eyes of a person who has gone on reading.
+pub const UNREAD_WORD_PAUSES: usize = 3;
 pub const DOUBLE_CONVERT_PRESS_WINDOW_SECONDS: f64 = 0.5;
 pub const ENGINE_LOOP_MAX_WAKE_SECONDS: f64 = 0.5;
 pub const ENGINE_LOOP_MIN_WAKE_SECONDS: f64 = 0.01;

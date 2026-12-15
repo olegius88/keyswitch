@@ -106,7 +106,11 @@ impl EngineCore {
             self.shared.set_sensitive_context_window(None);
             self.convert_press_at = 0.0;
             self.snippet_reset(false);
+            // A click changes no text. A word no read has shown yet is still looked for by the read of the next word, and
+            // only right before it (`settle_unread`): a field read wrong is often one clicked again before typing on.
+            let unread = self.context_waiting.take_if(|waiting| waiting.unread.is_some());
             self.clear_word(None, "pointer_activity");
+            self.context_waiting = unread;
             self.untracked_token = false;
             // A click often lands in an empty field, which is exactly where the first
             // word must still be corrected, so it is not treated as a caret move.

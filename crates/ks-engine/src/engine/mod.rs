@@ -25,6 +25,7 @@ mod shared;
 mod snippet;
 mod state;
 mod types;
+mod unread;
 mod word_parts;
 
 pub use decide::WordOptions;

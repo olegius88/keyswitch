@@ -58,7 +58,10 @@ impl EngineCore {
             }
             return Ok(());
         }
-        if !waiting.settles_on_pause {
+        if waiting.unread == Some(0) {
+            return Ok(());
+        }
+        if !waiting.settles_on_pause && waiting.unread.is_none() {
             self.hold_context_wait_past_pause("suggestion_not_settled");
             return Ok(());
         }
@@ -67,6 +70,9 @@ impl EngineCore {
             self.log_context_wait("context_wait_cancelled", Some(&waiting), "preconditions_changed", &[]);
             self.context_waiting = None;
             return Ok(());
+        }
+        if let Some(pauses) = waiting.unread {
+            return self.settle_unread_after_pause(now, waiting, pauses);
         }
         let mode = self.text_setting("detection.context_policy", "assist");
         let result = self.context_policy.decide(&waiting.decision, &waiting.plan.replacement, waiting.plan.target_group, &self.detector, "pause", &mode, &PolicyOptions {
@@ -128,6 +134,9 @@ impl EngineCore {
             return Ok(());
         }
         let trigger = Self::trigger_for_boundary(event);
+        if waiting.unread.is_some() {
+            return self.settle_unread_at_action(&waiting, trigger);
+        }
         let mode = self.text_setting("detection.context_policy", "assist");
         let result = self.context_policy.decide(&waiting.decision, &waiting.plan.replacement, waiting.plan.target_group, &self.detector, trigger.as_str(), &mode, &PolicyOptions {
             field_override: Some(waiting.field.clone()),
@@ -391,6 +400,7 @@ impl EngineCore {
         let provisional = self.provisional.take();
         let pending_sign = self.pending_boundary_sign.take();
         let mut kept = std::mem::take(&mut self.kept);
+        let waiting = self.settle_unread(waiting, &mut kept, &text_for_group(&typed, source_group))?;
         let mut joint: Option<(PlanRef, DetectionDecision)> = None;
         if !trailing.is_empty() || head != 0 || !signs.is_empty() {
             self.log_context_wait(

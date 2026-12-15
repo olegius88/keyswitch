@@ -75,6 +75,7 @@ impl EngineCore {
                 converted: fallback,
                 asked_at_pause: false,
                 after_caret_move: false,
+                unread: None,
             });
             // The pause that settles this wait (settle_context_wait_after_pause) is
             // counted from its boundary. The commit has just cleared the word timer,
@@ -116,6 +117,7 @@ impl EngineCore {
             converted: false,
             asked_at_pause: false,
             after_caret_move: true,
+            unread: None,
         });
         self.last_word_input_at = Some(self.monotonic());
         self.log_context_wait("context_wait_started", self.context_waiting.as_ref(), "caret_moved", &[]);
@@ -263,6 +265,10 @@ impl EngineCore {
     /// the `kept_next_word` question it has weights and frames of its own for, and a conversion
     /// it is sure of replaces that word alone: the next word is typed again in its own layout,
     /// and the layout stays there.
+    ///
+    /// A word its own question converts, asked only now because no read had shown it at its space (`settle_unread`),
+    /// would stand converted already, and is asked what such a word is when the next one goes the other way
+    /// (`stays_converted`), whatever its length.
     pub fn decide_with_kept_neighbour(
         &mut self, waiting: &WaitingContextWord, strokes: &[Stroke], boundary: &Stroke, decision: &DetectionDecision, application: &str,
     ) -> EngineResult<Option<PlanRef>> {
@@ -280,9 +286,10 @@ impl EngineCore {
         // stood before a word sent with Enter: `nats b redis` and Enter sent `b` where `и` was meant, as `в` of
         // `docker-compose d pm2`.
         let held_action = boundary.deferred && is_action_boundary_key(&boundary.key_name);
+        let converts_alone = waiting.decision.should_convert && !waiting.converted;
         if !new_features
             || !(held_action || (boundary.character == " " && !boundary.deferred))
-            || !(0 < length && length <= KEPT_CONTEXT_WORD_MAX_CHARACTERS)
+            || !(converts_alone || (0 < length && length <= KEPT_CONTEXT_WORD_MAX_CHARACTERS))
             || decision.original.is_empty()
             || decision.original.chars().any(char_isspace)
             || self.monotonic() > waiting.deadline
@@ -301,23 +308,28 @@ impl EngineCore {
         }
         let group = previous.target_group;
         let alternative = text_for_group(&previous.strokes, group);
-        let result = self.context_policy.decide(baseline, &alternative, group, &self.detector, "space", "assist", &PolicyOptions {
-            after: &decision.original,
-            field_override: Some(waiting.field.clone()),
-            boundary_text: &previous_boundary.character,
-            after_origin: AfterOrigin::KeptNextWord,
-            ..PolicyOptions::default()
-        })?;
-        if !result.decision.should_convert {
+        let confidence = if converts_alone {
+            self.stays_converted(&previous, baseline, Some(&waiting.field), &decision.original)?.then_some(waiting.decision.confidence)
+        } else {
+            let result = self.context_policy.decide(baseline, &alternative, group, &self.detector, "space", "assist", &PolicyOptions {
+                after: &decision.original,
+                field_override: Some(waiting.field.clone()),
+                boundary_text: &previous_boundary.character,
+                after_origin: AfterOrigin::KeptNextWord,
+                ..PolicyOptions::default()
+            })?;
+            result.decision.should_convert.then_some(result.decision.confidence)
+        };
+        let Some(confidence) = confidence else {
             self.log_context_wait("context_wait_cancelled", Some(waiting), "kept_neighbour_declined", &[]);
             return Ok(None);
-        }
+        };
         technical_event!(
             self.shared, "context_wait_resolved", "wait_id": waiting.diagnostic_id,
             "previous_characters": length, "next_characters": pystr::len(&decision.original),
             "next_word_kept": true,
         );
-        Ok(Some(self.word_before_kept(&previous, strokes, boundary, group, &alternative, &decision.original, result.decision.confidence, application)))
+        Ok(Some(self.word_before_kept(&previous, strokes, boundary, group, &alternative, &decision.original, confidence, application)))
     }
 
     /// A waiting word whose next word was typed in the layout the user picked for it by hand, the layout the waiting
@@ -637,40 +649,7 @@ impl EngineCore {
             return Ok(None);
         }
         let (baseline, field) = &*revisit;
-        let tables = self.term_frequency()?;
-        if baseline.reason == STRANDED_SHORT_WORD_REASON
-            || term_question(&applied.original, field.as_ref().map_or("", |field| field.before.as_str()), &tables)
-        {
-            // A Russian word of one letter the rule set after an English term in a Russian phrase (`sendapi и`), or a
-            // term of the term head's class converted into Latin letters (`qemu`, `gpu`): the next word going the
-            // other way is what a Russian phrase holds around a term, no sign that the word went back. Asked again,
-            // the model took them back (`и botcorp` became `b botcorp`, `в dev` `d dev`, `qemu чтобы` `йуьг чтобы`,
-            // `gpu но` `пзг но`, `принимай зк и` with `pr`; field typing, 0.43.0-0.59.0). A word of no such
-            // class is still asked about: `кз в` went back to `кз`, and `rp` had been wrong.
-            return Ok(None);
-        }
-        // The question is how to read the word now that its neighbour went the other
-        // way, not what the detector thinks of it alone: it is asked with no baseline
-        // conversion, as the model was taught it (train_context_model: short_revisit),
-        // and no curated rule answers in the model's place.
-        let baseline = DetectionDecision { should_convert: false, reason: REVISIT_REASON.to_owned(), ..baseline.clone() };
-        let again = self.context_policy.decide(&baseline, &applied.replacement, applied.target_group, &self.detector, "space", "assist", &PolicyOptions {
-            after: &decision.replacement,
-            field_override: field.clone(),
-            boundary_text: &applied_boundary.character,
-            after_origin: Self::neighbour_origin(&applied.replacement),
-            revisit: true,
-            ..PolicyOptions::default()
-        })?;
-        // The model's answer, whichever way it goes: the take-back alone does not tell a `keep` from an unsure `suggest`
-        // or `wait`, nor a word that opened its text from one inside a phrase, which the base model was taught apart.
-        technical_event!(
-            self.shared, "converted_word_revisited", "action": again.prediction.as_ref().map(|prediction| prediction.action.as_str()),
-            "score": again.prediction.as_ref().and_then(|prediction| logged(prediction.probability)),
-            "converts": again.decision.should_convert,
-            "opened_text": field.as_ref().is_none_or(|field| pystr::strip(&field.before).is_empty()),
-        );
-        if again.decision.should_convert {
+        if self.stays_converted(&applied, baseline, field.as_ref(), &decision.replacement)? {
             return Ok(None);
         }
         technical_event!(
@@ -689,6 +668,50 @@ impl EngineCore {
             ..CorrectionPlan::new(keys, closing, applied.target_group, applied.source_group, original, replacement, decision.confidence, application)
         });
         Ok(Some((self.with_signs(&plan, signs), decision.clone())))
+    }
+
+    /// Whether the conversion `word` makes stands before `next`, a word of the layout `word` was typed in.
+    fn stays_converted(&self, word: &CorrectionPlan, baseline: &DetectionDecision, field: Option<&FieldContext>, next: &str) -> EngineResult<bool> {
+        let tables = self.term_frequency()?;
+        if baseline.reason == ISOLATED_SHORT_WORD_REASON {
+            // A lone letter the rule of the message's start converted. The model's verdict on one has no say there
+            // (`ContextPolicy::decide`): asked again, it could only take the letter back, and did before every English word
+            // (`в claude` became `d claude`). Russian sentences do go on so: of 22 304 in developers' messages 113 open with
+            // such a letter before an English word and one with a Latin letter meant as one, and of 111 647 English sentences
+            // one does (`e is an irrational number`).
+            return Ok(true);
+        }
+        if baseline.reason == STRANDED_SHORT_WORD_REASON || term_question(&word.original, field.map_or("", |field| field.before.as_str()), &tables) {
+            // A Russian word of one letter the rule set after an English term in a Russian phrase (`sendapi и`), or a
+            // term of the term head's class converted into Latin letters (`qemu`, `gpu`): the next word going the
+            // other way is what a Russian phrase holds around a term, no sign that the word went back. Asked again,
+            // the model took them back (`и botcorp` became `b botcorp`, `в dev` `d dev`, `qemu чтобы` `йуьг чтобы`,
+            // `gpu но` `пзг но`, `принимай зк и` with `pr`; field typing, 0.43.0-0.59.0). A word of no such
+            // class is still asked about: `кз в` went back to `кз`, and `rp` had been wrong.
+            return Ok(true);
+        }
+        // The question is how to read the word now that its neighbour went the other
+        // way, not what the detector thinks of it alone: it is asked with no baseline
+        // conversion, as the model was taught it (train_context_model: short_revisit),
+        // and no curated rule answers in the model's place.
+        let baseline = DetectionDecision { should_convert: false, reason: REVISIT_REASON.to_owned(), ..baseline.clone() };
+        let again = self.context_policy.decide(&baseline, &word.replacement, word.target_group, &self.detector, "space", "assist", &PolicyOptions {
+            after: next,
+            field_override: field.cloned(),
+            boundary_text: word.boundary.as_ref().map_or("", |boundary| boundary.character.as_str()),
+            after_origin: Self::neighbour_origin(&word.replacement),
+            revisit: true,
+            ..PolicyOptions::default()
+        })?;
+        // The model's answer, whichever way it goes: the take-back alone does not tell a `keep` from an unsure `suggest`
+        // or `wait`, nor a word that opened its text from one inside a phrase, which the base model was taught apart.
+        technical_event!(
+            self.shared, "converted_word_revisited", "action": again.prediction.as_ref().map(|prediction| prediction.action.as_str()),
+            "score": again.prediction.as_ref().and_then(|prediction| logged(prediction.probability)),
+            "converts": again.decision.should_convert,
+            "opened_text": field.is_none_or(|field| pystr::strip(&field.before).is_empty()),
+        );
+        Ok(again.decision.should_convert)
     }
 
     /// Remember the words left as typed at a space until a later word shows their layout.

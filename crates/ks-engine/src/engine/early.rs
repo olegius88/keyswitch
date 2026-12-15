@@ -156,7 +156,8 @@ impl EngineCore {
         if self.flag("detection.protect_code", true) && self.detector.is_protected_token(original) {
             return "protected_token";
         }
-        if self.context_waiting.is_some() {
+        // A word no read has shown yet waits for its field, not for this word: it holds no switch back.
+        if self.context_waiting.as_ref().is_some_and(|waiting| waiting.unread.is_none()) {
             return "context_word_waiting";
         }
         let ahead = self.typed_ahead(&self.strokes);
