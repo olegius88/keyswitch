@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use gtk::glib;
 use gtk::prelude::{EditableExt as _, GtkWindowExt as _, WidgetExt as _};
 use ks_linux::cinnamon_native::CinnamonLayouts;
-use ks_linux::x11_backend::{DesktopLayouts, X11Api, is_cinnamon_desktop};
+use ks_linux::gnome_x11_native::GnomeLayouts;
+use ks_linux::x11_backend::{DesktopLayouts, X11Api, is_cinnamon_desktop, is_gnome_shell_desktop};
 use ks_linux::x11_native;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ConnectionExt as _, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, MOTION_NOTIFY_EVENT};
@@ -44,7 +45,7 @@ const LEFT_BUTTON: u8 = 1;
 /// The window manager the keyboard is tried against, and how long it takes to start.
 pub(crate) const WINDOW_MANAGER: &str = "xfwm4";
 const WINDOW_MANAGER_STARTS: u64 = 10_000;
-/// A group asked of a desktop that keeps it (Cinnamon) is waited for this long. Cinnamon took more than a second on a busy
+/// A group asked of a desktop that keeps it (Cinnamon, GNOME Shell) is waited for this long. Cinnamon took more than a second on a busy
 /// machine; a group locked past it meanwhile is put back at once, and the keys typed then went in the old group.
 const DESKTOP_GROUP_SHOWN: u64 = 5000;
 const STATUS_NOTIFIER_WATCHER: &str = "org.kde.StatusNotifierWatcher";
@@ -55,8 +56,8 @@ pub(crate) struct Typer {
     connection: RustConnection,
     root: u32,
     api: Arc<dyn X11Api>,
-    /// On a desktop that keeps the layout group itself (Cinnamon), the group is asked of it, as the program asks it.
-    desktop: Option<CinnamonLayouts>,
+    /// On a desktop that keeps the layout group itself (Cinnamon, GNOME Shell), the group is asked of it, as the program asks it.
+    desktop: Option<Box<dyn DesktopLayouts>>,
 }
 
 impl Typer {
@@ -64,7 +65,16 @@ impl Typer {
         let (connection, screen) = x11rb::connect(None).map_err(|error| format!("cannot open DISPLAY: {error}"))?;
         let root = connection.setup().roots[screen].root;
         let api = x11_native::connect().map_err(|error| format!("{error:?}"))?;
-        let desktop = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| is_cinnamon_desktop(&desktop)).then(CinnamonLayouts::default);
+        let named = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        let desktop: Option<Box<dyn DesktopLayouts>> = if is_cinnamon_desktop(&named) {
+            Some(Box::new(CinnamonLayouts::default()))
+        } else if is_gnome_shell_desktop(&named) {
+            Some(Box::new(GnomeLayouts::default()))
+        } else {
+            None
+        };
+        // The desktop's bus is opened before any switch, as the program opens it.
+        let desktop = desktop.filter(|desktop| desktop.answers(true));
         Ok(Typer { connection, root, api, desktop })
     }
 
@@ -151,13 +161,15 @@ impl Typer {
     }
 
     pub(crate) fn switch_group(&self, group: i32) -> Result<(), String> {
-        if self.desktop.as_ref().is_some_and(|desktop| desktop.activate(group.low::<u8>())) {
+        if let Some(desktop) = self.desktop.as_ref().filter(|desktop| desktop.activate(group.low::<u8>())) {
             // The desktop took the request: it is waited for, as locking the group past it would only be put back.
-            return if pump_until(DESKTOP_GROUP_SHOWN, || self.current_group() == group) {
-                Ok(())
-            } else {
-                Err(format!("the desktop did not switch to the XKB group {group}"))
-            };
+            if !pump_until(DESKTOP_GROUP_SHOWN, || self.current_group() == group) {
+                return Err(format!("the desktop did not switch to the XKB group {group}"));
+            }
+            // And then the input method, as the program waits for it: keys typed at once were reordered or lost (Ctrl+A of
+            // `clear_field` on GNOME Shell 46 went missing, and the field kept the text of the case before).
+            pump(desktop.engine_settle().as_millis().try_into().unwrap_or(u64::MAX));
+            return Ok(());
         }
         if !self.api.lock_group(group.low::<u8>()) {
             return Err(format!("cannot switch the XKB group to {group}"));

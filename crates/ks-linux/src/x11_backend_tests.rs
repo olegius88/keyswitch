@@ -69,6 +69,10 @@ enum Call {
     Grab(bool),
     Sync,
     Flush,
+    /// The physical keyboards taken and let go, and a marker sent through the RECORD stream.
+    TakeKeyboards,
+    LetKeyboardsGo,
+    Marker(u32),
 }
 
 #[derive(Default)]
@@ -95,6 +99,55 @@ struct FakeState {
     no_context: bool,
     no_keyboard_state: bool,
     missing_keysyms: Vec<u32>,
+    /// How many keyboards a grab takes, and why it takes none.
+    keyboards: usize,
+    grab_error: Option<String>,
+    /// What each later call of `held_keys` brings, a batch a call; once they are gone, the keys the user typed into the grab.
+    held: VecDeque<Vec<HeldKey>>,
+    /// The core keyboard as the server keeps it: the keys it has down (None: the server does not answer), and what it gave
+    /// the window. It takes a press of a key it has up and a release of a key it has down, and drops the rest.
+    down: Option<Vec<u8>>,
+    window: Vec<(bool, u8)>,
+    /// The XTEST device: the keys pressed through XTest and not let go. A press of a modifier it has down goes nowhere.
+    xtest: Vec<u8>,
+    /// The physical keyboards: the keys the user has down (None: the server does not answer), whether they are grabbed, the
+    /// keys they sent into the grab, and what the user does right after they are let go.
+    physical: Option<Vec<u8>>,
+    grabbed: bool,
+    typed_in_grab: Vec<HeldKey>,
+    after_ungrab: Vec<(bool, u8)>,
+    /// Whether the RECORD stream brings markers back.
+    echo_markers: bool,
+}
+
+impl FakeState {
+    /// A key event reaching the core keyboard.
+    fn core(&mut self, pressed: bool, keycode: u8) {
+        let Some(down) = self.down.as_mut() else { return };
+        if pressed == down.contains(&keycode) {
+            return;
+        }
+        down.retain(|key| *key != keycode);
+        if pressed {
+            down.push(keycode);
+        }
+        self.window.push((pressed, keycode));
+    }
+
+    /// The user presses or lets go of a key on the keyboard itself, or the keyboard repeats it.
+    fn user(&mut self, pressed: bool, keycode: u8, repeat: bool) {
+        if let Some(physical) = self.physical.as_mut() {
+            physical.retain(|key| *key != keycode);
+            if pressed {
+                physical.push(keycode);
+            }
+        }
+        if self.grabbed {
+            self.typed_in_grab.push(HeldKey { pressed, keycode, repeat });
+        } else {
+            self.core(pressed, keycode);
+        }
+    }
 }
 
 struct Fake {
@@ -105,7 +158,8 @@ struct Fake {
 
 impl Fake {
     fn new() -> Arc<Fake> {
-        Arc::new(Fake { map: keymap(), state: Mutex::new(FakeState::default()), wake: Condvar::new() })
+        let state = FakeState { keyboards: 1, down: Some(Vec::new()), physical: Some(Vec::new()), echo_markers: true, ..FakeState::default() };
+        Arc::new(Fake { map: keymap(), state: Mutex::new(state), wake: Condvar::new() })
     }
 
     fn with<R>(&self, work: impl FnOnce(&mut FakeState) -> R) -> R {
@@ -136,14 +190,19 @@ impl X11Api for Fake {
         Ok(if self.with(|state| state.no_context) { 0 } else { 77 })
     }
     fn record_enable(&self, _context: u32, sink: &mut dyn FnMut(RecordChunk)) -> Result<(), String> {
-        for chunk in self.with(|state| std::mem::take(&mut state.chunks)) {
-            sink(chunk);
+        loop {
+            for chunk in self.with(|state| std::mem::take(&mut state.chunks)) {
+                sink(chunk);
+            }
+            let mut state = lock(&self.state);
+            if !state.block_record || state.disabled {
+                return if state.record_error { Err("broken".to_owned()) } else { Ok(()) };
+            }
+            // Chunks sent meanwhile (a marker) are handed over as they come.
+            while state.chunks.is_empty() && !state.disabled {
+                state = self.wake.wait(state).unwrap_or_else(PoisonError::into_inner);
+            }
         }
-        let mut state = lock(&self.state);
-        while state.block_record && !state.disabled {
-            state = self.wake.wait(state).unwrap_or_else(PoisonError::into_inner);
-        }
-        if state.record_error { Err("broken".to_owned()) } else { Ok(()) }
     }
     fn record_disable(&self, _context: u32) {
         self.with(|state| state.disabled = true);
@@ -188,7 +247,18 @@ impl X11Api for Fake {
             let index = state.fakes_seen;
             state.fakes_seen += 1;
             state.calls.push(Call::Fake(pressed, keycode));
-            state.fail_fake != Some(index)
+            if state.fail_fake == Some(index) {
+                return false;
+            }
+            if pressed && keycode == SHIFT_L && state.xtest.contains(&keycode) {
+                return true;
+            }
+            state.xtest.retain(|key| *key != keycode);
+            if pressed {
+                state.xtest.push(keycode);
+            }
+            state.core(pressed, keycode);
+            true
         })
     }
     fn grab_control(&self, impervious: bool) {
@@ -217,7 +287,50 @@ impl X11Api for Fake {
     }
     fn set_input_focus(&self, _window: u32) {}
     fn move_raise(&self, _window: u32, _x: i32, _y: i32) {}
+    fn grab_keyboards(&self) -> Result<usize, String> {
+        self.with(|state| {
+            state.calls.push(Call::TakeKeyboards);
+            state.grabbed = state.grab_error.is_none() && state.keyboards > 0;
+            state.grab_error.clone().map_or(Ok(state.keyboards), Err)
+        })
+    }
+    fn held_keys(&self) -> Vec<HeldKey> {
+        self.with(|state| state.held.pop_front().unwrap_or_else(|| std::mem::take(&mut state.typed_in_grab)))
+    }
+    fn ungrab_keyboards(&self) {
+        self.with(|state| {
+            state.calls.push(Call::LetKeyboardsGo);
+            state.grabbed = false;
+            for (pressed, keycode) in std::mem::take(&mut state.after_ungrab) {
+                state.user(pressed, keycode, false);
+            }
+        });
+    }
+    fn send_marker(&self, marker: u32) {
+        self.with(|state| {
+            state.calls.push(Call::Marker(marker));
+            if state.echo_markers {
+                let mut request = vec![X11_NO_OPERATION_OPCODE, 0];
+                request.extend(2u16.to_ne_bytes());
+                request.extend(marker.to_ne_bytes());
+                state.chunks.push(RecordChunk { category: XRECORD_FROM_CLIENT, client_swapped: false, client: MARKER_CLIENT, data: request });
+            }
+        });
+        self.wake.notify_all();
+    }
+    fn marker_client(&self) -> u32 {
+        MARKER_CLIENT
+    }
+    fn keys_down(&self) -> Option<Vec<u8>> {
+        self.with(|state| state.down.clone())
+    }
+    fn physical_keys_down(&self) -> Option<Vec<u8>> {
+        self.with(|state| state.physical.clone())
+    }
 }
+
+/// The resource id base of the fake's control connection.
+const MARKER_CLIENT: u32 = 0x0420_0000;
 
 fn payload(event_type: u8, keycode: u8, state: u16, timestamp: u32) -> Vec<u8> {
     let mut bytes = vec![0u8; 32];
@@ -420,7 +533,7 @@ fn a_connector_that_fails_makes_an_unavailable_probe_with_its_message() {
 // --------------------------------------------------------------------------------------------------------- capture
 
 fn chunk(category: u8, data: Vec<u8>) -> RecordChunk {
-    RecordChunk { category, client_swapped: false, data }
+    RecordChunk { category, client_swapped: false, client: 0, data }
 }
 
 #[test]
@@ -433,7 +546,7 @@ fn start_hands_every_key_of_a_reply_to_the_listener_and_stop_ends_the_thread() {
         state.block_record = true;
         state.chunks = vec![
             chunk(XRECORD_START_OF_DATA, vec![]),
-            RecordChunk { category: 0, client_swapped: true, data: payload(2, A, 0, 9) },
+            RecordChunk { category: 0, client_swapped: true, client: 0, data: payload(2, A, 0, 9) },
             chunk(0, data),
             chunk(0, vec![]),
         ];
@@ -503,26 +616,34 @@ fn the_group_is_read_and_switched_inside_the_known_range() {
 
 /// A desktop that keeps the group: it notes each request, and when it takes one the server shows the group, unless it never
 /// gets round to it.
+/// What a desktop does while it is asked for a group.
+type WhileAsked = Box<dyn Fn() + Send + Sync>;
+
 struct Desktop {
     fake: Arc<Fake>,
-    takes: bool,
+    takes: AtomicBool,
     shows: bool,
     asked: Mutex<Vec<u8>>,
+    while_asked: Mutex<Option<WhileAsked>>,
 }
 
 impl DesktopLayouts for Desktop {
     fn activate(&self, group: u8) -> bool {
         lock(&self.asked).push(group);
-        if self.takes && self.shows {
+        let takes = self.takes.load(Ordering::SeqCst);
+        if let Some(work) = lock(&self.while_asked).as_ref() {
+            work();
+        }
+        if takes && self.shows {
             self.fake.with(|state| state.group = group);
         }
-        self.takes
+        takes
     }
 }
 
 fn with_desktop(fake: &Arc<Fake>, takes: bool, shows: bool) -> (X11Backend, Arc<Desktop>) {
     let backend = opened(fake);
-    let desktop = Arc::new(Desktop { fake: fake.clone(), takes, shows, asked: Mutex::new(Vec::new()) });
+    let desktop = Arc::new(Desktop { fake: fake.clone(), takes: AtomicBool::new(takes), shows, asked: Mutex::new(Vec::new()), while_asked: Mutex::new(None) });
     backend.use_desktop_layouts(desktop.clone());
     (backend, desktop)
 }
@@ -531,11 +652,14 @@ fn with_desktop(fake: &Arc<Fake>, takes: bool, shows: bool) -> (X11Backend, Arc<
 fn a_desktop_that_keeps_the_group_is_asked_for_it_and_xkb_is_left_alone() {
     let fake = Fake::new();
     let (backend, desktop) = with_desktop(&fake, true, true);
+    let started = Instant::now();
     assert!(backend.switch_group(1).is_ok());
+    assert!(started.elapsed() >= Duration::from_millis(DESKTOP_ENGINE_SETTLE_MS), "the keys after a switch are held back");
     assert_eq!(backend.current_group(), Ok(1));
     let strokes = [stroke(true)];
     assert_eq!(backend.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1, None) }), Ok(0));
-    assert_eq!(*lock(&desktop.asked), vec![1, 1]);
+    // The group it shows already is not asked for again.
+    assert_eq!(*lock(&desktop.asked), vec![1]);
     let mut want = tap(BACKSPACE).to_vec();
     want.extend(shifted_tap(A));
     assert_eq!(typing(&fake), want, "no group is locked past the desktop");
@@ -635,6 +759,13 @@ fn an_injection_needs_an_open_backend_and_the_keys_it_types() {
         fn class_hint(&self, window: u32) -> Option<(String, String)> { self.0.class_hint(window) }
         fn set_input_focus(&self, window: u32) { self.0.set_input_focus(window) }
         fn move_raise(&self, window: u32, x: i32, y: i32) { self.0.move_raise(window, x, y) }
+        fn grab_keyboards(&self) -> Result<usize, String> { self.0.grab_keyboards() }
+        fn held_keys(&self) -> Vec<HeldKey> { self.0.held_keys() }
+        fn ungrab_keyboards(&self) { self.0.ungrab_keyboards() }
+        fn send_marker(&self, marker: u32) { self.0.send_marker(marker) }
+        fn marker_client(&self) -> u32 { self.0.marker_client() }
+        fn keys_down(&self) -> Option<Vec<u8>> { self.0.keys_down() }
+        fn physical_keys_down(&self) -> Option<Vec<u8>> { self.0.physical_keys_down() }
     }
     let api: Arc<dyn X11Api> = Arc::new(NoBackspace(Fake::new()));
     let broken = X11Backend::new(Box::new(move || Ok(api.clone())), None);
@@ -937,8 +1068,14 @@ fn the_anchor_is_the_pointer_and_the_focused_window() {
 
 // ---------------------------------------------------------------------------------------------------- selection
 
+/// The backend a field reports to when it writes, for input that comes while it does.
+type Writing = Arc<Mutex<Option<Arc<Shared>>>>;
+
 struct Source {
     written: Option<bool>,
+    writes: Arc<AtomicU64>,
+    /// Input that comes past the hold while the field writes.
+    input_while_writing: Writing,
 }
 
 impl SelectionSource for Source {
@@ -946,13 +1083,23 @@ impl SelectionSource for Source {
         Ok(SelectedText { text: "ghbdtn".to_owned(), source: "atspi".to_owned() })
     }
     fn write_selection(&mut self, _selected: &SelectedText, _replacement: &str) -> Result<Option<bool>, SelectionError> {
+        self.writes.fetch_add(1, Ordering::SeqCst);
+        if let Some(shared) = lock(&self.input_while_writing).as_ref() {
+            shared.user_input.fetch_add(1, Ordering::SeqCst);
+        }
         Ok(self.written)
     }
 }
 
 fn selection_backend(fake: &Arc<Fake>, written: Option<bool>) -> X11Backend {
+    counted_selection_backend(fake, written, Arc::new(AtomicU64::new(0)), Writing::default())
+}
+
+/// The same, counting what the field is asked to write.
+fn counted_selection_backend(fake: &Arc<Fake>, written: Option<bool>, writes: Arc<AtomicU64>, input_while_writing: Writing) -> X11Backend {
     let api = fake.clone();
-    let factory: SelectionFactory = Box::new(move |_| Box::new(Source { written }));
+    let factory: SelectionFactory =
+        Box::new(move |_| Box::new(Source { written, writes: writes.clone(), input_while_writing: input_while_writing.clone() }));
     let backend = X11Backend::new(Box::new(move || Ok(api.clone())), Some(factory));
     backend.shared.open().expect("open");
     backend
@@ -1047,11 +1194,11 @@ fn a_long_walk_through_the_backend_stops_nowhere() {
             match dice.below(24) {
                 0..=7 => {
                     let state = *dice.of(&[0_u16, 0, 1, 2, 0x2000, 0x2001, 0x4000]);
-                    backend.shared.handle_record_data(&*api, RecordChunk { category: 0, client_swapped: false, data: payload(2, code, state, 1) });
-                    backend.shared.handle_record_data(&*api, RecordChunk { category: 0, client_swapped: false, data: payload(3, code, state, 2) });
+                    backend.shared.handle_record_data(&*api, RecordChunk { category: 0, client_swapped: false, client: 0, data: payload(2, code, state, 1) });
+                    backend.shared.handle_record_data(&*api, RecordChunk { category: 0, client_swapped: false, client: 0, data: payload(3, code, state, 2) });
                 }
-                8 => backend.shared.handle_record_data(&*api, RecordChunk { category: 0, client_swapped: false, data: payload(*dice.of(&[4_u8, 5, 6, 33]), code, 0, 3) }),
-                9 => backend.shared.handle_record_data(&*api, RecordChunk { category: 0, client_swapped: false, data: vec![2, 3] }),
+                8 => backend.shared.handle_record_data(&*api, RecordChunk { category: 0, client_swapped: false, client: 0, data: payload(*dice.of(&[4_u8, 5, 6, 33]), code, 0, 3) }),
+                9 => backend.shared.handle_record_data(&*api, RecordChunk { category: 0, client_swapped: false, client: 0, data: vec![2, 3] }),
                 10..=12 => {
                     let strokes: Vec<KeyEvent> = (0..dice.below(4)).map(|_| walk_stroke(&mut dice)).collect();
                     let trailing: Vec<KeyEvent> = (0..dice.below(2)).map(|_| walk_stroke(&mut dice)).collect();
@@ -1567,7 +1714,7 @@ fn a_paste_that_fails_after_the_erase_types_the_keys_after_the_abbreviation_agai
 /// clock.
 fn heard(shared: &Shared, kind: u8, code: u8, time: u32) {
     let api = shared.api().expect("open");
-    shared.handle_record_data(&*api, RecordChunk { category: XRECORD_FROM_SERVER, client_swapped: false, data: payload(kind, code, 0, time) });
+    shared.handle_record_data(&*api, RecordChunk { category: XRECORD_FROM_SERVER, client_swapped: false, client: 0, data: payload(kind, code, 0, time) });
 }
 
 #[test]
@@ -1617,6 +1764,46 @@ fn a_key_typed_while_the_clipboard_is_put_aside_leaves_the_abbreviation_as_typed
 }
 
 #[test]
+fn an_expansion_in_a_hold_lets_a_shift_left_down_go_first_and_erases_nothing_once_input_came_past_the_hold() {
+    // The user held Shift past a hold and let it go once the hold no longer looked after it: the XTEST device still has it
+    // down, and the Shift of the capital, a second press of it there, would go nowhere.
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    *lock(&backend.shared.hold_settle_watch) = Duration::ZERO;
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, SHIFT_L, false));
+    assert_eq!(backend.release_input(), Ok(1));
+    fake.with(|state| state.user(false, SHIFT_L, false));
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![SHIFT_L]);
+    window(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.inject_text_expansion(expansion(1, "A", None, &[], false)), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert!(lock(&backend.shared.hold).xtest_down.is_empty());
+    let capital = [(true, SHIFT_L), (true, A), (false, A), (false, SHIFT_L)];
+    assert_eq!(window(&fake)[2..], capital, "Backspace, then the capital with its Shift");
+    // Input that came past the hold (a key another program typed through XTest, a click) stands in the window: nothing is
+    // erased, the typed line as the pasted one, and the clipboard gets back what it held.
+    let typed = [(false, "a"), (true, "a\nb")];
+    for (paste, text) in typed {
+        let fake = Fake::new();
+        let (backend, server, said) = pasting(&fake, copied());
+        backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+        assert_eq!(backend.try_hold_input(), Ok(()));
+        backend.shared.user_input.fetch_add(1, Ordering::SeqCst);
+        fake.with(|state| state.calls.clear());
+        let refusal = backend.inject_text_expansion(expansion(1, text, None, &[], paste)).expect_err("input came past the hold");
+        assert_eq!(refusal, refused("Подстановка отменена, текст не тронут: пришёл ввод, который нельзя придержать"));
+        assert!(!fake.calls().iter().any(|call| matches!(call, Call::Fake(..))), "nothing erased: {:?}", fake.calls());
+        assert_eq!(backend.release_input(), Ok(0));
+        if paste {
+            said.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(clipboard_calls(&server).ends_with(&["stamp", "wait", "own 1000", "wait forever"].map(str::to_owned)), "given back");
+        }
+    }
+}
+
+#[test]
 fn a_clipboard_that_stops_answering_after_the_paste_is_only_logged() {
     let fake = Fake::new();
     let server = Server {
@@ -1643,4 +1830,790 @@ fn the_clipboard_text_is_read_through_its_own_connection() {
     said.recv_timeout(Duration::from_secs(5)).unwrap();
     let (backend, _, _) = pasting(&fake, Server::new());
     assert_eq!(backend.read_clipboard_text(100), Err(refused("Буфер обмена не ответил вовремя")));
+}
+
+// ------------------------------------------------------------------------------------------------- input methods
+
+#[test]
+fn a_session_names_its_input_method_by_a_toolkit_module_or_by_xmodifiers() {
+    let session = |pairs: &'static [(&'static str, &'static str)]| {
+        move |variable: &str| pairs.iter().find(|(name, _)| *name == variable).map(|(_, value)| (*value).to_owned())
+    };
+    assert!(input_method_takes_keys(session(&[("GTK_IM_MODULE", "ibus")])));
+    assert!(input_method_takes_keys(session(&[("QT_IM_MODULE", " Fcitx5 ")])));
+    assert!(input_method_takes_keys(session(&[("XMODIFIERS", "@im=ibus")])));
+    assert!(!input_method_takes_keys(session(&[])));
+    assert!(!input_method_takes_keys(session(&[("GTK_IM_MODULE", "xim"), ("XMODIFIERS", "@im=none")])));
+    assert!(!input_method_takes_keys(session(&[("XMODIFIERS", "@im=")])));
+    assert!(!input_method_takes_keys(session(&[("XMODIFIERS", "ibus")])));
+}
+
+#[test]
+fn with_an_input_method_each_key_waits_for_the_one_before() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+    let strokes = [stroke(true)];
+    let started = Instant::now();
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    let calls = fake.calls();
+    let keys = calls.iter().filter(|call| matches!(call, Call::Fake(..))).count();
+    assert!(keys >= 2, "a correction sends more than one key: {calls:?}");
+    // Every key after the first is sent once the one before is with the server.
+    let first = calls.iter().position(|call| matches!(call, Call::Fake(..))).expect("a key");
+    let paced = calls[first + 1..].windows(2).filter(|pair| matches!(pair, [Call::Sync, Call::Fake(..)])).count();
+    assert_eq!(paced, keys - 1, "{calls:?}");
+    let least = Duration::from_millis(INPUT_METHOD_KEY_GAP_MS) * u32::try_from(keys - 1).expect("few keys");
+    assert!(started.elapsed() >= least, "the keys were not spaced out");
+    // Without one, the keys go together.
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    backend.pace_for_input_method(|_: &str| None);
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    let calls = fake.calls();
+    let first = calls.iter().position(|call| matches!(call, Call::Fake(..))).expect("a key");
+    let last = calls.iter().rposition(|call| matches!(call, Call::Fake(..))).expect("a key");
+    assert!(calls[first..=last].iter().all(|call| matches!(call, Call::Fake(..))), "{calls:?}");
+}
+
+// ------------------------------------------------------------------------------------------------------------ hold
+
+/// A backend whose RECORD stream runs, in a session that holds the keyboards (an input method paces the keys); the listener
+/// notes each key as (pressed, keycode, synthetic).
+fn held(fake: &Arc<Fake>) -> (X11Backend, Arc<Mutex<Vec<(bool, u32, bool)>>>) {
+    fake.with(|state| {
+        state.block_record = true;
+        state.chunks = vec![chunk(XRECORD_START_OF_DATA, vec![])];
+    });
+    let backend = fake.backend();
+    backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    backend.start(Arc::new(move |event| lock(&sink).push((event.pressed, event.keycode, event.synthetic)))).expect("starts");
+    (backend, seen)
+}
+
+/// A reply of the RECORD stream that comes while the backend runs.
+fn arrive(fake: &Fake, data: Vec<u8>, seen: &Mutex<Vec<(bool, u32, bool)>>) {
+    let before = lock(seen).len();
+    fake.with(|state| state.chunks.push(chunk(XRECORD_FROM_SERVER, data)));
+    fake.wake.notify_all();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while lock(seen).len() == before && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn press(keycode: u8, repeat: bool) -> HeldKey {
+    HeldKey { pressed: true, keycode, repeat }
+}
+
+fn release(keycode: u8) -> HeldKey {
+    HeldKey { pressed: false, keycode, repeat: false }
+}
+
+/// The calls of the hold: the keyboards taken and let go, the markers, and the keys typed.
+fn holding(fake: &Fake) -> Vec<Call> {
+    fake.calls().into_iter().filter(|call| matches!(call, Call::TakeKeyboards | Call::LetKeyboardsGo | Call::Marker(_) | Call::Fake(..))).collect()
+}
+
+/// Waits for what the threads of the backend do, two seconds at most.
+fn until(done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !done() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// What the window got from the core keyboard since the last look.
+fn window(fake: &Fake) -> Vec<(bool, u8)> {
+    fake.with(|state| std::mem::take(&mut state.window))
+}
+
+#[test]
+fn without_an_input_method_or_a_desktop_that_keeps_the_layout_nothing_is_held() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    backend.hold_input();
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    let strokes = [stroke(false)];
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert!(!fake.calls().iter().any(|call| matches!(call, Call::TakeKeyboards | Call::LetKeyboardsGo | Call::Marker(_))), "{:?}", fake.calls());
+    // Nor before the backend is open.
+    let closed = fake.backend();
+    closed.pace_for_input_method(|variable: &str| (variable == "XMODIFIERS").then(|| "@im=ibus".to_owned()));
+    assert_eq!(closed.try_hold_input(), Ok(()));
+    assert_eq!(closed.release_input(), Ok(0));
+}
+
+#[test]
+fn keys_typed_in_the_hold_come_out_after_the_correction_in_order_and_a_repeat_as_the_server_repeats() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    // The Shift went down on the keyboard before the hold: the core keyboard has it.
+    fake.with(|state| state.user(true, SHIFT_L, false));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(false, SHIFT_L, false);
+        state.user(true, A, false);
+        state.user(true, A, true);
+        state.user(true, A, true);
+        state.user(false, A, false);
+    });
+    assert!(window(&fake).iter().all(|event| *event == (true, SHIFT_L)), "nothing reaches the window in the hold");
+    let strokes = [stroke(false)];
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    // A repeat goes as a release and a press, as the server delivers one; two presses in a row would give one.
+    assert_eq!(backend.release_input(), Ok(7));
+    let mut want = vec![(true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A), (false, SHIFT_L)];
+    want.extend([(true, A), (false, A), (true, A), (false, A), (true, A), (false, A)]);
+    assert_eq!(window(&fake), want);
+    let calls = holding(&fake);
+    let gone = calls.iter().position(|call| *call == Call::LetKeyboardsGo).expect("let go");
+    assert_eq!(calls[gone - 1], Call::Fake(false, A), "the keyboards go once their keys are typed: {calls:?}");
+    assert_eq!(calls.last(), Some(&Call::Marker(2)));
+    fake.with(|state| assert!(state.xtest.is_empty() && state.down.as_ref().is_some_and(Vec::is_empty)));
+    assert_eq!(backend.release_input(), Ok(0), "the hold is over");
+    backend.close();
+
+    // A desktop that switches the layout holds the keys without an input method.
+    let fake = Fake::new();
+    let (backend, _desktop) = with_desktop(&fake, true, true);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(fake.calls().first(), Some(&Call::TakeKeyboards));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(holding(&fake), vec![Call::TakeKeyboards, Call::LetKeyboardsGo], "no RECORD stream runs: no marker");
+}
+
+#[test]
+fn a_key_held_since_before_the_hold_repeats_through_it_and_is_let_go_where_the_keyboard_lets_it_go() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    fake.with(|state| state.user(true, COMMA, false));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(true, COMMA, true);
+        state.user(true, COMMA, true);
+    });
+    window(&fake);
+    // Still held when the keyboards go: each repeat is typed, and the key stays down on the XTEST device as on the keyboard.
+    assert_eq!(backend.release_input(), Ok(4));
+    assert_eq!(window(&fake), vec![(false, COMMA), (true, COMMA), (false, COMMA), (true, COMMA)]);
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![COMMA]);
+    fake.with(|state| state.user(false, COMMA, false));
+    until(|| lock(&backend.shared.hold).xtest_down.is_empty());
+    assert_eq!(window(&fake), vec![(false, COMMA)]);
+}
+
+#[test]
+fn a_key_let_go_right_after_the_keyboards_go_is_not_left_down() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    // Pressed in the hold and let go as soon as the keyboards go: its press is typed before.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(true, A, false);
+        state.after_ungrab = vec![(false, A)];
+    });
+    assert_eq!(backend.release_input(), Ok(1));
+    assert_eq!(window(&fake), vec![(true, A), (false, A)]);
+    fake.with(|state| assert!(state.xtest.is_empty() && state.down.as_ref().is_some_and(Vec::is_empty), "{:?}", state.down));
+    // Pressed between the last round and the release, let go right after it: the server dropped that release, and the
+    // replayed press is let go as the keyboard has it.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.physical = Some(vec![A]);
+        state.held = VecDeque::from([Vec::new(), vec![press(A, false)]]);
+        state.after_ungrab = vec![(false, A)];
+    });
+    assert_eq!(backend.release_input(), Ok(2));
+    assert_eq!(window(&fake), vec![(true, A), (false, A)]);
+    fake.with(|state| assert!(state.xtest.is_empty() && state.down.as_ref().is_some_and(Vec::is_empty)));
+}
+
+#[test]
+fn a_user_who_types_on_and_on_has_the_keyboards_let_go_after_a_few_rounds() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    let rounds = HOLD_RELEASE_ROUNDS + 2;
+    fake.with(|state| state.held = (0..rounds).map(|_| vec![press(A, false), release(A)]).collect());
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    let typed = i32::try_from(2 * (HOLD_RELEASE_ROUNDS + 1)).expect("few keys");
+    assert_eq!(backend.release_input(), Ok(typed), "the rounds and the last keys after the keyboards were let go");
+    assert_eq!(fake.with(|state| state.held.len()), 1, "a batch came after");
+}
+
+#[test]
+fn input_that_comes_past_the_hold_keeps_the_correction_from_erasing_text() {
+    let fake = Fake::new();
+    let (backend, seen) = held(&fake);
+    // The grab takes no keyboard: the user's keys still go to the window.
+    fake.with(|state| state.keyboards = 0);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    arrive(&fake, payload(2, A, 0, 7), &seen);
+    let strokes = [stroke(false)];
+    let refused = backend.inject_correction(injection(&strokes, 1, None)).expect_err("a key came past the hold");
+    assert!(refused.to_string().contains("текст не тронут"), "{refused}");
+    assert!(typing(&fake).is_empty(), "nothing is erased and no layout is switched");
+    assert_eq!(expected_len(&backend), 0, "what was expected is forgotten");
+    assert_eq!(backend.release_input(), Ok(0), "nothing was held");
+    // A click may move the caret, and a selection is not typed over either; the wheel moves only the view.
+    fake.with(|state| {
+        state.keyboards = 1;
+        state.grab_error = Some("AlreadyGrabbed".to_owned());
+    });
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    arrive(&fake, payload(4, 5, 0, 8), &seen);
+    let selected = SelectedText { text: "ghbdtn".to_owned(), source: "atspi".to_owned() };
+    assert_eq!(backend.replace_selection(&selected, "a", None), Ok(true), "a wheel turn is no input");
+    arrive(&fake, payload(4, 1, 0, 9), &seen);
+    let refused = backend.replace_selection(&selected, "a", None).expect_err("a click came past the hold");
+    assert!(format!("{refused:?}").contains("нельзя придержать"), "{refused:?}");
+    assert_eq!(backend.release_input(), Ok(0));
+    // A key typed before the hold is no reason: it is collected with the word.
+    fake.with(|state| state.grab_error = None);
+    arrive(&fake, payload(2, A, 0, 10), &seen);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+}
+
+#[test]
+fn a_cancelled_correction_leaves_the_layout_where_the_held_keys_were_typed() {
+    let fake = Fake::new();
+    let (backend, desktop) = with_desktop(&fake, true, true);
+    let strokes = [stroke(false)];
+    let correction = || backend.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1, None) });
+    // Input came past the hold before the switch: the desktop is not asked.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    backend.shared.user_input.fetch_add(1, Ordering::SeqCst);
+    assert!(correction().expect_err("cancelled").to_string().contains("текст не тронут"));
+    assert!(lock(&desktop.asked).is_empty());
+    assert_eq!(backend.release_input(), Ok(0));
+    // It came while the desktop switched: the layout goes back.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    let shared = backend.shared.clone();
+    *lock(&desktop.while_asked) = Some(Box::new(move || {
+        shared.user_input.fetch_add(1, Ordering::SeqCst);
+    }));
+    assert!(correction().is_err());
+    assert_eq!(*lock(&desktop.asked), vec![1, 0]);
+    assert!(!typing(&fake).contains(&Call::Fake(true, BACKSPACE)), "nothing is erased");
+    assert_eq!(backend.current_group(), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    // A layout that does not go back is said.
+    let refusing = desktop.clone();
+    let shared = backend.shared.clone();
+    *lock(&desktop.while_asked) = Some(Box::new(move || {
+        shared.user_input.fetch_add(1, Ordering::SeqCst);
+        refusing.takes.store(false, Ordering::SeqCst);
+    }));
+    fake.with(|state| {
+        state.locks_seen = 0;
+        state.fail_lock = Some(0);
+    });
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    let error = correction().expect_err("cancelled");
+    assert!(error.to_string().contains("Не удалось вернуть XKB-группу 0"), "{error}");
+    assert_eq!(backend.release_input(), Ok(0));
+}
+
+#[test]
+fn the_watchdog_lets_the_keyboards_go_as_a_correction_does_and_the_correction_then_fails() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    *lock(&backend.shared.hold_watchdog) = Duration::from_millis(30);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(true, A, false);
+        state.after_ungrab = vec![(false, A)];
+    });
+    until(|| fake.with(|state| state.xtest.is_empty() && state.window.len() == 2));
+    let calls = holding(&fake);
+    let typed = calls.iter().position(|call| *call == Call::Fake(true, A)).expect("typed");
+    let gone = calls.iter().position(|call| *call == Call::LetKeyboardsGo).expect("let go");
+    assert!(typed < gone, "the held key is typed while the keyboards are still taken: {calls:?}");
+    assert_eq!(window(&fake), vec![(true, A), (false, A)], "and its release is not lost");
+    let strokes = [stroke(false)];
+    let refused = backend.inject_correction(injection(&strokes, 1, None)).expect_err("the keyboards went");
+    assert!(refused.to_string().contains("сторожем"), "{refused}");
+    assert!(backend.release_input().expect_err("the correction is unsafe").to_string().contains("сторожем"));
+    // A watchdog whose keys the server refuses says so; one of a closed backend has nothing to let go.
+    fake.with(|state| {
+        state.held = VecDeque::from([vec![press(COMMA, false)]]);
+        state.fakes_seen = 0;
+        state.fail_fake = Some(0);
+    });
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    until(|| fake.with(|state| state.held.is_empty()));
+    assert!(backend.release_input().is_err());
+    fake.with(|state| state.fail_fake = None);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    backend.close();
+    until(|| lock(&backend.shared.hold).broken);
+    assert!(lock(&backend.shared.hold).broken);
+}
+
+#[test]
+fn the_watchdog_waits_while_the_correction_is_inside_the_backend() {
+    let fake = Fake::new();
+    let (backend, desktop) = with_desktop(&fake, true, true);
+    // The desktop takes far longer than the watchdog waits: the correction is waiting for it, not hanging.
+    *lock(&backend.shared.hold_watchdog) = Duration::from_millis(100);
+    *lock(&desktop.while_asked) = Some(Box::new(|| thread::sleep(Duration::from_millis(400))));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, A, false));
+    let strokes = [stroke(false)];
+    assert_eq!(backend.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1, None) }), Ok(0));
+    assert!(!fake.calls().contains(&Call::LetKeyboardsGo), "the keyboards stayed taken through the correction");
+    assert_eq!(backend.release_input(), Ok(1));
+    assert!(!lock(&backend.shared.hold).broken);
+    // The user still holds the key: it stays down until the keyboard lets it go, then goes on the XTEST device too.
+    fake.with(|state| assert_eq!(state.xtest, vec![A]));
+    window(&fake);
+    fake.with(|state| state.user(false, A, false));
+    until(|| fake.with(|state| state.xtest.is_empty()));
+    assert_eq!(window(&fake), vec![(false, A)], "one release reaches the window, the user's");
+    assert!(lock(&backend.shared.hold).xtest_down.is_empty());
+}
+
+#[test]
+fn a_shift_held_past_the_hold_is_let_go_on_the_xtest_device_soon_after_the_keyboard_lets_it_go() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, SHIFT_L, false));
+    assert_eq!(backend.release_input(), Ok(1));
+    fake.with(|state| assert_eq!(state.xtest, vec![SHIFT_L], "held still"));
+    fake.with(|state| state.user(false, SHIFT_L, false));
+    until(|| fake.with(|state| state.xtest.is_empty()));
+    // Without a correction in between, a Shift typed through XTest by another program goes through again.
+    assert!(fake.fake_key(true, SHIFT_L));
+    assert_eq!(window(&fake).last(), Some(&(true, SHIFT_L)));
+    assert!(fake.fake_key(false, SHIFT_L));
+}
+
+#[test]
+fn the_keys_left_down_after_a_hold_are_looked_after_only_so_long_and_only_by_their_hold() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    let left_down = |backend: &X11Backend| {
+        assert_eq!(backend.try_hold_input(), Ok(()));
+        fake.with(|state| state.user(true, A, false));
+        assert_eq!(backend.release_input(), Ok(1));
+    };
+    // Past its time the hold no longer looks; the next correction lets the key go.
+    *lock(&backend.shared.hold_settle_watch) = Duration::from_millis(20);
+    left_down(&backend);
+    thread::sleep(Duration::from_millis(150));
+    fake.with(|state| state.user(false, A, false));
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![A]);
+    let strokes = [stroke(false)];
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert!(lock(&backend.shared.hold).xtest_down.is_empty());
+    // A thread inside the backend keeps it waiting; a server that does not answer ends the looking.
+    *lock(&backend.shared.hold_settle_watch) = Duration::from_secs(2);
+    left_down(&backend);
+    let inside = lock(&backend.shared.inject_lock);
+    fake.with(|state| state.user(false, A, false));
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![A]);
+    fake.with(|state| state.down = None);
+    drop(inside);
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![A], "the server did not answer");
+    fake.with(|state| state.down = Some(Vec::new()));
+    // A new hold takes over from the last one, and a closed backend is not looked after.
+    left_down(&backend);
+    fake.with(|state| state.user(false, A, false));
+    left_down(&backend);
+    backend.close();
+    fake.with(|state| state.user(false, A, false));
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![A]);
+}
+
+#[test]
+fn the_lock_is_taken_when_nobody_holds_it() {
+    let mutex = Arc::new(Mutex::new(()));
+    assert!(try_lock(&mutex).is_some());
+    let held = lock(&mutex);
+    assert!(try_lock(&mutex).is_none());
+    drop(held);
+    let poisoned = mutex.clone();
+    let _ = thread::spawn(move || {
+        let _guard = lock(&poisoned);
+        panic!("the lock is poisoned");
+    })
+    .join();
+    assert!(try_lock(&mutex).is_some(), "a poisoned lock is still a lock");
+}
+
+#[test]
+fn a_watchdog_of_another_hold_or_of_none_leaves_at_once() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    backend.shared.watch_hold(3);
+    {
+        let mut hold = lock(&backend.shared.hold);
+        hold.grabbed = true;
+        hold.generation = 4;
+    }
+    backend.shared.watch_hold(3);
+    assert!(!lock(&backend.shared.hold).broken);
+    // Without a watchdog the keyboards go at once, with their keys, and the hold fails.
+    fake.with(|state| state.held = VecDeque::from([vec![press(A, false)]]));
+    let error = backend.shared.unwatched_hold(&*fake, &io::Error::other("no threads"));
+    assert!(error.to_string().contains("no threads"), "{error}");
+    assert_eq!(window(&fake), vec![(true, A), (false, A)], "the keyboard has the key up: it goes on the XTEST device too");
+    let hold = lock(&backend.shared.hold);
+    assert!(!hold.grabbed && !hold.guarded);
+    drop(hold);
+    fake.with(|state| {
+        state.held = VecDeque::from([vec![press(COMMA, false)]]);
+        state.down = None;
+    });
+    assert!(backend.shared.unwatched_hold(&*fake, &io::Error::other("no threads")).to_string().contains("не набраны"));
+}
+
+#[test]
+fn a_replay_the_server_refuses_still_lets_the_keyboards_go() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    fake.with(|state| {
+        state.held = VecDeque::from([vec![press(A, false)], vec![press(COMMA, false)]]);
+        state.fakes_seen = 0;
+        state.fail_fake = Some(0);
+    });
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert!(backend.release_input().is_err());
+    assert!(fake.calls().contains(&Call::LetKeyboardsGo));
+    assert!(!fake.calls().contains(&Call::Fake(true, COMMA)), "the last keys are not typed after a failure");
+    // A key left down that the keyboards have up: without their state it stays; a server that does not tell its own or
+    // refuses the release fails, and a hold that cannot let it go first types nothing.
+    let shared = &backend.shared;
+    lock(&shared.hold).xtest_down = vec![A];
+    fake.with(|state| state.physical = None);
+    assert_eq!(shared.settle_xtest(&*fake), Ok(0));
+    fake.with(|state| {
+        state.physical = Some(Vec::new());
+        state.down = None;
+    });
+    assert!(shared.settle_xtest(&*fake).is_err());
+    fake.with(|state| {
+        state.down = Some(Vec::new());
+        state.fakes_seen = 0;
+        state.fail_fake = Some(0);
+    });
+    assert!(shared.settle_xtest(&*fake).is_err());
+    lock(&shared.hold).xtest_down = vec![A];
+    fake.with(|state| {
+        state.fakes_seen = 0;
+        state.held = VecDeque::from([vec![press(COMMA, false)]]);
+    });
+    assert!(shared.let_go(&*fake).is_err());
+    assert!(!fake.calls().contains(&Call::Fake(true, COMMA)));
+}
+
+#[test]
+fn a_key_typed_after_the_word_and_still_down_is_let_go_before_it_is_typed_again() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    // The key went down before the hold; the hold has its release, and a press of a key the core keyboard has down is lost.
+    fake.with(|state| state.user(true, A, false));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(false, A, false);
+        // A repeat of a key the core keyboard has up is no key of its: it is left out too.
+        state.user(true, LEFT, true);
+        state.user(true, COMMA, false);
+        state.user(false, COMMA, false);
+    });
+    window(&fake);
+    let strokes = [stroke(false)];
+    let late = [stroke(false), stroke(false)];
+    assert_eq!(backend.inject_correction(Injection { late: &late, ..injection(&strokes, 1, None) }), Ok(0));
+    let typed = typing(&fake);
+    assert_eq!(typed[..2], [Call::Lock(1), Call::Fake(false, A)], "one release for the key, before the word is erased");
+    assert_eq!(window(&fake).iter().filter(|event| **event == (true, A)).count(), 3, "the word and the two keys after it");
+    // The release the hold has is no longer the core keyboard's: it is left out, and the release typed counts.
+    assert_eq!(backend.release_input(), Ok(3));
+    assert!(holding(&fake).ends_with(&[Call::Fake(true, COMMA), Call::Fake(false, COMMA), Call::LetKeyboardsGo, Call::Marker(2)]), "{:?}", holding(&fake));
+    // A key typed after the word and already up, and none at all, need nothing; nor does a session without the hold.
+    fake.with(|state| state.calls.clear());
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }), Ok(0));
+    assert_eq!(typing(&fake)[1], Call::Fake(true, BACKSPACE));
+    fake.with(|state| state.down = None);
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0), "no keys asked of the server");
+    assert!(backend.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }).is_err(), "a server that does not answer");
+    assert_eq!(backend.release_input(), Ok(0));
+    let plain = opened(&fake);
+    assert_eq!(plain.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }), Ok(0));
+}
+
+#[test]
+fn a_key_typed_after_the_word_and_still_held_goes_on_repeating_after_the_correction() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    // Pressed before the hold and held through it: let go for the correction, typed again down, as the keyboard has it.
+    fake.with(|state| state.user(true, A, false));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    window(&fake);
+    let strokes = [stroke(false)];
+    let late = [stroke(false)];
+    assert_eq!(backend.inject_correction(Injection { late: &late, ..injection(&strokes, 1, None) }), Ok(0));
+    let typed = window(&fake);
+    assert_eq!((typed.first(), typed.last()), (Some(&(false, A)), Some(&(true, A))), "{typed:?}");
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![A]);
+    // The keyboard's repeats of it reach the window, and its release; then the XTEST device lets it go too.
+    fake.with(|state| state.user(true, A, true));
+    assert_eq!(backend.release_input(), Ok(3));
+    fake.with(|state| state.user(false, A, false));
+    until(|| lock(&backend.shared.hold).xtest_down.is_empty());
+    assert_eq!(window(&fake), vec![(false, A), (true, A), (false, A)]);
+    fake.with(|state| assert!(state.xtest.is_empty()));
+    // A server that does not tell what the keyboards hold types the whole tap, as before.
+    fake.with(|state| state.user(true, A, false));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.physical = None);
+    window(&fake);
+    assert_eq!(backend.inject_correction(Injection { late: &late, ..injection(&strokes, 1, None) }), Ok(0));
+    assert_eq!(window(&fake).last(), Some(&(false, A)));
+    assert!(backend.release_input().is_ok());
+}
+
+#[test]
+fn without_the_grab_a_key_typed_after_the_word_is_typed_again_whole() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    // Another client holds the keyboard: no watchdog would follow a key left down.
+    fake.with(|state| {
+        state.keyboards = 0;
+        state.user(true, A, false);
+    });
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    window(&fake);
+    let strokes = [stroke(false)];
+    let late = [stroke(false)];
+    assert_eq!(backend.inject_correction(Injection { late: &late, ..injection(&strokes, 1, None) }), Ok(0));
+    assert_eq!(window(&fake).last(), Some(&(false, A)));
+    assert!(lock(&backend.shared.hold).xtest_down.is_empty());
+    assert_eq!(backend.release_input(), Ok(1), "the release typed first");
+}
+
+#[test]
+fn a_correction_stuck_inside_the_backend_has_the_keyboards_let_go_all_the_same() {
+    let fake = Fake::new();
+    let (backend, _seen) = held(&fake);
+    *lock(&backend.shared.hold_watchdog) = Duration::from_millis(20);
+    *lock(&backend.shared.hold_watchdog_hard) = Duration::from_millis(200);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, A, false));
+    // A wait nothing bounds, inside the backend: the lock stays taken.
+    let inside = lock(&backend.shared.inject_lock);
+    let started = Instant::now();
+    until(|| fake.calls().contains(&Call::LetKeyboardsGo));
+    assert!(started.elapsed() >= Duration::from_millis(150), "not before the hard limit: {:?}", started.elapsed());
+    assert!(fake.calls().contains(&Call::Fake(true, A)), "the held key is typed");
+    drop(inside);
+    assert!(backend.release_input().expect_err("the correction is unsafe").to_string().contains("сторожем"));
+    // A correction that comes back while that watchdog is still letting go leaves the keyboards to it: the held keys are
+    // typed by one thread.
+    {
+        let mut hold = lock(&backend.shared.hold);
+        hold.guarded = true;
+        hold.grabbed = true;
+        hold.broken = true;
+    }
+    fake.with(|state| {
+        state.calls.clear();
+        state.held = VecDeque::from([vec![press(COMMA, false)]]);
+    });
+    assert!(backend.release_input().expect_err("the correction is unsafe").to_string().contains("сторожем"));
+    assert!(holding(&fake).is_empty(), "nothing typed, nothing let go: {:?}", fake.calls());
+}
+
+/// A desktop that answers on its `answers`-th question.
+struct Late {
+    answers: usize,
+    asked: Mutex<Vec<bool>>,
+}
+
+impl DesktopLayouts for Late {
+    fn activate(&self, _group: u8) -> bool {
+        false
+    }
+    fn answers(&self, may_enable: bool) -> bool {
+        let mut asked = lock(&self.asked);
+        asked.push(may_enable);
+        asked.len() >= self.answers
+    }
+}
+
+#[test]
+fn a_desktop_is_used_once_it_answers_turned_on_eagerly_first_and_then_only_looked_for() {
+    let fake = Fake::new();
+    let backend = Arc::new(opened(&fake));
+    let late = Arc::new(Late { answers: 4, asked: Mutex::new(Vec::new()) });
+    let gap = Duration::from_millis(1);
+    attach_when_answering(&Arc::downgrade(&backend), late.clone(), 2, gap, gap);
+    assert_eq!(*lock(&late.asked), vec![true, true, false, false], "what the user turned off later is left off");
+    assert!(backend.shared.desktop().is_some());
+    // A desktop that answers at once is used at once; a backend gone is not waited for.
+    let backend = Arc::new(opened(&fake));
+    let at_once = Arc::new(Late { answers: 1, asked: Mutex::new(Vec::new()) });
+    attach_when_answering(&Arc::downgrade(&backend), at_once.clone(), 2, gap, gap);
+    assert!(backend.shared.desktop().is_some());
+    let gone = Arc::downgrade(&Arc::new(opened(&fake)));
+    let never = Arc::new(Late { answers: usize::MAX, asked: Mutex::new(Vec::new()) });
+    attach_when_answering(&gone, never.clone(), 2, gap, gap);
+    assert!(lock(&never.asked).is_empty());
+    // The desktop of the tests answers as any desktop without such a question does.
+    let (_backend, desktop) = with_desktop(&fake, true, true);
+    assert!(desktop.answers(true));
+}
+
+#[test]
+fn a_selection_the_field_writes_is_not_written_once_input_came_past_the_hold() {
+    let fake = Fake::new();
+    let writes = Arc::new(AtomicU64::new(0));
+    let backend = counted_selection_backend(&fake, Some(true), writes.clone(), Writing::default());
+    backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+    let selected = backend.read_selection("app", 5).expect("selected");
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    backend.shared.user_input.fetch_add(1, Ordering::SeqCst);
+    let refused = backend.replace_selection(&selected, "привет", None).expect_err("input came past the hold");
+    assert!(format!("{refused:?}").contains("нельзя придержать"), "{refused:?}");
+    assert_eq!(writes.load(Ordering::SeqCst), 0, "the field was not asked to write");
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.replace_selection(&selected, "привет", None), Ok(true));
+    assert_eq!(writes.load(Ordering::SeqCst), 1);
+    assert_eq!(backend.release_input(), Ok(0));
+    // A field that cannot write it while input comes past the hold: nothing is typed over the selection either.
+    let writing = Writing::default();
+    let typed = counted_selection_backend(&fake, None, Arc::new(AtomicU64::new(0)), writing.clone());
+    typed.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+    let selected = typed.read_selection("app", 5).expect("selected");
+    *lock(&writing) = Some(typed.shared.clone());
+    assert_eq!(typed.try_hold_input(), Ok(()));
+    fake.with(|state| state.calls.clear());
+    assert!(format!("{:?}", typed.replace_selection(&selected, "a", None)).contains("нельзя придержать"));
+    assert!(typing(&fake).is_empty());
+    assert_eq!(typed.release_input(), Ok(0));
+}
+
+#[test]
+fn a_session_whose_desktop_keeps_the_layout_reads_the_group_of_a_key_from_the_server() {
+    let fake = Fake::new();
+    let (backend, _desktop) = with_desktop(&fake, true, true);
+    // Recorded while the desktop froze the keyboard, the key says group 0; the server shows group 1.
+    fake.with(|state| state.group = 1);
+    let event = backend.shared.decode_event(&*fake, &payload(2, A, 0, 1)).expect("a key");
+    assert_eq!((event.group, event.character.as_str(), event.state >> 13), (1, "ф", 1));
+    // A server that does not answer leaves the key's own group, and so does a session without such a desktop.
+    fake.with(|state| state.no_keyboard_state = true);
+    assert_eq!(backend.shared.decode_event(&*fake, &payload(2, A, 0, 1)).expect("a key").group, 0);
+    fake.with(|state| state.no_keyboard_state = false);
+    assert_eq!(opened(&fake).shared.decode_event(&*fake, &payload(2, A, 0, 1)).expect("a key").group, 0);
+}
+
+#[test]
+fn a_marker_comes_back_through_the_record_stream_or_is_not_waited_for_long() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    // No stream runs: no marker is sent.
+    backend.shared.record_barrier(&*fake);
+    assert!(!fake.calls().iter().any(|call| matches!(call, Call::Marker(_))));
+    let (backend, _seen) = held(&fake);
+    fake.with(|state| state.echo_markers = false);
+    let started = Instant::now();
+    backend.shared.record_barrier(&*fake);
+    assert!(started.elapsed() >= Duration::from_millis(RECORD_MARKER_WAIT_MS), "a marker that does not come back is waited for");
+    // A later marker came back first (another thread's barrier): the keys before this one are in, and it is not waited for,
+    // across the wrap of the numbers too.
+    for sent in [5, u32::MAX] {
+        {
+            let mut markers = lock(&backend.shared.markers);
+            markers.sent = sent;
+            markers.seen = sent.wrapping_add(3);
+        }
+        let started = Instant::now();
+        backend.shared.record_barrier(&*fake);
+        assert!(started.elapsed() < Duration::from_millis(RECORD_MARKER_WAIT_MS), "overtaken after {sent}");
+    }
+    // The markers of the control connection are read from its requests; another client's are not.
+    let shared = &backend.shared;
+    let mut other = vec![1, 0];
+    other.extend(3u16.to_ne_bytes());
+    other.extend([0; 8]);
+    let mut marker = vec![X11_NO_OPERATION_OPCODE, 0];
+    marker.extend(2u16.to_ne_bytes());
+    marker.extend(7u32.to_ne_bytes());
+    let mut data = other.clone();
+    data.extend(&marker);
+    // A header that counts no units still moves on, and a marker cut short is none.
+    data.extend([X11_NO_OPERATION_OPCODE, 0, 0, 0]);
+    data.extend([X11_NO_OPERATION_OPCODE, 0, 2, 0]);
+    shared.handle_record_data(&*fake, RecordChunk { category: XRECORD_FROM_CLIENT, client_swapped: false, client: MARKER_CLIENT + 1, data: marker.clone() });
+    assert_ne!(lock(&shared.markers).seen, 7);
+    shared.handle_record_data(&*fake, RecordChunk { category: XRECORD_FROM_CLIENT, client_swapped: false, client: MARKER_CLIENT, data });
+    assert_eq!(lock(&shared.markers).seen, 7);
+    shared.handle_record_data(&*fake, RecordChunk { category: XRECORD_FROM_CLIENT, client_swapped: false, client: MARKER_CLIENT, data: other });
+    assert_eq!(lock(&shared.markers).seen, 7, "no marker in it");
+}
+
+#[test]
+fn keys_and_clicks_of_the_user_are_counted_and_the_backends_own_and_the_wheel_are_not() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    let shared = &backend.shared;
+    let count = || shared.user_input.load(Ordering::SeqCst);
+    let _ = shared.decode_event(&*fake, &payload(2, A, 0, 1));
+    let _ = shared.decode_event(&*fake, &payload(3, A, 0, 2));
+    let _ = shared.decode_event(&*fake, &payload(4, 1, 0, 3));
+    let _ = shared.decode_event(&*fake, &payload(4, 4, 0, 4));
+    assert_eq!(count(), 2);
+    // BackSpace and a key that moves the caret edit; a key of no character and no such name (Pause, a modifier) does not.
+    let _ = shared.decode_event(&*fake, &payload(2, BACKSPACE, 0, 6));
+    let _ = shared.decode_event(&*fake, &payload(2, LEFT, 0, 7));
+    let _ = shared.decode_event(&*fake, &payload(2, SHIFT_L, 0, 8));
+    let _ = shared.decode_event(&*fake, &payload(2, 99, 0, 9));
+    assert_eq!(count(), 4);
+    shared.expect(&[&[(true, A)]]);
+    let _ = shared.decode_event(&*fake, &payload(2, A, 0, 5));
+    assert_eq!(count(), 4, "the backend's own key");
+}
+
+#[test]
+fn keys_still_expected_are_waited_for_again_after_a_switch_through_the_desktop() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    let shared = &backend.shared;
+    shared.expect(&[&[(true, A)]]);
+    lock(&shared.expected).deadline = Instant::now();
+    shared.rearm_expected();
+    let left = lock(&shared.expected).deadline.saturating_duration_since(Instant::now());
+    assert!(left > Duration::from_secs_f64(MIN_INJECTION_DEADLINE_SECONDS) / 2, "{left:?}");
+    // A desktop that refuses the group re-arms them too, before XKB is locked.
+    let (backend, _desktop) = with_desktop(&fake, false, false);
+    backend.shared.expect(&[&[(true, A)]]);
+    lock(&backend.shared.expected).deadline = Instant::now();
+    assert!(backend.switch_group(1).is_ok());
+    assert!(lock(&backend.shared.expected).deadline > Instant::now());
+}
+
+#[test]
+fn gnome_shell_is_known_by_its_name_and_its_sources_give_the_groups() {
+    assert!(is_gnome_shell_desktop("GNOME"));
+    assert!(is_gnome_shell_desktop("ubuntu:GNOME"));
+    assert!(is_gnome_shell_desktop("GNOME-Classic:gnome"));
+    assert!(!is_gnome_shell_desktop("GNOME-Flashback:GNOME"), "Flashback runs without the Shell");
+    assert!(!is_gnome_shell_desktop("X-Cinnamon"));
+    assert_eq!(gnome_source_for_group(2, 1), Some(1));
+    assert_eq!(gnome_source_for_group(2, 2), None, "no third source");
+    assert_eq!(gnome_source_for_group(GNOME_LAYOUTS_PER_KEYMAP + 1, 0), None, "more layouts than one keymap holds");
 }
