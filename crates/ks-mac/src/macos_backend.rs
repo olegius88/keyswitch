@@ -33,6 +33,7 @@ use ks_text::pystr;
 
 use crate::constants::{
     BYTES_PER_MEBIBYTE, CHROMIUM_CUSTOM_DATA_TYPE, CLIPBOARD_SNAPSHOT_MAX_BYTES, CYRILLIC_CODEPOINT_RANGE, EMPTY_SELECTION_MARK,
+    EVENT_FLAG_COMMAND, EVENT_FLAG_DEVICE_LEFT_COMMAND, EVENT_FLAG_DEVICE_LEFT_SHIFT, EVENT_FLAG_NUMERIC_PAD, EVENT_FLAG_SECONDARY_FN, EVENT_FLAG_SHIFT,
     EVENT_SCROLL_WHEEL, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, FILE_URL_TYPE,
     KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS,
     LAYOUT_SWITCH_TIMEOUT_SECONDS, MAC_ALT_KEYS, MAC_CONTROL_KEYS, MAC_DEVICE_FLAGS_MASK, MAC_MODIFIER_DEVICE_FLAGS,
@@ -181,6 +182,24 @@ impl NativeInput {
     #[must_use]
     pub const fn new(pressed: bool, keycode: u32) -> Self {
         NativeInput { pressed, keycode, replayed: false, shift: false, command: false }
+    }
+
+    /// The flags the key goes out with, `made` those the system gave its event.
+    ///
+    /// An event made with no source takes the flags the session holds at that moment, and a Shift let go right after an
+    /// arrow was made while the arrow's Fn was still among them: it went out with Fn, and no event after it took Fn off. Of
+    /// 120 results selected back with Shift and the arrow, 7 left Fn held; with the release posted without it, none.
+    #[must_use]
+    pub fn flags(self, made: u64) -> u64 {
+        let mut flags = made;
+        if self.shift {
+            flags |= EVENT_FLAG_SHIFT | EVENT_FLAG_DEVICE_LEFT_SHIFT;
+        }
+        if self.command {
+            flags |= EVENT_FLAG_COMMAND | EVENT_FLAG_DEVICE_LEFT_COMMAND;
+        }
+        let modifier = MAC_MODIFIER_SHARED_FLAGS.iter().any(|(keycode, _)| *keycode == self.keycode);
+        if modifier && !self.pressed { flags & !(EVENT_FLAG_SECONDARY_FN | EVENT_FLAG_NUMERIC_PAD) } else { flags }
     }
 }
 

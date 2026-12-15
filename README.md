@@ -16,7 +16,7 @@
 [Карта документации](docs/README.md)
 
 Последний опубликованный стабильный выпуск —
-[0.82.1](https://github.com/olegius88/keyswitch/releases/tag/v0.82.1).
+[0.82.2](https://github.com/olegius88/keyswitch/releases/tag/v0.82.2).
 Изменения перечислены в [CHANGELOG.md](CHANGELOG.md), известные дефекты
 выпуска — в [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
@@ -102,23 +102,23 @@ KeySwitch, — отправляет только выбранные пользо
 ## Установка
 
 Файлы лежат на странице
-[опубликованного выпуска 0.82.1](https://github.com/olegius88/keyswitch/releases/tag/v0.82.1).
+[опубликованного выпуска 0.82.2](https://github.com/olegius88/keyswitch/releases/tag/v0.82.2).
 Нужен ровно один файл для вашей системы:
 
 | Система | Файл | Как поставить |
 | --- | --- | --- |
-| Windows 10/11 x64 | `KeySwitch-Setup-0.82.1-x64.exe` | Запустите установщик |
-| Windows на ARM | `KeySwitch-Setup-0.82.1-arm64.exe` | Запустите установщик |
-| 32-битная Windows 10 | `KeySwitch-Setup-0.82.1-x86.exe` | Запустите установщик |
-| macOS 13+ на Apple Silicon (M1 и новее) | `KeySwitch-0.82.1-macos-arm64.zip` | Распакуйте и перенесите `KeySwitch.app` в «Программы» |
-| macOS 13+ на процессоре Intel | `KeySwitch-0.82.1-macos-x86_64.zip` | Распакуйте и перенесите `KeySwitch.app` в «Программы» |
-| Ubuntu, amd64 | `keyswitch_0.82.1_amd64.deb` | `sudo apt install ./keyswitch_0.82.1_amd64.deb` |
+| Windows 10/11 x64 | `KeySwitch-Setup-0.82.2-x64.exe` | Запустите установщик |
+| Windows на ARM | `KeySwitch-Setup-0.82.2-arm64.exe` | Запустите установщик |
+| 32-битная Windows 10 | `KeySwitch-Setup-0.82.2-x86.exe` | Запустите установщик |
+| macOS 13+ на Apple Silicon (M1 и новее) | `KeySwitch-0.82.2-macos-arm64.zip` | Распакуйте и перенесите `KeySwitch.app` в «Программы» |
+| macOS 13+ на процессоре Intel | `KeySwitch-0.82.2-macos-x86_64.zip` | Распакуйте и перенесите `KeySwitch.app` в «Программы» |
+| Ubuntu, amd64 | `keyswitch_0.82.2_amd64.deb` | `sudo apt install ./keyswitch_0.82.2_amd64.deb` |
 
 ### Установка в Windows
 
 Установка выполняется для текущего пользователя в `%LOCALAPPDATA%\Programs\KeySwitch` и не требует прав
-администратора. Для каждой архитектуры есть и переносимый архив: `KeySwitch-0.82.1-windows-x64.zip`,
-`KeySwitch-0.82.1-windows-arm64.zip`, `KeySwitch-0.82.1-windows-x86.zip`. x64-установщик на компьютере с ARM тоже
+администратора. Для каждой архитектуры есть и переносимый архив: `KeySwitch-0.82.2-windows-x64.zip`,
+`KeySwitch-0.82.2-windows-arm64.zip`, `KeySwitch-0.82.2-windows-x86.zip`. x64-установщик на компьютере с ARM тоже
 ставится, но программа тогда работает через эмуляцию. Каждая сборка обновляется сама установщиком своей архитектуры.
 
 После запуска KeySwitch появится в области уведомлений. Windows 11 прячет значки новых программ за стрелкой «Показать
@@ -207,7 +207,7 @@ sudo keyswitch --enable-wayland-input
   считается набором (настройка «Ввод от других программ»).
 - Сборку для 32-битной Windows проверяют тестами и нажатиями на 64-битной Windows,
   где 32-битные программы работают через WOW64: машины с 32-битной Windows в CI нет.
-- Windows Setup EXE опубликованной версии 0.82.1 не подписан сертификатом издателя.
+- Windows Setup EXE опубликованной версии 0.82.2 не подписан сертификатом издателя.
 - macOS: автоисправление орфографии (например, в TextEdit) может изменить слово на
   пробеле раньше KeySwitch; тогда KeySwitch не пишет поверх чужой правки и слово
   остаётся как есть. В таком приложении стоит выключить автоисправление.
