@@ -514,11 +514,21 @@ fn a_tab_grabbed_while_a_text_is_shown_waits_for_the_engine() {
     fake.with(|state| state.fail_fake = Some(state.fakes_seen));
     assert!(backend.complete_action(true).is_err());
     assert_eq!(expected_len(&backend), 0);
-    // A server that grabs nothing leaves Tab to the window.
+    // A server that grabs nothing, or a keymap with no Tab, leaves Tab to the window.
     fake.with(|state| state.key_taken = true);
     backend.want_tab(true);
     assert!(!tab(0).deferred);
     backend.want_tab(false);
+    fake.with(|state| {
+        state.key_taken = false;
+        state.missing_keysyms.push(TAB_KEYSYM);
+    });
+    let before = fake.calls().len();
+    backend.want_tab(true);
+    assert_eq!(fake.calls().len(), before, "no key 0 grabbed: that would be every key");
+    // A Tab owed to a backend closed meanwhile is typed nowhere.
+    unopened.shared.tab_owed.store(true, Ordering::SeqCst);
+    assert_eq!(unopened.complete_action(true), Ok(0));
 }
 
 #[test]

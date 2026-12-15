@@ -13,8 +13,8 @@ impl EngineCore {
     /// failed after it began to type; a Tab that put in the text of an abbreviation shown at the caret (`takes_action`)
     /// goes no further, as Tab does in an editor that completes code.
     pub fn answer_deferred_action(&mut self, made: bool, takes_action: bool, reason: &str) {
-        let reason = if takes_action { SNIPPET_TAB_TAKEN } else { reason };
-        self.complete_deferred_action(made && !takes_action, reason);
+        let (deliver, reason) = if takes_action { (false, SNIPPET_TAB_TAKEN) } else { (made, reason) };
+        self.complete_deferred_action(deliver, reason);
     }
 
     pub fn complete_deferred_action(&mut self, deliver: bool, reason: &str) {
