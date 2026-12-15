@@ -271,16 +271,16 @@ fn a_modifier_is_down_by_its_own_side_bit_where_the_event_has_one() {
     let both_shifts = EVENT_FLAG_DEVICE_LEFT_SHIFT_BIT | EVENT_FLAG_DEVICE_RIGHT_SHIFT_BIT;
     assert!(modifier_pressed(MAC_VK_SHIFT, both_shifts));
     // The left Shift went up while the right one is held: the shared bit is still set, the left bit is not.
-    assert!(!modifier_pressed(MAC_VK_SHIFT, crate::constants::EVENT_FLAG_SHIFT | EVENT_FLAG_DEVICE_RIGHT_SHIFT_BIT));
-    assert!(modifier_pressed(MAC_VK_RIGHT_SHIFT, crate::constants::EVENT_FLAG_SHIFT | EVENT_FLAG_DEVICE_RIGHT_SHIFT_BIT));
+    assert!(!modifier_pressed(MAC_VK_SHIFT, EVENT_FLAG_SHIFT | EVENT_FLAG_DEVICE_RIGHT_SHIFT_BIT));
+    assert!(modifier_pressed(MAC_VK_RIGHT_SHIFT, EVENT_FLAG_SHIFT | EVENT_FLAG_DEVICE_RIGHT_SHIFT_BIT));
     // No side bits at all: the shared bit decides.
-    assert!(modifier_pressed(MAC_VK_COMMAND, crate::constants::EVENT_FLAG_COMMAND));
+    assert!(modifier_pressed(MAC_VK_COMMAND, EVENT_FLAG_COMMAND));
     assert!(!modifier_pressed(MAC_VK_COMMAND, 0));
     // Caps Lock is never a held key, whatever its flag says.
     assert!(!modifier_pressed(MAC_VK_CAPS_LOCK, crate::constants::EVENT_FLAG_ALPHA_SHIFT));
 }
 
-const EVENT_FLAG_DEVICE_LEFT_SHIFT_BIT: u64 = crate::constants::EVENT_FLAG_DEVICE_LEFT_SHIFT;
+const EVENT_FLAG_DEVICE_LEFT_SHIFT_BIT: u64 = EVENT_FLAG_DEVICE_LEFT_SHIFT;
 const EVENT_FLAG_DEVICE_RIGHT_SHIFT_BIT: u64 = crate::constants::EVENT_FLAG_DEVICE_RIGHT_SHIFT;
 
 #[test]
@@ -775,6 +775,19 @@ fn a_caret_left_after_the_replacement_is_selected_back_with_shift_and_left() {
     assert_eq!(posted.len(), 2 + 4);
     assert_eq!((posted[0], posted[5]), (NativeInput::new(true, MAC_VK_SHIFT), NativeInput::new(false, MAC_VK_SHIFT)));
     assert!(posted[1..5].iter().all(|input| input.keycode == MAC_VK_LEFT_ARROW && input.shift));
+}
+
+#[test]
+fn a_modifier_let_go_after_an_arrow_takes_no_fn_along() {
+    let arrow = EVENT_FLAG_SECONDARY_FN | EVENT_FLAG_NUMERIC_PAD;
+    // The release was made while the arrow's Fn was still among the flags of the session.
+    assert_eq!(NativeInput::new(false, MAC_VK_SHIFT).flags(arrow | EVENT_FLAG_COMMAND), EVENT_FLAG_COMMAND);
+    assert_eq!(NativeInput::new(false, MAC_VK_COMMAND).flags(arrow), 0);
+    // The arrow itself keeps its own, and every key the flags of Shift and Command it goes out with.
+    let back = NativeInput { shift: true, ..NativeInput::new(false, MAC_VK_LEFT_ARROW) };
+    assert_eq!(back.flags(arrow), arrow | EVENT_FLAG_SHIFT | EVENT_FLAG_DEVICE_LEFT_SHIFT);
+    assert_eq!(NativeInput::new(true, MAC_VK_SHIFT).flags(arrow), arrow);
+    assert_eq!(command_chord(MAC_VK_ANSI_V)[1].flags(0), EVENT_FLAG_COMMAND | EVENT_FLAG_DEVICE_LEFT_COMMAND);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 ## Русский
 
-Исправления для Linux Mint, GNOME, KDE и окна настроек в Windows. На Mac ничего не изменилось.
+Исправления для Linux Mint, GNOME, KDE, окна настроек в Windows и команд выделения на Mac.
 
 ### Файлы выпуска
 
@@ -27,6 +27,7 @@
 - Windows: окно настроек, закрытое в трей развёрнутым или свёрнутым, больше не открывается пустым и белым.
 - Linux, Wayland: KeySwitch переключает и то, что набирают через RustDesk.
 - KDE Plasma: если скрыть индикатор в настройках, в панели больше не остаётся пустого места.
+- Mac: после команды для выделенного текста в Chrome, Firefox и программах на Electron клавиша Fn больше не остаётся «нажатой». Это случалось примерно один раз из семнадцати.
 
 ### Спасибо
 
@@ -46,7 +47,7 @@
 
 ## English
 
-Fixes for Linux Mint, GNOME, KDE and the settings window on Windows. Nothing changes on the Mac.
+Fixes for Linux Mint, GNOME, KDE, the settings window on Windows and the selection commands on the Mac.
 
 ### Release files
 
@@ -71,6 +72,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Windows: the settings window closed to the tray maximized or minimized no longer opens empty and white.
 - Linux, Wayland: KeySwitch converts what is typed through RustDesk too.
 - KDE Plasma: hiding the indicator in the settings no longer leaves an empty place on the panel.
+- Mac: after a command for selected text in Chrome, Firefox and the programs built on Electron the Fn key no longer stays “pressed”. It did about once in seventeen times.
 
 ### Thanks
 
