@@ -31,6 +31,7 @@ mod scenario {
     use ks_ui::constants::HINT_TYPING_SETTLE_SECONDS;
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
+    use ks_ui::tray_model::SETTINGS_LABEL;
     use ks_win::constants::{HINT_CARD_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
@@ -56,7 +57,8 @@ mod scenario {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GetClientRect, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsZoomed, MSG, MoveWindow, PM_REMOVE,
-        PeekMessageW, RegisterClassW, SW_MAXIMIZE, SW_SHOW, SetWindowTextW, ShowWindow, TranslateMessage, WM_SIZE, WNDCLASSW, WS_BORDER, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        PeekMessageW, RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SW_MAXIMIZE, SW_SHOW, SetWindowTextW, ShowWindow, TranslateMessage, WM_SIZE, WM_SYSCOMMAND, WNDCLASSW, WS_BORDER, WS_CHILD,
+        WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
     const VK_F24: u32 = 0x87;
@@ -586,8 +588,8 @@ mod scenario {
         }
     }
 
-    /// The tray menu the program shows, once it is on the screen: its menu and the line that switches the layout.
-    fn shown_menu(process: u32) -> Option<(HMENU, u32, String)> {
+    /// The tray menu the program shows, once it is on the screen: its menu and its line that begins with `start`.
+    fn shown_menu(process: u32, start: &str) -> Option<(HMENU, u32, String)> {
         for window in windows_of(process, MENU_CLASS) {
             // SAFETY: the window is a menu window of the program, which answers MN_GETHMENU with its menu.
             let menu = unsafe {
@@ -604,12 +606,45 @@ mod scenario {
                 // SAFETY: the buffer holds the number of characters given.
                 let length = unsafe { GetMenuStringW(menu, index, line.as_mut_ptr(), line.len().low::<i32>(), MF_BYPOSITION) };
                 let line = String::from_utf16_lossy(&line[..length.max(0).to::<usize>()]);
-                if line.starts_with(SWITCH_LINE) {
+                if line.starts_with(start) {
                     return Some((menu, index, line));
                 }
             }
         }
         None
+    }
+
+    /// The tray menu, opened by the message the shell sends the settings window for a click on the icon: its line that
+    /// begins with `start`.
+    fn tray_menu_line(editor: &Editor, window: HWND, process: u32, start: &str) -> Result<(HMENU, u32, String), String> {
+        // SAFETY: the message is the icon's callback, which carries the mouse message in its lParam.
+        if unsafe { PostMessageW(window, WM_TRAY, 1, WM_RBUTTONUP.to::<LPARAM>()) } == 0 {
+            return Err("the tray message could not be posted".to_owned());
+        }
+        let mut shown = None;
+        editor.pump_until(STANDARD, |_| {
+            shown = shown_menu(process, start);
+            shown.is_some()
+        });
+        shown.ok_or_else(|| format!("the tray menu did not open with a line {start:?}"))
+    }
+
+    /// The line `index` of a menu on the screen, clicked as a person clicks it.
+    fn click_menu_line(menu: HMENU, index: u32) -> Result<(), String> {
+        let mut place = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: a null window lets the call find the window of the popup menu; the rectangle is ours.
+        if unsafe { GetMenuItemRect(std::ptr::null_mut(), menu, index, &raw mut place) } == 0 {
+            return Err("the place of the menu line is unknown".to_owned());
+        }
+        let point = POINT { x: i32::midpoint(place.left, place.right), y: i32::midpoint(place.top, place.bottom) };
+        // SAFETY: plain calls with values.
+        unsafe {
+            SetCursorPos(point.x, point.y);
+            if MenuItemFromPoint(std::ptr::null_mut(), menu, point).to::<i64>() != i64::from(index) {
+                return Err(format!("the cursor at {}, {} is not on the menu line", point.x, point.y));
+            }
+        }
+        click()
     }
 
     /// A press and a release of the left button where the cursor is.
@@ -674,33 +709,11 @@ mod scenario {
                 return Err(format!("the taskbar has the layout {taskbar_group}, not the one the menu is to offer"));
             }
         }
-        // SAFETY: the message is the icon's callback, which carries the mouse message in its lParam.
-        if unsafe { PostMessageW(window, WM_TRAY, 1, WM_RBUTTONUP.to::<LPARAM>()) } == 0 {
-            return Err("the tray message could not be posted".to_owned());
-        }
-        let mut shown = None;
-        editor.pump_until(STANDARD, |_| {
-            shown = shown_menu(process);
-            shown.is_some()
-        });
-        let (menu, index, line) = shown.ok_or("the tray menu did not open")?;
+        let (menu, index, line) = tray_menu_line(editor, window, process, SWITCH_LINE)?;
         if !line.ends_with(wanted) {
             return Err(format!("the tray menu offers {line:?}, not the switch to {wanted}"));
         }
-        let mut place = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-        // SAFETY: a null window lets the call find the window of the popup menu; the rectangle is ours.
-        if unsafe { GetMenuItemRect(std::ptr::null_mut(), menu, index, &raw mut place) } == 0 {
-            return Err("the place of the menu line is unknown".to_owned());
-        }
-        let point = POINT { x: i32::midpoint(place.left, place.right), y: i32::midpoint(place.top, place.bottom) };
-        // SAFETY: plain calls with values.
-        unsafe {
-            SetCursorPos(point.x, point.y);
-            if MenuItemFromPoint(std::ptr::null_mut(), menu, point).to::<i64>() != i64::from(index) {
-                return Err(format!("the cursor at {}, {} is not on the menu line", point.x, point.y));
-            }
-        }
-        click()?;
+        click_menu_line(menu, index)?;
         // SAFETY: takes nothing.
         let switched = editor.pump_until(LONG, |editor| editor.group() == group && unsafe { GetForegroundWindow() } == editor.window);
         if !switched {
@@ -1187,7 +1200,51 @@ mod scenario {
         in_front(editor, "a click on «Отменить»")
     }
 
-    /// A phase of the hints: a program of its own, with a clean data folder holding `seed` as `hints.json`.
+    /// The settings window, opened from the tray, maximized and closed to the tray, comes up with its controls when it is
+    /// opened again (#81). ShowWindow(SW_RESTORE) of a window hidden while maximized restores it without the
+    /// WM_SHOWWINDOW the window used to make its controls on: it came up empty.
+    fn settings_reopened_maximized(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
+        let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        // SAFETY: takes the window by value and fails if it is gone.
+        let visible = || unsafe { IsWindowVisible(window) } != 0;
+        // The navigation of the window is a control of it: its first line names the first page.
+        let built = || !children_saying(window, PAGE_NAMES[0].1).is_empty();
+        let open = |when: &str| -> Result<(), String> {
+            // The shell lets the program of a clicked icon take the front, and so does this.
+            // SAFETY: takes the process id by value.
+            unsafe { AllowSetForegroundWindow(process) };
+            let (menu, index, _) = tray_menu_line(editor, window, process, SETTINGS_LABEL)?;
+            click_menu_line(menu, index)?;
+            if editor.pump_until(LONG, |_| visible() && built()) {
+                Ok(())
+            } else {
+                Err(format!("the settings window opened {when} is {}, with {} child windows", if visible() { "shown" } else { "hidden" }, children_of(window).len()))
+            }
+        };
+        open("from the tray")?;
+        // As the buttons of its title bar do.
+        // SAFETY: the message takes no pointers.
+        unsafe { PostMessageW(window, WM_SYSCOMMAND, SC_MAXIMIZE.to::<WPARAM>(), 0) };
+        // SAFETY: takes the window by value and fails if it is gone.
+        if !editor.pump_until(STANDARD, |_| unsafe { IsZoomed(window) } != 0) {
+            return Err("the settings window was not maximized".to_owned());
+        }
+        // SAFETY: as above.
+        unsafe { PostMessageW(window, WM_SYSCOMMAND, SC_CLOSE.to::<WPARAM>(), 0) };
+        if !editor.pump_until(STANDARD, |_| !visible() && children_of(window).is_empty()) {
+            return Err(format!("the maximized window closed to the tray is {}, with {} child windows", if visible() { "shown" } else { "hidden" }, children_of(window).len()));
+        }
+        open("again after it was closed maximized")
+    }
+
+    /// The settings window as it is opened and closed.
+    fn settings_window(editor: &Editor, binary: &Path) -> Result<(), String> {
+        with_program(editor, binary, "maximized", false, None, &["--hidden"], settings_reopened_maximized)?;
+        println!("WINDOWS_SETTINGS_REOPENED_MAXIMIZED_E2E_OK");
+        Ok(())
+    }
+
+    /// A phase with a program of its own, with a clean data folder holding `seed` as `hints.json`.
     fn with_program(
         editor: &Editor, binary: &Path, name: &str, setting: bool, seed: Option<String>, arguments: &[&str],
         phase: impl FnOnce(&Editor, &Path, u32) -> Result<(), String>,
@@ -1306,7 +1363,7 @@ mod scenario {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| hints(&editor, binary));
+        let outcome = outcome.and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {

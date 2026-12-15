@@ -343,6 +343,9 @@ pub struct WaitingContextWord {
     // shows the layout the person is typing in. It is settled with that word only: never at a pause and never alone
     // beside a word that stays (`baseline` is None).
     pub after_caret_move: bool,
+    // The field read at the word's space showed another text, and the word was refused unasked (`engine/unread.rs`): how
+    // many pauses may still read the field for it. A right read asks the word its own question, and the mark goes.
+    pub unread: Option<usize>,
 }
 
 // The baseline reason of the question a converted word is asked again (revert_with_next_word).
@@ -405,12 +408,14 @@ pub struct KeptWord {
 
 impl KeptWord {
     /// A word that waited for its next word and was not settled with it, kept for a later word: with the decision it
-    /// waited with, or undecided as it was when it waited after a caret move.
+    /// waited with, or undecided as it was when it waited after a caret move. One no read has shown was refused, not
+    /// decided: it keeps the detector's verdict, as a word kept at its space does.
     #[must_use]
     pub fn of_waiting(waited: &WaitingContextWord) -> KeptWord {
+        let decision = if waited.unread.is_some() { waited.baseline.clone() } else { Some(waited.decision.clone()) };
         KeptWord {
             plan: waited.plan.clone(),
-            baseline: (!waited.after_caret_move).then(|| waited.decision.clone()),
+            baseline: decision.filter(|_| !waited.after_caret_move),
             field: Some(waited.field.clone()),
             window: waited.window,
             deadline: waited.deadline,

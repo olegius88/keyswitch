@@ -19,6 +19,12 @@ pub const LED_SCROLLL: u32 = 0x02;
 pub const BUS_I8042: u32 = 0x11;
 pub const WAYLAND_UINPUT_VENDOR_ID: u32 = 0x1209;
 pub const WAYLAND_UINPUT_PRODUCT_ID: u32 = 0x4B53;
+// The keyboard RustDesk types the remote side's keys with on a Wayland desktop (rustdesk src/server/uinput.rs,
+// `create_uinput_keyboard`), casefolded: it sets no input id, so the evdev crate gives it its default sample vendor and
+// product (rustdesk-org/evdev src/uinput.rs, `DEFAULT_ID`).
+pub const RUSTDESK_KEYBOARD_NAME: &str = "rustdesk uinput keyboard";
+pub const RUSTDESK_KEYBOARD_VENDOR_ID: u32 = 0x1234;
+pub const RUSTDESK_KEYBOARD_PRODUCT_ID: u32 = 0x5678;
 pub const WAYLAND_UINPUT_VERSION: u32 = 1;
 pub const WAYLAND_UINPUT_MAX_KEYCODE: u32 = 248;
 pub const UI_SET_EVBIT: libc::c_ulong = 0x4004_5564;

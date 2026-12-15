@@ -36,6 +36,9 @@
 //! about the word before such a neighbour, and 2 rows differ in either mode, both of them that question. `Dhe` before
 //! `судштуб` (`celine,`) now stays as its label has it, and `rfr` before `ащщ_ифкж` (`foo_bar;`) now stays where its label
 //! wants `как`.
+//! Written again on 15.12.2026, when a lone letter converted at the start of a text came to stay converted before a word of
+//! the other language (`stays_converted`): 2 rows differ in either mode, `j` before `url?` and `e` before `mercury`. Their
+//! labels keep the letters: the streams are random words, and in written text such a letter is a Russian one.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

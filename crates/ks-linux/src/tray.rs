@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ks_config::indicator::{alternate_layout_action_label, alternate_layout_group, layout_icon_name, layout_label, normalize_indicator_style};
@@ -438,8 +437,6 @@ impl Menu {
 pub struct StatusNotifierItem {
     connection: Connection,
     shared: Arc<Shared>,
-    /// Set by `close`: the panel's watcher is no longer told of the item.
-    closed: Arc<AtomicBool>,
     /// Why the first registration failed (no panel had started yet): the item registers when one does.
     waiting: Option<String>,
 }
@@ -483,15 +480,13 @@ impl StatusNotifierItem {
         let changes = zbus::blocking::fdo::DBusProxy::new(&connection)
             .and_then(|bus| bus.receive_name_owner_changed_with_args(&[(0, WATCHER_NAME)]))
             .map_err(describe)?;
-        let closed = Arc::new(AtomicBool::new(false));
-        let (watching, stop) = (connection.clone(), closed.clone());
+        // The thread ends with the connection, which `close` closes: a change that comes before that registers nothing
+        // on a closed connection.
+        let watching = connection.clone();
         std::thread::Builder::new()
             .name("keyswitch-tray-watcher".to_owned())
             .spawn(move || {
                 for change in changes {
-                    if stop.load(Ordering::Relaxed) {
-                        break;
-                    }
                     if change.args().is_ok_and(|args| args.new_owner().is_some()) {
                         let _ = register(&watching);
                     }
@@ -503,7 +498,7 @@ impl StatusNotifierItem {
             // At the start of a session the panel may come up after the program: the icon appears with it.
             logsetup::warning(LOGGER, &format!("Панель со значками ещё не запущена, значок появится вместе с ней: {reason}"));
         }
-        Ok(StatusNotifierItem { connection, shared, closed, waiting })
+        Ok(StatusNotifierItem { connection, shared, waiting })
     }
 
     /// Why the item is not on a panel yet, when no watcher answered its first registration.
@@ -634,10 +629,11 @@ impl StatusNotifierItem {
 
     /// Takes the item and the menu off the bus.
     pub fn close(&self) {
-        self.closed.store(true, Ordering::Relaxed);
         let server = self.connection.object_server();
         let _ = server.remove::<Menu, _>(MENU_PATH);
         let _ = server.remove::<Item, _>(OBJECT_PATH);
+        // The watcher thread retains a clone. Panels unregister the icon when its bus owner disappears.
+        let _ = self.connection.clone().close();
     }
 }
 

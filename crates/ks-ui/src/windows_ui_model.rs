@@ -568,6 +568,40 @@ pub fn look_rebuilds(shown: Option<(bool, WindowBackdrop)>, wanted: (bool, Windo
     !when_changed || shown != Some(wanted)
 }
 
+/// A message that tells the settings window it is shown or hidden. ShowWindow sends `WM_SHOWWINDOW` before the window
+/// appears or goes, but not when the same call also takes it out of being maximized or minimized: `SW_RESTORE` of a
+/// window closed to the tray while maximized shows it with no `WM_SHOWWINDOW` at all (Windows 11 build 26200).
+/// `WM_WINDOWPOSCHANGED` with `SWP_SHOWWINDOW` or `SWP_HIDEWINDOW` comes after every showing and hiding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShowMessage {
+    /// `WM_SHOWWINDOW` of a ShowWindow call: true when the window is about to be shown, false when about to be hidden.
+    ShowWindow(bool),
+    /// `WM_WINDOWPOSCHANGED` that showed the window (true) or hid it (false).
+    PositionChanged(bool),
+}
+
+impl ShowMessage {
+    /// Whether the window is shown, not hidden.
+    #[must_use]
+    pub fn shown(self) -> bool {
+        match self {
+            ShowMessage::ShowWindow(shown) | ShowMessage::PositionChanged(shown) => shown,
+        }
+    }
+}
+
+/// Whether the settings window makes its controls on `message`, `backdrop` true over a material. Over the solid
+/// background they are made before the window appears, so it is not seen empty, and once it is on the screen if Windows
+/// did not say it was coming. Over a material only once it is on the screen: layers made while the window was hidden
+/// stayed empty when it came up, on Windows 11 build 26200. A window that has its controls keeps them.
+#[must_use]
+pub fn builds_on(message: ShowMessage, backdrop: bool) -> bool {
+    match message {
+        ShowMessage::ShowWindow(shown) => shown && !backdrop,
+        ShowMessage::PositionChanged(shown) => shown,
+    }
+}
+
 /// Whether a setting is one of the look of the settings window, its scheme or its background: a change of it may make
 /// the controls again, so the window leaves the old ones alone until it knows.
 #[must_use]
@@ -1651,6 +1685,22 @@ mod tests {
         assert!(look_rebuilds(Some((true, Acrylic)), (true, Solid), true));
         assert!(look_rebuilds(Some((true, Mica)), (true, Acrylic), true));
         assert!(!look_rebuilds(Some((true, Acrylic)), (true, Acrylic), true));
+    }
+
+    #[test]
+    fn a_window_shown_with_no_word_before_makes_its_controls_once_it_is_on_the_screen() {
+        use ShowMessage::{PositionChanged, ShowWindow};
+        // Before the window appears: over the solid background only.
+        assert!(builds_on(ShowWindow(true), false));
+        assert!(!builds_on(ShowWindow(true), true));
+        // Once it is on the screen, over any background: SW_RESTORE of a window hidden while maximized sends only this.
+        assert!(builds_on(PositionChanged(true), false));
+        assert!(builds_on(PositionChanged(true), true));
+        // Hiding makes nothing.
+        assert!(!builds_on(ShowWindow(false), false));
+        assert!(!builds_on(PositionChanged(false), true));
+        assert!(ShowWindow(true).shown() && PositionChanged(true).shown());
+        assert!(!ShowWindow(false).shown() && !PositionChanged(false).shown());
     }
 
     #[test]

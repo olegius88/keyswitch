@@ -46,7 +46,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EndDeferWindowPos, GetWindowRect, IDC_ARROW, IsWindowVisible, KillTimer, LBS_NOTIFY, LoadCursorW, LoadIconW,
     MINMAXINFO, MoveWindow, RegisterClassW, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBTRACK, SB_TOP, SB_VERT,
     SW_HIDE, SW_SCROLLCHILDREN, SW_SHOW,
-    SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOZORDER, SWP_SHOWWINDOW, ScrollWindowEx, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOZORDER, SWP_SHOWWINDOW, ScrollWindowEx, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
     WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETMINMAXINFO,
     WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     WM_TIMER, WM_VSCROLL, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_BORDER, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_EX_LAYERED,
@@ -59,7 +59,7 @@ use crate::win32_controls::{self as w32, Brushes, Fonts, MessageKind, Themed, sc
 use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
-use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, WindowBackdrop, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
+use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, ShowMessage, WindowBackdrop, builds_on, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
 use crate::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
@@ -296,6 +296,8 @@ struct Ui {
     actions: RefCell<Vec<Action>>,
     state: RefCell<State>,
     built: Cell<bool>,
+    /// The window was opened and is not hidden since: the steps of an opening are done once for each.
+    opened: Cell<bool>,
     test_focused: Cell<bool>,
 }
 
@@ -430,6 +432,7 @@ pub fn create(services: Services) -> Option<HWND> {
         actions: RefCell::new(Vec::new()),
         state: RefCell::new(state),
         built: Cell::new(false),
+        opened: Cell::new(false),
         test_focused: Cell::new(false),
     });
     UI.with(|slot| *slot.borrow_mut() = Some(instance.clone()));
@@ -631,26 +634,18 @@ impl Ui {
 
     fn frame_message(&self, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         match message {
-            WM_SHOWWINDOW => {
-                if wparam != 0 && lparam == 0 {
-                    (self.services.hints.opened)();
-                    let theme = self.theme_setting();
-                    self.apply_theme(&theme, true);
-                    // The layers over a material are made once the window is on the screen (WM_WINDOWPOSCHANGED): made
-                    // while it is hidden, they stayed empty when it came up, on Windows 11 build 26200.
-                    if !self.has_backdrop() {
-                        self.build();
-                    }
-                } else if wparam == 0 && lparam == 0 {
-                    self.release();
-                }
+            // A non-zero lParam tells of another window, an owner or one maximized: not a ShowWindow call on the frame.
+            WM_SHOWWINDOW if lparam == 0 => {
+                self.showing(ShowMessage::ShowWindow(wparam != 0));
                 None
             }
-            WM_WINDOWPOSCHANGED if self.has_backdrop() => {
+            WM_WINDOWPOSCHANGED => {
                 // SAFETY: for this message `lparam` points at the structure the system gave.
                 let flags = unsafe { (*lparam.pointer::<WINDOWPOS>()).flags };
                 if flags & SWP_SHOWWINDOW != 0 {
-                    self.build();
+                    self.showing(ShowMessage::PositionChanged(true));
+                } else if flags & SWP_HIDEWINDOW != 0 {
+                    self.showing(ShowMessage::PositionChanged(false));
                 }
                 None
             }
@@ -755,6 +750,27 @@ impl Ui {
                 Some(0)
             }
             _ => None,
+        }
+    }
+
+    /// The window is shown or hidden. An opening tells the hints and asks the system's scheme again, once, on whichever
+    /// message says so first: `WM_SHOWWINDOW` does not come when ShowWindow also restores a window hidden while maximized
+    /// or minimized, so the controls of such a window were never made and it came up empty (#81). The controls live while
+    /// the window is shown: the tray keeps none.
+    fn showing(&self, message: ShowMessage) {
+        if !message.shown() {
+            self.opened.set(false);
+            self.release();
+            return;
+        }
+        if !self.opened.replace(true) {
+            (self.services.hints.opened)();
+            let theme = self.theme_setting();
+            self.apply_theme(&theme, true);
+        }
+        // After the scheme, which may have changed the background.
+        if builds_on(message, self.has_backdrop()) {
+            self.build();
         }
     }
 

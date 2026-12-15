@@ -278,6 +278,7 @@ impl EngineCore {
         let usable = follows
             && !waiting.converted
             && !waiting.after_caret_move
+            && waiting.unread.is_none()
             && self.monotonic() <= waiting.deadline
             && waiting.window == self.focus_or_zero()
             && previous.application == application

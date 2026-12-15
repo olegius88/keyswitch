@@ -244,6 +244,9 @@ impl EngineCore {
                 },
                 _ => decided.clone(),
             };
+            // What the field shows right before the next word: this one, and its boundary unless the hook keeps it back.
+            let closing = if boundary.deferred { "" } else { boundary.character.as_str() };
+            let waiting = self.settle_unread(waiting, &mut kept, &format!("{}{closing}", text_for_group(&typed, source_group)))?;
             let mut joint = if settled {
                 self.resolve_context_wait(waiting.as_ref(), &strokes, Some(boundary), &neighbour, &application, &alternatives, switched)?
             } else {
@@ -445,13 +448,17 @@ impl EngineCore {
                 // correction may yet be converted, and a conversion types the keys as they were typed.
                 let stays = alone.is_none() && self.pending.is_none() && early_switch_origin.is_none() && mention.is_empty() && shown.is_none();
                 if inside.is_none() && trailing.is_empty() && head == 0 {
-                    let field = self.context_result.as_ref().and_then(|result| result.field.clone());
+                    // A read that showed another text says nothing of what stands before the word: the text observed does.
+                    let field = self.context_result.as_ref().filter(|_| !self.field_contradicted()).and_then(|result| result.field.clone());
                     if !waits && stays {
                         // A word still waiting for its neighbour may yet be converted with it.
                         plan = self.fix_double_capitals(&plan, boundary);
                     }
+                    if plain && stays && paused.is_none() && self.pending.is_none() {
+                        self.wait_for_right_read(&plan, boundary);
+                    }
                     // A word waiting for its neighbour joins the kept words only if the wait fails.
-                    let word = if waits || has_typo || head_alone {
+                    let word = if waits || has_typo || head_alone || self.context_waiting.is_some() {
                         None
                     } else {
                         Some(Arc::new(KeptWord {

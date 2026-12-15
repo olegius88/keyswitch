@@ -502,11 +502,12 @@ fn the_field_read_at_the_abbreviation_says_whether_it_is_replaced_and_what_to_ch
 fn a_waiting_word_is_decided_with_the_abbreviation_only_where_nothing_came_between_them() {
     let mut bundle = Bundle::load(None);
     let snippets = store(&[(";sig", "Подпись")]);
-    let changes: [(&str, fn(&mut EngineCore)); 9] = [
+    let changes: [(&str, fn(&mut EngineCore)); 10] = [
         ("a key that kept nothing came after the space", |core| core.snippet_start = false),
         ("another space came after it", |core| core.snippet_after = None),
         ("the word was converted at its space", |core| waiting(core).converted = true),
         ("the word began after the caret moved", |core| waiting(core).after_caret_move = true),
+        ("no read of the field has shown it", |core| waiting(core).unread = Some(1)),
         ("its time to wait is over", |core| waiting(core).deadline = -1.0),
         ("another window", |core| waiting(core).window += 1),
         ("another program", |core| {

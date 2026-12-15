@@ -129,7 +129,28 @@ fn run() -> Result<(), String> {
         ("menu properties", properties_of_menu.contains("normal")),
         ("what the menu does not have", refused.iter().all(|refused| *refused)),
     ];
-    item.close();
+    let bus = zbus::blocking::Connection::session().map_err(|error| error.to_string())?;
+    let proxy = zbus::blocking::fdo::DBusProxy::new(&bus).map_err(|error| error.to_string())?;
+    let close_and_check = |item: &StatusNotifierItem| -> Result<(), String> {
+        let owner = proxy.get_name_owner(destination.as_str().try_into().expect("valid item name")).map_err(|error| error.to_string())?;
+        item.close();
+        let deadline = Instant::now() + EVENT_WAIT;
+        while proxy.name_has_owner(owner.as_ref().into()).map_err(|error| error.to_string())? {
+            if Instant::now() >= deadline {
+                return Err("closed icon still owns its bus connection".to_owned());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Ok(())
+    };
+    close_and_check(&item)?;
+    for _ in 0..5 {
+        let next = StatusNotifierItem::new(Arc::new(|_| {}), Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources").as_path())?;
+        if registered(&watcher, &destination).as_deref() != Some(OBJECT_PATH) {
+            return Err("icon did not return after hiding".to_owned());
+        }
+        close_and_check(&next)?;
+    }
     // A closed icon is not put back on a panel that starts again.
     let reopened = if panel_before {
         true

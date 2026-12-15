@@ -138,6 +138,13 @@ impl InputContext {
         true
     }
 
+    /// Put the text a read of the field showed before everything observed since a click, which had cleared what was there.
+    pub fn precede(&mut self, before: &str) {
+        let joined = format!("{before}{}", self.text);
+        self.text = pystr::slice(&joined, Some(-CONTEXT_LIMIT.to::<i64>()), None).to_string();
+        self.revision += 1;
+    }
+
     pub fn replace_suffix(&mut self, original: &str, replacement: &str, boundary: &str) {
         let old = format!("{original}{boundary}");
         if !old.is_empty() && self.text.ends_with(&old) {
@@ -192,5 +199,16 @@ mod tests {
         assert_eq!(context.before_word("b"), "a");
         *now.lock().expect("lock") += CONTEXT_TTL + 1.0;
         assert_eq!(context.before_word("b"), "");
+    }
+
+    #[test]
+    fn the_text_a_read_showed_goes_before_what_was_typed_since_a_click_and_its_far_end_is_dropped() {
+        let mut context = InputContext::default();
+        context.observe(&KeyEvent { pressed: true, character: "ж".to_owned(), ..KeyEvent::default() });
+        let revision = context.revision;
+        context.precede("в ");
+        assert_eq!((context.text.as_str(), context.revision), ("в ж", revision + 1));
+        context.precede(&format!("б{}", "а".repeat(CONTEXT_LIMIT - 3)));
+        assert_eq!(context.text, format!("{}в ж", "а".repeat(CONTEXT_LIMIT - 3)));
     }
 }
