@@ -66,7 +66,9 @@ Every feature and setting is described in detail in the [user guide](docs/user-g
 | Turn automatic switching off or on | both `Shift` keys together | both `Shift` keys together |
 
 The last three rows apply to a new installation; an installation updated from an earlier version keeps these settings
-as they were. Every key can be changed on the «Горячие клавиши» (hotkeys) page of the settings window. More in
+as they were. Every key can be changed on the «Горячие клавиши» (hotkeys) page of the settings window. Converting the
+last word and retyping the selection may share one combination: it then converts the word, and with no word, the
+selected text. More in
 [Which keys switch the layout](docs/user-guide.en.md#which-keys-switch-the-layout).
 
 ## Privacy

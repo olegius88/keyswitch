@@ -12,7 +12,13 @@ impl EngineCore {
     }
 
     /// What Pause does; with nothing typed to convert, `selection` first converts the selected text, as the selection
-    /// hotkey of the layout does (`convert_selection_or_switch`): a double tap of the layout switch key.
+    /// hotkey of the layout does (`schedule_selection_or_switch`): a double tap of the layout switch key, and a conversion
+    /// hotkey that is the selection hotkey of the layout too.
+    ///
+    /// The word comes first. Selecting text with the mouse, with Shift and the arrows or with a shortcut lets the word go
+    /// (`clear_word`), so a selection the person made leaves no word here; a word typed beside a selection is one the window
+    /// made (an address bar selects the rest of the address it guesses), and the word is what the press is for. The
+    /// selection is not read for a word either: the copy that reads it in some programs costs a moment and the clipboard.
     pub(crate) fn schedule_conversion(&mut self, trigger_keycode: i64, selection: bool) {
         if self.pending.as_ref().is_some_and(|pending| !pending.automatic) && self.strokes.is_empty() && self.symbol_strokes.is_empty() {
             technical_event!(
@@ -81,7 +87,7 @@ impl EngineCore {
             trailing.clone_from(&committed.trailing);
             kept_tail = committed.kept_tail;
         } else if selection {
-            self.convert_selection_or_switch(trigger_keycode);
+            self.schedule_selection_or_switch(trigger_keycode);
             return;
         } else {
             self.switch_layout_only(trigger_keycode);

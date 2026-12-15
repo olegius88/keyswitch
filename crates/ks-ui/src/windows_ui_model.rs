@@ -11,8 +11,10 @@ use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
     APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, DETECTION_BOTH_SHIFTS_TOGGLE,
     DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_REMEMBER_RETYPED, GENERAL_SNIPPETS, GENERAL_SOUND_FILE, HINTS_SETTING,
-    HOTKEYS_CONVERT_LAST,
+    HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
+use ks_config::config::SettingsStore;
+use ks_config::settings_file::Key;
 use ks_config::history::HistoryEntry;
 use ks_config::learning::LearnedRule;
 use ks_config::logsetup::LogStatus;
@@ -26,7 +28,7 @@ use ks_engine::constants::{
     PAUSE_DELAY_SETTING_MIN_SECONDS, PREFIX_MIN_CHARACTERS, SELECTION_HOTKEYS, UNDO_AVAILABLE_WINDOW_SECONDS,
 };
 use ks_engine::engine::{
-    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, EngineSnapshot, HotkeyProblem, LAYOUT_SWITCH_KEY_DESCRIPTION,
+    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, EngineSnapshot, Hotkey, HotkeyProblem, LAYOUT_SWITCH_KEY_DESCRIPTION,
     LAYOUT_SWITCH_KEY_LABELS, LAYOUT_SWITCH_KEY_TITLE,
 };
 use ks_engine::rule_editor::{action_text, condition_text, other_layout_text};
@@ -68,6 +70,10 @@ pub const PAGE_NAMES: [(&str, &str); 10] = [
 pub const RESET_BUTTON_LABEL: &str = "Сброс";
 pub const RESET_BUTTON_HINT: &str = "Вернуть значение по умолчанию";
 
+/// The titles every settings window gives the hotkeys that are no command for the selection, by their names under
+/// `hotkeys`; `SELECTION_HOTKEY_TITLES` has the others.
+pub const HOTKEY_TITLES: [(&str, &str); 3] =
+    [("toggle", "Включить или приостановить"), ("convert_last", "Преобразовать последнее слово"), ("undo", "Отменить исправление")];
 pub const SELECTION_HOTKEY_TITLES: [(&str, &str); 3] = [
     ("selection_layout", "Сменить раскладку выделенного текста"),
     ("selection_case", "Сменить регистр выделенного текста"),
@@ -78,7 +84,8 @@ pub const SELECTION_HOTKEY_DESCRIPTIONS: [(&str, &str); 3] = [
         "selection_layout",
         "Выделенный текст, набранный не в той раскладке, перепечатывается в другой (ghbdtn → привет) и раскладка \
          переключается на неё. В выделении из двух алфавитов перепечатываются слова того, которого меньше \
-         (привет vbh → привет мир)",
+         (привет vbh → привет мир). Можно задать то же сочетание, что и для преобразования последнего слова: оно \
+         будет переводить последнее слово, а если слова нет, — выделенный текст",
     ),
     (
         "selection_case",
@@ -408,10 +415,10 @@ pub fn hotkey_settings() -> Vec<SettingSpec> {
         ),
         spec(DETECTION_DOUBLE_TAP_CONVERTS.path(), DOUBLE_TAP_CONVERTS_TITLE, &format!("{}.", double_tap_converts_description()), Bool),
         spec(DETECTION_BOTH_SHIFTS_TOGGLE.path(), BOTH_SHIFTS_TOGGLE_TITLE, &format!("{}.", both_shifts_toggle_description()), Bool),
-        spec("hotkeys.toggle", "Включить или приостановить", "Глобальная пауза автоматического переключения.", Text),
+        spec("hotkeys.toggle", hotkey_title("hotkeys.toggle"), "Глобальная пауза автоматического переключения.", Text),
         spec(
-            "hotkeys.convert_last",
-            "Преобразовать последнее слово",
+            HOTKEYS_CONVERT_LAST.path(),
+            hotkey_title(HOTKEYS_CONVERT_LAST.path()),
             "Ручная смена раскладки уже введённого слова. Двойное нажатие предлагает правило \
              переключения для этого слова.",
             Text,
@@ -422,7 +429,7 @@ pub fn hotkey_settings() -> Vec<SettingSpec> {
         ),
         spec(
             "hotkeys.undo",
-            "Отменить исправление",
+            hotkey_title("hotkeys.undo"),
             &format!(
                 "Вернуть последнее исправление: слово станет таким, каким его набрали. Работает и после пробелов, \
                  набранных за исправленным словом; после любой другой клавиши отменять уже нечего. Доступно \
@@ -969,6 +976,53 @@ pub fn is_hotkey_setting(path: &str) -> bool {
     path.starts_with(HOTKEY_SETTINGS_PREFIX)
 }
 
+/// The hotkeys that may have one combination between them. A press converts the last word, and where there is none to
+/// convert, the selection; with nothing selected it switches the layout, as the conversion hotkey does with nothing to
+/// convert. Two quick taps of the layout switch key choose the same way (`ks_engine`'s `schedule_conversion`).
+pub const SHARED_HOTKEYS: [&str; 2] = [HOTKEYS_CONVERT_LAST.path(), HOTKEYS_SELECTION_LAYOUT.path()];
+
+/// Every hotkey a settings window shows, the settings `hotkey_refusal` compares a new combination with.
+pub const HOTKEY_KEYS: [Key<String>; 6] =
+    [HOTKEYS_TOGGLE, HOTKEYS_CONVERT_LAST, HOTKEYS_UNDO, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_TRANSLITERATE];
+
+/// The title every settings window gives the hotkey at `path` (`HOTKEY_TITLES`, `SELECTION_HOTKEY_TITLES`); empty for a
+/// path that is no hotkey.
+#[must_use]
+pub fn hotkey_title(path: &str) -> &'static str {
+    let name = path.strip_prefix(HOTKEY_SETTINGS_PREFIX);
+    HOTKEY_TITLES.iter().chain(&SELECTION_HOTKEY_TITLES).find(|(key, _)| name == Some(*key)).map_or("", |(_, title)| *title)
+}
+
+/// Why the hotkey `value`, typed for the setting at `path`, is not stored; None for one that is. Refused are a hotkey that
+/// can never fire (`ks_engine::engine::Hotkey::problem`, which `key_exists` answers as there) and one that another command
+/// has already: a press of it ran the command that comes first and never the other, and nothing said so. The commands of
+/// `SHARED_HOTKEYS` may share one. A value the setting holds already is not held against the others: it was stored before
+/// this check, and refused, it would only be said again each time the field is left.
+#[must_use]
+pub fn hotkey_refusal(settings: &SettingsStore, path: &str, value: &str, key_exists: impl Fn(&str) -> bool) -> Option<String> {
+    if let Some(problem) = Hotkey::problem(value, key_exists) {
+        return Some(hotkey_problem_text(path, &problem));
+    }
+    let value = value.trim();
+    let stored = |key: Key<String>| settings.read(key).map(|held| held.trim().to_owned());
+    if HOTKEY_KEYS.into_iter().find(|key| key.path() == path).and_then(stored).as_deref() == Some(value) {
+        return None;
+    }
+    let typed = Hotkey::new(value);
+    let shared = |other: &str| SHARED_HOTKEYS.contains(&path) && SHARED_HOTKEYS.contains(&other);
+    let other = HOTKEY_KEYS
+        .into_iter()
+        .filter(|other| other.path() != path && !shared(other.path()))
+        .find(|other| stored(*other).is_some_and(|held| typed.fires_with(&Hotkey::new(&held))))?;
+    Some(format!(
+        "«{value}» уже назначено команде «{}»: одно сочетание выполняет одну команду. Одно на двоих можно задать только \
+         командам «{}» и «{}». Выберите другое сочетание или сначала смените его там",
+        hotkey_title(other.path()),
+        hotkey_title(SHARED_HOTKEYS[0]),
+        hotkey_title(SHARED_HOTKEYS[1])
+    ))
+}
+
 /// The title of the settings window on every system: the name of the program and the version running, so that the window,
 /// the taskbar and a screenshot of either say which version it is.
 #[must_use]
@@ -1477,6 +1531,70 @@ mod tests {
     fn the_hotkeys_are_the_settings_under_their_prefix() {
         assert!(hotkey_settings().iter().filter(|spec| spec.kind == Text).all(|spec| is_hotkey_setting(&spec.path)));
         assert!(is_hotkey_setting("hotkeys.convert_last") && !is_hotkey_setting("detection.layout_switch_key") && !is_hotkey_setting("hotkeys"));
+        // Each has its title, the one the window shows; a path that is no hotkey has none.
+        for spec in hotkey_settings().iter().filter(|spec| spec.kind == Text) {
+            assert_eq!(hotkey_title(&spec.path), spec.title, "{}", spec.path);
+        }
+        assert_eq!((hotkey_title("convert_last"), hotkey_title("hotkeys.nothing")), ("", ""));
+        // A new combination is compared with every one of them.
+        let shown: Vec<String> = hotkey_settings().into_iter().filter(|spec| spec.kind == Text).map(|spec| spec.path).collect();
+        assert_eq!(shown, HOTKEY_KEYS.map(|key| key.path().to_owned()));
+    }
+
+    /// The hotkeys of `values` in a store of their own, the defaults of this system under them.
+    fn hotkeys(values: &[(&str, &str)]) -> (SettingsStore, std::path::PathBuf) {
+        let root = std::env::temp_dir().join(format!("ks-ui-hotkeys-{}-{}", std::process::id(), values.len()));
+        std::fs::create_dir_all(&root).unwrap();
+        let settings = SettingsStore::new(Some(root.join("config.json")));
+        for (path, value) in values {
+            settings.set(path, json!(value), false).unwrap();
+        }
+        (settings, root)
+    }
+
+    #[test]
+    fn a_combination_another_command_has_is_refused_but_the_word_and_the_selection_may_share_one() {
+        let (settings, root) = hotkeys(&[
+            ("hotkeys.toggle", "Ctrl+Alt+P"),
+            ("hotkeys.convert_last", "Pause"),
+            ("hotkeys.undo", "Ctrl+Alt+Z"),
+            ("hotkeys.selection_layout", "Shift+Pause"),
+            ("hotkeys.selection_case", "Alt+Pause"),
+            ("hotkeys.selection_transliterate", "Alt+Scroll_Lock"),
+        ]);
+        let any_key = |_: &str| true;
+        // The word and the selection on Pause, either way round, however it is written.
+        assert_eq!(hotkey_refusal(&settings, "hotkeys.selection_layout", " pause ", any_key), None);
+        assert_eq!(hotkey_refusal(&settings, "hotkeys.selection_layout", "Break", any_key), None);
+        settings.set("hotkeys.selection_layout", json!("Pause"), false).unwrap();
+        assert_eq!(hotkey_refusal(&settings, "hotkeys.convert_last", "Pause", any_key), None);
+        // Any other command on a combination taken is refused, naming the command that has it.
+        assert_eq!(
+            hotkey_refusal(&settings, "hotkeys.undo", "Pause", any_key).as_deref(),
+            Some(
+                "«Pause» уже назначено команде «Преобразовать последнее слово»: одно сочетание выполняет одну команду. Одно на \
+                 двоих можно задать только командам «Преобразовать последнее слово» и «Сменить раскладку выделенного текста». \
+                 Выберите другое сочетание или сначала смените его там"
+            )
+        );
+        let refused = hotkey_refusal(&settings, "hotkeys.selection_case", "ctrl+alt+p", any_key).unwrap();
+        assert!(refused.starts_with("«ctrl+alt+p» уже назначено команде «Включить или приостановить»"), "{refused}");
+        let refused = hotkey_refusal(&settings, "hotkeys.convert_last", "Alt+Pause", any_key).unwrap();
+        assert!(refused.starts_with("«Alt+Pause» уже назначено команде «Сменить регистр выделенного текста»"), "{refused}");
+        // Break fires where Pause does: taken as well.
+        let refused = hotkey_refusal(&settings, "hotkeys.undo", "Break", any_key).unwrap();
+        assert!(refused.starts_with("«Break» уже назначено команде «Преобразовать последнее слово»"), "{refused}");
+        // Other modifiers, another key: free.
+        assert_eq!(hotkey_refusal(&settings, "hotkeys.undo", "Ctrl+Pause", any_key), None);
+        assert_eq!(hotkey_refusal(&settings, "hotkeys.undo", "Ctrl+Alt+Y", any_key), None);
+        // A value the setting holds already is let be, though another command has it too (stored before this check).
+        settings.set("hotkeys.undo", json!("Ctrl+Alt+P"), false).unwrap();
+        assert_eq!(hotkey_refusal(&settings, "hotkeys.undo", "Ctrl+Alt+P ", any_key), None);
+        // A hotkey that can never fire is refused for that first, and a setting with no text is no hotkey to share.
+        assert_eq!(hotkey_refusal(&settings, "hotkeys.undo", "Ctrl", any_key), Some(HotkeyProblem::NoKey.message()));
+        settings.set("hotkeys.toggle", json!(null), false).unwrap();
+        assert_eq!(hotkey_refusal(&settings, "hotkeys.selection_case", "Ctrl+Alt+Q", any_key), None);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

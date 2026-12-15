@@ -48,8 +48,20 @@ impl EngineCore {
             return;
         };
         self.clear_word(None, "selection_command");
-        self.selection_pending = Some(PendingSelection { command, deadline: self.monotonic() + MANUAL_RELEASE_TIMEOUT_SECONDS });
+        self.selection_pending = Some(PendingSelection { command, deadline: self.monotonic() + MANUAL_RELEASE_TIMEOUT_SECONDS, or_switch: None });
         technical_event!(self.shared, "selection_command_scheduled", "command": command.as_str());
+    }
+
+    /// A press of the conversion hotkey with no word to convert that converts the selection instead
+    /// (`schedule_conversion`): once every key is up, as the selection hotkey of the layout converts it, and with nothing
+    /// selected, or a selection that cannot be read, the layout switches, as the conversion hotkey does with nothing to
+    /// convert (`convert_selection_or_switch`). There is no word here, and nothing that waits for one, to let go first. A
+    /// double tap of the layout switch key comes up with its last key: it runs at once (`maybe_execute_pending`).
+    pub(crate) fn schedule_selection_or_switch(&mut self, trigger_keycode: i64) {
+        let command = SelectionCommand::Layout;
+        self.selection_pending =
+            Some(PendingSelection { command, deadline: self.monotonic() + MANUAL_RELEASE_TIMEOUT_SECONDS, or_switch: Some(trigger_keycode) });
+        technical_event!(self.shared, "selection_command_scheduled", "command": command.as_str(), "or_switch": true);
     }
 
     pub fn advance_selection_command(&mut self) {
@@ -60,7 +72,10 @@ impl EngineCore {
             return;
         }
         self.selection_pending = None;
-        self.run_selection_command(pending.command);
+        match pending.or_switch {
+            Some(trigger_keycode) => self.convert_selection_or_switch(trigger_keycode),
+            None => self.run_selection_command(pending.command),
+        }
     }
 
     /// A selection hotkey whose keys were not seen to come up in time changes nothing.
@@ -106,10 +121,10 @@ impl EngineCore {
         self.selection_command(command, false);
     }
 
-    /// A double tap of the layout switch key with no word to convert: the selection is converted as the selection hotkey of
-    /// the layout converts it. With nothing selected, or where the selection cannot be read, it does what the conversion
-    /// hotkey does with nothing to convert.
-    pub(crate) fn convert_selection_or_switch(&mut self, trigger_keycode: i64) {
+    /// A double tap of the layout switch key with no word to convert, or a press of a conversion hotkey that is the
+    /// selection hotkey of the layout too: the selection is converted as that hotkey converts it. With nothing selected, or
+    /// where the selection cannot be read, it does what the conversion hotkey does with nothing to convert.
+    fn convert_selection_or_switch(&mut self, trigger_keycode: i64) {
         if !self.selection_command(SelectionCommand::Layout, true) {
             self.switch_layout_only(trigger_keycode);
         }
@@ -127,7 +142,8 @@ impl EngineCore {
             fields.insert("application".into(), json!(application));
             let handed_back = or_else && leaves_selection_unknown(refusal.reason);
             if or_else {
-                // Only a double tap hands a refusal back: the records of the selection hotkeys stay as they were.
+                // Only a press of the conversion hotkey or a double tap hands a refusal back: the records of the selection
+                // hotkeys stay as they were.
                 fields.insert("handed_back".into(), json!(handed_back));
             }
             self.log_selection(command, "refused", started, fields);

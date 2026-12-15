@@ -55,7 +55,14 @@ short overview are in the [README](../README.en.md).
   before the press and nothing was typed since, the first `Pause` changes
   nothing: it asked for that very conversion. A second press converts the word
   back. A Mac keyboard has no `Pause`, so on macOS the manual conversion and the
-  double press that offers a rule default to `Control+Option+K`;
+  double press that offers a rule default to `Control+Option+K`. The command
+  that retypes the selection in the other layout (`Shift+Pause`) may be given
+  the same combination (for example `Pause` for both): it then converts the last
+  word, and with no word to convert, the selected text, as a double tap of
+  `Shift` does; with nothing selected, or a selection that cannot be read, it
+  switches the layout, as `Pause` with no word does. No other two commands may
+  share a combination: the settings window refuses it and names the command
+  that has it;
 - layout switching with a lone tap of a modifier, as in Punto Switcher and
   Caramba: either `Shift`, the left or right `Shift` or `Ctrl`, pressed and
   released with no other key, switches the layout, a double tap of that key
