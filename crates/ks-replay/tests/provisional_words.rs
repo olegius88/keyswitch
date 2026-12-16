@@ -215,3 +215,32 @@ fn a_word_converted_into_latin_letters_goes_back_only_where_its_typed_reading_is
     assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Vs ", "сщву ", 0.6), "Vs code ");
     bundle.clean();
 }
+
+/// A word in capitals converted out of the Russian layout is an abbreviation wherever it stands: inside a phrase, where the
+/// second look does not read it, a doubt leaves its conversion too (`не HK а`), and it goes back only where the model finds
+/// the typed reading the likelier one.
+#[test]
+fn a_word_in_capitals_converted_inside_a_phrase_goes_back_only_where_its_typed_reading_is_the_likelier() {
+    let mut bundle = Bundle::load(None);
+    for (converts, expected) in [(0.6_f64, "не HK а "), (0.4, "не РЛ а ")] {
+        let mut session = bundle.session("app", i32::try_from(RUSSIAN).expect("a layout"), Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+        let model = session.core.context_policy.model.as_mut().expect("a model");
+        let shipped = std::mem::replace(&mut model.looks_twice, true);
+        model.answer = Some(Arc::new(move |item| {
+            if item.revisit {
+                let action = if converts > 0.5 { ContextAction::Suggest } else { ContextAction::Keep };
+                return ContextPrediction { probability: converts.max(1.0 - converts), probabilities: [1.0 - converts, converts, 0.0, 0.0], ..prediction(action) };
+            }
+            prediction(if item.original == "РЛ" || item.original == "f" { ContextAction::Convert } else { ContextAction::Keep })
+        }));
+        type_keys(&mut session, "не РЛ ", RUSSIAN);
+        assert_eq!(shown(&session), "не HK ", "the abbreviation converts");
+        type_keys(&mut session, "а ", RUSSIAN);
+        assert_eq!(shown(&session), expected, "asked again at {converts}");
+        let model = session.core.context_policy.model.as_mut().expect("a model");
+        (model.answer, model.looks_twice) = (None, shipped);
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}

@@ -2,7 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP};
+use crate::constants::{CAPITALS_STAY_MIN_LETTERS, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP};
 use ks_context::context_action_features::{cyrletter_question, letter_list, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
@@ -792,9 +792,13 @@ impl EngineCore {
         // name is what Russian text holds: a doubt leaves it. Asked to be as sure again, the model took back 29 in a hundred of
         // the names converted right in developers' messages (`Vue на`, `JAR с`, `CD привода`); asked so, 4 in a hundred, and
         // every name converted wrongly there. Of a word in small letters a doubt tells more: it is as often no word of either
-        // layout, and as typed it is at least what was typed.
+        // layout, and as typed it is at least what was typed. A word in capitals is such an abbreviation wherever it stands,
+        // read by the second look or not: an abbreviation after a Russian word, typed in the Russian layout and converted at
+        // p=0.9999, went back as typed when the next `а` was converted, the model still for its Latin reading at 0.989.
         let likelier = again.prediction.is_some_and(|prediction| prediction.probabilities[1] >= LATIN_WORD_STAYS_PROBABILITY);
-        Ok(again.decision.should_convert || (likelier && word.source_group == RUSSIAN_LAYOUT_GROUP && self.looked_at_again(word, field, next)))
+        let letters: Vec<char> = word.original.chars().filter(|&character| character.is_alphabetic()).collect();
+        let in_capitals = letters.len() >= CAPITALS_STAY_MIN_LETTERS && letters.iter().all(|letter| letter.is_uppercase());
+        Ok(again.decision.should_convert || (likelier && word.source_group == RUSSIAN_LAYOUT_GROUP && (in_capitals || self.looked_at_again(word, field, next))))
     }
 
     /// Remember the words left as typed at a space until a later word shows their layout.
