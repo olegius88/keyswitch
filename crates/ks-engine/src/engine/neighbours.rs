@@ -2,7 +2,6 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CAPITALS_STAY_MIN_LETTERS, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP};
 use ks_context::context_action_features::{cyrletter_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
@@ -650,13 +649,6 @@ impl EngineCore {
             // class is still asked about: `кз в` went back to `кз`, and `rp` had been wrong.
             return Ok(None);
         }
-        if applied.target_group == RUSSIAN_LAYOUT_GROUP && in_capitals(&decision.replacement) {
-            // A word converted into Russian before an abbreviation in Latin capitals: a Russian phrase holds such names
-            // around its words, and the next word going the other way is no sign that the word went back. Asked again, the
-            // model took back the commonest Russian words before one (`не` before `API`, `PR` or a two-letter name at
-            // p=0.86-0.96), and the pair came out in the keys of the Latin layout.
-            return Ok(None);
-        }
         // The question is how to read the word now that its neighbour went the other
         // way, not what the detector thinks of it alone: it is asked with no baseline
         // conversion, as the model was taught it (train_context_model: short_revisit),
@@ -678,12 +670,7 @@ impl EngineCore {
             "converts": again.decision.should_convert,
             "opened_text": field.as_ref().is_none_or(|field| pystr::strip(&field.before).is_empty()),
         );
-        // An abbreviation typed in the Russian layout goes back only where the model finds its Latin reading the less likely
-        // one: it was converted at the threshold once, and a Russian word after a Latin name is what Russian text holds. An
-        // abbreviation after a Russian word, typed in the Russian layout and converted at p=0.9999, went back as typed when
-        // the next `а` was converted, the model still for its Latin reading at 0.989.
-        let likelier = again.prediction.as_ref().is_some_and(|prediction| prediction.probabilities[1] >= LATIN_WORD_STAYS_PROBABILITY);
-        if again.decision.should_convert || (likelier && applied.source_group == RUSSIAN_LAYOUT_GROUP && in_capitals(&applied.original)) {
+        if again.decision.should_convert {
             return Ok(None);
         }
         technical_event!(
@@ -1098,10 +1085,4 @@ impl EngineCore {
         let attached = self.attach_boundary_sign(pending_sign, &base);
         (!Arc::ptr_eq(&attached, &base)).then_some(attached)
     }
-}
-
-/// Whether a word is written in capitals: `CAPITALS_STAY_MIN_LETTERS` letters or more, every one a capital (`PR`, `ФЗШ`).
-fn in_capitals(word: &str) -> bool {
-    let letters: Vec<char> = word.chars().filter(|&character| character.is_alphabetic()).collect();
-    letters.len() >= CAPITALS_STAY_MIN_LETTERS && letters.iter().all(|letter| letter.is_uppercase())
 }
