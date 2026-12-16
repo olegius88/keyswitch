@@ -2,7 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{ORTHO_DECISION_SOURCE, RUSSIAN_LAYOUT_GROUP};
+use crate::constants::{FIELD_CONTRADICTION_SHOWN_CHARACTERS, ORTHO_DECISION_SOURCE, RUSSIAN_LAYOUT_GROUP};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
 use ks_lang::detector::DecideOptions as DetectorOptions;
 use ks_lang::intent_model::CorrectionTrigger;
@@ -547,16 +547,25 @@ impl EngineCore {
         let result = Arc::new(result);
         self.context_result = Some(result.clone());
         if let Some(field) = result.field.as_ref().filter(|_| result.fallback_reason == "field_changed") {
-            // Where the typed word stands against the caret the field reported, as numbers only:
-            // the shape tells a lagging caret from a field that really changed.
+            // Where the typed word stands against the caret the field reported: the shape tells a lagging caret from a
+            // field that really changed. And the text on either side of the caret beside the word the engine kept, as the
+            // other events of the log name the words: a word the layout switched under, a key typed again after its
+            // replacement in the layout the window had not taken yet, leaves the field with letters of both alphabets in
+            // one word, and the counts alone did not tell which. A field that hides its text is refused before it is
+            // compared (`sensitive_or_selected_field`) and never comes here.
             let anchor = format!("{original}{literal_tail}");
             let text = format!("{}{}", field.before, field.after);
             let end = pystr::rfind(&text, &anchor, None, None);
+            let shown = pystr::len(&anchor).to::<usize>() + FIELD_CONTRADICTION_SHOWN_CHARACTERS;
+            let before: Vec<char> = field.before.chars().collect();
+            let before_shown: String = before[before.len().saturating_sub(shown)..].iter().collect();
+            let after_shown: String = field.after.chars().take(FIELD_CONTRADICTION_SHOWN_CHARACTERS).collect();
             technical_event!(
                 self.shared, "field_contradiction", "application": application, "trigger": trigger.as_str(),
                 "before_characters": pystr::len(&field.before), "after_characters": pystr::len(&field.after),
                 "typed_characters": pystr::len(&anchor),
                 "typed_end_from_caret": (end >= 0).then(|| end + pystr::len(&anchor).to::<i64>() - pystr::len(&field.before).to::<i64>()),
+                "typed": anchor, "field_before": before_shown, "field_after": after_shown,
             );
         }
         if result.field.as_ref().is_some_and(|field| field.sensitive) {
