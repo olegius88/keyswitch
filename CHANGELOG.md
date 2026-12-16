@@ -4,6 +4,10 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- A word converted into Russian stays before an abbreviation converted into Latin capitals. `не` typed in the English layout and then `API` or `PR` with the keys of the Russian layout the conversion switched to came out as `yt API`: the next word went the other way, the model was asked about `не` again and took it back at p=0.86-0.96, and the pair went back to the keys of the English layout.
+- An abbreviation typed in the Russian layout and converted into Latin capitals inside a phrase stays when the next word is converted the other way and the model, asked again, still finds its Latin reading the likelier one. It went back as typed when the model was a little less sure than the threshold of a first conversion (0.989 against 0.99), so `не HK а` came out as `не РЛ а`.
+- The log of a word whose field shows other text than the engine typed (`field_contradiction`) names the word and shows the text on either side of the caret, a word or two beyond it. With the numbers alone a word left with letters of both alphabets after a replacement could not be told from a field that changed.
+
 ## 0.82.2 — 2026-12-15
 
 - Linux: hiding the indicator in the settings takes the icon off the panel whole. KDE Plasma kept an empty place for each time it was hidden: the icon left the bus, but the connection it was served on stayed open (#82).
