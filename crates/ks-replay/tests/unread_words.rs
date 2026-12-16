@@ -293,13 +293,13 @@ fn the_log_says_what_the_field_showed_and_that_the_word_waits() {
     };
     let told = typed(Elsewhere, &[Keys("ghbdtn ")]);
     assert_eq!(told, [
-        r#"{"after_characters":29,"application":"org.unread.Notes","before_characters":47,"event":"field_contradiction","schema":1,"trigger":"space","typed_characters":6,"typed_end_from_caret":null}"#
+        r#"{"after_characters":29,"application":"org.unread.Notes","before_characters":47,"event":"field_contradiction","field_after":"\nОтвет модели по","field_before":"что осталось сделать. ","schema":1,"trigger":"space","typed":"ghbdtn","typed_characters":6,"typed_end_from_caret":null}"#
     ]);
     // The word stands in the field, and the caret is given three letters short of its end: further off than a caret late
     // by a key or two.
     let told = typed(CaretShort, &[Keys("ghbdtn ")]);
     assert_eq!(told[1..], [
-        r#"{"after_characters":4,"application":"org.unread.Notes","before_characters":3,"event":"field_contradiction","schema":1,"trigger":"space","typed_characters":6,"typed_end_from_caret":3}"#
+        r#"{"after_characters":4,"application":"org.unread.Notes","before_characters":3,"event":"field_contradiction","field_after":"dtn ","field_before":"ghb","schema":1,"trigger":"space","typed":"ghbdtn","typed_characters":6,"typed_end_from_caret":3}"#
     ]);
     let lines = std::fs::read_to_string(&path).expect("the log");
     assert!(lines.lines().filter(|line| line.contains("context_wait_started") && line.contains("field_not_read")).count() >= 2, "{lines}");

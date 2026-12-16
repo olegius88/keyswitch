@@ -64,6 +64,9 @@ pub const LATIN_WORD_STAYS_PROBABILITY: f64 = 0.5;
 /// The fewest letters of a word in capitals that stays converted out of the Russian layout on the likelier Latin reading
 /// (`stays_converted`): one capital alone is a letter, which its own rules answer.
 pub const CAPITALS_STAY_MIN_LETTERS: usize = 2;
+/// How many characters the `field_contradiction` event shows after the caret, and beyond the length of the typed word before
+/// it: the word and the one or two words around it.
+pub const FIELD_CONTRADICTION_SHOWN_CHARACTERS: usize = 16;
 /// Why a token typed right after a layout picked by hand stays as typed up to its last joining sign.
 pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана вручную";
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;
