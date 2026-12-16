@@ -120,7 +120,7 @@ fn a_word_in_capitals_converted_inside_a_phrase_goes_back_only_where_its_typed_r
                 let action = if converts > 0.5 { ContextAction::Suggest } else { ContextAction::Keep };
                 return ContextPrediction { probability: converts.max(1.0 - converts), probabilities: [1.0 - converts, converts, 0.0, 0.0], ..prediction(action) };
             }
-            prediction(if item.original == "РЛ" || item.original == "f" { ContextAction::Convert } else { ContextAction::Keep })
+            prediction(if matches!(item.original.as_str(), "РЛ" | "f") { ContextAction::Convert } else { ContextAction::Keep })
         }));
         type_keys(&mut session, "не РЛ ", RUSSIAN);
         assert_eq!(shown(&session), "не HK ", "the abbreviation converts");
