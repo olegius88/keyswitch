@@ -566,7 +566,8 @@ impl EngineCore {
             // other events of the log name the words: a word the layout switched under, a key typed again after its
             // replacement in the layout the window had not taken yet, leaves the field with letters of both alphabets in
             // one word, and the counts alone did not tell which. A field that hides its text is refused before it is
-            // compared (`sensitive_or_selected_field`) and never comes here.
+            // compared (`sensitive_or_selected_field`), and an excluded application is never put to the model: neither
+            // comes here.
             let anchor = format!("{original}{literal_tail}");
             let text = format!("{}{}", field.before, field.after);
             let end = pystr::rfind(&text, &anchor, None, None);
