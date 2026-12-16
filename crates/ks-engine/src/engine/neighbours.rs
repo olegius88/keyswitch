@@ -766,6 +766,13 @@ impl EngineCore {
             // reads, which is fitted on such questions: `Умут` is the keys of `Even`, a word as common as a term.
             return Ok(true);
         }
+        if word.target_group == RUSSIAN_LAYOUT_GROUP && in_capitals(next) {
+            // A word converted into Russian before an abbreviation in Latin capitals: a Russian phrase holds such names
+            // around its words, and the next word going the other way is no sign that the word went back. Asked again, the
+            // model took back the commonest Russian words before one (`не` before `API`, `PR` or a two-letter name at
+            // p=0.86-0.96), and the pair came out in the keys of the Latin layout.
+            return Ok(true);
+        }
         // The question is how to read the word now that its neighbour went the other
         // way, not what the detector thinks of it alone: it is asked with no baseline
         // conversion, as the model was taught it (train_context_model: short_revisit),
@@ -796,9 +803,7 @@ impl EngineCore {
         // read by the second look or not: an abbreviation after a Russian word, typed in the Russian layout and converted at
         // p=0.9999, went back as typed when the next `а` was converted, the model still for its Latin reading at 0.989.
         let likelier = again.prediction.is_some_and(|prediction| prediction.probabilities[1] >= LATIN_WORD_STAYS_PROBABILITY);
-        let letters: Vec<char> = word.original.chars().filter(|&character| character.is_alphabetic()).collect();
-        let in_capitals = letters.len() >= CAPITALS_STAY_MIN_LETTERS && letters.iter().all(|letter| letter.is_uppercase());
-        Ok(again.decision.should_convert || (likelier && word.source_group == RUSSIAN_LAYOUT_GROUP && (in_capitals || self.looked_at_again(word, field, next))))
+        Ok(again.decision.should_convert || (likelier && word.source_group == RUSSIAN_LAYOUT_GROUP && (in_capitals(&word.original) || self.looked_at_again(word, field, next))))
     }
 
     /// Remember the words left as typed at a space until a later word shows their layout.
@@ -1195,4 +1200,10 @@ impl EngineCore {
         let attached = self.attach_boundary_sign(pending_sign, &base);
         (!Arc::ptr_eq(&attached, &base)).then_some(attached)
     }
+}
+
+/// Whether a word is written in capitals: `CAPITALS_STAY_MIN_LETTERS` letters or more, every one a capital (`PR`, `ФЗШ`).
+fn in_capitals(word: &str) -> bool {
+    let letters: Vec<char> = word.chars().filter(|&character| character.is_alphabetic()).collect();
+    letters.len() >= CAPITALS_STAY_MIN_LETTERS && letters.iter().all(|letter| letter.is_uppercase())
 }

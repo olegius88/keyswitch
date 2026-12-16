@@ -244,3 +244,24 @@ fn a_word_in_capitals_converted_inside_a_phrase_goes_back_only_where_its_typed_r
     }
     bundle.clean();
 }
+
+/// A word converted into Russian stays before an abbreviation converted into Latin capitals, even where the model asked again
+/// would take it back: `не` typed in the English layout, then the keys of `HK` in the Russian layout the conversion switched
+/// to, is `не HK`, not `yt HK`. Before a word in small letters it is still asked (`vs code`).
+#[test]
+fn a_word_converted_into_russian_stays_before_an_abbreviation_in_latin_capitals() {
+    let mut bundle = Bundle::load(None);
+    for (next, expected) in [("HK ", "не HK "), ("hk ", "yt hk ")] {
+        let mut session = bundle.session("app", i32::try_from(ENGLISH).expect("a layout"), Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+        let model = session.core.context_policy.model.as_mut().expect("a model");
+        model.answer = Some(Arc::new(|item| prediction(if item.revisit { ContextAction::Keep } else { ContextAction::Convert })));
+        type_keys(&mut session, "yt ", ENGLISH);
+        assert_eq!(shown(&session), "не ", "the word converts alone");
+        type_keys(&mut session, next, ENGLISH);
+        assert_eq!(shown(&session), expected, "before {next:?}");
+        session.core.context_policy.model.as_mut().expect("a model").answer = None;
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
