@@ -22,7 +22,7 @@ use ks_config::constants::{
 };
 use ks_config::installation::{earlier_files_noted, give_new_installation_keys};
 use ks_config::logsetup::{self, VERSION};
-use ks_engine::{CorrectionPlan, EngineSnapshot, LearningPrompt, RememberedWord, Shared};
+use ks_engine::{AddedSnippet, CorrectionPlan, EngineSnapshot, LearningPrompt, RememberedWord, Shared, SnippetGhost};
 use ks_updates::SemanticVersion;
 use serde_json::Value;
 use std::path::Path;
@@ -30,9 +30,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::catalogue::{CATALOGUE, CorrectionInfo, Hint, HotkeyName, Hotkeys, Opens, Place, Platform, SettingsPage, TapKeys};
-use super::schedule::{HintSettings, HintView, Moment, Scheduler, Step};
+use super::schedule::{HintSettings, HintView, Moment, SNIPPET_ADDED_ID, SNIPPET_GHOST_ID, Scheduler, Step};
 use super::store::{HintState, HintStore, How, Loaded, Startup, startup_kind, user_files};
-use crate::constants::{AUTO_SWITCH_NOTICE_SECONDS, AUTO_SWITCH_OFF_NOTICE, AUTO_SWITCH_ON_NOTICE};
+use crate::constants::{AUTO_SWITCH_NOTICE_SECONDS, AUTO_SWITCH_OFF_NOTICE, AUTO_SWITCH_ON_NOTICE, SNIPPET_ADDED_NOTICE_SECONDS};
 use crate::windows_ui_model::truthy;
 
 const LOGGER: &str = "keyswitch.hints";
@@ -65,6 +65,8 @@ pub enum Click {
     Text,
     /// The window manager or the system closed it.
     Closed,
+    /// The button of `HintView::choices` at this place.
+    Choice(usize),
 }
 
 /// What the engine's thread hands to the main thread.
@@ -79,6 +81,11 @@ pub enum EngineInput<A> {
     AutoSwitch { enabled: bool, anchor: Option<A> },
     /// A word remembered as a rule after it was erased and typed again as first typed.
     Remembered { word: RememberedWord, anchor: Option<A> },
+    /// The text of an abbreviation begun shown at the caret, another one, or none: posted when the abbreviation changes,
+    /// with the caret looked for then.
+    SnippetGhost { ghost: Option<SnippetGhost>, anchor: Option<A> },
+    /// An abbreviation made of the selected text.
+    SnippetAdded { added: AddedSnippet, anchor: Option<A> },
 }
 
 /// The engine's subscriptions the hints need, made once the engine is built. On the engine's thread the caret is looked
@@ -111,7 +118,23 @@ pub fn subscribe<A: Send + 'static>(
     let find = anchor.clone();
     shared.subscribe_auto_switch(Arc::new(move |enabled: bool| deliver(EngineInput::AutoSwitch { enabled, anchor: find() })));
     let deliver = post.clone();
-    shared.subscribe_remembered(Arc::new(move |word: &RememberedWord| deliver(EngineInput::Remembered { word: word.clone(), anchor: anchor() })));
+    let find = anchor.clone();
+    shared.subscribe_remembered(Arc::new(move |word: &RememberedWord| deliver(EngineInput::Remembered { word: word.clone(), anchor: find() })));
+    // The card of an abbreviation begun is placed where its first keys were typed: the caret is looked for when another
+    // abbreviation is shown, not at each key typed after.
+    let deliver = post.clone();
+    let find = anchor.clone();
+    let shown: Mutex<Option<String>> = Mutex::new(None);
+    shared.subscribe_snippet_ghost(Arc::new(move |ghost: Option<&SnippetGhost>| {
+        let trigger = ghost.map(|ghost| ghost.trigger.clone());
+        if *shown.lock().unwrap_or_else(PoisonError::into_inner) == trigger {
+            return;
+        }
+        shown.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&trigger);
+        deliver(EngineInput::SnippetGhost { ghost: ghost.cloned(), anchor: ghost.and_then(|_| find()) });
+    }));
+    let deliver = post.clone();
+    shared.subscribe_snippet_added(Arc::new(move |added: &AddedSnippet| deliver(EngineInput::SnippetAdded { added: added.clone(), anchor: anchor() })));
     shared.subscribe_learning_prompts(Arc::new(move |prompt: Option<&LearningPrompt>| post(EngineInput::Prompt { shown: prompt.is_some() })));
 }
 
@@ -172,6 +195,10 @@ pub struct Hints<A> {
     both_shifts_taken: bool,
     /// When the notice of both Shifts goes, while it shows.
     notice_until: Option<f64>,
+    /// Whether the text of an abbreviation begun is shown at the caret.
+    ghost_shown: bool,
+    /// The abbreviation just made of the selected text, where its card is and when it goes, while it shows.
+    added: Option<(AddedSnippet, Option<A>, f64)>,
 }
 
 impl<A: Clone> Hints<A> {
@@ -215,7 +242,10 @@ impl<A: Clone> Hints<A> {
         state.begin(startup, version, &moment.timestamp);
         let scheduler = Scheduler::new(catalogue, platform, version, HintSettings::read(&settings), state, moment);
         let mut hints =
-            Hints { scheduler, store, settings, wants_anchor: Arc::new(AtomicBool::new(false)), startup, both_shifts_taken: false, notice_until: None };
+            Hints {
+                scheduler, store, settings, wants_anchor: Arc::new(AtomicBool::new(false)), startup, both_shifts_taken: false, notice_until: None,
+                ghost_shown: false, added: None,
+            };
         hints.write();
         hints.sync();
         hints
@@ -255,7 +285,7 @@ impl<A: Clone> Hints<A> {
 
     #[must_use]
     pub fn needs_tick(&self) -> bool {
-        self.scheduler.needs_tick() || self.notice_until.is_some()
+        self.scheduler.needs_tick() || self.notice_until.is_some() || self.added.is_some()
     }
 
     fn write(&self) {
@@ -331,6 +361,14 @@ impl<A: Clone> Hints<A> {
                 self.scheduler.remembered(word, anchor, moment);
                 None
             }
+            EngineInput::SnippetGhost { ghost, anchor } => {
+                self.snippet_ghost(presenter, ghost.as_ref().zip(anchor.as_ref()));
+                None
+            }
+            EngineInput::SnippetAdded { added, anchor } => {
+                self.show_added(presenter, added, anchor, moment);
+                None
+            }
         };
         self.settle(presenter, step, moment);
     }
@@ -349,11 +387,62 @@ impl<A: Clone> Hints<A> {
         self.notice_until = shown.then_some(moment.seconds + AUTO_SWITCH_NOTICE_SECONDS);
     }
 
+    /// The text of an abbreviation begun, at the caret where it was typed; none, or none found there, takes the card
+    /// down. It is shown whatever the hints are set to: it is what `general.snippets_ghost` asks for.
+    fn snippet_ghost(&mut self, presenter: &mut dyn HintPresenter<A>, shown: Option<(&SnippetGhost, &A)>) {
+        match shown {
+            Some((ghost, anchor)) => self.ghost_shown = presenter.show_caret(&HintView::snippet_ghost(ghost), anchor),
+            None if self.ghost_shown => {
+                self.ghost_shown = false;
+                presenter.hide(SNIPPET_GHOST_ID);
+            }
+            None => {}
+        }
+    }
+
+    /// The card of the abbreviation just added: at the caret with the other names it may have, or near the icon with no
+    /// caret found.
+    fn show_added(&mut self, presenter: &mut dyn HintPresenter<A>, added: AddedSnippet, anchor: Option<A>, moment: &Moment) {
+        let shown = match &anchor {
+            Some(anchor) => presenter.show_caret(&HintView::snippet_added(&added, Place::Caret), anchor),
+            None => presenter.show_tray(&HintView::snippet_added(&added, Place::Tray)),
+        };
+        self.added = shown.then_some((added, anchor, moment.seconds + SNIPPET_ADDED_NOTICE_SECONDS));
+    }
+
+    /// What the user did to the card of the abbreviation just added: another name picked (the card shows it), the
+    /// abbreviation taken back with «Отменить», or the card put away.
+    fn added_clicked(&mut self, presenter: &mut dyn HintPresenter<A>, click: Click, moment: &Moment) {
+        let Some((added, anchor, _)) = self.added.take() else { return };
+        let result = match click {
+            Click::Choice(place) => {
+                let name = added.names.iter().filter(|name| **name != added.trigger).nth(place).cloned().unwrap_or_default();
+                match added.renamed(&name) {
+                    Ok(renamed) => {
+                        logsetup::info(LOGGER, &format!("{SNIPPET_ADDED_ID}: renamed, {} characters", renamed.trigger.chars().count()));
+                        self.show_added(presenter, renamed, anchor, moment);
+                        return;
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            Click::Never => added.remove().map(|removed| logsetup::info(LOGGER, &format!("{SNIPPET_ADDED_ID}: taken back, removed {removed}"))),
+            Click::Ok | Click::Text | Click::Closed => Ok(()),
+        };
+        if let Err(error) = result {
+            logsetup::warning(LOGGER, &format!("{SNIPPET_ADDED_ID}: {error}"));
+        }
+    }
+
     /// Called every `HINT_TICK_INTERVAL_MS` while `needs_tick`.
     pub fn tick(&mut self, presenter: &mut dyn HintPresenter<A>, moment: &Moment) {
         if self.notice_until.is_some_and(|until| moment.seconds >= until) {
             self.notice_until = None;
             presenter.hide(AUTO_SWITCH_NOTICE_ID);
+        }
+        if self.added.as_ref().is_some_and(|(_, _, until)| moment.seconds >= *until) {
+            self.added = None;
+            presenter.hide(SNIPPET_ADDED_ID);
         }
         self.settle(presenter, None, moment);
     }
@@ -385,11 +474,19 @@ impl<A: Clone> Hints<A> {
     /// word takes the rule back).
     pub fn clicked(&mut self, presenter: &mut dyn HintPresenter<A>, id: &str, click: Click, moment: &Moment) {
         let how = match click {
-            Click::Ok | Click::Closed => How::Ok,
+            Click::Ok | Click::Closed | Click::Choice(_) => How::Ok,
             Click::Never => How::Forever,
             Click::Text => How::Click,
         };
         presenter.hide(id);
+        if id == SNIPPET_ADDED_ID {
+            self.added_clicked(presenter, click, moment);
+            return;
+        }
+        if id == SNIPPET_GHOST_ID {
+            self.ghost_shown = false;
+            return;
+        }
         if id == AUTO_SWITCH_NOTICE_ID {
             self.notice_until = None;
             if click == Click::Never {
@@ -426,6 +523,7 @@ mod tests {
     use crate::hints::catalogue::{HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyFilter, KeyListener};
     use ks_config::learning::{LearnedRule, LearningStore, RuleAction};
+    use ks_config::snippets::{Snippet, SnippetStore};
     use ks_engine::engine::Update;
     use std::path::PathBuf;
 
@@ -1029,5 +1127,106 @@ mod tests {
                 EngineInput::Prompt { shown: true },
             ]
         );
+    }
+
+    fn ghost(trigger: &str, typed: usize) -> SnippetGhost {
+        SnippetGhost { trigger: trigger.into(), typed, text: format!("{trigger}!") }
+    }
+
+    #[test]
+    fn the_cards_of_abbreviations_are_posted_once_for_each_and_where_the_caret_was() {
+        let root = folder("snippet-engine");
+        let shared = engine_of(&root);
+        let posted: Arc<Mutex<Vec<EngineInput<Anchor>>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = posted.clone();
+        subscribe::<Anchor>(&shared, Arc::new(AtomicBool::new(false)), Arc::new(|| Some(AT)), Arc::new(move |input| sink.lock().unwrap().push(input)));
+        for shown in [Some(ghost("addr", 2)), Some(ghost("addr", 3)), Some(ghost("adm", 2)), None, None] {
+            for callback in shared.snippet_ghost_callbacks() {
+                callback(shown.as_ref());
+            }
+        }
+        let store = Arc::new(SnippetStore::in_memory());
+        let added = AddedSnippet::new(&Snippet::new("по", "пока"), vec!["по".into(), "пок".into()], store);
+        for callback in shared.snippet_added_callbacks() {
+            callback(&added);
+        }
+        let posted = posted.lock().unwrap().clone();
+        assert_eq!(
+            posted,
+            [
+                EngineInput::Snapshot { running: false },
+                EngineInput::Prompt { shown: false },
+                EngineInput::SnippetGhost { ghost: Some(ghost("addr", 2)), anchor: Some(AT) },
+                EngineInput::SnippetGhost { ghost: Some(ghost("adm", 2)), anchor: Some(AT) },
+                EngineInput::SnippetGhost { ghost: None, anchor: None },
+                EngineInput::SnippetAdded { added, anchor: Some(AT) },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_text_of_an_abbreviation_begun_shows_at_the_caret_whatever_the_hints() {
+        let setup = setup("snippet-ghost");
+        setup.settings.set(HINTS_SETTING, Value::Bool(false), false).unwrap();
+        let mut hints = hints(&setup);
+        let mut screen = Screen::new(true);
+        hints.engine_input(&mut screen, EngineInput::SnippetGhost { ghost: Some(ghost("addr", 2)), anchor: Some(AT) }, &at(1.0));
+        assert_eq!(screen.cards, [("addr!".to_owned(), "")]);
+        hints.engine_input(&mut screen, EngineInput::SnippetGhost { ghost: None, anchor: None }, &at(2.0));
+        hints.engine_input(&mut screen, EngineInput::SnippetGhost { ghost: None, anchor: None }, &at(3.0));
+        // No caret found: nothing shown, nothing to take down.
+        hints.engine_input(&mut screen, EngineInput::SnippetGhost { ghost: Some(ghost("adm", 2)), anchor: None }, &at(4.0));
+        hints.engine_input(&mut screen, EngineInput::SnippetGhost { ghost: Some(ghost("adm", 2)), anchor: Some(AT) }, &at(5.0));
+        hints.clicked(&mut screen, SNIPPET_GHOST_ID, Click::Closed, &at(6.0));
+        hints.engine_input(&mut screen, EngineInput::SnippetGhost { ghost: None, anchor: None }, &at(7.0));
+        assert_eq!(screen.log, ["caret snippet_ghost at (100, 200)", "hide snippet_ghost", "caret snippet_ghost at (100, 200)", "hide snippet_ghost"]);
+    }
+
+    #[test]
+    fn an_abbreviation_added_offers_its_other_names_and_its_undo() {
+        let setup = setup("snippet-added");
+        let mut hints = hints(&setup);
+        let mut screen = Screen::new(true);
+        let store = Arc::new(SnippetStore::in_memory());
+        let names: Vec<String> = ["по", "пож", "пожа"].map(String::from).to_vec();
+        let snippet = store.save(None, "пож", "Пожалуйста").unwrap();
+        let added = AddedSnippet::new(&snippet, names.clone(), store.clone());
+        hints.engine_input(&mut screen, EngineInput::SnippetAdded { added: added.clone(), anchor: Some(AT) }, &at(1.0));
+        let view = HintView::snippet_added(&added, Place::Caret);
+        assert_eq!((view.title, view.text.as_str(), view.choices.clone()), ("Сокращение добавлено", "пож → Пожалуйста\nДругое имя:", vec!["по".to_owned(), "пожа".to_owned()]));
+        assert_eq!((view.ok, view.never), ("Понятно", "Отменить"));
+        assert!(hints.needs_tick());
+        // Another name: the card shows it, and the list has it.
+        hints.clicked(&mut screen, SNIPPET_ADDED_ID, Click::Choice(1), &at(2.0));
+        assert!(store.has("пожа") && !store.has("пож"));
+        assert_eq!(screen.cards.last().map(|card| card.0.as_str()), Some("пожа → Пожалуйста\nДругое имя:"));
+        // A name taken meanwhile: the card goes, the list is as it was.
+        store.save(None, "по", "пока").unwrap();
+        hints.clicked(&mut screen, SNIPPET_ADDED_ID, Click::Choice(0), &at(3.0));
+        assert!(store.has("пожа") && !hints.needs_tick());
+        hints.clicked(&mut screen, SNIPPET_ADDED_ID, Click::Ok, &at(3.5));
+        // «Отменить» takes it back; «Понятно» and the time leave it.
+        let again = AddedSnippet::new(&store.list()[0], names.clone(), store.clone());
+        hints.engine_input(&mut screen, EngineInput::SnippetAdded { added: again.clone(), anchor: Some(AT) }, &at(4.0));
+        hints.clicked(&mut screen, SNIPPET_ADDED_ID, Click::Never, &at(5.0));
+        assert!(!store.has("пожа"));
+        let last = store.save(None, "пожал", "Пожалуйста").unwrap();
+        let kept = AddedSnippet::new(&last, vec!["пожал".into()], store.clone());
+        hints.engine_input(&mut screen, EngineInput::SnippetAdded { added: kept.clone(), anchor: None }, &at(5.5));
+        hints.clicked(&mut screen, SNIPPET_ADDED_ID, Click::Text, &at(5.6));
+        assert!(store.has("пожал") && !hints.needs_tick(), "a click on the text puts the card away");
+        hints.engine_input(&mut screen, EngineInput::SnippetAdded { added: kept.clone(), anchor: None }, &at(6.0));
+        assert_eq!(screen.cards.last().map(|card| card.0.as_str()), Some("пожал → Пожалуйста"), "no other name");
+        hints.tick(&mut screen, &at(6.0 + 14.0));
+        assert!(hints.needs_tick());
+        hints.tick(&mut screen, &at(6.0 + 15.0));
+        assert!(!hints.needs_tick() && store.has("пожал"));
+        assert_eq!(screen.log.last().map(String::as_str), Some("hide snippet_added"));
+        // A card that could not be drawn is no card.
+        let mut blind = Screen::new(false);
+        hints.engine_input(&mut blind, EngineInput::SnippetAdded { added: kept, anchor: Some(AT) }, &at(30.0));
+        assert!(!hints.needs_tick());
+        hints.clicked(&mut blind, SNIPPET_ADDED_ID, Click::Ok, &at(31.0));
+        assert!(!hints.needs_tick());
     }
 }

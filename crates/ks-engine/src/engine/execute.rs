@@ -265,13 +265,14 @@ impl EngineCore {
             waiting.plan
         };
         let action_waits = self.deferred_action.is_some();
+        let takes_action = plan.takes_action;
         let made = self.execute_correction(plan, waiting.learning_prompt);
         if action_waits && self.field_wait.is_none() {
             // The Enter that waited with this correction (maybe_execute_pending) follows it now. One whose correction
             // was refused with nothing typed has gone on already (action_goes_on); one still here is answered as an Enter
             // is whose correction did not wait.
             if self.deferred_action.is_some() {
-                self.complete_deferred_action(made, "corrected");
+                self.answer_deferred_action(made, takes_action, "corrected");
             }
             self.clear_word(None, "action_completed");
             self.contexts.clear();
@@ -401,6 +402,7 @@ impl EngineCore {
                 }
             }
             let corrected = plan.is_some();
+            let takes_action = plan.as_ref().is_some_and(|plan| plan.takes_action);
             let succeeded = match plan {
                 None => true,
                 Some(plan) => self.execute_correction(plan, None),
@@ -415,7 +417,7 @@ impl EngineCore {
                 return Ok(());
             }
             if self.deferred_action.is_some() {
-                self.complete_deferred_action(succeeded, if corrected { "corrected" } else { "no_correction" });
+                self.answer_deferred_action(succeeded, takes_action, if corrected { "corrected" } else { "no_correction" });
             }
             self.clear_word(None, "action_completed");
             self.contexts.clear();

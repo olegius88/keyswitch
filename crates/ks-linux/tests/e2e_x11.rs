@@ -15,7 +15,7 @@ use std::time::Instant;
 use gtk::prelude::*;
 use ks_backend::InputBackend;
 use ks_config::config::SettingsStore;
-use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS, GENERAL_SNIPPETS};
+use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT};
 use ks_config::history::HistoryStore;
 use ks_config::learning::LearningStore;
 use ks_config::snippets::SnippetStore;
@@ -29,7 +29,7 @@ use ks_linux::gtk_prompt::{LearningPromptWindow, PromptAnchor, PromptCallbacks, 
 use ks_linux::linux_app::{engine_builder, new_backend};
 use ks_ui::hints::{Click, EngineInput, HINT_UNDO_REMEMBERED_LABEL, Hints, Moment, REMEMBERED_HINT_ID, RUNNING_PLATFORM, subscribe};
 use serde_json::json;
-use support::{Case, IDLE_PAUSE, POLL, SETTLE, CONTEXT_RESOLUTION, Typer, entry_window, pump, pump_until, start_window_manager, WINDOW_MANAGER, STARTUP, judge, GRACE, INTER_CASE, PAUSE_KEYSYM, RETURN_KEYSYM, ESCAPE_KEYSYM, BACKSPACE_KEYSYM, LEARNING_CONFIRMATION, MENU_LAYOUT, EARLY_SETUP, SLOW_CHARACTER, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM, CONTROL_R_KEYSYM, dbus_call};
+use support::{Case, IDLE_PAUSE, POLL, SETTLE, CONTEXT_RESOLUTION, Typer, entry_window, pump, pump_until, start_window_manager, WINDOW_MANAGER, STARTUP, judge, GRACE, INTER_CASE, PAUSE_KEYSYM, RETURN_KEYSYM, ESCAPE_KEYSYM, BACKSPACE_KEYSYM, LEARNING_CONFIRMATION, MENU_LAYOUT, EARLY_SETUP, SLOW_CHARACTER, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM, CONTROL_R_KEYSYM, TAB_KEYSYM, dbus_call};
 
 const CASES: [Case; 15] = [
     Case("EN pause correction", 0, "ghbdtn", "привет", 1, IDLE_PAUSE),
@@ -473,6 +473,30 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
         }
         window.set_child(Some(&entry));
         entry.grab_focus();
+        settle(INTER_CASE);
+        // The text shown at the caret goes in for a Tab the window never gets, in either layout: the server's grab of Tab
+        // follows the text, and RECORD still tells of the key.
+        settings.write(GENERAL_SNIPPETS_GHOST, true, false).map_err(|error| format!("{error:?}"))?;
+        for selected in [0, 1] {
+            prepare(selected, ";si")?;
+            settle(SETTLE);
+            // A Tab the window got would move its focus on.
+            let focus = entry.has_focus();
+            typer.tap_keysym(TAB_KEYSYM)?;
+            settle(SETTLE);
+            if (entry.text().as_str(), entry.has_focus()) != ("Привет, мир", focus) {
+                return Err(format!("Tab in group {selected}: text={:?} focus={} {:?}", entry.text().as_str(), entry.has_focus(), engine.snapshot().last_error));
+            }
+        }
+        settings.write(GENERAL_SNIPPETS_GHOST, false, false).map_err(|error| format!("{error:?}"))?;
+        // An abbreviation goes in at its last key, with nothing after it.
+        settings.write(GENERAL_SNIPPETS_INSTANT, true, false).map_err(|error| format!("{error:?}"))?;
+        prepare(0, ";sig")?;
+        settle(SETTLE);
+        if entry.text() != "Привет, мир" {
+            return Err(format!("at its last key: text={:?} {:?}", entry.text().as_str(), engine.snapshot().last_error));
+        }
+        settings.write(GENERAL_SNIPPETS_INSTANT, false, false).map_err(|error| format!("{error:?}"))?;
         engine.set_test_field_focused(false);
         settings.write(GENERAL_SNIPPETS, false, false).map_err(|error| format!("{error:?}"))?;
         println!("TEXT_EXPANDER_E2E_OK");

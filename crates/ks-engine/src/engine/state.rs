@@ -3,19 +3,29 @@
 
 use super::logging::technical_event;
 use super::*;
+use crate::constants::SNIPPET_TAB_TAKEN;
 use ks_config::settings_diagnostics::setting_change;
 use ks_config::pycompat::truthy;
 use std::sync::atomic::Ordering;
 
 impl EngineCore {
+    /// The Enter or Tab that waited for its correction follows it once it was made (`made`), and is dropped when it
+    /// failed after it began to type; a Tab that put in the text of an abbreviation shown at the caret (`takes_action`)
+    /// goes no further, as Tab does in an editor that completes code.
+    pub fn answer_deferred_action(&mut self, made: bool, takes_action: bool, reason: &str) {
+        let (deliver, reason) = if takes_action { (false, SNIPPET_TAB_TAKEN) } else { (made, reason) };
+        self.complete_deferred_action(deliver, reason);
+    }
+
     pub fn complete_deferred_action(&mut self, deliver: bool, reason: &str) {
         let action = self.deferred_action.take();
         self.action_deadline = 0.0;
         self.actions_completed += 1;
+        let taken = reason == SNIPPET_TAB_TAKEN;
         match self.backend.complete_action(deliver) {
             Ok(_) => {
                 technical_event!(
-                    self.shared, if deliver { "action_delivered" } else { "action_cancelled" },
+                    self.shared, if deliver { "action_delivered" } else if taken { "action_taken" } else { "action_cancelled" },
                     "key_name": action.as_ref().map_or("unknown", |action| action.key_name.as_str()), "reason": reason,
                     "text_verified": false,
                 );
@@ -27,7 +37,7 @@ impl EngineCore {
                     self.caret_moved = false;
                     self.caret_right = Some(0);
                     self.end_is_space = true;
-                } else {
+                } else if !taken {
                     self.shared.update(Update { last_action: Some("Enter/Tab не передан · проверьте текст и нажмите ещё раз".to_owned()), ..Update::default() });
                 }
             }

@@ -7,12 +7,12 @@ use std::sync::Arc;
 use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
 use ks_backend::field_context::{FieldContext, FieldReader};
-use ks_config::constants::{DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, ENABLED, GENERAL_SNIPPETS};
+use ks_config::constants::{DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, DIAGNOSTICS_TECHNICAL_LOGGING, ENABLED, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, HOTKEY_SELECTION_SNIPPET};
 use ks_config::logsetup::{LocalTime, set_local_clock};
-use ks_config::selection_commands::{PendingSelection, SelectionCommand};
-use ks_config::snippets::SnippetStore;
-use ks_engine::constants::{SNIPPET_PLAN_MODE, TYPO_PLAN_MODE};
-use ks_engine::engine::{CorrectionPlan, EngineCore, FieldWait, KeySwitchEngine, PlanRef, WaitingContextWord};
+use ks_config::selection_commands::{PendingSelection, SelectionCommand, command_of_hotkey};
+use ks_config::snippets::{Snippet, SnippetStore};
+use ks_engine::constants::{SNIPPET_PLAN_MODE, SNIPPET_UNNAMED, TYPO_PLAN_MODE};
+use ks_engine::engine::{AddedSnippet, CorrectionPlan, EngineCore, FieldWait, KeySwitchEngine, PlanRef, SnippetGhost, WaitingContextWord};
 use ks_engine::engine_loader::{Build, DeferredEngine, Post};
 use ks_replay::harness::{Bundle, CaretReader, KEYS, PAUSE_KEYCODE, PhysicalKey, Session, key_for_group};
 
@@ -561,5 +561,218 @@ fn a_correction_that_leaves_signs_after_the_word_or_types_other_keys_leaves_noth
     assert_eq!(paused.core.last_correction.as_ref().map(|plan| (plan.trailing.len(), plan.boundary.is_none())), Some((1, true)));
     assert!(paused.core.snippet_keys.is_empty(), "signs after the word");
     bundle.give_back(paused);
+    bundle.clean();
+}
+
+/// Tab as a hook that keeps it back gives it, with Shift or without: pressed and let go.
+fn tab(session: &mut Session, shift: bool) {
+    let down = KeyEvent {
+        pressed: true, keycode: 23, key_name: "Tab".to_owned(), character: "\t".to_owned(), characters: vec!["\t".to_owned(), "\t".to_owned()],
+        group: session.backend.group(), state: if shift { SHIFT_MASK } else { 0 }, deferred: true, window: 1, ..KeyEvent::default()
+    };
+    session.backend.watch_enter(down.clone());
+    session.handle(down.clone());
+    session.handle(KeyEvent { pressed: false, ..down });
+}
+
+#[test]
+fn an_abbreviation_goes_in_at_its_last_key_unless_more_keys_may_make_it_longer() {
+    let mut bundle = Bundle::load(None);
+    let snippets = store(&[(";sig", "Подпись"), ("btw", "by the way"), ("btwx", "между прочим"), ("addr", "Москва"), ("zqx", "Zürich")]);
+    let mut session = field(&mut bundle, &snippets, 0);
+    session.core.settings.write(DIAGNOSTICS_TECHNICAL_LOGGING, true, false).expect("in memory");
+    strike(&mut session, ";sig ");
+    assert_eq!(shown(&session), "Подпись ", "the setting off: it waits for its boundary");
+    session.core.settings.write(GENERAL_SNIPPETS_INSTANT, true, false).expect("in memory");
+    strike(&mut session, ";sig");
+    assert_eq!(shown(&session), "Подпись Подпись", "on: it goes in at its last key, with nothing after it");
+    // A longer abbreviation, or a longer word, may follow: it waits for its boundary, as without the setting.
+    strike(&mut session, " btw");
+    assert_eq!(shown(&session), "Подпись Подпись btw");
+    strike(&mut session, " ");
+    assert_eq!(shown(&session), "Подпись Подпись by the way ");
+    strike(&mut session, "btwx addr");
+    assert_eq!(shown(&session), "Подпись Подпись by the way между прочим addr", "`addr` begins `address`");
+    strike(&mut session, ", zqx");
+    assert_eq!(shown(&session), "Подпись Подпись by the way между прочим Москва, Zürich");
+    // Inside a word it stays what it is.
+    strike(&mut session, " azqx");
+    assert!(shown(&session).ends_with(" azqx"), "{}", shown(&session));
+    bundle.give_back(session);
+    bundle.clean();
+}
+
+#[test]
+fn the_text_of_an_abbreviation_begun_is_shown_at_the_caret_and_tab_puts_it_in() {
+    let mut bundle = Bundle::load(None);
+    let snippets = store(&[("addr", "Москва, {clipboard}"), ("adm", "admin"), ("zz", "zz top"), (";sig", "Подпись")]);
+    let mut session = field(&mut bundle, &snippets, 0);
+    session.core.settings.write(DIAGNOSTICS_TECHNICAL_LOGGING, true, false).expect("in memory");
+    let seen: Arc<std::sync::Mutex<Vec<Option<SnippetGhost>>>> = Arc::default();
+    let record = seen.clone();
+    session.core.shared.subscribe_snippet_ghost(Arc::new(move |ghost| record.lock().expect("not poisoned").push(ghost.cloned())));
+    let last = || seen.lock().expect("not poisoned").last().cloned().flatten();
+    strike(&mut session, " ad");
+    assert!(seen.lock().expect("not poisoned").is_empty(), "the setting off: nothing shown");
+    session.core.settings.write(GENERAL_SNIPPETS_GHOST, true, false).expect("in memory");
+    session.core.shared.set_snippet_ghost_drawn(false);
+    strike(&mut session, " ad");
+    assert_eq!(last(), None, "a platform that cannot draw it offers none");
+    session.core.shared.set_snippet_ghost_drawn(true);
+    strike(&mut session, " a");
+    assert_eq!(last(), None, "one letter is too few");
+    strike(&mut session, "d");
+    // The most typed, then the shortest: `adm` before `addr`.
+    assert_eq!(last(), Some(SnippetGhost { trigger: "adm".to_owned(), typed: 2, text: "admin".to_owned() }));
+    strike(&mut session, "d");
+    assert_eq!(last().map(|ghost| ghost.text), Some("Москва, [буфер обмена]".to_owned()), "the clipboard is named, not read");
+    session.backend.set_clipboard(Some("ул. Ленина"));
+    tab(&mut session, false);
+    assert_eq!(shown(&session), " ad ad Москва, ул. Ленина", "Tab puts the text in and goes no further");
+    assert_eq!(session.backend.stop_watching_enter(), None);
+    assert_eq!(last(), None);
+    // Backspace takes back a letter, and the text is shown again; a caret move hides it.
+    strike(&mut session, " zzz");
+    assert_eq!(last(), None, "no abbreviation begins `zzz`");
+    session.tap_named("BackSpace");
+    assert_eq!(last().map(|ghost| ghost.trigger), Some("zz".to_owned()));
+    session.tap_named("Left");
+    assert_eq!(last(), None);
+    // A password field, or letters before it: nothing shown.
+    session.backend.set_text(Vec::new());
+    session.backend.set_caret(0);
+    session.pointer();
+    session.backend.set_sensitive(true);
+    strike(&mut session, " ad");
+    assert_eq!(last(), None);
+    session.backend.set_sensitive(false);
+    session.pointer();
+    strike(&mut session, " pad");
+    assert_eq!(last(), None, "inside a word");
+    strike(&mut session, " ad");
+    assert!(last().is_some(), "shown again");
+    // Abbreviations turned off as it is shown, KeySwitch's own window: nothing shown.
+    session.core.settings.write(GENERAL_SNIPPETS, false, false).expect("in memory");
+    session.tap_named("BackSpace");
+    assert_eq!(last(), None);
+    session.core.settings.write(GENERAL_SNIPPETS, true, false).expect("in memory");
+    session.backend.set_own(true);
+    strike(&mut session, " ad");
+    assert_eq!(last(), None);
+    session.backend.set_own(false);
+    // After a click the field says whether a word begins there, read once for the place.
+    session.backend.set_text("x ".chars().collect());
+    session.backend.set_caret(2);
+    session.pointer();
+    strike(&mut session, "ad");
+    assert_eq!(last().map(|ghost| ghost.typed), Some(2));
+    strike(&mut session, "d");
+    assert_eq!(last().map(|ghost| ghost.trigger), Some("addr".to_owned()));
+    session.backend.set_text("xp".chars().collect());
+    session.backend.set_caret(2);
+    session.pointer();
+    strike(&mut session, "ad");
+    assert_eq!(last(), None, "a word goes on there");
+    // Read again for another place: after an opening bracket, then where the keys were taken back to.
+    session.backend.set_text("x ".chars().collect());
+    session.backend.set_caret(2);
+    session.pointer();
+    strike(&mut session, "(ad");
+    assert!(last().is_some());
+    for _ in 0..3 {
+        session.tap_named("BackSpace");
+    }
+    strike(&mut session, "ad");
+    assert!(last().is_some());
+    // An abbreviation that starts with a sign is shown wherever it is typed.
+    strike(&mut session, " ;s");
+    assert_eq!(last().map(|ghost| ghost.trigger), Some(";sig".to_owned()));
+    // Shift+Tab is no Tab that takes it. A Tab the window has goes to another field: each of these in a field of its own.
+    strike(&mut session, " zz");
+    assert!(last().is_some());
+    tab(&mut session, true);
+    assert!(session.backend.stop_watching_enter().is_some(), "Shift+Tab goes on");
+    assert_eq!(last(), None);
+    bundle.give_back(session);
+    // A text that cannot go in now leaves the Tab to do what it does.
+    let mut refused = field(&mut bundle, &snippets, 0);
+    refused.core.settings.write(GENERAL_SNIPPETS_GHOST, true, false).expect("in memory");
+    strike(&mut refused, " ad");
+    refused.backend.set_text("other".chars().collect());
+    refused.backend.set_caret(5);
+    tab(&mut refused, false);
+    assert!(refused.backend.stop_watching_enter().is_some(), "the field shows other text: Tab goes on");
+    bundle.give_back(refused);
+    // A text that fails as it goes in drops the Tab, as a correction that failed drops an Enter.
+    let mut failing = field(&mut bundle, &snippets, 0);
+    failing.core.settings.write(GENERAL_SNIPPETS_GHOST, true, false).expect("in memory");
+    failing.core.settings.write(DIAGNOSTICS_TECHNICAL_LOGGING, true, false).expect("in memory");
+    strike(&mut failing, " ad");
+    failing.recovers = true;
+    failing.backend.set_failing(true);
+    tab(&mut failing, false);
+    assert_eq!(failing.backend.stop_watching_enter(), None, "the Tab is dropped");
+    failing.backend.set_failing(false);
+    bundle.give_back(failing);
+    // With no text shown, Tab goes on as it would.
+    let mut plain = field(&mut bundle, &snippets, 0);
+    plain.core.settings.write(GENERAL_SNIPPETS_GHOST, true, false).expect("in memory");
+    strike(&mut plain, " x");
+    tab(&mut plain, false);
+    assert!(plain.backend.stop_watching_enter().is_some(), "Tab goes on");
+    bundle.give_back(plain);
+    bundle.clean();
+}
+
+#[test]
+fn a_selected_text_becomes_an_abbreviation_named_by_its_first_letters() {
+    let mut bundle = Bundle::load(None);
+    let snippets = store(&[("пож", "пожар")]);
+    let mut session = field(&mut bundle, &snippets, 0);
+    let added: Arc<std::sync::Mutex<Vec<AddedSnippet>>> = Arc::default();
+    let record = added.clone();
+    session.core.shared.subscribe_snippet_added(Arc::new(move |snippet| record.lock().expect("not poisoned").push(snippet.clone())));
+    let command = command_of_hotkey(HOTKEY_SELECTION_SNIPPET).expect("a selection hotkey");
+    assert_eq!((command, command.as_str()), (SelectionCommand::Snippet, "snippet"));
+    session.backend.set_selection(Some("\r\nПожалуйста, подождите\r\nминуту\n"));
+    session.core.run_selection_command(command);
+    let made = added.lock().expect("not poisoned").pop().expect("added");
+    // `по` is a word and `пож` is taken.
+    assert_eq!((made.trigger.as_str(), made.text.as_str()), ("пожа", "Пожалуйста, подождите\nминуту"));
+    assert_eq!(made.names, ["по", "пож", "пожа", "пожал"]);
+    assert_eq!(status(&session), ("Сокращение добавлено".to_owned(), String::new()));
+    assert_eq!(shown(&session), "", "nothing typed over the selection");
+    let renamed = made.renamed("пожал").expect("free");
+    assert!(snippets.has("пожал") && !snippets.has("пожа"));
+    assert!(made.renamed("пожал").is_err(), "the old name is gone");
+    assert!(renamed.remove().expect("written") && !renamed.remove().expect("written"));
+    assert_eq!(format!("{renamed:?}"), "AddedSnippet { trigger: \"пожал\", names: [\"по\", \"пож\", \"пожа\", \"пожал\"], .. }");
+    assert_ne!(renamed, made);
+    assert_eq!(made, made.clone());
+    let elsewhere = AddedSnippet::new(&Snippet::new("пожа", "Пожалуйста, подождите\nминуту"), made.names.clone(), Arc::new(SnippetStore::in_memory()));
+    assert_ne!(made, elsewhere, "the same, kept in another list");
+    let other_text = AddedSnippet::new(&Snippet::new("пожа", "иначе"), made.names.clone(), snippets.clone());
+    let other_names = AddedSnippet::new(&Snippet::new("пожа", "Пожалуйста, подождите\nминуту"), Vec::new(), snippets.clone());
+    assert!(made != other_text && made != other_names);
+    // Nothing to name it by, nothing selected, a selection of line breaks, a failure: the user is told.
+    for (selection, message) in [
+        (Some("→ 1"), SNIPPET_UNNAMED),
+        (None, "Нет выделенного текста"),
+        (Some("\n\n"), "Нет выделенного текста"),
+    ] {
+        session.backend.set_selection(selection);
+        session.core.run_selection_command(command);
+        assert_eq!(status(&session).0, message);
+    }
+    session.backend.set_selection(Some("text"));
+    session.backend.set_release_failing(true);
+    session.core.run_selection_command(command);
+    assert_eq!(status(&session).0, "Выделение не прочитано · сокращение не добавлено");
+    session.backend.set_release_failing(false);
+    session.core.settings.write(ENABLED, false, false).expect("in memory");
+    session.core.run_selection_command(command);
+    assert_eq!(status(&session).0, "Выделение не изменено: KeySwitch на паузе");
+    assert!(added.lock().expect("not poisoned").is_empty());
+    bundle.give_back(session);
     bundle.clean();
 }

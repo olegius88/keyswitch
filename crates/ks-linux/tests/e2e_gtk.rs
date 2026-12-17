@@ -23,7 +23,7 @@ use ks_engine::rule_editor::RuleDraft;
 use ks_config::history::{HistoryEntry, HistoryStore};
 use ks_config::learning::{LearnedRule, LearningStore, RuleAction, RuleMatch};
 use ks_engine::engine::{CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, EngineSnapshot, LAYOUT_SWITCH_KEY_LABELS, LearningPrompt};
-use ks_linux::gtk_hint::{HintCalls, HintClicked, HintDriver, HintScreen};
+use ks_linux::gtk_hint::{HintCalls, HintClicked, HintDriver, HintScreen, hint_content};
 use ks_linux::gtk_model::{HOTKEY_PROBLEM_CSS_CLASS, HINT_ACTION_NEVER, HINT_ACTION_OPEN, HINT_PLACE_ATTEMPTS, HINT_PLACE_RETRY_MS, HINT_WINDOW_TITLE};
 use ks_linux::gtk_prompt::PromptAnchor;
 use ks_linux::gtk_window::{MainWindow, ModelInfo};
@@ -1135,6 +1135,19 @@ fn hints(app: &Rc<gtk_app::App>) {
         }
         window.remove_hint_card("hint-of-a-test");
     });
+    // A card with choices and nothing else to press (the names of an abbreviation just added, a text shown at the caret).
+    let pressed: Rc<RefCell<Vec<Click>>> = Rc::default();
+    let presser = pressed.clone();
+    let on_click: HintClicked = Rc::new(move |_, click| presser.borrow_mut().push(click));
+    let mut chosen = shown(Place::Caret, "hint-of-a-test");
+    chosen.choices = vec!["по".to_owned(), "пожа".to_owned()];
+    chosen.ok = "";
+    chosen.never = "";
+    let content = hint_content(&chosen, false, &on_click);
+    let row = content.first_child().and_then(|text| text.next_sibling()).expect("the row of choices");
+    assert!(row.next_sibling().is_none(), "no buttons");
+    row.last_child().and_then(|last| last.downcast::<gtk::Button>().ok()).expect("a choice").emit_clicked();
+    assert_eq!(*pressed.borrow(), [Click::Choice(1)]);
     // Asked for a page with no hints of its own.
     assert!(app.hints.page_shown("languages").is_none());
 }

@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
     APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, DETECTION_BOTH_SHIFTS_TOGGLE,
-    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_REMEMBER_RETYPED, GENERAL_SNIPPETS, GENERAL_SOUND_FILE, HINTS_SETTING,
+    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_REMEMBER_RETYPED, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
@@ -40,7 +40,7 @@ use crate::tray_model::AUTO_SWITCH_LABEL;
 use crate::constants::{
     CONFIDENCE_SETTING_STEP, CONVERT_HOTKEY_NAME, CORRECTION_SOUND_LONGEST_SECONDS, HISTORY_LIMIT_SETTING_MAX, HISTORY_LIMIT_SETTING_MIN,
     HISTORY_LIMIT_SETTING_STEP, NUMBER_DISPLAY_DECIMAL_PLACES, PAUSE_DELAY_SETTING_STEP_SECONDS, RIFF_FIELD_BYTES, RIFF_WAVE_HEADER_BYTES,
-    SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
+    DESCRIPTION_SHOWN_MAX_CHARACTERS, SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
     WINDOWS_ACRYLIC_KEY_LIGHT, WINDOWS_BACKDROP_MIN_BUILD, WINDOWS_BACKDROP_MIN_MAJOR, WINDOWS_MICA_KEY_DARK, WINDOWS_MICA_KEY_LIGHT,
     WINDOWS_SOUND_HEADER_BYTES, WINDOWS_SOUND_PATH_MAX_CHARACTERS,
 };
@@ -74,12 +74,13 @@ pub const RESET_BUTTON_HINT: &str = "Вернуть значение по умо
 /// `hotkeys`; `SELECTION_HOTKEY_TITLES` has the others.
 pub const HOTKEY_TITLES: [(&str, &str); 3] =
     [("toggle", "Включить или приостановить"), ("convert_last", "Преобразовать последнее слово"), ("undo", "Отменить исправление")];
-pub const SELECTION_HOTKEY_TITLES: [(&str, &str); 3] = [
+pub const SELECTION_HOTKEY_TITLES: [(&str, &str); 4] = [
     ("selection_layout", "Сменить раскладку выделенного текста"),
     ("selection_case", "Сменить регистр выделенного текста"),
     ("selection_transliterate", "Транслитерировать выделенный текст"),
+    ("selection_snippet", "Добавить выделенный текст в сокращения"),
 ];
-pub const SELECTION_HOTKEY_DESCRIPTIONS: [(&str, &str); 3] = [
+pub const SELECTION_HOTKEY_DESCRIPTIONS: [(&str, &str); 4] = [
     (
         "selection_layout",
         "Выделенный текст, набранный не в той раскладке, перепечатывается в другой (ghbdtn → привет) и раскладка \
@@ -97,6 +98,11 @@ pub const SELECTION_HOTKEY_DESCRIPTIONS: [(&str, &str); 3] = [
         "Кириллица латиницей по таблице ICAO Doc 9303 (Щука → Shchuka) и латиница кириллицей \
          (Privet → Привет). Мягкий знак эта таблица не передаёт",
     ),
+    (
+        "selection_snippet",
+        "Выделенный текст становится сокращением, текст в поле не меняется. Имя сокращения — первые буквы текста \
+         (Пожалуйста → пож); у курсора можно выбрать имя короче или длиннее или отменить добавление",
+    ),
 ];
 /// What every settings window says of `hotkeys.convert_last`.
 pub const CONVERT_LAST_HOTKEY_DESCRIPTION: &str =
@@ -107,6 +113,8 @@ pub const CONVERT_LAST_HOTKEY_DESCRIPTION: &str =
      предлагает правило переключения для этого слова";
 /// The titles of the settings the hints name, in every settings window.
 pub const EARLY_SWITCH_TITLE: &str = "Ранняя смена раскладки";
+pub const SNIPPETS_INSTANT_TITLE: &str = "Раскрывать без пробела";
+pub const SNIPPETS_GHOST_TITLE: &str = "Показывать текст сокращения у курсора";
 /// The settings under this prefix are the hotkeys.
 pub const HOTKEY_SETTINGS_PREFIX: &str = "hotkeys.";
 pub const HINTS_SETTING_TITLE: &str = "Показывать подсказки о возможностях";
@@ -395,7 +403,7 @@ pub fn trigger_settings() -> Vec<SettingSpec> {
         spec(
             "detection.correct_on_enter",
             "Перед Enter",
-            "Сначала исправить слово, затем передать Enter приложению один раз. Shift+Enter не перехватывается.",
+            "Сначала исправить слово, затем передать Enter приложению один раз, вместе с Ctrl, Shift или Cmd, если он нажат с ними. Alt+Enter не перехватывается.",
             Bool,
         ),
         spec(
@@ -803,20 +811,40 @@ pub fn snippet_template_hint(pastes: bool) -> String {
 
 /// Shown with the list of abbreviations. `enter_and_tab`: the keyboard hook keeps Enter and Tab back until the
 /// abbreviation before them is replaced; X11 only watches the keys, and there they reach the window first. `pastes` as
-/// for `snippet_template_hint`.
+/// for `snippet_template_hint`. `ghost`: the text of an abbreviation begun can be shown at the caret, which a Wayland
+/// session cannot do without taking the keyboard from the field (`Shared::set_snippet_ghost_drawn`).
 #[must_use]
-pub fn snippet_settings(enter_and_tab: bool, pastes: bool) -> Vec<SettingSpec> {
+pub fn snippet_settings(enter_and_tab: bool, pastes: bool, ghost: bool) -> Vec<SettingSpec> {
     let keys = if enter_and_tab { "пробела, знака, Enter или Tab" } else { "пробела или знака" };
     let text = if pastes { "в том числе из нескольких строк, с датой и текстом из буфера обмена" } else { "с датой и временем" };
-    vec![spec(
-        GENERAL_SNIPPETS.path(),
-        "Раскрывать сокращения",
-        &format!(
-            "Набранное сокращение после {keys} заменяется своим текстом, {text}. Сокращение узнаётся и набранное в другой \
-             раскладке (;sig как жышп), но только с теми же заглавными буквами; внутри слова оно не раскрывается."
+    let mut specs = vec![
+        spec(
+            GENERAL_SNIPPETS.path(),
+            "Раскрывать сокращения",
+            &format!(
+                "Набранное сокращение после {keys} заменяется своим текстом, {text}. Сокращение узнаётся и набранное в другой \
+                 раскладке (;sig как жышп), но только с теми же заглавными буквами; внутри слова оно не раскрывается."
+            ),
+            Bool,
         ),
-        Bool,
-    )]
+        spec(
+            GENERAL_SNIPPETS_INSTANT.path(),
+            SNIPPETS_INSTANT_TITLE,
+            "Сокращение заменяется сразу после своей последней буквы, без пробела и знака. Если с него начинается другое \
+             сокращение или слово из словаря (addr — address), оно ждёт пробела или знака, как обычно.",
+            Bool,
+        ),
+    ];
+    if ghost {
+        specs.push(spec(
+            GENERAL_SNIPPETS_GHOST.path(),
+            SNIPPETS_GHOST_TITLE,
+            "Когда набранное совпадает с началом сокращения, его текст показывается у курсора, и Tab подставляет его. Пока \
+             текста у курсора нет, Tab работает как обычно.",
+            Bool,
+        ));
+    }
+    specs
 }
 
 /// Shown with the list of switching rules.
@@ -1096,6 +1124,27 @@ pub fn learning_count_text(count: usize) -> String {
 #[must_use]
 pub fn snippet_count_text(count: usize) -> String {
     if count > 0 { format!("Сокращений: {count}") } else { "Сокращений пока нет".to_owned() }
+}
+
+/// What a settings row shows of its description under the title, and the tooltip with the whole of it when that is more:
+/// the first sentence, cut at a word with an ellipsis past `DESCRIPTION_SHOWN_MAX_CHARACTERS`. A sentence ends at a stop
+/// followed by a space and a capital letter, so «т. е.» and «ICAO Doc 9303» do not end it.
+#[must_use]
+pub fn description_parts(description: &str) -> (String, Option<String>) {
+    let characters: Vec<char> = description.chars().collect();
+    let end = characters
+        .windows(3)
+        .position(|three| matches!(three[0], '.' | '!' | '?') && three[1] == ' ' && three[2].is_uppercase())
+        .map_or(characters.len(), |stop| stop + 1);
+    let mut shown: String = characters[..end].iter().collect();
+    if end > DESCRIPTION_SHOWN_MAX_CHARACTERS {
+        let head = &characters[..DESCRIPTION_SHOWN_MAX_CHARACTERS];
+        let cut = head.iter().rposition(|character| *character == ' ').map_or(head, |space| &head[..space]);
+        let cut: String = cut.iter().collect();
+        shown = format!("{}…", cut.trim_end_matches([',', ';', ':', ' ', '—']));
+    }
+    let whole = (shown != description).then(|| description.to_owned());
+    (shown, whole)
 }
 
 /// The text of an abbreviation in one row: its lines joined with ↵, cut short at `SNIPPET_PREVIEW_MAX_CHARACTERS`.
@@ -1678,7 +1727,7 @@ mod tests {
             system_settings(),
             update_settings(),
             rule_settings(),
-            snippet_settings(true, true),
+            snippet_settings(true, true, true),
             diagnostic_settings(),
             application_settings(),
             vec![windows_backdrop_setting()],
@@ -1690,7 +1739,26 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 18 + 1 + 6 + 10 + 12 + 2 + 1 + 1 + 1 + 1 + 1);
+        assert_eq!(count, 18 + 1 + 6 + 11 + 12 + 2 + 1 + 3 + 1 + 1 + 1);
+    }
+
+    #[test]
+    fn a_row_shows_the_first_sentence_of_its_description_and_keeps_the_rest_for_its_tooltip() {
+        assert_eq!(description_parts("Одна фраза."), ("Одна фраза.".to_owned(), None));
+        assert_eq!(description_parts("Первая. Вторая."), ("Первая.".to_owned(), Some("Первая. Вторая.".to_owned())));
+        assert_eq!(description_parts("Т. е. одна, ICAO Doc 9303. a"), ("Т. е. одна, ICAO Doc 9303. a".to_owned(), None));
+        let long = format!("{}, хвост. Ещё.", "слово ".repeat(30).trim_end());
+        let (shown, whole) = description_parts(&long);
+        assert!(shown.ends_with("слово…") && shown.chars().count() <= DESCRIPTION_SHOWN_MAX_CHARACTERS + 1, "{shown}");
+        assert_eq!(whole.as_deref(), Some(long.as_str()));
+        let unbroken = "ы".repeat(DESCRIPTION_SHOWN_MAX_CHARACTERS + 5);
+        assert_eq!(description_parts(&unbroken).0, format!("{}…", "ы".repeat(DESCRIPTION_SHOWN_MAX_CHARACTERS)));
+        // Every row of every page: what shows is a sentence or the start of one.
+        let rows = [autocorrection_settings(), manual_switch_settings(), trigger_settings(), hotkey_settings(), snippet_settings(true, true, true)];
+        for spec in rows.iter().flatten() {
+            let (shown, _) = description_parts(&spec.description);
+            assert!(shown.ends_with(['.', '…']), "{}: {shown}", spec.path);
+        }
     }
 
     #[test]
@@ -1706,11 +1774,13 @@ mod tests {
         let row = snippet_row(&Snippet::new(";sig", "С уважением,\nКоманда"));
         assert_eq!(row, [";sig".to_owned(), "С уважением, ↵ Команда".to_owned()]);
         // Enter and Tab end an abbreviation only where the hook keeps them back.
-        assert!(snippet_settings(true, true)[0].description.contains("Enter или Tab"));
-        assert!(!snippet_settings(false, true)[0].description.contains("Enter"));
+        assert!(snippet_settings(true, true, true)[0].description.contains("Enter или Tab"));
+        // Where the text at the caret cannot be shown, its switch is not offered.
+        assert_eq!((snippet_settings(false, false, false).len(), snippet_settings(false, false, true).len()), (2, 3));
+        assert!(!snippet_settings(false, true, true)[0].description.contains("Enter"));
         // Where nothing can be pasted, neither the setting nor the hint promises lines or the clipboard.
-        assert!(snippet_settings(true, true)[0].description.contains("из нескольких строк"));
-        assert!(!snippet_settings(true, false)[0].description.contains("из нескольких строк"));
+        assert!(snippet_settings(true, true, true)[0].description.contains("из нескольких строк"));
+        assert!(!snippet_settings(true, false, true)[0].description.contains("из нескольких строк"));
         assert!(snippet_template_hint(true).contains("{date:YYYY-MM-DD}") && snippet_template_hint(true).contains("{{ и }}"));
         assert!(snippet_template_hint(true).ends_with("прежнее содержимое назад."));
         assert!(snippet_template_hint(false).contains("Wayland"));
@@ -1882,7 +1952,7 @@ mod tests {
         assert!(find(&hotkeys, "hotkeys.undo").description.ends_with("Доступно 10 секунд после исправления."));
         assert!(find(&update_settings(), "updates.check_automatically").description.ends_with("раз в 6 часов."));
         assert!(find(&autocorrection_settings(), "detection.early_switch_min_length").description.contains("(2–8)"));
-        assert_eq!(hotkeys.len(), 10);
+        assert_eq!(hotkeys.len(), 11);
         let tap = find(&hotkeys, "detection.layout_switch_key");
         assert_eq!((tap.kind, control_text(tap, Some(&json!(""))), control_text(tap, Some(&json!("Shift_L")))), (Choice, "Выключено".to_owned(), "Левый Shift".to_owned()));
         assert_eq!((choice_value(tap, "Правый Ctrl"), choice_value(tap, "Любой Shift")), ("Control_R".to_owned(), "Shift".to_owned()));

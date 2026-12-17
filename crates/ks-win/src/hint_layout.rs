@@ -30,7 +30,7 @@ impl Area {
 }
 
 /// What the parts of a card measure, in pixels at its scale.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardMetrics {
     pub width: i32,
     pub pad_x: i32,
@@ -42,16 +42,19 @@ pub struct CardMetrics {
     pub link_height: i32,
     pub ok_width: i32,
     pub never_width: i32,
+    /// The widths of `HintView::choices`, in a row of links of their own under the text.
+    pub choice_widths: Vec<i32>,
 }
 
 /// Where the parts of a card go, in its client area.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardLayout {
     pub size: (i32, i32),
     pub title: Area,
     pub text: Area,
     pub ok: Area,
     pub never: Area,
+    pub choices: Vec<Area>,
 }
 
 /// The width the text of a card of `width` wraps at.
@@ -71,28 +74,41 @@ pub fn link_row(metrics: &CardMetrics, height: i32) -> (Area, Area) {
     (ok, Area { left: never_left, top, right: never_left + metrics.never_width, bottom })
 }
 
-/// The title on top, the text under it, the links on the last line.
+/// The title on top, the text under it, the choices under the text, the links on the last line. A card with no links (the
+/// text of an abbreviation begun) has no line for them.
 #[must_use]
 pub fn card_layout(metrics: &CardMetrics) -> CardLayout {
-    let height = 2 * (HINT_CARD_BORDER_PIXELS + metrics.pad_y)
-        + metrics.title_height
-        + metrics.line_gap
-        + metrics.text_height
-        + metrics.line_gap
-        + metrics.link_height;
+    let row = metrics.line_gap + metrics.link_height;
+    let links = if metrics.ok_width + metrics.never_width > 0 { row } else { 0 };
+    let choices_height = if metrics.choice_widths.is_empty() { 0 } else { row };
+    let height = 2 * (HINT_CARD_BORDER_PIXELS + metrics.pad_y) + metrics.title_height + metrics.line_gap + metrics.text_height + choices_height + links;
     let left = HINT_CARD_BORDER_PIXELS + metrics.pad_x;
     let right = metrics.width - left;
     let title_top = HINT_CARD_BORDER_PIXELS + metrics.pad_y;
     let title = Area { left, top: title_top, right, bottom: title_top + metrics.title_height };
     let text_top = title.bottom + metrics.line_gap;
     let text = Area { left, top: text_top, right, bottom: text_top + metrics.text_height };
+    let top = text.bottom + metrics.line_gap;
+    let mut next = left;
+    let choices = metrics
+        .choice_widths
+        .iter()
+        .map(|width| {
+            let area = Area { left: next, top, right: next + width, bottom: top + metrics.link_height };
+            next = area.right + metrics.link_gap;
+            area
+        })
+        .collect();
     let (ok, never) = link_row(metrics, height);
-    CardLayout { size: (metrics.width, height), title, text, ok, never }
+    CardLayout { size: (metrics.width, height), title, text, ok, never, choices }
 }
 
-/// What a click at `x`, `y` of the card means: the links, and the text when it leads somewhere.
+/// What a click at `x`, `y` of the card means: the links, the choices, and the text when it leads somewhere.
 #[must_use]
 pub fn card_hit(layout: &CardLayout, x: i32, y: i32, text_opens: bool) -> Option<Click> {
+    if let Some(place) = layout.choices.iter().position(|choice| choice.contains(x, y)) {
+        return Some(Click::Choice(place));
+    }
     if layout.ok.contains(x, y) {
         return Some(Click::Ok);
     }
@@ -148,7 +164,23 @@ mod tests {
     const SIZE: (i32, i32) = (460, 120);
 
     fn metrics() -> CardMetrics {
-        CardMetrics { width: 460, pad_x: 16, pad_y: 12, line_gap: 6, link_gap: 18, title_height: 18, text_height: 40, link_height: 16, ok_width: 60, never_width: 200 }
+        CardMetrics {
+            width: 460, pad_x: 16, pad_y: 12, line_gap: 6, link_gap: 18, title_height: 18, text_height: 40, link_height: 16, ok_width: 60, never_width: 200,
+            choice_widths: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_choices_go_in_a_row_under_the_text_and_a_card_with_no_links_has_no_line_for_them() {
+        let layout = card_layout(&CardMetrics { choice_widths: vec![20, 30], ..metrics() });
+        assert_eq!(layout.size.1, 2 + 2 * 12 + 18 + 6 + 40 + 6 + 16 + 6 + 16);
+        assert_eq!(layout.choices, [Area { left: 17, top: 83, right: 37, bottom: 99 }, Area { left: 55, top: 83, right: 85, bottom: 99 }]);
+        assert_eq!(layout.ok.top, 105);
+        assert_eq!(card_hit(&layout, 60, 90, false), Some(Click::Choice(1)));
+        assert_eq!(card_hit(&layout, 17, 105, false), Some(Click::Ok));
+        let ghost = card_layout(&CardMetrics { ok_width: 0, never_width: 0, ..metrics() });
+        assert_eq!(ghost.size.1, 2 + 2 * 12 + 18 + 6 + 40);
+        assert_eq!(card_hit(&ghost, 17, 60, false), None);
     }
 
     #[test]

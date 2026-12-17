@@ -7,7 +7,7 @@
 use crate::config::set_aside_unreadable;
 use crate::constants::{
     SNIPPET_CLIPBOARD_NAMES, SNIPPET_DATETIME_FORMAT, SNIPPET_DATETIME_NAMES, SNIPPET_DATE_FIELDS, SNIPPET_DATE_FORMAT,
-    SNIPPET_DATE_NAMES, SNIPPET_MAX_CHARACTERS, SNIPPET_OPENING_SIGNS, SNIPPET_SHORT_YEAR_MODULUS, SNIPPET_TIME_FORMAT, SNIPPET_TIME_NAMES,
+    SNIPPET_DATE_NAMES, SNIPPET_MAX_CHARACTERS, SNIPPET_NAME_MAX_CHARACTERS, SNIPPET_NAME_MIN_CHARACTERS, SNIPPET_OPENING_SIGNS, SNIPPET_SHORT_YEAR_MODULUS, SNIPPET_TIME_FORMAT, SNIPPET_TIME_NAMES,
     SNIPPET_TRIGGER_MAX_CHARACTERS, SNIPPETS_FILE_NAME, SNIPPETS_STORE_SCHEMA_VERSION, SNIPPETS_WRITE_SUFFIX,
     USER_DATA_JSON_INDENT,
 };
@@ -65,6 +65,8 @@ pub enum SnippetError {
     Invalid(InvalidSnippet),
     /// Another abbreviation of the list is written so: saving would overwrite it (`SnippetStore::save`).
     Taken(String),
+    /// No abbreviation of the list is written so (`SnippetStore::rename`): it was removed meanwhile.
+    Missing(String),
     Io(io::Error),
 }
 
@@ -73,6 +75,7 @@ impl fmt::Display for SnippetError {
         match self {
             SnippetError::Invalid(error) => error.fmt(formatter),
             SnippetError::Taken(trigger) => write!(formatter, "Сокращение «{trigger}» уже есть в списке: чтобы изменить его, откройте его, а новое назовите иначе"),
+            SnippetError::Missing(trigger) => write!(formatter, "Сокращения «{trigger}» больше нет в списке"),
             SnippetError::Io(error) => write!(formatter, "Файл сокращений не записан: {error}"),
         }
     }
@@ -282,6 +285,57 @@ pub struct TriggerMatch {
     pub needs_start: bool,
 }
 
+/// The beginning of an abbreviation at the end of what was typed since the last space (`SnippetStore::suggest`), the
+/// whole of it included: its text is shown at the caret, and Tab puts it in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TriggerStart {
+    pub snippet: Snippet,
+    /// Which of the readings given ends with it.
+    pub reading: usize,
+    /// How many of its characters were typed: the last keys typed that it takes.
+    pub typed: usize,
+    /// As `TriggerMatch::needs_start`.
+    pub needs_start: bool,
+}
+
+impl TriggerStart {
+    /// The abbreviation as found if it were typed whole now: what Tab replaces.
+    #[must_use]
+    pub fn as_match(&self) -> TriggerMatch {
+        TriggerMatch { snippet: self.snippet.clone(), reading: self.reading, length: self.typed, needs_start: self.needs_start }
+    }
+}
+
+/// The names an abbreviation of `text` may have: its first letters and digits in small letters, from
+/// `SNIPPET_NAME_MIN_CHARACTERS` of them to `SNIPPET_NAME_MAX_CHARACTERS`, the shortest first (`пожалуйста` gives `по`,
+/// `пож`, `пожа`, `пожал`). A text with fewer letters and digits than that has none.
+#[must_use]
+pub fn proposed_triggers(text: &str) -> Vec<String> {
+    let letters: Vec<char> = text.chars().filter(|character| character.is_alphanumeric()).flat_map(char::to_lowercase).take(SNIPPET_NAME_MAX_CHARACTERS).collect();
+    (SNIPPET_NAME_MIN_CHARACTERS..=letters.len()).map(|length| letters.iter().take(length).collect()).collect()
+}
+
+/// The name an abbreviation of the selected text gets of `names` (`proposed_triggers`): the shortest that no abbreviation
+/// has (`taken`) and that is no word of a dictionary (`known`), as a word typed would otherwise be replaced; failing
+/// that, the shortest no abbreviation has; failing that, the longest with the first digit from 2 that makes it free
+/// (`пожал2`). None only when every one of those is taken, or there are no names.
+#[must_use]
+pub fn chosen_trigger(names: &[String], taken: impl Fn(&str) -> bool, known: impl Fn(&str) -> bool) -> Option<String> {
+    let free = || names.iter().filter(|name| !taken(name));
+    free()
+        .find(|name| !known(name))
+        .or_else(|| free().next())
+        .cloned()
+        .or_else(|| names.last().and_then(|longest| ('2'..='9').map(|digit| format!("{longest}{digit}")).find(|name| !taken(name))))
+}
+
+/// The selected text as an abbreviation keeps it: the line breaks at its two ends dropped (a selection of whole lines
+/// takes the last one's end), the rest as selected.
+#[must_use]
+pub fn selected_snippet_text(text: &str) -> String {
+    normalize_newlines(text).trim_matches('\n').to_owned()
+}
+
 /// Where `before`, the characters that stand before an abbreviation that starts with a letter or a digit, leave it: at
 /// the start of a word (`Some(true)`: a space before it, opening brackets and quotes after the space aside), or joined
 /// to the word before by a letter, a digit or another sign (`Some(false)`: `paddr`, `ip_addr`, `my-addr`). `None` when
@@ -452,6 +506,69 @@ impl SnippetStore {
                 })
             })
         })
+    }
+
+    /// Whether more keys may still make the abbreviation `found`, which one of `readings` ends with, part of a longer one:
+    /// a reading ends with at least as much of another abbreviation's beginning, where that one would be found. `;s`
+    /// typed waits for `;sig`, and `т.` for `т.е.`; `->` does not wait for `>>`, which would start on its last key.
+    #[must_use]
+    pub fn extends(&self, readings: &[Vec<char>], found: &TriggerMatch) -> bool {
+        let snippets = lock(&self.snippets);
+        snippets.iter().filter(|snippet| snippet.enabled).any(|snippet| {
+            let trigger: Vec<char> = snippet.trigger.chars().collect();
+            readings.iter().enumerate().any(|(index, reading)| {
+                (found.length..trigger.len().min(reading.len() + 1)).any(|length| {
+                    let place = reading.len() - length;
+                    reading.get(place..) == trigger.get(..length) && placed(&trigger, index, reading.get(..place).unwrap_or_default()).is_some()
+                })
+            })
+        })
+    }
+
+    /// The abbreviation whose beginning, at least `minimum` characters of it, one of `readings` ends with, where it would
+    /// be found typed whole (`placed`): the one with the most of it typed, then the shortest, then the earlier reading and
+    /// the earlier in the list.
+    #[must_use]
+    pub fn suggest(&self, readings: &[Vec<char>], minimum: usize) -> Option<TriggerStart> {
+        if !self.active() {
+            return None;
+        }
+        let snippets = lock(&self.snippets);
+        let mut best: Option<(TriggerStart, usize)> = None;
+        for (index, reading) in readings.iter().enumerate() {
+            for snippet in snippets.iter().filter(|snippet| snippet.enabled) {
+                let trigger: Vec<char> = snippet.trigger.chars().collect();
+                let found = (minimum.max(1)..=trigger.len().min(reading.len())).rev().find_map(|typed| {
+                    let place = reading.len() - typed;
+                    (reading.get(place..) == trigger.get(..typed))
+                        .then(|| placed(&trigger, index, reading.get(..place).unwrap_or_default()))
+                        .flatten()
+                        .map(|needs_start| TriggerStart { snippet: snippet.clone(), reading: index, typed, needs_start })
+                });
+                let better = |candidate: &TriggerStart| {
+                    best.as_ref().is_none_or(|(kept, length)| candidate.typed > kept.typed || (candidate.typed == kept.typed && trigger.len() < *length))
+                };
+                if let Some(candidate) = found.filter(better) {
+                    best = Some((candidate, trigger.len()));
+                }
+            }
+        }
+        best.map(|(found, _)| found)
+    }
+
+    /// Whether an abbreviation of the list is written so.
+    #[must_use]
+    pub fn has(&self, trigger: &str) -> bool {
+        lock(&self.snippets).iter().any(|snippet| snippet.trigger == trigger)
+    }
+
+    /// Give the abbreviation `previous` the name `trigger`, its text and its state kept (`save`).
+    pub fn rename(&self, previous: &str, trigger: &str) -> Result<Snippet, SnippetError> {
+        let replacement = lock(&self.snippets).iter().find(|snippet| snippet.trigger == previous).map(|snippet| snippet.replacement.clone());
+        let Some(replacement) = replacement else {
+            return Err(SnippetError::Missing(previous.to_owned()));
+        };
+        self.save(Some(previous), trigger, &replacement)
     }
 
     /// Keep `trigger` with `replacement`: a new abbreviation, or the one edited, whose old abbreviation was `previous`.
@@ -683,6 +800,93 @@ mod tests {
         assert!(!store.continues(&[chars("addr,"), chars("фввкб")]));
         assert!(store.continues(&[chars("фввкб"), chars("w;")]));
         assert!(!SnippetStore::in_memory().continues(&[chars(";")]));
+    }
+
+    #[test]
+    fn an_abbreviation_waits_while_more_keys_may_make_a_longer_one() {
+        let store = SnippetStore::in_memory();
+        store.save(None, ";s", "short").unwrap();
+        store.save(None, ";sig", "Подпись").unwrap();
+        store.save(None, "->", "→").unwrap();
+        store.save(None, ">>", "»").unwrap();
+        store.save(None, "addr", "Москва").unwrap();
+        store.save(None, "addrx", "Москва, улица").unwrap();
+        let short = store.find(&[chars(";s")]).unwrap();
+        assert!(store.extends(&[chars(";s")], &short));
+        let whole = store.find(&[chars(";sig")]).unwrap();
+        assert!(!store.extends(&[chars(";sig")], &whole));
+        // `>>` would start on the last key of `->`, not take it: `->` does not wait for it.
+        let arrow = store.find(&[chars("->")]).unwrap();
+        assert!(!store.extends(&[chars("->")], &arrow));
+        // A longer one is waited for only where it would be found: not inside a word, not in another layout.
+        let addr = store.find(&[chars("addr")]).unwrap();
+        assert!(store.extends(&[chars("addr")], &addr));
+        assert!(!store.extends(&[chars("фввк"), chars("addr")], &TriggerMatch { reading: 1, ..addr.clone() }));
+        let off = SnippetStore::in_memory();
+        off.save(None, "addr", "Москва").unwrap();
+        assert!(!off.extends(&[chars("addr")], &addr));
+    }
+
+    #[test]
+    fn the_beginning_of_an_abbreviation_is_suggested_where_it_would_be_found() {
+        let store = SnippetStore::in_memory();
+        assert!(store.suggest(&[chars(";s")], 2).is_none());
+        store.save(None, ";sig", "Подпись").unwrap();
+        store.save(None, ";sx", "Другое").unwrap();
+        store.save(None, "addr", "Москва").unwrap();
+        store.save(None, "adds", "Ещё").unwrap();
+        // The most typed, then the shortest: `;s` begins both, and `;sx` is the shorter.
+        let both = store.suggest(&[chars(";s")], 2).unwrap();
+        assert_eq!((both.snippet.trigger.as_str(), both.typed, both.reading, both.needs_start), (";sx", 2, 0, false));
+        let sig = store.suggest(&[chars("x;si")], 2).unwrap();
+        assert_eq!((sig.snippet.trigger.as_str(), sig.typed), (";sig", 3));
+        // Fewer characters than the minimum suggest nothing.
+        assert!(store.suggest(&[chars(";")], 2).is_none());
+        assert_eq!(store.suggest(&[chars(";")], 0).unwrap().typed, 1);
+        // The whole abbreviation typed is suggested too.
+        assert_eq!(store.suggest(&[chars(";sig")], 2).unwrap().typed, 4);
+        // Letters: at the start of a word, as the window shows them; a tie in length goes to the first in the list.
+        let letters = store.suggest(&[chars("ad")], 2).unwrap();
+        assert_eq!((letters.snippet.trigger.as_str(), letters.needs_start), ("addr", true));
+        assert!(!store.suggest(&[chars("x ad")], 2).unwrap().needs_start);
+        assert!(store.suggest(&[chars("pad")], 2).is_none());
+        assert!(store.suggest(&[chars("фв"), chars("ad")], 2).is_none());
+        assert_eq!(store.suggest(&[chars("жы"), chars(";s")], 2).unwrap().reading, 1);
+        let start = store.suggest(&[chars("add")], 2).unwrap();
+        assert_eq!(start.as_match(), TriggerMatch { snippet: start.snippet.clone(), reading: 0, length: 3, needs_start: true });
+        // The one with more of it typed wins, whichever comes first in the list.
+        for order in [["-x", "+-x"], ["+-x", "-x"]] {
+            let signs = SnippetStore::in_memory();
+            for trigger in order {
+                signs.save(None, trigger, "t").unwrap();
+            }
+            assert_eq!(signs.suggest(&[chars("+-")], 1).unwrap().snippet.trigger, "+-x");
+        }
+    }
+
+    #[test]
+    fn a_selected_text_is_named_by_its_first_letters_and_renamed() {
+        assert_eq!(proposed_triggers("Пожалуйста, подождите"), ["по", "пож", "пожа", "пожал"]);
+        assert_eq!(proposed_triggers("С уважением"), ["су", "сув", "сува", "суваж"]);
+        assert_eq!(proposed_triggers("OK!"), ["ok"]);
+        assert!(proposed_triggers("→ 1").is_empty());
+        assert_eq!(selected_snippet_text("\r\nline one\r\nline two\n\n"), "line one\nline two");
+        let store = SnippetStore::in_memory();
+        store.save(None, "по", "пожалуйста").unwrap();
+        assert!(store.has("по") && !store.has("пож"));
+        let renamed = store.rename("по", "пож").unwrap();
+        assert_eq!((renamed.trigger.as_str(), renamed.replacement.as_str()), ("пож", "пожалуйста"));
+        assert_eq!(store.list().len(), 1);
+        let missing = store.rename("по", "п").unwrap_err();
+        assert_eq!(missing.to_string(), "Сокращения «по» больше нет в списке");
+        // The name: the shortest that is free and no word, else the shortest free, else the longest with a digit.
+        let names = proposed_triggers("Пожалуйста, подождите");
+        let words = ["по", "пожал"];
+        assert_eq!(chosen_trigger(&names, |name| name == "пож", |name| words.contains(&name)).as_deref(), Some("пожа"));
+        assert_eq!(chosen_trigger(&names, |name| name == "пож" || name == "пожа", |name| words.contains(&name)).as_deref(), Some("по"));
+        assert_eq!(chosen_trigger(&names, |name| names.iter().any(|taken| taken == name) || name == "пожал2", |_| false).as_deref(), Some("пожал3"));
+        assert_eq!(chosen_trigger(&names, |_| true, |_| false), None);
+        assert_eq!(chosen_trigger(&[], |_| false, |_| false), None);
     }
 
     #[test]

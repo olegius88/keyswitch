@@ -13,7 +13,7 @@ use ks_ui::hints::{Click, HintPresenter, HintView, Opens};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{class, msg_send, sel};
 
-use crate::constants::{HINT_BUTTON_HEIGHT_POINTS, HINT_CARD_PADDING_POINTS, HINT_CARD_SPACING_POINTS, HINT_CARD_TITLE_FONT_POINTS, HINT_LABEL_UNLIMITED_HEIGHT_POINTS, PANEL_SLOT, WINDOW_COLLECTION_ALL_SPACES, WINDOW_STYLE_TITLED};
+use crate::constants::{HINT_BUTTON_HEIGHT_POINTS, HINT_BUTTON_ROW_GAP_POINTS, HINT_CARD_PADDING_POINTS, HINT_CARD_SPACING_POINTS, HINT_CARD_TITLE_FONT_POINTS, HINT_LABEL_UNLIMITED_HEIGHT_POINTS, PANEL_SLOT, WINDOW_COLLECTION_ALL_SPACES, WINDOW_STYLE_TITLED};
 use crate::desktop_app;
 use crate::hint_place::{CaretAnchor, Display, Frame, appkit_frame, caret_anchor, card_layout, display_at, origin_above_caret, origin_in_corner, origin_under_item, tag_of};
 use crate::macos_native::{NativeAccessibility, run_on_main};
@@ -111,23 +111,32 @@ pub fn card_view(view: &HintView, width: f64, slot: isize, target: Id, title: Op
             }
             None => std::ptr::null_mut(),
         };
-        let layout = card_layout(text_height);
+        // The choices go in a row of their own between the text and the buttons.
+        let choices_height = if view.choices.is_empty() { 0.0 } else { HINT_BUTTON_HEIGHT_POINTS + HINT_BUTTON_ROW_GAP_POINTS };
+        text_height += choices_height;
+        let layout = card_layout(text_height, !view.ok.is_empty() || !view.never.is_empty());
         let allocated: Id = msg_send![class!(NSView), alloc];
         let card: Id = msg_send![allocated, initWithFrame: rect(0.0, 0.0, width, layout.height)];
         let _: Id = msg_send![card, autorelease];
-        let _: () = msg_send![label, setFrame: rect(HINT_CARD_PADDING_POINTS, layout.text_y, inner, fitted.height)];
+        let label_y = layout.text_y + choices_height;
+        let _: () = msg_send![label, setFrame: rect(HINT_CARD_PADDING_POINTS, label_y, inner, fitted.height)];
         add(card, label);
         if !heading.is_null() {
-            let _: () = msg_send![heading, setFrameOrigin: Point { x: HINT_CARD_PADDING_POINTS, y: layout.text_y + fitted.height + HINT_CARD_SPACING_POINTS / 2.0 }];
+            let _: () = msg_send![heading, setFrameOrigin: Point { x: HINT_CARD_PADDING_POINTS, y: label_y + fitted.height + HINT_CARD_SPACING_POINTS / 2.0 }];
             add(card, heading);
         }
-        let next = add_button(card, target, view.ok, tag_of(slot, Click::Ok), HINT_CARD_PADDING_POINTS, layout.buttons_y);
-        add_button(card, target, view.never, tag_of(slot, Click::Never), next, layout.buttons_y);
+        view.choices.iter().enumerate().fold(HINT_CARD_PADDING_POINTS, |next, (place, choice)| {
+            add_button(card, target, choice, tag_of(slot, Click::Choice(place)), next, layout.text_y)
+        });
+        [(view.ok, Click::Ok), (view.never, Click::Never)]
+            .into_iter()
+            .filter(|(title, _)| !title.is_empty())
+            .fold(HINT_CARD_PADDING_POINTS, |next, (title, click)| add_button(card, target, title, tag_of(slot, click), next, layout.buttons_y));
         if view.opens.is_some() {
             let over: Id = msg_send![class!(NSButton), buttonWithTitle: string(""), target: target, action: sel!(hintClicked:)];
             let _: () = msg_send![over, setTag: tag_of(slot, Click::Text)];
             let _: () = msg_send![over, setTransparent: true];
-            let _: () = msg_send![over, setFrame: rect(HINT_CARD_PADDING_POINTS, layout.text_y, inner, fitted.height)];
+            let _: () = msg_send![over, setFrame: rect(HINT_CARD_PADDING_POINTS, label_y, inner, fitted.height)];
             add(card, over);
         }
         (card, layout.height)

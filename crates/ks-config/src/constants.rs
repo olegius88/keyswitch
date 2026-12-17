@@ -67,6 +67,13 @@ pub const SNIPPET_DATE_FIELDS: [(&str, DatePart, usize); 7] = [
 ];
 /// The two-digit year of `YY` is the year modulo this.
 pub const SNIPPET_SHORT_YEAR_MODULUS: i32 = 100;
+/// The fewest characters of an abbreviation typed before its text is shown at the caret (`general.snippets_ghost`): one
+/// letter starts too many words for the text of an abbreviation to stand by each of them.
+pub const SNIPPET_GHOST_MIN_CHARACTERS: usize = 2;
+/// The name of an abbreviation made of the selected text (`hotkeys.selection_snippet`) is its first letters and digits, at
+/// least this many and at most that many (`snippets::proposed_triggers`).
+pub const SNIPPET_NAME_MIN_CHARACTERS: usize = 2;
+pub const SNIPPET_NAME_MAX_CHARACTERS: usize = 5;
 pub const PERSONAL_WORDS_FILE_NAME: &str = "personal-words.json";
 /// What the one-time hints remember (`ks_ui::hints`): the version that ran last and the hints already shown. It is
 /// not a setting, so a reset of the settings shows none of them again.
@@ -173,6 +180,17 @@ pub const EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION: i64 = 10;
 pub const HOTKEY_SELECTION_LAYOUT: &str = "selection_layout";
 pub const HOTKEY_SELECTION_CASE: &str = "selection_case";
 pub const HOTKEY_SELECTION_TRANSLITERATE: &str = "selection_transliterate";
+/// The hotkey that keeps the selected text as a new abbreviation (`snippets::proposed_triggers` names it). None by
+/// default: a key that went to the program until now is not taken from it by an update.
+pub const HOTKEY_SELECTION_SNIPPET: &str = "selection_snippet";
+pub const DEFAULT_SELECTION_SNIPPET_HOTKEY: &str = "";
+/// `general.snippets_instant`: an abbreviation is replaced as soon as its last character is typed, with no space, sign,
+/// Enter or Tab after it, unless the keys typed may still become a longer abbreviation or a word of a dictionary. Off by
+/// default, so that an update changes nothing.
+pub const DEFAULT_SNIPPETS_INSTANT: bool = false;
+/// `general.snippets_ghost`: the beginning of an abbreviation typed shows its text at the caret, and Tab puts the text in.
+/// Off by default, so that Tab does nothing new after an update.
+pub const DEFAULT_SNIPPETS_GHOST: bool = false;
 /// `detection.layout_switch_key`: the modifier that switches the layout when it is pressed and released alone, named as
 /// every backend names it, or empty for none. None is the default, so that nobody who updates finds a lone Shift
 /// switching the layout. Alt is not offered (a lone Alt opens the menu bar of a Windows program), nor is Caps Lock (it
@@ -229,13 +247,16 @@ pub const APPEARANCE_BACKDROP_ACRYLIC: &str = "acrylic";
 /// `general.sound_file` by the desktop programs that play the correction sound and by their settings windows, never by
 /// the engine; the engine never reads `appearance.backdrop`, the look of a window), so those traces hold none of these
 /// keys and name the defaults without them (`settings_diagnostics::defaults_sha256`).
-pub const SETTINGS_SINCE_PYTHON: [&str; 10] = [
+pub const SETTINGS_SINCE_PYTHON: [&str; 13] = [
     DETECTION_LAYOUT_SWITCH_KEY.path(),
     DETECTION_CONVERT_LAST_KEY.path(),
     DETECTION_DOUBLE_TAP_CONVERTS.path(),
     DETECTION_BOTH_SHIFTS_TOGGLE.path(),
     HINTS_SETTING,
     GENERAL_SNIPPETS.path(),
+    GENERAL_SNIPPETS_INSTANT.path(),
+    GENERAL_SNIPPETS_GHOST.path(),
+    HOTKEYS_SELECTION_SNIPPET.path(),
     DETECTION_REMEMBER_RETYPED.path(),
     APPLICATIONS_REMOTE_KEY_INTERVAL_MS.path(),
     GENERAL_SOUND_FILE.path(),
@@ -279,6 +300,8 @@ macro_rules! for_each_setting {
             GENERAL_KEEP_HISTORY, GeneralKeepHistory, bool, "general.keep_history";
             GENERAL_HINTS, GeneralHints, bool, "general.hints";
             GENERAL_SNIPPETS, GeneralSnippets, bool, "general.snippets";
+            GENERAL_SNIPPETS_INSTANT, GeneralSnippetsInstant, bool, "general.snippets_instant";
+            GENERAL_SNIPPETS_GHOST, GeneralSnippetsGhost, bool, "general.snippets_ghost";
             DETECTION_LAYOUTS, DetectionLayouts, Vec<String>, "detection.layouts";
             DETECTION_LANGUAGE_MODELS, DetectionLanguageModels, Vec<String>, "detection.language_models";
             DETECTION_MINIMUM_LENGTH, DetectionMinimumLength, i64, "detection.minimum_length";
@@ -316,6 +339,7 @@ macro_rules! for_each_setting {
             HOTKEYS_SELECTION_LAYOUT, HotkeysSelectionLayout, String, "hotkeys.selection_layout";
             HOTKEYS_SELECTION_CASE, HotkeysSelectionCase, String, "hotkeys.selection_case";
             HOTKEYS_SELECTION_TRANSLITERATE, HotkeysSelectionTransliterate, String, "hotkeys.selection_transliterate";
+            HOTKEYS_SELECTION_SNIPPET, HotkeysSelectionSnippet, String, "hotkeys.selection_snippet";
             APPLICATIONS_TELEGRAM_QUOTE_MENTION, ApplicationsTelegramQuoteMention, bool, "applications.telegram_quote_mention";
             APPLICATIONS_REMOTE_KEY_INTERVAL_MS, ApplicationsRemoteKeyIntervalMs, i64, "applications.remote_key_interval_ms";
             EXCLUSIONS_APPLICATIONS, ExclusionsApplications, Vec<String>, "exclusions.applications";
@@ -341,7 +365,8 @@ mod shipped {
 use super::{
     DEFAULT_BOTH_SHIFTS_TOGGLE, DEFAULT_DOUBLE_TAP_CONVERTS, DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_CONVERT_LAST_HOTKEY, DEFAULT_CONVERT_LAST_KEY, DEFAULT_EARLY_SWITCH_MIN_LENGTH, DEFAULT_FIELD_CATCH_UP, DEFAULT_HISTORY_LIMIT,
     DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_REMOTE_KEY_INTERVAL_MS, DEFAULT_SELECTION_CASE_HOTKEY,
-    DEFAULT_SELECTION_LAYOUT_HOTKEY, DEFAULT_SELECTION_TRANSLITERATE_HOTKEY, EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, HOTKEY_CONVERT_LAST, HOTKEY_SELECTION_CASE, HOTKEY_SELECTION_LAYOUT,
+    DEFAULT_SELECTION_LAYOUT_HOTKEY, DEFAULT_SELECTION_SNIPPET_HOTKEY, DEFAULT_SELECTION_TRANSLITERATE_HOTKEY, DEFAULT_SNIPPETS_GHOST, DEFAULT_SNIPPETS_INSTANT,
+    EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, HOTKEY_CONVERT_LAST, HOTKEY_SELECTION_CASE, HOTKEY_SELECTION_LAYOUT, HOTKEY_SELECTION_SNIPPET,
     HOTKEY_SELECTION_TRANSLITERATE,
 };
 use serde_json::{json, Map, Value};
@@ -364,6 +389,10 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
             "hints": true,
             // Text expander: configured abbreviations expand into single- or multi-line templates.
             "snippets": true,
+            // An abbreviation replaced as soon as it is typed whole, without a space after it (DEFAULT_SNIPPETS_INSTANT).
+            "snippets_instant": DEFAULT_SNIPPETS_INSTANT,
+            // The text of an abbreviation shown at the caret while it is typed, put in with Tab (DEFAULT_SNIPPETS_GHOST).
+            "snippets_ghost": DEFAULT_SNIPPETS_GHOST,
         },
         "detection": {
             "layouts": ["us", "ru"],
@@ -419,6 +448,7 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
             HOTKEY_SELECTION_LAYOUT: DEFAULT_SELECTION_LAYOUT_HOTKEY,
             HOTKEY_SELECTION_CASE: DEFAULT_SELECTION_CASE_HOTKEY,
             HOTKEY_SELECTION_TRANSLITERATE: DEFAULT_SELECTION_TRANSLITERATE_HOTKEY,
+            HOTKEY_SELECTION_SNIPPET: DEFAULT_SELECTION_SNIPPET_HOTKEY,
         },
         "applications": {
             // Per-application input conventions; see app_quirks.

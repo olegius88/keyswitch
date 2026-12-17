@@ -666,3 +666,7 @@ pub const FLAG_SLASH_RIM_RGBA: [u8; 4] = [64, 64, 64, 255];
 /// The stars of the canton, in icon pixels: the first row and column of them, and the step between them.
 pub const US_FLAG_STAR_FIRST_ROW: usize = 1;
 pub const US_FLAG_STAR_STEP: usize = 2;
+
+/// The widest a tooltip of the settings window gets before its text wraps: the whole description of a setting
+/// (`windows_ui_model::description_parts`).
+pub const SETTINGS_TOOLTIP_WIDTH_PIXELS: i32 = 420;
