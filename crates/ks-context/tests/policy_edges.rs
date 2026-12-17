@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ks_backend::{FieldContext, FieldReader, FieldRole};
+use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, evidence_for_decision};
 use ks_context::input_context::InputContext;
 use ks_lang::Resources;
@@ -107,4 +107,19 @@ fn a_short_word_rule_is_kept_by_a_model_of_another_generation() {
     rule.reason = ks_lang::short_words::SHORT_WORD_REASONS[0].to_owned();
     let options = DecideOptions { field_override: Some(field("начало ")), ..DecideOptions::default() };
     assert!(policy.decide(&rule, "я", 1, &detector, "space", "assist", &options).is_ok());
+}
+
+/// An Enter the hook keeps back has not reached the window: shown to the stream, it leaves the text before the word it ends,
+/// and the same Enter let through ends that text. The engine shows the stream no kept Enter, so only a caller of its own does.
+#[test]
+fn a_kept_enter_leaves_the_text_and_one_let_through_ends_it() {
+    let mut stream = InputContext::new();
+    for character in "привет мир".chars() {
+        stream.observe(&KeyEvent { pressed: true, key_name: character.to_string(), character: character.to_string(), ..KeyEvent::default() });
+    }
+    let enter = KeyEvent { pressed: true, deferred: true, key_name: "Return".to_owned(), ..KeyEvent::default() };
+    stream.observe(&enter);
+    assert_eq!(stream.before_word("мир"), "привет ");
+    stream.observe(&KeyEvent { deferred: false, ..enter });
+    assert_eq!(stream.before_word("мир"), "");
 }

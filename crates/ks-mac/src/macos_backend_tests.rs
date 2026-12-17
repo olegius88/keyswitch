@@ -828,6 +828,9 @@ fn a_modifier_let_go_after_an_arrow_takes_no_fn_along() {
     assert_eq!(back.flags(arrow), arrow | EVENT_FLAG_SHIFT | EVENT_FLAG_DEVICE_LEFT_SHIFT);
     assert_eq!(NativeInput::new(true, MAC_VK_SHIFT).flags(arrow), arrow);
     assert_eq!(command_chord(MAC_VK_ANSI_V)[1].flags(0), EVENT_FLAG_COMMAND | EVENT_FLAG_DEVICE_LEFT_COMMAND);
+    // A kept Return let go with Control held goes out with the flags of Control.
+    let chord = NativeInput { control: true, ..NativeInput::new(true, MAC_VK_RETURN) };
+    assert_eq!(chord.flags(0), EVENT_FLAG_CONTROL | EVENT_FLAG_DEVICE_LEFT_CONTROL);
 }
 
 #[test]
