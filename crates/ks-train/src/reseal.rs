@@ -273,8 +273,9 @@ pub fn reseal(request: &ResealRequest<'_>) -> Result<Record, String> {
 }
 
 /// The sources the installed pair is held to: the receipt's, with the ones its record of a takeover names in their place.
-/// None when the tree holds no record.
-pub fn pinned_sources(root: &Path) -> Result<Option<Pins>, String> {
+/// None when the tree holds no record, or when the receipt asked about (`provenance`, the sources it pins) is not the tree's:
+/// the record stands beside the one receipt, and any other is held to its own sources.
+pub fn pinned_sources(root: &Path, provenance: &Pins) -> Result<Option<Pins>, String> {
     let path = root.join(RECORD);
     if !path.exists() {
         return Ok(None);
@@ -286,6 +287,9 @@ pub fn pinned_sources(root: &Path) -> Result<Option<Pins>, String> {
     }
     if record.receipt_sha256 != checksum(&root.join(RECEIPT))? || record.context_sha256 != receipt.artifact_sha256 || record.prefix_sha256 != receipt.prefix_artifact_sha256 {
         return Err("the record of changed sources stands beside another receipt".to_owned());
+    }
+    if &receipt.provenance != provenance {
+        return Ok(None);
     }
     let mut pins = receipt.provenance;
     for (name, Change { was, now }) in record.changed {
@@ -364,7 +368,8 @@ mod tests {
         std::fs::create_dir_all(root.join("model/context_v3")).expect("a folder");
         let source = "crates/ks-engine/src/a.rs";
         std::fs::write(root.join(RECEIPT), format!(r#"{{"artifact_sha256": "c", "prefix_artifact_sha256": "p", "provenance": {{"{source}": "1", "crates/ks-engine/src/gone.rs": "2", "resources/identifiers.json": "4"}}}}"#)).expect("a receipt");
-        assert_eq!(pinned_sources(&root), Ok(None));
+        let theirs = pins(&[(source, "1"), ("crates/ks-engine/src/gone.rs", "2"), ("resources/identifiers.json", "4")]);
+        assert_eq!(pinned_sources(&root, &theirs), Ok(None));
         let held = || Record {
             schema_version: SCHEMA,
             scope: SCOPE.to_owned(),
@@ -376,9 +381,11 @@ mod tests {
         };
         let told = |record: &Record| {
             write(&root.join(RECORD), record).expect("a record");
-            pinned_sources(&root)
+            pinned_sources(&root, &theirs)
         };
         assert_eq!(told(&held()), Ok(Some(pins(&[(source, "9"), ("crates/ks-engine/src/new.rs", "8"), ("resources/identifiers.json", "4")]))));
+        // A receipt that pins other sources than the tree's is not the one the record stands beside: it keeps its own.
+        assert_eq!(pinned_sources(&root, &pins(&[(source, "1")])), Ok(None));
         // Another version, a comparison that typed nothing, another receipt or another model.
         assert!(told(&Record { schema_version: 2, ..held() }).is_err_and(|error| error.starts_with("unsupported record")));
         assert!(told(&Record { scope: "a sealed test".to_owned(), ..held() }).is_err_and(|error| error.starts_with("unsupported record")));
