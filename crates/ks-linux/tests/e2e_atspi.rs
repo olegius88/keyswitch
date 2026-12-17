@@ -1,17 +1,20 @@
-//! The field reader against a real GTK 4 entry on a real accessibility bus: the text around the caret, a selection, and
-//! a password field, which must say nothing. Runs under `packaging/e2e.sh`, with `KS_E2E` set; otherwise it says so and
+//! The field reader against a real GTK 4 entry on a real accessibility bus: the text around the caret, a selection, the
+//! selection as the backend reports it to Pause (part of the field, then all of it), and a password field, which must say
+//! nothing. Runs under `packaging/e2e.sh`, with `KS_E2E` set; otherwise it says so and
 //! passes.
 
 use ks_cast::To as _;
 mod support;
 
+use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
-use ks_backend::{FieldContext, FieldRole, InputBackend, ManagedFieldReader};
+use ks_backend::{FieldContext, FieldRole, InputBackend, ManagedFieldReader, ReportedSelection};
 use ks_linux::atspi_bus;
 use ks_linux::atspi_context::AtspiFieldReader;
+use ks_linux::linux_app::selection_factory;
 use ks_linux::x11_backend::X11Backend;
 use ks_linux::x11_native;
 use support::{pump, pump_until};
@@ -28,6 +31,30 @@ const READ_DEADLINE: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
 const ANSWER_WAIT: u64 = 15_000;
 const MISSING_BUS: &str = "KS_E2E_MISSING_BUS";
+
+/// The selection of the focused entry as the backend reports it, once `wanted` holds of it: read off the main loop, which
+/// answers the bus, until the deadline.
+fn reported_selection(backend: &Arc<X11Backend>, wanted: fn(&ReportedSelection) -> bool) -> Result<ReportedSelection, String> {
+    let (sender, receiver) = channel();
+    let reading = backend.clone();
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + READ_DEADLINE;
+        let mut last = Err("no window in focus".to_owned());
+        while Instant::now() < deadline && !last.as_ref().is_ok_and(wanted) {
+            if let Some(focus) = reading.focused_window() {
+                last = reading.read_reported_selection("DifferentWMClass", focus.window).map_err(|error| format!("{error:?}"));
+            }
+            std::thread::sleep(POLL);
+        }
+        let _ = sender.send(last);
+    });
+    let mut answer = None;
+    pump_until(ANSWER_WAIT, || {
+        answer = receiver.try_recv().ok();
+        answer.is_some()
+    });
+    answer.ok_or("the reader did not answer")?
+}
 
 fn ready(stage: u32, field: &FieldContext) -> bool {
     match stage {
@@ -69,7 +96,7 @@ fn unavailable_bus() -> Result<(), String> {
 fn run() -> Result<(), String> {
     unavailable_bus()?;
     gtk::init().map_err(|error| error.to_string())?;
-    let backend = std::sync::Arc::new(X11Backend::new(Box::new(x11_native::connect), None));
+    let backend = Arc::new(X11Backend::new(Box::new(x11_native::connect), Some(selection_factory())));
     backend.open().map_err(|error| format!("{error:?}"))?;
     let window = gtk::Window::builder().title("KeySwitch accessibility E2E").build();
     let entry = gtk::Entry::new();
@@ -125,6 +152,17 @@ fn run() -> Result<(), String> {
             return Err(format!("stage {stage}: {field:?}"));
         }
         println!("AT_SPI_STAGE_{stage}_OK");
+        if stage == 1 {
+            // Part of the field, then all of it, as a double click and Ctrl+A select them.
+            let part = reported_selection(&backend, |reported| !reported.whole_field)?;
+            let want: String = PREFIX.chars().take(SELECTION_CHARACTERS.to::<usize>()).collect();
+            entry.select_region(0, -1);
+            let whole = reported_selection(&backend, |reported| reported.whole_field)?;
+            if part.selected.text != want || whole.selected.text != format!("{PREFIX}{SUFFIX}") {
+                return Err(format!("the reported selections: {part:?}, then {whole:?}"));
+            }
+            println!("AT_SPI_REPORTED_SELECTION_OK");
+        }
     }
     window.destroy();
     backend.close_backend();

@@ -71,6 +71,7 @@ fn what_a_backend_answers_by_default() {
     assert!(!backend.restore_window(None) && !backend.keep_window_inactive(1) && !backend.system_takes_both_shifts());
     let refused = SelectionError::Refused(SelectionRefused::new(RefusalReason::Unsupported));
     assert_eq!(backend.read_selection("app", 1).unwrap_err(), refused);
+    assert_eq!(backend.read_reported_selection("app", 1).unwrap_err(), refused);
     let selected = SelectedText { text: String::new(), source: String::new() };
     assert_eq!(backend.replace_selection(&selected, "x", None).unwrap_err(), refused);
     // A backend that does not say how leaves the clipboard unread and the abbreviation as typed, and says so.

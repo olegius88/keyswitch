@@ -883,8 +883,8 @@ struct Field {
 }
 
 impl crate::x11_backend::SelectionSource for Field {
-    fn read_selection(&mut self, _application: &str, _window: i64) -> Result<SelectedText, SelectionError> {
-        Ok(SelectedText { text: "q".to_owned(), source: "atspi".to_owned() })
+    fn read_selection(&mut self, _application: &str, _window: i64) -> Result<ReportedSelection, SelectionError> {
+        Ok(ReportedSelection { selected: SelectedText { text: "q".to_owned(), source: "atspi".to_owned() }, whole_field: true })
     }
     fn write_selection(&mut self, _selected: &SelectedText, _replacement: &str) -> Result<Option<bool>, SelectionError> {
         Ok(self.answers.remove(0))
@@ -899,6 +899,7 @@ fn a_field_that_takes_text_itself_needs_no_keys() {
     // Asked on no window: no password to check for. Asked twice: one source.
     let selected = backend.read_selection("app", 0).unwrap();
     assert_eq!(backend.read_selection("app", WINDOW).unwrap(), selected);
+    assert!(backend.read_reported_selection("app", WINDOW).unwrap().whole_field, "the field's own answer, as it is");
     assert!(backend.replace_selection(&selected, "привет", Some(1)).unwrap());
     assert_eq!(api.st().switch_requests, vec![RU]);
     assert!(api.st().posted.is_empty());

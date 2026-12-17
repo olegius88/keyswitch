@@ -840,7 +840,9 @@ mod scenario {
     }
 
     fn selection(driver: &Driver) -> Result<(), String> {
-        const CASES: [(&str, Option<&str>, char, &str, Option<i32>); 7] = [
+        // Control+Option+K converts the last word, and with none, the selection the editor reports, as Control+Option+L does.
+        const CASES: [(&str, Option<&str>, char, &str, Option<i32>); 8] = [
+            ("conversion hotkey", Some("ghbdtn vbh"), 'k', "привет мир", Some(1)),
             ("layout", Some("ghbdtn vbh"), 'l', "привет мир", Some(1)),
             ("layout mixed", Some("привет vbh"), 'l', "привет мир", None),
             ("layout back", Some("руддщ цщкдв"), 'l', "hello world", Some(0)),

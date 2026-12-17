@@ -236,6 +236,8 @@ pub struct EngineCore {
     pub convert_released: bool,
     pub convert_outcome: Option<ConvertOutcome>,
     pub selection_pending: Option<ks_config::selection_commands::PendingSelection>,
+    /// How the person selected text since the last key that typed or edited (`SelectionGesture`), None without it.
+    pub selection_gesture: Option<SelectionGesture>,
     pub foreign_input_active: bool,
     pub contexts: Vec<(String, LanguageContext)>,
     pub typo: Option<Arc<TypoCorrector>>,
@@ -445,6 +447,7 @@ impl EngineCore {
             convert_released: false,
             convert_outcome: None,
             selection_pending: None,
+            selection_gesture: None,
             foreign_input_active: false,
             contexts: Vec::new(),
             typo,

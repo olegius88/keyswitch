@@ -89,6 +89,8 @@ fn one_combination_converts_the_word_and_with_none_the_selection() {
     type_keys(&mut selected, "hello");
     selected.pointer();
     selected.backend.set_selection(Some("ghbdtn"));
+    // Copied where the program does not report it, as Shift+Pause copies it.
+    selected.backend.set_selection_unreported(true);
     pause(&mut selected);
     selected.idle(0.05);
     assert_eq!((selected.backend.selection().as_deref(), selected.backend.group(), text(&selected)), (Some("привет"), 1, "hello".to_owned()));
@@ -102,10 +104,12 @@ fn one_combination_converts_the_word_and_with_none_the_selection() {
     assert_eq!((selected.backend.selection().as_deref(), selected.backend.group()), (Some("привет"), 1));
     assert!(selected.core.shared.learning_prompt().is_none());
     bundle.give_back(selected);
-    // The selection has a key of its own: Pause with no word switches the layout and leaves the selection to Shift+Pause.
+    // The selection has a key of its own: Pause with no word converts only a selection the program reports
+    // (`pause_selection.rs`), and one it does not report is left to Shift+Pause, which copies it; Pause switches the layout.
     let mut apart = session(&mut bundle, "Shift+Pause", &notices);
     apart.pointer();
     apart.backend.set_selection(Some("ghbdtn"));
+    apart.backend.set_selection_unreported(true);
     pause(&mut apart);
     apart.idle(0.05);
     assert_eq!((apart.backend.selection().as_deref(), apart.backend.group()), (Some("ghbdtn"), 1));

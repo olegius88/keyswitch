@@ -138,6 +138,12 @@ pub const LAYOUT_TAP_MAX_SECONDS: f64 = 0.5;
 /// Two taps of the layout switch key are a double tap (`detection.double_tap_converts`) when the second goes down at most
 /// this long after the first did, as two presses of the conversion hotkey are a double press.
 pub const LAYOUT_DOUBLE_TAP_SECONDS: f64 = DOUBLE_CONVERT_PRESS_WINDOW_SECONDS;
+/// Two clicks of the pointer are one double click when the second goes down at most this long after the first
+/// (`SelectionGesture::Clicks`), as two presses of the conversion hotkey are a double press.
+pub const MULTI_CLICK_SECONDS: f64 = DOUBLE_CONVERT_PRESS_WINDOW_SECONDS;
+/// The keys that select text with Shift held, as the backends name them (X11 names Page Up and Page Down `Prior` and
+/// `Next`).
+pub const SELECTION_MOVE_KEYS: [&str; 10] = ["Left", "Right", "Up", "Down", "Home", "End", "Page_Up", "Page_Down", "Prior", "Next"];
 /// Both Shifts are a chord (`detection.both_shifts_toggle`) when the last of them comes up at most this long after the
 /// first went down: the two keys of the chord are a tap of both, as quick as a tap of one.
 pub const BOTH_SHIFTS_MAX_SECONDS: f64 = LAYOUT_TAP_MAX_SECONDS;

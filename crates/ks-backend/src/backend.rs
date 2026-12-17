@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::constants::{ALT_MASK, CONTROL_MASK, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK, WHEEL_KEY_NAME};
 use crate::input_delay::{HookGap, InputDelayReport};
-use crate::selected_text::{SelectedText, SelectionError, SelectionRefused};
+use crate::selected_text::{ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 
 /// What the key filter says about a key: pass it on, consume it, or hold it until the engine decides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,6 +275,13 @@ pub trait InputBackend: Send + Sync {
 
     /// Reads the selection, or says why it is left as it is.
     fn read_selection(&self, _application: &str, _window: i64) -> Result<SelectedText, SelectionError> {
+        Err(SelectionRefused::new(crate::selected_text::RefusalReason::Unsupported).into())
+    }
+
+    /// Reads the selection as the program reports it to the system's accessibility interface, never by copying it: for a
+    /// press of the conversion hotkey with no word to convert, which must cost no wait for a copy and leave the clipboard
+    /// alone. A program that reports nothing is `Unsupported`, as it is for `read_selection` where nothing else is tried.
+    fn read_reported_selection(&self, _application: &str, _window: i64) -> Result<ReportedSelection, SelectionError> {
         Err(SelectionRefused::new(crate::selected_text::RefusalReason::Unsupported).into())
     }
 

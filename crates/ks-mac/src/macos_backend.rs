@@ -25,7 +25,7 @@ use ks_backend::constants::{
 };
 use ks_backend::{
     BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyDisposition, KeyEvent, KeyFilter, KeyListener, RefusalReason,
-    ScreenAnchor, SelectedText, SelectionError, SelectionRefused, TextExpansion,
+    ReportedSelection, ScreenAnchor, SelectedText, SelectionError, SelectionRefused, TextExpansion,
 };
 use ks_config::constants::SELECTION_COMMAND_MAX_CHARACTERS;
 use ks_config::selection_commands::{SOURCE_CLIPBOARD, caret_steps};
@@ -666,6 +666,10 @@ impl InputBackend for MacBackend {
         self.inner.read_selection(application)
     }
 
+    fn read_reported_selection(&self, application: &str, _window: i64) -> Result<ReportedSelection, SelectionError> {
+        self.inner.reported_selection(application)
+    }
+
     fn replace_selection(&self, selected: &SelectedText, replacement: &str, final_group: Option<i32>) -> Result<bool, SelectionError> {
         self.inner.replace_selection(selected, replacement, final_group)
     }
@@ -1304,9 +1308,19 @@ impl Inner {
             return Err(refused(RefusalReason::Terminal));
         }
         match self.selection().read()? {
-            Some(selected) => Ok(selected),
+            Some(reported) => Ok(reported.selected),
             None => self.copied_selection(),
         }
+    }
+
+    /// The selected text as the accessibility tree reports it, and nothing more (`InputBackend::read_reported_selection`):
+    /// a program that does not tell, as Chrome, Firefox and the Electron programs do not, is `Unsupported`, and nothing is
+    /// copied. A terminal keeps out, as it does of `read_selection`.
+    fn reported_selection(&self, application: &str) -> Result<ReportedSelection, SelectionError> {
+        if terminal_application(application) {
+            return Err(refused(RefusalReason::Terminal));
+        }
+        self.selection().read()?.ok_or_else(|| refused(RefusalReason::Unsupported))
     }
 
     /// Copy the selection with Cmd+C and give the pasteboard back what it held.

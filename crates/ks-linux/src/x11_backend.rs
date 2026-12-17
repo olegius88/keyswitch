@@ -25,7 +25,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, SHIFT_MASK};
-use ks_backend::selected_text::{RefusalReason, SelectedText, SelectionError, SelectionRefused};
+use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyEvent, KeyFilter, KeyListener, ScreenAnchor, TextExpansion};
 use ks_config::logsetup;
 use ks_config::selection_commands::{KeyChoice, caret_steps, typing_runs};
@@ -276,7 +276,8 @@ pub type ProcessForWindow = Arc<dyn Fn(i64) -> u32 + Send + Sync>;
 
 /// The reader of the selection hotkeys (the Python's `SelectionSource`, built on first use).
 pub trait SelectionSource: Send {
-    fn read_selection(&mut self, application: &str, window: i64) -> Result<SelectedText, SelectionError>;
+    /// The selection as the program reports it, and whether it covers its field: nothing is ever copied.
+    fn read_selection(&mut self, application: &str, window: i64) -> Result<ReportedSelection, SelectionError>;
     /// Writes over the selection last read; None when the field cannot take text itself.
     fn write_selection(&mut self, selected: &SelectedText, replacement: &str) -> Result<Option<bool>, SelectionError>;
 }
@@ -1761,7 +1762,7 @@ impl Shared {
         }
     }
 
-    fn read_selection(&self, application: &str, window: i64, process: ProcessForWindow) -> Result<SelectedText, SelectionError> {
+    fn read_selection(&self, application: &str, window: i64, process: ProcessForWindow) -> Result<ReportedSelection, SelectionError> {
         let mut source = lock(&self.selection_source);
         if source.is_none() {
             match &self.selection_factory {
@@ -1936,6 +1937,11 @@ impl InputBackend for X11Backend {
 
     /// The text selected in the focused field, read through AT-SPI.
     fn read_selection(&self, application: &str, window: i64) -> Result<SelectedText, SelectionError> {
+        self.read_reported_selection(application, window).map(|reported| reported.selected)
+    }
+
+    /// AT-SPI is the one source of the selection here (`AtspiSelectionReader`): nothing is ever copied.
+    fn read_reported_selection(&self, application: &str, window: i64) -> Result<ReportedSelection, SelectionError> {
         self.shared.read_selection(application, window, self.process_for_window())
     }
 

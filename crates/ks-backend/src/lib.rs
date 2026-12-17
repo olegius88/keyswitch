@@ -14,5 +14,5 @@ pub mod system_model;
 pub use backend::*;
 pub use field_context::{FieldContext, FieldReader, FieldRole, ManagedFieldReader, ReaderFailure};
 pub use input_delay::{HookGap, InputDelay, InputDelayReport};
-pub use selected_text::{RefusalReason, SelectedText, SelectionError, SelectionRefused};
+pub use selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 pub use system_model::{Application, AutostartStatus};

@@ -32,8 +32,8 @@ of the release in [RELEASE_NOTES.md](RELEASE_NOTES.md).
   corrects it without waiting for the end: `ghbd` → `прив`.
 - **Trained models decide.** Small models run on your computer, look at the word, the phrase around it and the
   application, and leave the word alone when in doubt. Links, paths, code and abbreviations stay as typed.
-- **Manual conversion.** `Pause` converts the last word or takes back a correction. Selected text can be retyped in the
-  other layout, have its case changed or be transliterated.
+- **Manual conversion.** `Pause` converts the last word or takes back a correction, and with no word, the selected
+  text. Selected text can be retyped in the other layout, have its case changed or be transliterated.
 - **One-key switching.** `Shift` pressed and released alone switches the layout, a double tap converts the last word
   or the selection, and both `Shift` keys together turn automatic switching off and on.
 - **TWo capitals:** `ПРивет` becomes `Привет`.
@@ -54,7 +54,7 @@ Every feature and setting is described in detail in the [user guide](docs/user-g
 
 | Action | Windows and Linux | macOS |
 | --- | --- | --- |
-| Convert the last word or take back a correction | `Pause` | `Control+Option+K` |
+| Convert the last word or take back a correction, with no word the selected text | `Pause` | `Control+Option+K` |
 | Offer a rule for the last word | `Pause` twice | `Control+Option+K` twice |
 | Retype the selection in the other layout | `Shift+Pause` | `Control+Option+L` |
 | Change the case of the selection | `Alt+Pause` | `Control+Option+U` |

@@ -1,7 +1,7 @@
 //! The selection hotkeys: a command waits for its keys to come up, then reads the selection and types the result.
 
 use super::logging::technical_event;
-use super::{Value, pystr, EngineCore, MANUAL_RELEASE_TIMEOUT_SECONDS, sorted_keycodes, Update, ms};
+use super::{Value, pystr, EngineCore, MANUAL_RELEASE_TIMEOUT_SECONDS, sorted_keycodes, Update, ms, SelectionGesture};
 use ks_backend::{RefusalReason, SelectedText, SelectionError, SelectionRefused};
 use ks_config::selection_commands::{checked_selection, command_of_hotkey, plan_selection, refusal_message, PendingSelection, SelectionCommand, SelectionPlan};
 use serde_json::{json, Map};
@@ -19,9 +19,10 @@ fn lengths(selected: Option<&SelectedText>, plan: &SelectionPlan) -> Map<String,
     fields
 }
 
-/// Whether a selection command refused for `reason` found no selection, or did not read it: KeySwitch paused, its own
-/// window, an excluded program or a password field, a backend or a terminal where the selection cannot be read, no caret,
-/// a clipboard another program holds. The other reasons are about a selection that is there.
+/// Whether a selection command refused for `reason` found no selection to change, or did not read it: KeySwitch paused,
+/// its own window, an excluded program or a password field, a backend or a terminal where the selection cannot be read, no
+/// caret, a clipboard another program holds, or text that cannot be edited (a page, the output of a terminal). The other
+/// reasons are about a selection in a field, which the person selected to change.
 fn leaves_selection_unknown(reason: RefusalReason) -> bool {
     matches!(
         reason,
@@ -34,6 +35,7 @@ fn leaves_selection_unknown(reason: RefusalReason) -> bool {
             | RefusalReason::Terminal
             | RefusalReason::NoCaret
             | RefusalReason::ClipboardBusy
+            | RefusalReason::ReadOnly
     )
 }
 
@@ -48,7 +50,8 @@ impl EngineCore {
             return;
         };
         self.clear_word(None, "selection_command");
-        self.selection_pending = Some(PendingSelection { command, deadline: self.monotonic() + MANUAL_RELEASE_TIMEOUT_SECONDS, or_switch: None });
+        self.selection_pending =
+            Some(PendingSelection { command, deadline: self.monotonic() + MANUAL_RELEASE_TIMEOUT_SECONDS, or_switch: None, reported: false });
         technical_event!(self.shared, "selection_command_scheduled", "command": command.as_str());
     }
 
@@ -56,12 +59,47 @@ impl EngineCore {
     /// (`schedule_conversion`): once every key is up, as the selection hotkey of the layout converts it, and with nothing
     /// selected, or a selection that cannot be read, the layout switches, as the conversion hotkey does with nothing to
     /// convert (`convert_selection_or_switch`). There is no word here, and nothing that waits for one, to let go first. A
-    /// double tap of the layout switch key comes up with its last key: it runs at once (`maybe_execute_pending`).
-    pub(crate) fn schedule_selection_or_switch(&mut self, trigger_keycode: i64) {
+    /// double tap of the layout switch key and a tap of the conversion key come up with their last key: they run at once
+    /// (`maybe_execute_pending`). With `reported` the selection is read only as the program reports it, never copied.
+    pub(crate) fn schedule_selection_or_switch(&mut self, trigger_keycode: i64, reported: bool) {
         let command = SelectionCommand::Layout;
         self.selection_pending =
-            Some(PendingSelection { command, deadline: self.monotonic() + MANUAL_RELEASE_TIMEOUT_SECONDS, or_switch: Some(trigger_keycode) });
-        technical_event!(self.shared, "selection_command_scheduled", "command": command.as_str(), "or_switch": true);
+            Some(PendingSelection { command, deadline: self.monotonic() + MANUAL_RELEASE_TIMEOUT_SECONDS, or_switch: Some(trigger_keycode), reported });
+        technical_event!(self.shared, "selection_command_scheduled", "command": command.as_str(), "or_switch": true, "reported": reported);
+    }
+
+    /// Whether a press of Pause with no word to convert is for the selected text.
+    ///
+    /// Only after the person selected something (`selection_gesture`): otherwise nothing is asked of the program and the
+    /// press switches the layout at once, as it did before it looked at the selection, since a selection the person did
+    /// not make is one the program made itself, as a field selects its text when it takes the focus. Then the program must
+    /// report a selection, read at once and never copied (`InputBackend::read_reported_selection`), that is there to
+    /// change. Nothing selected, a selection the program does not report or one that cannot be changed
+    /// (`leaves_selection_unknown`) leave the press to switch the layout; so does a failed read, and the whole text of a
+    /// field after a single click, which selects nothing in a field that keeps its text as it is: the field selected it
+    /// itself (an address bar). A selection that is there and cannot be converted (several, too long, of several lines)
+    /// is the press's: its conversion says why. A press while the selection waits for the keys to come up (a held key
+    /// repeating) is the same press.
+    pub(crate) fn reported_selection_found(&self) -> bool {
+        let Some(gesture) = self.selection_gesture else { return false };
+        if self.selection_pending.is_some() {
+            return true;
+        }
+        let application = self.backend.active_application();
+        let focus = self.backend.focused_window();
+        let answer = match self.selection_refusal(&application, focus.is_some_and(|focus| focus.own)) {
+            Some(refusal) => Err(SelectionError::Refused(refusal)),
+            None => self.backend.read_reported_selection(&application, focus.map_or(0, |focus| focus.window)),
+        };
+        let single_click = matches!(gesture, SelectionGesture::Clicks { count: 1, .. });
+        let (found, reason) = match &answer {
+            Ok(reported) if reported.whole_field && single_click => (false, Some("whole_field")),
+            Ok(_) => (true, None),
+            Err(SelectionError::Refused(refusal)) => (!leaves_selection_unknown(refusal.reason), Some(refusal.reason.as_str())),
+            Err(SelectionError::Failed(_)) => (false, Some("failed")),
+        };
+        technical_event!(self.shared, "reported_selection_probed", "found": found, "reason": reason, "application": application);
+        found
     }
 
     pub fn advance_selection_command(&mut self) {
@@ -73,7 +111,7 @@ impl EngineCore {
         }
         self.selection_pending = None;
         match pending.or_switch {
-            Some(trigger_keycode) => self.convert_selection_or_switch(trigger_keycode),
+            Some(trigger_keycode) => self.convert_selection_or_switch(trigger_keycode, pending.reported),
             None => self.run_selection_command(pending.command),
         }
     }
@@ -118,21 +156,23 @@ impl EngineCore {
 
     /// Read the selection, change it and type the result over it; the log gets lengths, never the text.
     pub fn run_selection_command(&mut self, command: SelectionCommand) {
-        self.selection_command(command, false);
+        self.selection_command(command, false, false);
     }
 
-    /// A double tap of the layout switch key with no word to convert, or a press of a conversion hotkey that is the
-    /// selection hotkey of the layout too: the selection is converted as that hotkey converts it. With nothing selected, or
-    /// where the selection cannot be read, it does what the conversion hotkey does with nothing to convert.
-    fn convert_selection_or_switch(&mut self, trigger_keycode: i64) {
-        if !self.selection_command(SelectionCommand::Layout, true) {
+    /// A press of the conversion hotkey with no word to convert that is for the selection (`schedule_selection_or_switch`):
+    /// the selection is converted as the selection hotkey of the layout converts it, read only as the program reports it
+    /// with `reported`. With nothing selected, or where the selection cannot be read, it does what the conversion hotkey
+    /// does with nothing to convert.
+    fn convert_selection_or_switch(&mut self, trigger_keycode: i64, reported: bool) {
+        if !self.selection_command(SelectionCommand::Layout, true, reported) {
             self.switch_layout_only(trigger_keycode);
         }
     }
 
     /// `run_selection_command`; with `or_else`, a refusal that found no selection or could not tell
-    /// (`leaves_selection_unknown`) is left to the caller, who does something else: false then.
-    fn selection_command(&mut self, command: SelectionCommand, or_else: bool) -> bool {
+    /// (`leaves_selection_unknown`) is left to the caller, who does something else: false then. With `reported` the
+    /// selection is read only as the program reports it (`InputBackend::read_reported_selection`).
+    fn selection_command(&mut self, command: SelectionCommand, or_else: bool, reported: bool) -> bool {
         let started = self.monotonic();
         let application = self.backend.active_application();
         let focus = self.backend.focused_window();
@@ -156,16 +196,24 @@ impl EngineCore {
         let mut selected: Option<SelectedText> = None;
         let mut plan = SelectionPlan { replacement: String::new(), source_group: None, target_group: None };
         let mut reselected = false;
+        // Whether the selection was being written over: a failure before that changed nothing in the text.
+        let mut replacing = false;
         let hold = backend.try_hold_input();
         let hold_failed = hold.is_err();
         let mut outcome: Result<(), SelectionError> = (|| {
             hold.map_err(SelectionError::Failed)?;
-            selected = Some(backend.read_selection(&application, focus.map_or(0, |focus| focus.window))?);
+            let window = focus.map_or(0, |focus| focus.window);
+            selected = Some(if reported {
+                backend.read_reported_selection(&application, window).map(|reported| reported.selected)
+            } else {
+                backend.read_selection(&application, window)
+            }?);
             let text = checked_selection(&selected.as_ref().expect("just read").text)?.to_owned();
             let group = backend.current_group().map_err(SelectionError::Failed)?;
             plan = plan_selection(command, &text, i64::from(group), &self.layout_names())?;
             if plan.changes(&text) {
                 let read = selected.as_ref().expect("just read");
+                replacing = true;
                 reselected = backend.replace_selection(read, &plan.replacement, plan.target_group.map(ks_cast::To::to::<i32>))?;
             }
             Ok(())
@@ -191,15 +239,23 @@ impl EngineCore {
                 return !handed_back;
             }
             Err(SelectionError::Failed(error)) => {
-                // The type names the failure for the log; the message, which names the step, goes to the status line.
-                self.note_unconfirmed_switch(&error);
-                self.clear_word(None, "selection_failed");
+                // Nothing was written yet: a press with something else to do does it, and switches the layout (its own
+                // event in the log), as with a selection that cannot be read.
+                let handed_back = or_else && !replacing;
+                if !handed_back {
+                    // The type names the failure for the log; the message, which names the step, goes to the status line.
+                    self.note_unconfirmed_switch(&error);
+                    self.clear_word(None, "selection_failed");
+                }
                 let mut fields = lengths(selected.as_ref(), &plan);
                 // The type names the failure for the log.
                 let name = if matches!(error, ks_backend::BackendError::LayoutSwitchUnconfirmed { .. }) { "LayoutSwitchUnconfirmed" } else { "BackendError" };
                 fields.insert("error".into(), json!(name));
                 fields.insert("application".into(), json!(application));
                 self.log_selection(command, "failed", started, fields);
+                if handed_back {
+                    return false;
+                }
                 self.shared.update(Update { last_error: Some(error.to_string()), ..Update::default() });
                 self.report_selection_outcome("Ошибка замены выделения · проверьте текст в приложении".to_owned());
                 return true;

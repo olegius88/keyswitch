@@ -768,8 +768,8 @@ struct FakeSelection {
 }
 
 impl SelectionAccess for FakeSelection {
-    fn read(&self) -> Result<Option<SelectedText>, SelectionError> {
-        Ok(Some(SelectedText { text: "ghbdtn".to_owned(), source: "ax".to_owned() }))
+    fn read(&self) -> Result<Option<ReportedSelection>, SelectionError> {
+        Ok(Some(ReportedSelection { selected: selected(), whole_field: true }))
     }
     fn selected_range(&self, _selected: &str) -> Result<Option<(i64, i64)>, SelectionError> {
         Ok(Some((0, 6)))
@@ -885,8 +885,8 @@ struct LateField {
 }
 
 impl SelectionAccess for LateField {
-    fn read(&self) -> Result<Option<SelectedText>, SelectionError> {
-        Ok(Some(selected()))
+    fn read(&self) -> Result<Option<ReportedSelection>, SelectionError> {
+        Ok(Some(ReportedSelection { selected: selected(), whole_field: false }))
     }
     fn selected_range(&self, _selected: &str) -> Result<Option<(i64, i64)>, SelectionError> {
         let looked = self.looks.fetch_add(1, Ordering::SeqCst);
@@ -918,7 +918,7 @@ fn a_field_that_only_says_it_was_written_gets_a_paste() {
 fn untold(api: &Arc<FakeMac>) -> MacBackend {
     struct NoTree;
     impl SelectionAccess for NoTree {
-        fn read(&self) -> Result<Option<SelectedText>, SelectionError> {
+        fn read(&self) -> Result<Option<ReportedSelection>, SelectionError> {
             Ok(None)
         }
         fn selected_range(&self, _selected: &str) -> Result<Option<(i64, i64)>, SelectionError> {
@@ -990,6 +990,19 @@ fn a_copy_that_is_no_selected_text_is_refused_and_the_pasteboard_comes_back() {
     let backend = untold(&api);
     copies(&api, &"я".repeat(SELECTION_COMMAND_MAX_CHARACTERS * 2 + 3), Vec::new());
     assert_eq!(backend.read_selection("Code", 10), Err(refused(RefusalReason::TooLong)));
+}
+
+#[test]
+fn a_reported_selection_is_what_the_accessibility_tree_says_and_nothing_is_copied() {
+    let api = FakeMac::new();
+    let reported = selecting(&api, Ok(SelectionAfter::Unchanged), None).read_reported_selection("TextEdit", 10).unwrap();
+    assert_eq!((reported.selected, reported.whole_field), (selected(), true));
+    // Chrome, Firefox and VS Code tell nothing until their tree is on: the selection is unknown, and Cmd+C is not pressed.
+    copies(&api, "ghbdtn", Vec::new());
+    assert_eq!(untold(&api).read_reported_selection("Code", 10), Err(refused(RefusalReason::Unsupported)));
+    assert_eq!(untold(&api).read_reported_selection("Terminal", 10), Err(refused(RefusalReason::Terminal)));
+    assert!(api.posted().is_empty());
+    assert!(api.board.contents.lock().unwrap().is_none());
 }
 
 #[test]

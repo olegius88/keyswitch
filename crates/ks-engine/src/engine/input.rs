@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::shared::SETTING_FROM_CORE;
 use super::*;
-use crate::constants::{POINTER_KEY_NAME, WHEEL_KEY_NAME};
+use crate::constants::{MULTI_CLICK_SECONDS, POINTER_KEY_NAME, SELECTION_MOVE_KEYS, WHEEL_KEY_NAME};
 use crate::unicode_category::category;
 use ks_config::constants::HOTKEY_SELECTION_LAYOUT;
 use serde_json::json;
@@ -103,6 +103,7 @@ impl EngineCore {
         if event.key_name == "Pointer" {
             if event.pressed {
                 self.log_input_edit(&event, &self.backend.active_application());
+                self.note_click();
             }
             self.shared.set_sensitive_context_window(None);
             self.convert_press_at = 0.0;
@@ -277,6 +278,7 @@ impl EngineCore {
             self.maybe_execute_pending(&event)?;
             return Ok(());
         }
+        self.note_selection_keys(&event);
         let is_convert = self.matches_hotkey("convert_last", &event);
         if !is_convert {
             // Only two presses of the hotkey with nothing in between are a double press.
@@ -306,10 +308,12 @@ impl EngineCore {
             if self.double_convert_press(&event) {
                 self.request_rule_after_double_press(i64::from(event.keycode));
             } else {
-                // A combination given to the selection's layout as well converts the selection when there is no word to
-                // convert, as a double tap of the layout switch key does; given to nothing else, only the word.
-                let selection = self.matches_hotkey(HOTKEY_SELECTION_LAYOUT, &event);
-                self.schedule_conversion(i64::from(event.keycode), selection);
+                // With no word to convert, a selection the program reports is converted. A combination given to the
+                // selection's layout as well converts any selection, copied where the program does not report it, as a
+                // double tap of the layout switch key does.
+                let without_word =
+                    if self.matches_hotkey(HOTKEY_SELECTION_LAYOUT, &event) { WithoutWord::Selection } else { WithoutWord::ReportedSelection };
+                self.schedule_conversion(i64::from(event.keycode), without_word);
             }
             return Ok(());
         }
@@ -816,6 +820,32 @@ impl EngineCore {
 
     pub fn selection_hotkey(&self, event: &KeyEvent) -> Option<&'static str> {
         SELECTION_HOTKEYS.iter().copied().find(|name| self.matches_hotkey(name, event))
+    }
+
+    /// A click of the pointer, counted with the clicks just before it (`SelectionGesture::Clicks`).
+    fn note_click(&mut self) {
+        let now = self.monotonic();
+        let count = match self.selection_gesture {
+            Some(SelectionGesture::Clicks { count, last_at }) if now - last_at <= MULTI_CLICK_SECONDS => count + 1,
+            _ => 1,
+        };
+        self.selection_gesture = Some(SelectionGesture::Clicks { count, last_at: now });
+    }
+
+    /// What a press of a key that is no modifier says of a selection (`selection_gesture`): Shift with a key that moves
+    /// the caret, Ctrl+A or Cmd+A select text; any other key types, edits or moves the caret, and what was selected is
+    /// gone or no longer the person's concern. The conversion hotkeys keep it, so that a second press of Pause converts
+    /// the selection back.
+    fn note_selection_keys(&mut self, event: &KeyEvent) {
+        let selects_all = (event.control() || event.super_key())
+            && !event.alt()
+            && !event.shift()
+            && (pystr::casefold(&event.key_name) == "a" || event.characters.first().is_some_and(|character| character.eq_ignore_ascii_case("a")));
+        if selects_all || (event.shift() && SELECTION_MOVE_KEYS.contains(&event.key_name.as_str())) {
+            self.selection_gesture = Some(SelectionGesture::Keys);
+        } else if self.selection_gesture.is_some() && !self.matches_hotkey("convert_last", event) && self.selection_hotkey(event).is_none() {
+            self.selection_gesture = None;
+        }
     }
 
     pub(crate) fn forget_caret_right(&mut self) {

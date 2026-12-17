@@ -8,7 +8,8 @@
 use ks_cast::To as _;
 use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS as CONTEXT_LIMIT;
 use ks_backend::{
-    FieldContext, FieldRole, ManagedFieldReader, ReaderFailure, RefusalReason, SelectedText, SelectionError, SelectionRefused,
+    FieldContext, FieldRole, ManagedFieldReader, ReaderFailure, RefusalReason, ReportedSelection, SelectedText, SelectionError,
+    SelectionRefused,
 };
 
 use crate::constants::SOURCE_AX;
@@ -193,8 +194,9 @@ fn refused(reason: RefusalReason) -> SelectionError {
 pub trait SelectionAccess: Send + Sync {
     /// The selection; None where the program does not tell what is in focus or what is selected in it, as Chrome, Firefox
     /// and the Electron programs do not until an assistive program turns their accessibility tree on: the backend copies
-    /// the selection instead. An element that holds no text (a button, a list) is refused.
-    fn read(&self) -> Result<Option<SelectedText>, SelectionError>;
+    /// the selection instead. An element that holds no text (a button, a list) is refused. The selection covers the field
+    /// when its range starts at the field's start and runs the length of its value.
+    fn read(&self) -> Result<Option<ReportedSelection>, SelectionError>;
     /// The range of the selection, if the focused field still shows `selected` selected (else `focus_changed`).
     fn selected_range(&self, selected: &str) -> Result<Option<(i64, i64)>, SelectionError>;
     /// The selected range of the focused field now, or None where none is told.
@@ -228,7 +230,7 @@ impl<A: SelectionAccessibilityAPI> MacSelectionAccess<A> {
 }
 
 impl<A: SelectionAccessibilityAPI + Send + Sync> SelectionAccess for MacSelectionAccess<A> {
-    fn read(&self) -> Result<Option<SelectedText>, SelectionError> {
+    fn read(&self) -> Result<Option<ReportedSelection>, SelectionError> {
         self.with_focused(Ok(None), |element| {
             let role = self.api.string_attribute(element, ROLE_ATTRIBUTE).unwrap_or_default();
             if field_role(&role).is_none() {
@@ -245,7 +247,11 @@ impl<A: SelectionAccessibilityAPI + Send + Sync> SelectionAccess for MacSelectio
             if text.is_empty() {
                 return Err(refused(RefusalReason::NoSelection));
             }
-            Ok(Some(SelectedText { text, source: SOURCE_AX.to_owned() }))
+            let whole_field = self.api.range_attribute(element, SELECTED_RANGE_ATTRIBUTE).is_some_and(|(location, length)| {
+                location == 0
+                    && self.api.string_attribute(element, VALUE_ATTRIBUTE).is_some_and(|value| value.encode_utf16().count().to::<i64>() == length)
+            });
+            Ok(Some(ReportedSelection { selected: SelectedText { text, source: SOURCE_AX.to_owned() }, whole_field }))
         })
     }
 
@@ -475,11 +481,32 @@ mod tests {
         assert_eq!(reason(&tree), RefusalReason::SensitiveField);
         tree.strings.remove(SUBROLE_ATTRIBUTE);
         tree.strings.insert(SELECTED_TEXT_ATTRIBUTE.into(), "abc".into());
-        assert_eq!(MacSelectionAccess::new(&tree).read().unwrap().unwrap().text, "abc");
+        assert_eq!(MacSelectionAccess::new(&tree).read().unwrap().unwrap().selected.text, "abc");
         // A list in focus is no field, and a field without the text of its selection may say that it is empty.
         tree.strings.insert(ROLE_ATTRIBUTE.into(), "AXList".into());
         assert_eq!(reason(&tree), RefusalReason::Unsupported);
         assert_eq!(reason(&field("abc", (2, 0))), RefusalReason::NoSelection);
+    }
+
+    #[test]
+    fn a_selection_from_the_start_the_length_of_the_value_covers_the_field() {
+        let whole = |value: &str, range: (i64, i64)| {
+            let mut tree = field(value, range);
+            tree.strings.insert(SELECTED_TEXT_ATTRIBUTE.into(), "ab".into());
+            MacSelectionAccess::new(&tree).read().unwrap().unwrap().whole_field
+        };
+        // The length is in UTF-16 units: an emoji is two.
+        assert!(whole("a😀", (0, 3)));
+        assert!(!whole("a😀", (0, 2)), "a unit is left after it");
+        assert!(!whole("a😀", (1, 2)), "a character is left before it");
+        let mut valueless = field("ab", (0, 2));
+        valueless.strings.remove(VALUE_ATTRIBUTE);
+        valueless.strings.insert(SELECTED_TEXT_ATTRIBUTE.into(), "ab".into());
+        assert!(!MacSelectionAccess::new(&valueless).read().unwrap().unwrap().whole_field, "no value: not known to cover it");
+        let mut rangeless = FakeTree { focused: 7, ..FakeTree::default() };
+        rangeless.strings.insert(ROLE_ATTRIBUTE.into(), TEXT_AREA_ROLE.into());
+        rangeless.strings.insert(SELECTED_TEXT_ATTRIBUTE.into(), "ab".into());
+        assert!(!MacSelectionAccess::new(&rangeless).read().unwrap().unwrap().whole_field, "no range: not known to cover it");
     }
 
     #[test]

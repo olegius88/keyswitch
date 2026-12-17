@@ -59,7 +59,8 @@ pub const LAYOUT_SWITCH_KEY_LABELS: [(&str, &str); 6] = [
 pub const CONVERT_LAST_KEY_TITLE: &str = "Преобразовать последнее слово одной клавишей";
 pub const CONVERT_LAST_KEY_DESCRIPTION: &str = "Нажатие и отпускание выбранной клавиши без других клавиш делает то же, \
                                                 что «Преобразовать последнее слово»: меняет раскладку последнего слова, \
-                                                а если преобразовывать нечего, переключает раскладку; двойное нажатие \
+                                                а если слова нет, выделенного вами текста; если нет и выделения, \
+                                                переключает раскладку; двойное нажатие \
                                                 предлагает правило переключения для этого слова. Shift с буквой, щелчок \
                                                 или прокрутка с зажатой клавишей, Ctrl+C и долгое удержание ничего не \
                                                 меняют. Клавишу, которая уже переключает раскладку одной клавишей, \
@@ -322,7 +323,7 @@ impl EngineCore {
         if self.double_convert_press(event) {
             self.request_rule_after_double_press(keycode);
         } else {
-            self.schedule_manual_conversion(keycode);
+            self.schedule_conversion(keycode, WithoutWord::ReportedSelection);
         }
         self.convert_released = true;
         self.maybe_execute_pending(event)
@@ -364,7 +365,7 @@ impl EngineCore {
         self.convert_press_at = self.monotonic();
         self.convert_keycode = keycode;
         self.convert_outcome = None;
-        self.schedule_conversion(keycode, true);
+        self.schedule_conversion(keycode, WithoutWord::Selection);
         self.convert_released = true;
         self.maybe_execute_pending(event)
     }
