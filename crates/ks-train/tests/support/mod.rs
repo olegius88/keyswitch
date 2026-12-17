@@ -143,7 +143,7 @@ pub(crate) fn small_tree(name: &str, options: &Value) -> PathBuf {
     folder
 }
 
-fn gz(lines: &[String]) -> Vec<u8> {
+pub(crate) fn gz(lines: &[String]) -> Vec<u8> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
     for line in lines {
         encoder.write_all(line.as_bytes()).expect("in memory");

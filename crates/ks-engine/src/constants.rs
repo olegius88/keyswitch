@@ -58,6 +58,9 @@ pub const JOINED_HEAD_UNASKED_ACTION: &str = "unasked";
 pub const ORTHO_DECISION_SOURCE: &str = "ortho_model";
 /// The Russian layout group index in the engine's `[us, ru]` model pair.
 pub const RUSSIAN_LAYOUT_GROUP: i64 = 1;
+/// How many characters the `field_contradiction` event shows after the caret, and beyond the length of the typed word before
+/// it: the word and the one or two words around it.
+pub const FIELD_CONTRADICTION_SHOWN_CHARACTERS: usize = 16;
 /// Why a token typed right after a layout picked by hand stays as typed up to its last joining sign.
 pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана вручную";
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;

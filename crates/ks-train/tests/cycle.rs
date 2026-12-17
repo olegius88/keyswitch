@@ -1312,3 +1312,81 @@ fn a_sealed_test_that_cannot_be_replayed_keeps_the_record_of_its_failure() {
     let outcomes = std::fs::read_dir(&ledger).expect("the ledger").flatten().filter(|entry| entry.file_name().to_string_lossy().ends_with(".outcome.json")).count();
     assert_eq!(outcomes, 1);
 }
+
+/// `answers` and `reseal` of a tree, typing the small corpus, a few messages and one recorded word.
+fn typing(command: &str, tree: &Path, folder: &Path) -> Command {
+    let fitted = &*FITTED;
+    let mut asked = trainer();
+    asked.arg(command).arg("--tree").arg(tree).arg("--corpus").arg(&fitted.corpus).arg("--messages").arg(folder.join("messages.jsonl.gz")).arg("--field-root").arg(folder).arg("--ledger").arg(&fitted.ledger).args(["--jobs", "2"]);
+    // The tree the replay of the recorded typing reads its models from; a program of a real tree was built in it.
+    asked.env("KS_REPLAY_TREE", tree).env("TMPDIR", folder);
+    asked
+}
+
+#[test]
+fn a_pair_is_taken_over_to_sources_that_type_the_same_and_to_no_others() {
+    let run = promotion("reseal", &accepted_report(&SEALED));
+    let (held, said) = told(&mut promote(&run));
+    assert!(held, "{said}");
+    let (tree, folder) = (&run.tree, scratch("reseal-typing"));
+    let messages: Vec<String> = ["привет как дела", "смотри git status показывает"].iter().map(|text| json!({"kind": "comment", "mix": "mixed", "qid": 1, "text": text}).to_string()).collect();
+    std::fs::write(folder.join("messages.jsonl.gz"), support::gz(&messages)).expect("the messages");
+    std::fs::create_dir_all(folder.join(".t/field")).expect("a folder");
+    std::fs::write(folder.join(".t/field/manifest.json"), r#"{"batteries": {"pc": "pc.jsonl"}, "verdicts": "verdicts.json"}"#).expect("a manifest");
+    std::fs::write(folder.join("pc.jsonl"), r#"{"app": "notes", "v": "0.76.1", "items": [{"group": 1, "original": "руддщ", "other": "hello", "t": "2026-01-01 10:00:00,000", "intended_group": 0, "shown_group": 0}]}"#).expect("a battery");
+    // What the program of the receipt types, in a folder of its own, made once.
+    let released = folder.join("released");
+    let said = succeeded(&typing("answers", tree, &folder).arg("--output").arg(&released).output().expect("the trainer starts"));
+    assert!(said.contains("messages: 2") || said.contains("field_words: 1"), "{said}");
+    refused(&typing("answers", tree, &folder).arg("--output").arg(&released).output().expect("the trainer starts"), "released");
+    refused(&typing("answers", tree, &folder).arg("--output").arg(folder.join("elsewhere")).env("KS_REPLAY_TREE", &FITTED.tree).output().expect("the trainer starts"), "not in the tree it is asked about");
+    let prefix_recipe = tree.join("model/prefix_v2/recipe.json");
+    let reseal = |recipe: &Path| typing("reseal", tree, &folder).arg("--released").arg(&released).arg("--prefix-recipe").arg(recipe).output().expect("the trainer starts");
+    let verified = || trainer().arg("verify").arg("--tree").arg(tree).output().expect("the trainer starts");
+    refused(&reseal(&prefix_recipe), "nothing to take the pair over to");
+    succeeded(&verified());
+    // A source of the program added after the release: the pair of the receipt does not hold for it, until it is found to
+    // type the same.
+    let sources = tree.join("crates/ks-text/src");
+    let theirs = sources.canonicalize().expect("the sources");
+    let whole = tree.join("crates/ks-text");
+    std::fs::remove_file(&whole).expect("the link goes");
+    std::fs::create_dir_all(&sources).expect("a folder");
+    for entry in std::fs::read_dir(&theirs).expect("the sources").flatten() {
+        std::os::unix::fs::symlink(entry.path(), sources.join(entry.file_name())).expect("a link");
+    }
+    std::fs::write(sources.join("added.rs"), "//! Added.\n").expect("a source");
+    refused(&verified(), "missing required provenance: crates/ks-text/src/added.rs");
+    // A prefix model another recipe makes is not the installed one.
+    let mut other = read(&prefix_recipe);
+    other["epochs"] = json!(1);
+    let other_recipe = folder.join("other-recipe.json");
+    write_recipe(&other_recipe, &other);
+    refused(&reseal(&other_recipe), "is not the installed model");
+    // Answers that differ from the released ones in one line.
+    let field = released.join("field.json");
+    let answers = std::fs::read_to_string(&field).expect("the answers");
+    std::fs::write(&field, answers.replacen("руддщ", "hello", 1)).expect("the answers");
+    refused(&reseal(&prefix_recipe), "types otherwise than the one the sealed test was typed by (field.json: 1 lines)");
+    std::fs::write(&field, answers).expect("the answers");
+    // Answers of another program than the receipt's.
+    let program = released.join("program.json");
+    let pins = std::fs::read_to_string(&program).expect("the pins");
+    let another = pins.replacen(": \"", ": \"0", 1);
+    assert_ne!(another, pins);
+    for other in ["{}", &another] {
+        std::fs::write(&program, other).expect("the pins");
+        refused(&reseal(&prefix_recipe), "not given by the program the receipt names");
+    }
+    std::fs::write(&program, pins).expect("the pins");
+    assert!(!tree.join(ks_train::reseal::RECORD).exists());
+    // The same answers and the same models: the record goes beside the receipt, which stays as it was.
+    let receipt = checksum(&tree.join("model/context_v3/release-receipt.json")).expect("a checksum");
+    let said = succeeded(&reseal(&prefix_recipe));
+    assert!(said.contains("1 changed sources") && said.contains("the same answers"), "{said}");
+    assert_eq!(checksum(&tree.join("model/context_v3/release-receipt.json")).expect("a checksum"), receipt);
+    succeeded(&verified());
+    // Held to the changed source from now on.
+    std::fs::write(sources.join("added.rs"), "//! Added, and changed again.\n").expect("a source");
+    refused(&verified(), "context provenance mismatch: crates/ks-text/src/added.rs");
+}

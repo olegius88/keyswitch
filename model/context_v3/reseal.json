@@ -1,0 +1,47 @@
+{
+ "schema_version": 1,
+ "scope": "The pair of the receipt beside this record, with the changed sources named here in the place of the ones its sealed test was typed by. The test was not read again and says nothing of these sources itself: the program of the receipt and the program of this tree typed the same development sequences, development messages and recorded typing, and every line came out the same; both models were fitted again from this tree byte for byte.",
+ "receipt_sha256": "0d5e7e2e2b607423e363d72f58444c55209424a85ff52b7e9b314cea48ee39de",
+ "context_sha256": "8e690d292f06a686c1f510ded93f6cad61a90725030ba6f6414d4ff1ba6f8c9a",
+ "prefix_sha256": "2d002484955fcfddbc4c6aad3e7e8c244b0c8f4af35c5cac2d023fcd9d80ac83",
+ "changed": {
+  "crates/ks-engine/src/constants.rs": {
+   "was": "4fa428b6c6922e8f60042289f009538bbe928d8ec2d32f3a1154b4ebef7ab3d4",
+   "now": "cd25f2d8dc354b69c570bb73a808322b4fc29b0a48418858110a1655ad043fa5"
+  },
+  "crates/ks-engine/src/engine/decide.rs": {
+   "was": "221f165c1373b94e2799872798acfffa34e44196b03d835b898ce8fa16b5f70a",
+   "now": "bf5368a66ce6c0256b666af5490022a59398e7c009ec664ea61bb923b79204a6"
+  },
+  "crates/ks-replay/src/bin/trace/run.rs": {
+   "was": "22195671366a3a0c63dd8245f6ec354c992a675c5e9bcdd421cc1895755803f3",
+   "now": "864c18c287d06510db4bf0394b8e00b8a5334d89bec8a614b4fdc50b69dfc659"
+  },
+  "crates/ks-train/src/lib.rs": {
+   "was": "67fff991fac8f109baf39ab7d78bf313f58389ddc1963046ab18158fde4021c5",
+   "now": "659c7abfc323e62671d0bf6c063834dea4dbc7092df1152d68e72fc1402345d8"
+  },
+  "crates/ks-train/src/main.rs": {
+   "was": "e901ff4469145efe500c5e9d33b7ab324e1d11e3d7e95a8965436443d6389e6f",
+   "now": "4fc663bb1c94b1f7d13a6d6c027c8748517fe88599275b850922b358df65ac99"
+  },
+  "crates/ks-train/src/promote.rs": {
+   "was": "9dfff0b1ffad824cb40b5c3ffec0852bc25a08f391da0257ffbb75bc6784329b",
+   "now": "53453ebfd278b5f808b7d7e786c74e8a8e80ea57bd3dd5e1be726928dbeb4d57"
+  },
+  "crates/ks-train/src/receipt.rs": {
+   "was": "fd1540548dbd8e23da3485f88c568426596e8008f2893d9d98e54d79cab15138",
+   "now": "668ee301e7325dcad82c0e8415f3b2e8eb5514816870b93f9edd304f28e107d6"
+  },
+  "crates/ks-train/src/reseal.rs": {
+   "was": null,
+   "now": "eea44c904736a5d9cb7ab4f5befcc48ece639647cb7a1639305b386353945dbd"
+  }
+ },
+ "typed_alike": {
+  "sequences": 1157,
+  "messages": 76060,
+  "field_words": 133445,
+  "field_words_with_hunspell": 133445
+ }
+}

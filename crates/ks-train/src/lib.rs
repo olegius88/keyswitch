@@ -45,6 +45,7 @@ pub mod promote;
 pub mod receipt;
 pub mod replay;
 pub mod replay_cache;
+pub mod reseal;
 pub mod retired;
 pub mod selection;
 pub mod sequence_report;
