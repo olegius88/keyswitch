@@ -110,7 +110,10 @@ fn a_warm_start_that_calibration_rejects_is_sealed_as_rejected() {
     let run = prepared("whole-warm");
     let plain = plain_pair(&run.folder.join("plain.json"));
     let mut options = recipe();
-    options.as_object_mut().expect("an object").remove("frozen_base");
+    // The second look is fitted onto a frozen model only.
+    for part in ["frozen_base", "second_curriculum"] {
+        options.as_object_mut().expect("an object").remove(part);
+    }
     options["epochs"] = json!(1);
     options["warm_base"] = base_of(&plain);
     options["warm_base"]["learning_rate"] = json!(0.01);
@@ -133,6 +136,8 @@ fn a_frozen_base_of_its_own_needs_no_labelling_model_and_no_second_base() {
     let other = small_model(&run.folder.join("other.json"));
     let mut options = recipe();
     options["frozen_base"] = base_of(&small);
+    // A frozen base with no heads onto it is the model's every weight but the fitted ones: no second look is fitted onto it.
+    options.as_object_mut().expect("an object").remove("second_curriculum");
     options["epochs"] = json!(1);
     let mut both = options.clone();
     both["warm_base"] = base_of(&other);

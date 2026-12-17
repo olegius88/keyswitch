@@ -409,11 +409,12 @@ fn each_head_asks_its_question_of_the_frames_it_is_for_and_of_no_others() {
     let origins = [AfterOrigin::None, AfterOrigin::KeptNextWord, AfterOrigin::PlannedNextConversion];
     let befores = [BeforeOrigin::Field, BeforeOrigin::PlannedPreviousReading];
     // The tail head's question reads the signs after the word, which head_question does not take: head_frame asks it (fit.rs,
-    // `a_word_with_signs_after_it_asks_the_tail_head`).
+    // `a_word_with_signs_after_it_asks_the_tail_head`). The second look is fitted on the frames of its own curriculum alone,
+    // which head_frame tells by their category: no frame of another head asks it.
     let every: BTreeSet<String> = HEAD_PREFIXES
         .iter()
         .map(|head| head.1.to_owned())
-        .filter(|prefix| prefix != ks_context::constants::TAIL_FEATURE_PREFIX)
+        .filter(|prefix| prefix != ks_context::constants::TAIL_FEATURE_PREFIX && prefix != ks_context::constants::SECOND_FEATURE_PREFIX)
         .chain([ks_context::constants::KEPT_FEATURE_PREFIX.to_owned()])
         .collect();
     let mut sets: Vec<(String, BTreeSet<String>)> = every.iter().map(|prefix| (prefix.clone(), std::iter::once(prefix.clone()).collect())).collect();

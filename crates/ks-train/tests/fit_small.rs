@@ -78,6 +78,9 @@ fn a_small_corpus_fits_from_nothing() {
     let run = prepared("whole");
     let mut options = recipe();
     options.as_object_mut().expect("an object").remove("frozen_base");
+    // The second look is a head fitted onto a frozen model: with none under it, its curriculum has no answers to ask after.
+    refused(&fitted(&run, "second", &options), "the second look is fitted onto a frozen model");
+    options.as_object_mut().expect("an object").remove("second_curriculum");
     let answer = fitted(&run, "whole", &options);
     assert!(answer.status.success(), "{}", String::from_utf8_lossy(&answer.stderr));
 }
@@ -139,7 +142,9 @@ fn heads_are_fitted_onto_a_base_that_lacks_them() {
 fn a_warm_base_starts_a_fit_and_stands_alone() {
     let run = prepared("warm");
     let mut whole = recipe();
-    whole.as_object_mut().expect("an object").remove("frozen_base");
+    for part in ["frozen_base", "second_curriculum"] {
+        whole.as_object_mut().expect("an object").remove(part);
+    }
     whole["epochs"] = json!(1);
     whole["english_capital_curriculum"]["words_by_length"] = json!({"3": 3, "4": 2});
     whole["english_capital_curriculum"]["russian_contrast"] = json!(true);

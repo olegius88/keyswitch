@@ -30,9 +30,19 @@ struct Fitted {
     prefix_seal: PathBuf,
 }
 
+/// The recipe of every tree of these tests. The checks around the sealed read ask a candidate that nets as much as the installed
+/// pair on calibration. The second look's mean of six fits, each on a share of the few frames a small corpus gives it, nets
+/// less: it is left out of the candidate, and of the trees it is promoted in, whose recipe its seal is held to.
+fn cycle_recipe() -> Value {
+    let mut options = recipe();
+    options.as_object_mut().expect("an object").remove("second_curriculum");
+    options["frozen_base"]["heads"].as_object_mut().expect("the heads").remove("second");
+    options
+}
+
 static FITTED: LazyLock<Fitted> = LazyLock::new(|| {
     let folder = scratch("cycle");
-    let tree = small_tree("cycle-tree", &recipe());
+    let tree = small_tree("cycle-tree", &cycle_recipe());
     let (data, ledger, stages, output) = (folder.join("corpus"), folder.join("ledger"), folder.join("stages"), folder.join("candidate"));
     corpus(&data);
     std::fs::create_dir_all(&ledger).expect("a folder");
@@ -1003,7 +1013,7 @@ fn promotion(name: &str, report: &Value) -> Promotion {
     let fitted = &*FITTED;
     let sealed = &*SEALED;
     let folder = scratch(name);
-    let tree = small_tree(&format!("{name}-tree"), &recipe());
+    let tree = small_tree(&format!("{name}-tree"), &cycle_recipe());
     write_recipe(&tree.join("model/prefix_v2/recipe.json"), &read(&fitted.tree.join("model/prefix_v2/recipe.json")));
     let (report_path, ledger, chat) = (folder.join("report.json"), folder.join("ledger"), folder.join("chat"));
     sealed_ledger(sealed, report, &ledger, &report_path);
@@ -1325,7 +1335,7 @@ fn inputs_that_change_during_a_replay_stop_its_report() {
 fn a_sealed_test_that_cannot_be_replayed_keeps_the_record_of_its_failure() {
     let fitted = &*FITTED;
     // A tree of the same recipes whose frozen baseline prefix model, which neither seal pins, cannot be read.
-    let tree = small_tree("broken-prefix-baseline", &recipe());
+    let tree = small_tree("broken-prefix-baseline", &cycle_recipe());
     write_recipe(&tree.join("model/prefix_v2/recipe.json"), &read(&fitted.tree.join("model/prefix_v2/recipe.json")));
     let baseline = tree.join("model/prefix_v2/baseline-prefix-v1.json");
     std::fs::remove_file(&baseline).expect("the link goes");
