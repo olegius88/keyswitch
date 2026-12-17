@@ -27,6 +27,9 @@ pub const POINTER_KEY_NAME: &str = "Pointer";
 /// Windows, sent with `KEYEVENTF_UNICODE` by remote control and on-screen keyboards).
 pub const UNICODE_PACKET_KEY_NAME: &str = "Packet";
 
+/// The `FieldContext::source` of a field built from the keys the engine observed, and not read from the application: it
+/// shows nothing of the field to check.
+pub const OBSERVED_FIELD_SOURCE: &str = "observed";
 pub const FIELD_CONTEXT_MAX_CHARACTERS: usize = 512;
 pub const FIELD_CONTEXT_APPLICATION_MAX_CHARACTERS: usize = 128;
 pub const FIELD_CONTEXT_FIELD_ID_MAX_CHARACTERS: usize = 128;

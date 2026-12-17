@@ -215,7 +215,7 @@ impl EngineCore {
         self.last_correction = Some(plan.clone());
         self.last_correction_time = self.monotonic();
         // maybe_correct_after_pause ends no word: its plans alone carry no boundary key.
-        self.pause_agreement_open = plan.automatic && plan.boundary.is_none() && (plan.mode == "pause" || plan.mode == "context_phrase");
+        self.pause_agreement_open = plan.automatic && plan.boundary.is_none() && (plan.mode == "pause" || plan.mode == CONTEXT_PHRASE_PLAN_MODE);
         // What is typed from now on stands after this correction's text, and the count of characters after a typo
         // correction or a change of layout starts at the signs and the boundary it typed after its word.
         self.typed_after_correction = plan.automatic.then(Vec::new);

@@ -2,7 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CAPITALS_STAY_MIN_LETTERS, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP};
+use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP};
 use ks_context::context_action_features::{cyrletter_question, letter_list, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
@@ -254,7 +254,7 @@ impl EngineCore {
         let typed = if switched { text_for_group(&keys, previous.source_group) } else { String::new() };
         let replacement = format!("{alternative}{}{}", previous_boundary.character, decision.replacement);
         let plan = Arc::new(CorrectionPlan {
-            mode: "context_phrase",
+            mode: CONTEXT_PHRASE_PLAN_MODE,
             context_field: self.context_field_id(),
             typed,
             ..CorrectionPlan::new(keys, closing, previous.source_group, group, original, replacement, pair_decision.confidence, application)
@@ -666,7 +666,7 @@ impl EngineCore {
         // The rest of the model was fitted on a next word that converted at its own end, right after the word. Asked beside
         // one an early switch took back, or past signs or a word that waited, it took terms back (`css - это`): there the
         // question is for the second look, which is fitted on it. So is the one beside a word typed right.
-        let beyond = switched || next.picked_tail != 0 || !provisional.between.is_empty() || next.mode == "context_phrase";
+        let beyond = switched || next.picked_tail != 0 || !provisional.between.is_empty() || next.mode == CONTEXT_PHRASE_PLAN_MODE;
         if (beyond && !self.looked_at_again(&applied, field.as_ref(), &next.replacement)) || self.stays_converted(&applied, baseline, field.as_ref(), &next.replacement)? {
             return Ok(None);
         }
@@ -681,7 +681,7 @@ impl EngineCore {
         keys.push(applied_boundary);
         keys.extend(provisional.between.iter().chain(&next.strokes).cloned());
         let plan = Arc::new(CorrectionPlan {
-            mode: "context_phrase",
+            mode: CONTEXT_PHRASE_PLAN_MODE,
             context_field: self.context_field_id(),
             typed: if switched { format!("{}{between}{}", applied.replacement, next.typed) } else { String::new() },
             picked_tail: next.picked_tail,
@@ -1021,7 +1021,7 @@ impl EngineCore {
                 plan.original = format!("{}{}{}", previous.original, previous_boundary.character, plan.original);
                 plan.replacement = format!("{}{}{}", previous.replacement, previous_boundary.character, plan.replacement);
                 plan.automatic = true;
-                plan.mode = "context_phrase";
+                plan.mode = CONTEXT_PHRASE_PLAN_MODE;
                 plan.context_field = context_field;
                 plan.typed = if plan.typed.is_empty() { String::new() } else { format!("{}{}{}", previous.original, previous_boundary.character, plan.typed) };
             });
@@ -1192,7 +1192,7 @@ impl EngineCore {
     ) -> Option<PlanRef> {
         let closing = (!boundary.deferred).then(|| boundary.clone());
         let base = Arc::new(CorrectionPlan {
-            mode: "context_phrase",
+            mode: CONTEXT_PHRASE_PLAN_MODE,
             context_field: self.context_field_id(),
             typed: text_for_group(strokes, origin),
             ..CorrectionPlan::new(strokes.to_vec(), closing, origin, current_group, original.to_owned(), original.to_owned(), confidence, application)

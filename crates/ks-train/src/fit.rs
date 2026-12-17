@@ -645,7 +645,7 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
                         let onto = tools.fitted_onto.as_ref().ok_or("the second look is fitted onto a frozen model")?;
                         entries.retain(|frame| match frame {
                             Frame::Row(row) if row.category == SECOND_CATEGORY => onto.leaning_fitted_onto(&frame_evidence(tools, row, split, detector, Some(&inputs.ortho))).is_ok_and(|lean| lean.is_none()),
-                            _ => true,
+                            Frame::Row(_) | Frame::Span(_) => true,
                         });
                     }
                     eprintln!("{profile}/{split}: {} frames ask a question of a head", entries.len());
@@ -1223,17 +1223,15 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     write_all(&output.join(ARTIFACT), &crate::artifact::artifact_bytes(&payload))?;
     ContextModel::load_artifact(&output.join(ARTIFACT), &models_dir).map_err(|error| format!("the artifact written does not load: {}", error.name))?;
     inputs_unchanged(root, request.recipe, corpus, &before_provenance, &corpus_hash)?;
-    let mut development_record = json!({"selected_epoch": best_epoch, "loss": best_loss, "history": history, "selection": best_selection.as_ref().map_or(Value::Null, selection_value)});
+    // The heads fitted as the mean of several fits, by their prefix without the bar.
+    let mean_records: BTreeMap<&str, crate::mean_head::MeanRecord> = means.iter().map(|(prefix, mean)| (prefix.trim_end_matches('|'), mean.record())).collect();
+    let mut development_record = json!({"selected_epoch": best_epoch, "loss": best_loss, "history": history, "selection": best_selection.as_ref().map_or(Value::Null, selection_value), "means": mean_records});
     if base.is_some() && !heads.is_empty() {
         development_record["kept_selected_epoch"] = json!(kept_epoch);
         development_record["kept_loss"] = json!(kept_loss);
     }
     let own_labels: Vec<&str> = own_checks.iter().map(|check| check.1).collect();
     record_own_epochs(&mut development_record, &own_labels, &own_best);
-    for (prefix, mean) in &means {
-        let each: Vec<Value> = mean.epochs.iter().map(|(epoch, loss)| json!({"selected_epoch": epoch, "loss": loss})).collect();
-        development_record["means"][prefix.trim_end_matches('|')] = json!({"features": mean.weights.len(), "loss": mean.loss, "fits": each});
-    }
     let by_profile = |make: &dyn Fn(&str) -> Option<Value>| -> Value {
         let mut table = Map::new();
         for profile in &profiles {

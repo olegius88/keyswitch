@@ -455,9 +455,9 @@ impl Tokens {
     /// Whether the engine asks about one of them.
     fn asked(self, item: &ContextEvidence, tables: &ks_context::context_model::TermTables) -> bool {
         let (original, alternative, before) = (&item.original, &item.alternative, &item.field.before);
-        let letters_and_digits = |letters: &str| letters_and_digits_question(letters, original, alternative, before, tables).unwrap_or(false);
+        let letters_and_digits = |numbered: bool| letters_and_digits_question(numbered, original, alternative, before, tables).unwrap_or(false);
         match self {
-            Tokens::LettersAndDigits => letters_and_digits("numbered") || letters_and_digits("alnum"),
+            Tokens::LettersAndDigits => letters_and_digits(true) || letters_and_digits(false),
             Tokens::Letter => features::letter_question(original, alternative, before),
             Tokens::Serial => features::serial_question(original, before),
             Tokens::Capitals => features::upper_russian_question(original, alternative, before, tables).unwrap_or(false),
@@ -1174,10 +1174,10 @@ fn fields_of(schema: i64) -> Option<Vec<&'static str>> {
     }
 }
 
-/// Whether one of the two heads of letters and digits is asked (`letters`: `alnum` a token of one letter, `numbered` one of two
-/// letters or more).
-fn letters_and_digits_question(letters: &str, original: &str, alternative: &str, before: &str, tables: &ks_context::context_model::TermTables) -> Result<bool, String> {
-    let question = if letters == "numbered" { features::numbered_question } else { features::alnum_question };
+/// Whether one of the two heads of letters and digits is asked: `numbered` the head of a token of two letters or more, else
+/// `alnum`, that of a token of one letter.
+fn letters_and_digits_question(numbered: bool, original: &str, alternative: &str, before: &str, tables: &ks_context::context_model::TermTables) -> Result<bool, String> {
+    let question = if numbered { features::numbered_question } else { features::alnum_question };
     question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))
 }
 
@@ -1206,15 +1206,15 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
     let origin = crate::captured::after_origin_of(at("after_origin"));
     let (original, alternative, trigger) = (at("original"), at("alternative"), at("trigger"));
     let left_field = !fields.contains(&"before_origin") || at("before_origin") == BeforeOrigin::Field.as_str();
-    let revisit = fields.iter().position(|name| *name == "revisit").is_some_and(|column| row[column] == json!(true));
+    let revisit = fields.iter().position(|name| *name == "revisit").is_some_and(|column| crate::artifact::typed::<bool, _>(&row[column]) == Ok(true));
     Ok(match name {
         LETTER_QUESTIONS => features::letter_question(original, alternative, before),
         "variable" => features::variable_question(original, alternative, before, trigger),
         "dotted" => features::dotted_question(original, alternative),
-        "alnum" | "numbered" => letters_and_digits_question(name, original, alternative, before, tables)?,
-        "alnum-general" | "numbered-general" => {
-            taught_by_general_text(original, converted) && letters_and_digits_question(name.trim_end_matches("-general"), original, alternative, before, tables)?
-        }
+        "alnum" => letters_and_digits_question(false, original, alternative, before, tables)?,
+        "numbered" => letters_and_digits_question(true, original, alternative, before, tables)?,
+        "alnum-general" => taught_by_general_text(original, converted) && letters_and_digits_question(false, original, alternative, before, tables)?,
+        "numbered-general" => taught_by_general_text(original, converted) && letters_and_digits_question(true, original, alternative, before, tables)?,
         "hypothesis" => fields.contains(&"before_origin") && at("before_origin") == BeforeOrigin::PlannedPreviousReading.as_str(),
         "short" => left_field && features::short_question(original, before, tables).map_err(|error| format!("{error:?}"))?,
         "common" => left_field && features::common_shape(original, before, trigger, tables).map_err(|error| format!("{error:?}"))?,

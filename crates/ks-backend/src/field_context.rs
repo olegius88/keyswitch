@@ -2,7 +2,7 @@
 
 use crate::constants::{
     FIELD_CONTEXT_APPLICATION_MAX_CHARACTERS, FIELD_CONTEXT_FIELD_ID_MAX_CHARACTERS, FIELD_CONTEXT_MAX_CHARACTERS,
-    FIELD_CONTEXT_SOURCE_MAX_CHARACTERS, FIELD_INPUT_BUFFER_MAX_CHARACTERS,
+    FIELD_CONTEXT_SOURCE_MAX_CHARACTERS, FIELD_INPUT_BUFFER_MAX_CHARACTERS, OBSERVED_FIELD_SOURCE,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -52,7 +52,7 @@ impl FieldContext {
             role: FieldRole::Unknown,
             selection: false,
             sensitive: false,
-            source: "observed".to_owned(),
+            source: OBSERVED_FIELD_SOURCE.to_owned(),
         }
     }
 

@@ -10,6 +10,7 @@ use super::logging::technical_event;
 use super::{pystr, Arc, EngineCore, EngineResult, KeptWord, PlanRef, Stroke, WaitingContextWord};
 use crate::constants::UNREAD_WORD_PAUSES;
 use ks_backend::FieldContext;
+use ks_backend::constants::OBSERVED_FIELD_SOURCE;
 use ks_cast::To as _;
 use ks_context::context_policy::{ends_with_typed, DecideOptions as PolicyOptions};
 use ks_context::input_context::CONTEXT_TTL;
@@ -138,7 +139,7 @@ impl EngineCore {
     /// text observed, as it does for a word at its space.
     fn field_of_unread(&self, waited: &WaitingContextWord, word: &str, observed: bool) -> Option<FieldContext> {
         let read = self.context_result.as_ref().filter(|_| !self.field_contradicted())?.field.as_ref()?;
-        if read.source == "observed" {
+        if read.source == OBSERVED_FIELD_SOURCE {
             return observed.then(|| waited.field.clone());
         }
         if !ends_with_typed(&read.before, word) {
@@ -159,7 +160,7 @@ impl EngineCore {
             boundary_text: Self::boundary_of(waiting),
             ..PolicyOptions::default()
         })?;
-        let shown = result.prediction.is_some() && result.field.as_ref().is_some_and(|field| field.source != "observed");
+        let shown = result.prediction.is_some() && result.field.as_ref().is_some_and(|field| field.source != OBSERVED_FIELD_SOURCE);
         self.context_result = Some(Arc::new(result));
         Ok(self.context_result.clone().filter(|_| shown))
     }

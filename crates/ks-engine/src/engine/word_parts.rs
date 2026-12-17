@@ -4,6 +4,7 @@ use super::decide::WordOptions;
 use super::logging::technical_event;
 use super::*;
 use crate::constants::{JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON, OPENING_BRACKETS, OPENING_SIGNS_OF_CAPITALS};
+use ks_backend::constants::OBSERVED_FIELD_SOURCE;
 use ks_context::constants::{SHORT_HEAD_MIN_RUSSIAN_BUCKET, UPPER_HEAD_MAX_LETTERS};
 use ks_context::context_action_features::digit_dot_question;
 use ks_context::context_model::{ContextAction, bucket_of};
@@ -767,7 +768,7 @@ impl EngineCore {
     /// The id a plan carries for the check of the field before it replaces anything (`field_refusal`): none for a field
     /// built from the keys observed, which shows nothing to check.
     pub(super) fn checked_field_id(field: &FieldContext) -> String {
-        if field.source == "observed" { String::new() } else { field.field_id.clone() }
+        if field.source == OBSERVED_FIELD_SOURCE { String::new() } else { field.field_id.clone() }
     }
 
     /// The start of a word still being typed: `PAUSE_WORD_START_LETTERS` to `PAUSE_WORD_START_MAX_LETTERS` letters that

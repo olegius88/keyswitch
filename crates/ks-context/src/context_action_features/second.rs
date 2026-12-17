@@ -8,7 +8,7 @@
 //! the threshold or back. Elsewhere it is not asked. Added to every word, the same evidence turned two hundred words of a
 //! person's typing that were right: typos and scraps of words in small letters, which no prose holds.
 use super::{Checked, ContextEvidence, FeatureArena, Pairs, TermTables, band, flag, own_bucket, reachable_direction, script, words_of};
-use crate::constants::{SECOND_FEATURE_PREFIX, SECOND_LEAN_BANDS, SECOND_LEAN_UNIT, SECOND_LEAN_WIDE_BANDS, SECOND_LEAN_WIDE_BAND_WIDTH, SECOND_LETTERS_CAP, SECOND_MIN_LETTERS, SECOND_ORTHO_BANDS, SECOND_RUN_CAP, SECOND_SENTENCE_SIGNS};
+use crate::constants::{NO_SCRIPT, SECOND_FEATURE_PREFIX, SECOND_LEAN_BANDS, SECOND_LEAN_UNIT, SECOND_LEAN_WIDE_BANDS, SECOND_LEAN_WIDE_BAND_WIDTH, SECOND_LETTERS_CAP, SECOND_MIN_LETTERS, SECOND_ORTHO_BANDS, SECOND_RUN_CAP, SECOND_SENTENCE_SIGNS};
 use crate::context_model::AfterOrigin;
 use ks_cast::To as _;
 use ks_text::{pystr, ucd};
@@ -107,7 +107,7 @@ fn facts(item: &ContextEvidence, direction: &str, tables: &TermTables) -> Vec<St
         std::cmp::Ordering::Greater => "read",
     };
     vec![
-        format!("run:{}:{}", run_of(&before, |script| script == typed), run_of(&before, |script| script != typed && script != "none")),
+        format!("run:{}:{}", run_of(&before, |script| script == typed), run_of(&before, |script| script != typed && script != NO_SCRIPT)),
         format!("known:{}{}", flag(item.source_known), flag(item.target_known)),
         format!("capitals:{}", capitals_of(&item.original)),
         format!("letters:{}", letters.min(SECOND_LETTERS_CAP)),

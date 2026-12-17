@@ -3,7 +3,7 @@
 use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
 use super::*;
-use crate::constants::LATE_STROKE_COMMIT_MODE;
+use crate::constants::{CONTEXT_PHRASE_PLAN_MODE, LATE_STROKE_COMMIT_MODE};
 use ks_lang::short_words::ISOLATED_SHORT_WORD_REASON;
 
 fn strokes_of(parts: &[&[Stroke]]) -> Strokes {
@@ -313,7 +313,7 @@ impl EngineCore {
                 let base = base.replaced_with(|plan| plan.trailing.clone_from(&trailing));
                 let base = self.with_signs(&base, &signs);
                 let taken = self.take_along(&kept, &base, pystr::len(&original), &application, false)?;
-                if taken.mode == "context_phrase" {
+                if taken.mode == CONTEXT_PHRASE_PLAN_MODE {
                     joint = Some((taken, decided.clone()));
                 }
             } else if let Some(origin) = early_switch_origin.filter(|_| joint.is_none() && switched) {
@@ -325,7 +325,7 @@ impl EngineCore {
                     Some(reverted) => reverted,
                     None => self.take_along(&kept, &base, pystr::len(&original), &application, true)?,
                 };
-                if taken.mode == "context_phrase" {
+                if taken.mode == CONTEXT_PHRASE_PLAN_MODE {
                     joint = Some((taken, neighbour.clone()));
                 } else if let Some(signed) = self.boundary_sign_after_early(
                     pending_sign.as_ref(), &strokes, boundary, &original, origin, source_group, decided.confidence, &application,

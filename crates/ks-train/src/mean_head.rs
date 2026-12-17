@@ -5,6 +5,7 @@
 //! none. On the words of ordinary text typed in the other layout the fits left 1276 to 2479 of 12 403 and their mean 1264.
 use ks_cast::To as _;
 use ks_text::py_round_ndigits;
+use serde::Serialize;
 
 use crate::kernel::{Packed, softmax};
 use crate::physical::sha256;
@@ -164,6 +165,29 @@ pub struct MeanHead {
     pub epochs: Vec<(usize, f64)>,
     /// The loss of the mean on DEVELOPMENT.
     pub loss: f64,
+}
+
+/// What the development record of a fit says of a mean head.
+#[derive(Debug, Serialize)]
+pub struct MeanRecord {
+    pub features: usize,
+    pub loss: f64,
+    pub fits: Vec<FitRecord>,
+}
+
+/// One fit of a mean head: the epoch it stopped at and its loss on DEVELOPMENT.
+#[derive(Debug, Serialize)]
+pub struct FitRecord {
+    pub selected_epoch: usize,
+    pub loss: f64,
+}
+
+impl MeanHead {
+    #[must_use]
+    pub fn record(&self) -> MeanRecord {
+        let fits = self.epochs.iter().map(|&(selected_epoch, loss)| FitRecord { selected_epoch, loss }).collect();
+        MeanRecord { features: self.weights.len(), loss: self.loss, fits }
+    }
 }
 
 fn at(weights: &[f64], place: usize) -> [f64; ACTIONS] {

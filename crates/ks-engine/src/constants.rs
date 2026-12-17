@@ -172,6 +172,8 @@ pub const RUSSIAN_SIGNS_MIN_WORD_CHARACTERS: usize = 2;
 pub const PATH_SIGNS: [char; 6] = ['/', '\\', ':', '@', '_', '='];
 /// The mode of the plan of a typo correction (`typo_plan`), which Pause, the undo and the count of what follows ask about.
 pub const TYPO_PLAN_MODE: &str = "typo";
+/// The mode of the plan that converts a word together with its neighbours (`context_phrase_plan`).
+pub const CONTEXT_PHRASE_PLAN_MODE: &str = "context_phrase";
 pub const FIELD_READER_RETRY_DELAYS_SECONDS: [f64; 3] = [5.0, 15.0, 60.0];
 pub const TYPO_ENGLISH_LOCALE: &str = "en_US";
 pub const MILLISECONDS_PER_SECOND: f64 = 1000.0;

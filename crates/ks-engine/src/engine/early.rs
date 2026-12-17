@@ -2,7 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
+use ks_backend::constants::{FIELD_CONTEXT_MAX_CHARACTERS, OBSERVED_FIELD_SOURCE};
 use ks_context::context_model::ContextAction;
 use ks_context::context_policy::{caret_lag, typed_short_of};
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
@@ -126,7 +126,7 @@ impl EngineCore {
         let plan = CorrectionPlan {
             automatic: true,
             mode: "early",
-            context_field: field.as_ref().filter(|field| field.source != "observed").map_or_else(String::new, |field| field.field_id.clone()),
+            context_field: field.as_ref().filter(|field| field.source != OBSERVED_FIELD_SOURCE).map_or_else(String::new, |field| field.field_id.clone()),
             head,
             ..CorrectionPlan::new(strokes.clone(), None, source_group, decision.target_group, original, decision.replacement.clone(), confidence, &application)
         };

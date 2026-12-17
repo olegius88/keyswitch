@@ -88,13 +88,13 @@
      "value_tokens": 16
     },
     "src/engine/commit.rs": {
-     "literal_compares": 5
+     "literal_compares": 3
     },
     "src/engine/decide.rs": {
      "literal_compares": 3
     },
     "src/engine/early.rs": {
-     "literal_compares": 13,
+     "literal_compares": 12,
      "string_key_index": 1,
      "value_tokens": 3
     },
@@ -110,7 +110,7 @@
      "value_tokens": 36
     },
     "src/engine/manual.rs": {
-     "literal_compares": 6
+     "literal_compares": 5
     },
     "src/engine/mention.rs": {
      "literal_compares": 2
@@ -121,9 +121,6 @@
     "src/engine/neighbours.rs": {
      "literal_compares": 7,
      "value_tokens": 7
-    },
-    "src/engine/pause.rs": {
-     "literal_compares": 2
     },
     "src/engine/selection.rs": {
      "value_tokens": 30
@@ -137,13 +134,13 @@
      "value_tokens": 3
     },
     "src/engine/word_parts.rs": {
-     "literal_compares": 2
+     "literal_compares": 1
     },
     "src/lib.rs": {
      "expect_roots": 1
     }
    },
-   "literal_compares": 91,
+   "literal_compares": 84,
    "string_key_index": 1,
    "value_tokens": 119
   },
@@ -870,7 +867,7 @@
    },
    "literal_compares": 251,
    "string_key_index": 2813,
-   "value_tokens": 3707
+   "value_tokens": 3706
   },
   "ks-ui": {
    "expect_roots": 1,

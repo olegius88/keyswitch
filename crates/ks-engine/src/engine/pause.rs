@@ -2,7 +2,7 @@
 
 use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
-use super::{Stroke, EngineCore, EngineResult, CONTEXT_WAIT_SETTLE_MIN_SECONDS, PAUSE_WORD_START_MAX_LETTERS, STALE_PRESS_SECONDS, KeyEvent, ms, sorted_keycodes, text_for_group, Strokes, InsertionPoint, pystr, PlanRef, DetectionDecision, Arc, KeptWord, Update};
+use super::{Stroke, EngineCore, EngineResult, CONTEXT_PHRASE_PLAN_MODE, CONTEXT_WAIT_SETTLE_MIN_SECONDS, PAUSE_WORD_START_MAX_LETTERS, STALE_PRESS_SECONDS, KeyEvent, ms, sorted_keycodes, text_for_group, Strokes, InsertionPoint, pystr, PlanRef, DetectionDecision, Arc, KeptWord, Update};
 use ks_cast::To as _;
 use ks_context::context_policy::DecideOptions as PolicyOptions;
 use ks_lang::constants::{SYNTHETIC_FREQUENCY_DIVISOR, SYNTHETIC_FREQUENCY_FLOOR};
@@ -432,7 +432,7 @@ impl EngineCore {
                     let base = base.replaced_with(|plan| plan.trailing.clone_from(&trailing));
                     let base = self.with_signs(&base, &signs);
                     let taken = self.take_along(&kept, &base, pystr::len(&original), &application, false)?;
-                    if taken.mode == "context_phrase" {
+                    if taken.mode == CONTEXT_PHRASE_PLAN_MODE {
                         joint = Some((taken, decision.clone()));
                     }
                 }
@@ -451,7 +451,7 @@ impl EngineCore {
             if joint.is_none() {
                 let base = self.plan_from_decision(&strokes, None, &application, &decision, "pause");
                 let taken = self.take_along(&kept, &base, pystr::len(&original), &application, false)?;
-                if taken.mode == "context_phrase" {
+                if taken.mode == CONTEXT_PHRASE_PLAN_MODE {
                     joint = Some((taken, decision.clone()));
                 }
             }
