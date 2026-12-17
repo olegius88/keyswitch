@@ -38,6 +38,10 @@ version="$(sed -nE 's/^version = "([^"]+)"/\1/p' "$project_dir/Cargo.toml" | hea
 checks_job="Every line and branch of the program ran"
 # The job a candidate has no use for: its files stay out of the APT repository.
 apt_job="Publish the signed APT repository"
+# How long the plan waits for the other runs of its commit to end, and how often it looks: a branch pushed together with
+# its tag starts a covered run beside the tag's, which ends a minute or two later.
+others_wait_seconds=900
+others_poll_seconds=20
 
 decide() {
     printf 'mode=%s\ncandidate=%s\n' "$1" "${2:-}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
@@ -117,9 +121,19 @@ doubt() {
 }
 
 # Every other run of this commit has ended, and in success: one that failed beside one that passed is a doubt, and so is
-# one that still goes on.
-others="$(gh run list --repo "$repository" --workflow "$workflow" --commit "$commit" --limit 50 --json databaseId,status,conclusion)" \
-    || doubt "the workflow runs of this commit could not be read"
+# one that still goes on once the wait is over. `ks-release` pushes the branch and the tag at once, so the run of the
+# branch starts beside this one and is still going when this plan looks; it is waited for, not taken for a doubt.
+waited=0
+while :; do
+    others="$(gh run list --repo "$repository" --workflow "$workflow" --commit "$commit" --limit 50 --json databaseId,status,conclusion)" \
+        || doubt "the workflow runs of this commit could not be read"
+    jq -e --arg self "${GITHUB_RUN_ID:-}" 'all(.[]; (.databaseId | tostring) == $self or .status == "completed")' <<< "$others" > /dev/null \
+        && break
+    ((waited < others_wait_seconds)) || break
+    printf 'Another workflow run of this commit still goes on: looking again in %d s\n' "$others_poll_seconds" >&2
+    sleep "$others_poll_seconds"
+    waited=$((waited + others_poll_seconds))
+done
 jq -e --arg self "${GITHUB_RUN_ID:-}" 'all(.[]; (.databaseId | tostring) == $self or (.status == "completed" and .conclusion == "success"))' <<< "$others" > /dev/null \
     || doubt "another workflow run of this commit failed or still goes on"
 
