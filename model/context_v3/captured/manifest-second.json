@@ -1,0 +1,1498 @@
+{
+ "schema_version": 3,
+ "columns": [
+  "count",
+  "original",
+  "alternative",
+  "source_group",
+  "trigger",
+  "baseline_convert",
+  "source_known",
+  "target_known",
+  "score_delta",
+  "literal_tail",
+  "boundary_text",
+  "after_origin",
+  "before_origin",
+  "source_typo",
+  "target_typo",
+  "source_opening",
+  "target_opening",
+  "inside",
+  "revisit",
+  "before",
+  "after",
+  "role",
+  "label"
+ ],
+ "sources": [
+  {
+   "file": "sentences-second-en-part-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed in an empty field from a word within the sentence on, in half of them a rare one, for one, three, six or all the words that follow, as meant and in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "natx-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 150000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-part-train",
+    "modes": [
+     "correct",
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "2c92e2e5fd47afdeaaa86f4b59b793ce68bcd115b4cd0ff19355444bff208a2c",
+   "rows": 493131,
+   "unique": 250646
+  },
+  {
+   "file": "sentences-second-en-meant-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed whole as meant; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 50000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-meant-train",
+    "modes": [
+     "correct"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "6cf2ff959d1b1755034e99755696101a69d638e3426368a575d36cc6187af8c4",
+   "rows": 331869,
+   "unique": 248987
+  },
+  {
+   "file": "sentences-second-en-wrong-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed whole in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 50000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-wrong-train",
+    "modes": [
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "12fbe84bc29132cddc5ac48ff7afacbfb70a5ab0cab98e9648027df37c8607c1",
+   "rows": 294651,
+   "unique": 238596
+  },
+  {
+   "file": "sentences-second-en-slip-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed whole as meant, with the layout changed unseen in front of one word; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 50000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-slip-train",
+    "modes": [
+     "slip_latin"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "e93669151751427c3a87b20fcbf5dfc1755954371b4298a72b3c6bbc643124cc",
+   "rows": 314050,
+   "unique": 232158
+  },
+  {
+   "file": "sentences-second-en-hard-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed in an empty field from a few words before an abbreviation, a word with a capital inside, a rare name or a short word that opens on the key of a sign, each in two sentences at most, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "hard-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 120000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-hard-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "94ab53e4b44a8c7f7a563f401d49d2ecbd17d0e42fba81d475bf1ae83f643974",
+   "rows": 334502,
+   "unique": 218561
+  },
+  {
+   "file": "sentences-second-en-shift-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed in an empty field from a word within the sentence on, with one or two words in which Shift was held too long or Caps Lock was on, as meant and in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "shift-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 30000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-shift-train",
+    "modes": [
+     "correct",
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "2a2c64907cbf6fe50cc17f6fc894a5ca0cdb08a9a6b4f59fdc30b5b7e778ddb5",
+   "rows": 150609,
+   "unique": 84178
+  },
+  {
+   "file": "sentences-second-ru-part-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed in an empty field from a word within the sentence on, in half of them a rare one, for one, three, six or all the words that follow, as meant and in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "natx-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 150000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-part-train",
+    "modes": [
+     "correct",
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "53e6e1b695918cc681d76c0f34254e6094d9662a354a2a60aea0a3eb460bd877",
+   "rows": 175681,
+   "unique": 93332
+  },
+  {
+   "file": "sentences-second-ru-meant-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed whole as meant; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 50000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-meant-train",
+    "modes": [
+     "correct"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "9d5258fed43f03485d80be6a122c2355f8f0db708212e794fd8548c883f955bc",
+   "rows": 153579,
+   "unique": 95428
+  },
+  {
+   "file": "sentences-second-ru-wrong-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed whole in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 50000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-wrong-train",
+    "modes": [
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "7e018d7db7761c92831df6f3cfbeaf5aa5fe563ea563c99f8b7ccee3897d4bce",
+   "rows": 114333,
+   "unique": 82511
+  },
+  {
+   "file": "sentences-second-ru-slip-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed whole as meant, with the layout changed unseen in front of one word; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 50000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-slip-train",
+    "modes": [
+     "slip"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "f9810a41f01a1a1ee064effe53eca971ebd40c0d0aeca46d447ccce2a1adcc92",
+   "rows": 153399,
+   "unique": 97106
+  },
+  {
+   "file": "sentences-second-ru-hard-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed in an empty field from a few words before an abbreviation, a word with a capital inside, a rare name or a short word that opens on the key of a sign, each in two sentences at most, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "hard-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 120000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-hard-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "345fa2a86bfb9c16e498497a4650f7deea3e0bac05647c920e55ab44cb96b5b3",
+   "rows": 362328,
+   "unique": 237662
+  },
+  {
+   "file": "sentences-second-ru-shift-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed in an empty field from a word within the sentence on, with one or two words in which Shift was held too long or Caps Lock was on, as meant and in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "shift-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 30000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-shift-train",
+    "modes": [
+     "correct",
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "008fb5ce40bc2cade367021e819acfc6bebec7d6795eff82024b90e05b2dc9e0",
+   "rows": 126290,
+   "unique": 82063
+  },
+  {
+   "file": "sentences-second-en-part-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed in an empty field from a word within the sentence on, in half of them a rare one, for one, three, six or all the words that follow, as meant and in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "natx-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 18000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-part-dev",
+    "modes": [
+     "correct",
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 58280,
+   "unique": 33446,
+   "sha256": "4b0719b4e5a9bae526c252dcf5bae56cfae7e23ed6ce57ba64a435757e8619ee"
+  },
+  {
+   "file": "sentences-second-en-meant-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed whole as meant; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-meant-dev",
+    "modes": [
+     "correct"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 39862,
+   "unique": 31756,
+   "sha256": "0a7b2cfdbb46d0e6a8cb7768084bd7ff82633f0adf1e133841b3687f823336f7"
+  },
+  {
+   "file": "sentences-second-en-wrong-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed whole in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-wrong-dev",
+    "modes": [
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 35039,
+   "unique": 29390,
+   "sha256": "470e7659dfcd8362cc1a0ab4dae7a7c887af0e046c135d8c76354143de3bca64"
+  },
+  {
+   "file": "sentences-second-en-slip-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed whole as meant, with the layout changed unseen in front of one word; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-slip-dev",
+    "modes": [
+     "slip_latin"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 37609,
+   "unique": 29530,
+   "sha256": "b26e8f9eb12967647959658c7ec9cce2143361b57aaebe7f0e6036db11953412"
+  },
+  {
+   "file": "sentences-second-en-hard-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed in an empty field from a few words before an abbreviation, a word with a capital inside, a rare name or a short word that opens on the key of a sign, each in two sentences at most, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "hard-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-hard-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 41551,
+   "unique": 28845,
+   "sha256": "16b574b4767f75383bd757aec324ebbc0e320a4f9180d1fa98186bb933b794b1"
+  },
+  {
+   "file": "sentences-second-en-shift-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "English sentences typed in an empty field from a word within the sentence on, with one or two words in which Shift was held too long or Caps Lock was on, as meant and in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "shift-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-shift-dev",
+    "modes": [
+     "correct",
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 14928,
+   "unique": 9870,
+   "sha256": "84dd40123ad0bfc27b8d7e930d14c747c356e8b90562687e684931ce995a2a97"
+  },
+  {
+   "file": "sentences-second-ru-part-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed in an empty field from a word within the sentence on, in half of them a rare one, for one, three, six or all the words that follow, as meant and in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "natx-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 18000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-part-dev",
+    "modes": [
+     "correct",
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 20929,
+   "unique": 12945,
+   "sha256": "a18ce8e95ba770de576a65b05d0cabfbefadd8c4662f31d21214b4684008d80a"
+  },
+  {
+   "file": "sentences-second-ru-meant-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed whole as meant; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-meant-dev",
+    "modes": [
+     "correct"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 18790,
+   "unique": 13871,
+   "sha256": "740f26f4419925448b45f6ec707633c409e06b388d97d8a03e223b8f85af1809"
+  },
+  {
+   "file": "sentences-second-ru-wrong-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed whole in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-wrong-dev",
+    "modes": [
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 13930,
+   "unique": 11134,
+   "sha256": "e966742a0e1367937b49dfd862774b14cced3fe7ca3852bb01845a3508b0e3d3"
+  },
+  {
+   "file": "sentences-second-ru-slip-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed whole as meant, with the layout changed unseen in front of one word; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "nat-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-slip-dev",
+    "modes": [
+     "slip"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 18501,
+   "unique": 13663,
+   "sha256": "36d9ced38acbbc5416b92a8a788d08cca8d4b9757c7b6b228611dbdaa48abe19"
+  },
+  {
+   "file": "sentences-second-ru-hard-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed in an empty field from a few words before an abbreviation, a word with a capital inside, a rare name or a short word that opens on the key of a sign, each in two sentences at most, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "hard-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-hard-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 46809,
+   "unique": 31924,
+   "sha256": "116fbe90a43e2a42aa09912a1759fd5fdefbfdc74fd80c1010e512e5b3ef87f0"
+  },
+  {
+   "file": "sentences-second-ru-shift-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences typed in an empty field from a word within the sentence on, with one or two words in which Shift was held too long or Caps Lock was on, as meant and in the other layout from the start; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "shift-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-shift-dev",
+    "modes": [
+     "correct",
+     "start_wrong"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "rows": 12645,
+   "unique": 9054,
+   "sha256": "9d0243a73f537bd34e4868a3afedc239a310faed807f7d6cd81f9dfe28bd0014"
+  },
+  {
+   "file": "so-second-chat-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "pieces of messages of a few words around a Latin word beside Russian ones, each such word in six pieces at most; typed in an empty field as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "chat-ru-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 60000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-chat-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "9cc956179529b5a4ba5ba2533b89fc13df5384432b646c976d7a9fea7a7e92b4",
+   "rows": 439564,
+   "unique": 167084
+  },
+  {
+   "file": "so-second-chat-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "pieces of messages of a few words around a Latin word beside Russian ones, each such word in six pieces at most; typed in an empty field as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "chat-ru-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-chat-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "34c999c84775a352371be8665d601af8a2b75739e87d1490f3fa9c7fcc5f8d18",
+   "rows": 55762,
+   "unique": 22562
+  },
+  {
+   "file": "sentences-again-en-hard-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "recipe": {
+    "messages": "hard-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 200000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-en-hard-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "English sentences typed in an empty field from a few words before an abbreviation, a word with a capital inside, a rare name or a short word that opens on the key of a sign, each in two sentences at most, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "7aa0d69fa6d193f985b16dd72af1e4628d1c02a30c3590442b2d743dd473ce32",
+   "rows": 656,
+   "unique": 607
+  },
+  {
+   "file": "sentences-again-ru-hard-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "recipe": {
+    "messages": "hard-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 200000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-ru-hard-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "Russian sentences typed in an empty field from a few words before an abbreviation, a word with a capital inside, a rare name or a short word that opens on the key of a sign, each in two sentences at most, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "9b87c991321e01a35d796ae5d173b7b796626bc5515bbf3a2131b254c0143841",
+   "rows": 2605,
+   "unique": 2144
+  },
+  {
+   "file": "sentences-again-en-hard-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "recipe": {
+    "messages": "hard-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-en-hard-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "English sentences typed in an empty field from a few words before an abbreviation, a word with a capital inside, a rare name or a short word that opens on the key of a sign, each in two sentences at most, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "1792affcb9db3daa091d7bdf52b959cef16e49cf858fb363391ed88e6d2e99a6",
+   "rows": 120,
+   "unique": 114
+  },
+  {
+   "file": "sentences-again-ru-hard-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "recipe": {
+    "messages": "hard-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-ru-hard-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "Russian sentences typed in an empty field from a few words before an abbreviation, a word with a capital inside, a rare name or a short word that opens on the key of a sign, each in two sentences at most, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "c27d1ada7c76eff81bf092ae629b1e148c880b57b53ce12a420ba3b580b59371",
+   "rows": 416,
+   "unique": 336
+  },
+  {
+   "file": "so-again-chat-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "recipe": {
+    "messages": "chat-ru-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 60000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-chat-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "pieces of messages of a few words around a Latin word beside Russian ones, each such word in six pieces at most; typed in an empty field as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "a63f679817a23cad5f76f00567356651f35a710f8734fe49fafde615d449c00e",
+   "rows": 11364,
+   "unique": 10714
+  },
+  {
+   "file": "so-again-chat-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "recipe": {
+    "messages": "chat-ru-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-chat-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "pieces of messages of a few words around a Latin word beside Russian ones, each such word in six pieces at most; typed in an empty field as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "94a09935c0c59dee93eb745844c06ac01242a47614978521950acf2cb201ea91",
+   "rows": 1633,
+   "unique": 1541
+  },
+  {
+   "file": "sentences-again-en-twin-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "recipe": {
+    "messages": "twin-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 200000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-en-twin-train",
+    "modes": [
+     "correct"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "pieces of English sentences around a word whose letters read like a word in the other layout too, with the word after it, each such word in twelve pieces at most; typed in an empty field as meant; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "4582f933d0ecb8c87d3943da83a71788af7a817963f6c85e565540c756af052b",
+   "rows": 1869,
+   "unique": 1709
+  },
+  {
+   "file": "sentences-again-ru-twin-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "recipe": {
+    "messages": "twin-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 200000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-ru-twin-train",
+    "modes": [
+     "correct"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "pieces of Russian sentences around a word whose letters read like a word in the other layout too, with the word after it, each such word in twelve pieces at most; typed in an empty field as meant; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "48f72970e4d1024f00fc6e274113578ce0cfbef5e9590a7252af5c460329197e",
+   "rows": 3834,
+   "unique": 3707
+  },
+  {
+   "file": "sentences-again-en-twin-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "recipe": {
+    "messages": "twin-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 200000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-en-twin-dev",
+    "modes": [
+     "correct"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "pieces of English sentences around a word whose letters read like a word in the other layout too, with the word after it, each such word in twelve pieces at most; typed in an empty field as meant; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "ac43059a2605e3f22d9db6a30951b7412b5b87ae4ac54df2e171e160e8a1416e",
+   "rows": 265,
+   "unique": 250
+  },
+  {
+   "file": "sentences-again-ru-twin-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "recipe": {
+    "messages": "twin-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 200000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-ru-twin-dev",
+    "modes": [
+     "correct"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "typing": "pieces of Russian sentences around a word whose letters read like a word in the other layout too, with the word after it, each such word in twelve pieces at most; typed in an empty field as meant; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "sha256": "6d7bc65ee9c19c2d2f98f448743343220451d277fd5cdbcdeb5b93745630da05",
+   "rows": 485,
+   "unique": 470
+  },
+  {
+   "file": "sentences-second-en-inner-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "pieces of English sentences around a word that ends in two capitals or more after a small letter (`КазССР`, `MySQL`), twelve per word at most, no word both in the training and in the development rows; typed in an empty field, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "inner-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-inner-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "2609ba3eceab408238f7c529b92b517ce21c474472f07351068b0534571a1de5",
+   "rows": 5777,
+   "unique": 3473
+  },
+  {
+   "file": "sentences-second-ru-inner-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "pieces of Russian sentences around a word that ends in two capitals or more after a small letter (`КазССР`, `MySQL`), twelve per word at most, no word both in the training and in the development rows; typed in an empty field, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "inner-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-inner-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "64745d7e6e504e4e400957ccdde4b8dacd4cc61b50889663660030da4eb1b9d1",
+   "rows": 14285,
+   "unique": 8145
+  },
+  {
+   "file": "sentences-second-en-inner-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "pieces of English sentences around a word that ends in two capitals or more after a small letter (`КазССР`, `MySQL`), twelve per word at most, no word both in the training and in the development rows; typed in an empty field, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "inner-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-inner-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "e87d385cf2be153f3254208121dccc2dd89f47d22b1f202d59a97343e3196e99",
+   "rows": 565,
+   "unique": 348
+  },
+  {
+   "file": "sentences-second-ru-inner-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "pieces of Russian sentences around a word that ends in two capitals or more after a small letter (`КазССР`, `MySQL`), twelve per word at most, no word both in the training and in the development rows; typed in an empty field, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "inner-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-inner-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "2d18b2fde9e90a0940a836df188a4e7b9eea7740aebaba3279477a62069ffc0f",
+   "rows": 1602,
+   "unique": 946
+  },
+  {
+   "file": "sentences-again-en-inner-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "pieces of English sentences around a word that ends in two capitals or more after a small letter (`КазССР`, `MySQL`), twelve per word at most, no word both in the training and in the development rows; typed in an empty field, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "recipe": {
+    "messages": "inner-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-en-inner-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "sha256": "595134226ce0492f805540c073bbe4737715589175affcb731557496b9b2d943",
+   "rows": 10,
+   "unique": 7
+  },
+  {
+   "file": "sentences-again-ru-inner-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "pieces of Russian sentences around a word that ends in two capitals or more after a small letter (`КазССР`, `MySQL`), twelve per word at most, no word both in the training and in the development rows; typed in an empty field, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "recipe": {
+    "messages": "inner-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-ru-inner-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "sha256": "a190a3d98c6d028b6e29b9237ff05b318adff2ea56361596b28f811d2a9ce5c1",
+   "rows": 568,
+   "unique": 540
+  },
+  {
+   "file": "sentences-again-en-inner-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "pieces of English sentences around a word that ends in two capitals or more after a small letter (`КазССР`, `MySQL`), twelve per word at most, no word both in the training and in the development rows; typed in an empty field, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "recipe": {
+    "messages": "inner-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-en-inner-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "sha256": "33c1b448d25ad294ee735b4a0575fc80684f009d1a59b6b020f5c90d24528fa5",
+   "rows": 2,
+   "unique": 1
+  },
+  {
+   "file": "sentences-again-ru-inner-dev.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "pieces of Russian sentences around a word that ends in two capitals or more after a small letter (`КазССР`, `MySQL`), twelve per word at most, no word both in the training and in the development rows; typed in an empty field, as meant, in the other layout from the start and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; a word's first answer converts it from a probability of 0.01 up, not 0.99, so that it converts wrongly more often; kept are the questions of the second look about a converted word asked again beside a next word that went back the other way",
+   "recipe": {
+    "messages": "inner-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-again-ru-inner-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "forget_ru",
+     "forget_en"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second-again"
+   },
+   "sha256": "19550811fed01df140d72158267d1fe5cf986efdb07c2e159cd512f31387e6e7",
+   "rows": 67,
+   "unique": 59
+  },
+  {
+   "file": "sentences-second-en-signs-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "pieces of English sentences around a word in small letters with a comma or a full stop after it (`азыю` for `fps.`), ten per short word and two per long one at most, no word both in the training and in the development rows; typed in an empty field as meant, in the other layout from the start and with the layout changed unseen in front of a word; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "signs-en-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 80000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-signs-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "slip_latin"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "84a659762a3a4095ea9ce52d62b44d44ea3d52b41c6f6eeabecff790764a29e0",
+   "rows": 267869,
+   "unique": 145642
+  },
+  {
+   "file": "sentences-second-ru-signs-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "pieces of Russian sentences around a word in small letters whose last letter is on the key of a sign (`rke,` for `клуб`), ten per short word and two per long one at most, no word both in the training and in the development rows; typed in an empty field as meant, in the other layout from the start and with the layout changed unseen in front of a word; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "signs-ru-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 80000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-signs-train",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "slip"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "eb64dfa698825df8e0f68e8d8da595bebdf4150b458aacda62e1e26efd3d3a83",
+   "rows": 156731,
+   "unique": 91145
+  },
+  {
+   "file": "sentences-second-en-signs-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, English news 2023 and Wikipedia 2016 (300K sentences each), split by sentence",
+   "typing": "pieces of English sentences around a word in small letters with a comma or a full stop after it (`азыю` for `fps.`), ten per short word and two per long one at most, no word both in the training and in the development rows; typed in an empty field as meant, in the other layout from the start and with the layout changed unseen in front of a word; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "signs-en-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-en-signs-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "slip_latin"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "c06f992814395412ba727f00388561d5c04c084b574bb66d22ac4346fa2e5325",
+   "rows": 27378,
+   "unique": 15531
+  },
+  {
+   "file": "sentences-second-ru-signs-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "pieces of Russian sentences around a word in small letters whose last letter is on the key of a sign (`rke,` for `клуб`), ten per short word and two per long one at most, no word both in the training and in the development rows; typed in an empty field as meant, in the other layout from the start and with the layout changed unseen in front of a word; a pause after every word, half of the messages sent with Return; kept are the questions of the second look alone",
+   "recipe": {
+    "messages": "signs-ru-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "eng-news",
+     "eng-wiki",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v106-second-ru-signs-dev",
+    "modes": [
+     "correct",
+     "start_wrong",
+     "slip"
+    ],
+    "enter_share": 0.5,
+    "pause_share": 1.0,
+    "questions": "second"
+   },
+   "sha256": "a931656575ff47e7d1ec96926083347001106abd7d2cef775386dc0ab0da892d",
+   "rows": 15991,
+   "unique": 9728
+  }
+ ]
+}
