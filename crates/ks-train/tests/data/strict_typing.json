@@ -700,8 +700,8 @@
     },
     "tests/cycle.rs": {
      "expect_roots": 1,
-     "string_key_index": 231,
-     "value_tokens": 179
+     "string_key_index": 232,
+     "value_tokens": 181
     },
     "tests/eval_boundary.rs": {
      "expect_roots": 1,
@@ -868,8 +868,8 @@
     }
    },
    "literal_compares": 248,
-   "string_key_index": 2806,
-   "value_tokens": 3685
+   "string_key_index": 2807,
+   "value_tokens": 3687
   },
   "ks-ui": {
    "expect_roots": 1,

@@ -12,6 +12,8 @@
 //! `ks-train compare --tree <root> --corpus <folder> --artifact NAME=PATH... [--output <file>] [--jobs N]`
 //! `ks-train verify --tree <root> [--receipt <file> --artifact <file> --prefix <file> --evidence-only] [--report <file>]`
 //! `ks-train promote --tree <root> --candidate <folder> --prefix-candidate <folder> --corpus <folder> --report <file> --released <folder> --devchat <folder> [--field-root <tree>] [--check-only] [--jobs N]`
+//! `ks-train answers --tree <root> --corpus <folder> --messages <file> --output <folder> [--field-root <tree>] [--ledger <folder>] [--jobs N]`
+//! `ks-train reseal --tree <root> --released <folder of answers> --corpus <folder> --messages <file> --prefix-recipe <file> [--field-root <tree>] [--ledger <folder>] [--jobs N]`
 //! `ks-train boundary --tree <root> --freeze|--train|--test|--verify|--promote [--directory <folder>] [--output <folder>]`
 //! `ks-train engine boundary|prefix --tree <root> [--verify|--refresh-runtime|--output <file>] [--jobs N]`
 //! `ks-train messages --out <dir> [--so <zst> --tatoeba <dir>] [--taiga <dir>]`, `terms --messages <dir> --out <file>`, `alnum --messages <dir> --leipzig <dir> [--members <file>...] --out <file>`,
@@ -368,6 +370,9 @@ fn main() {
     }
     if matches!(arguments.first().map(String::as_str), Some("compare" | "verify" | "promote")) {
         std::process::exit(cycle_command(&arguments));
+    }
+    if matches!(arguments.first().map(String::as_str), Some("answers" | "reseal")) {
+        std::process::exit(reseal_command(&arguments));
     }
     if matches!(arguments.first().map(String::as_str), Some("capture" | "mixed" | "devchat")) {
         std::process::exit(typing_command(&arguments));
@@ -786,6 +791,27 @@ fn cycle_command(arguments: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// The answers of the program a pair was released with, and the pair taken over to changed sources that give the same.
+fn reseal_command(arguments: &[String]) -> i32 {
+    use ks_train::reseal::{AnswersRequest, ResealRequest, answers, reseal};
+    let required = |name: &str| option(arguments, name).map_or_else(|| panic!("{name} is required"), PathBuf::from);
+    let (root, corpus, messages) = (required("--tree"), required("--corpus"), required("--messages"));
+    let field_root = option(arguments, "--field-root").map_or_else(|| root.clone(), PathBuf::from);
+    let ledger = option(arguments, "--ledger").map_or_else(|| root.join(".t/reliable-release-2026-09-12/context-action-test-ledger"), PathBuf::from);
+    let jobs: usize = option(arguments, "--jobs").map_or(4, |value| value.parse().expect("--jobs is a number"));
+    let request = AnswersRequest { root: &root, corpus: &corpus, messages: &messages, field_root: &field_root, ledger: &ledger, jobs };
+    let told = if arguments[0] == "answers" {
+        answers(&request, &required("--output")).map(|counts| format!("{counts:?}"))
+    } else {
+        let (released, prefix_recipe) = (required("--released"), required("--prefix-recipe"));
+        reseal(&ResealRequest { answers: request, released: &released, prefix_recipe: &prefix_recipe }).map(|record| format!("{} changed sources, {:?}: the same answers", record.changed.len(), record.typed_alike))
+    };
+    command_status(told.map(|told| {
+        println!("{told}");
+        0
+    }))
 }
 
 /// The short tools of a cycle and a release.

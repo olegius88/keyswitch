@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- The log of a word whose field shows other text than the engine typed (`field_contradiction`) names the word and shows the text on either side of the caret, a word or two beyond it. With the numbers alone a word left with letters of both alphabets after a replacement could not be told from a field that changed.
+- `ks-train reseal` takes the installed pair over to changed sources of the program that type the same as the ones its sealed test was typed by: the development sequences, the development messages of the chat set and the recorded typing set, with and without Hunspell, line for line, and both models fitted again byte for byte. The record stands beside the receipt (`model/context_v3/reseal.json`), and the pair of 0.82.2 is taken over to the sources of this release that way.
+
 ## 0.82.2 — 2026-12-15
 
 - Linux: hiding the indicator in the settings takes the icon off the panel whole. KDE Plasma kept an empty place for each time it was hidden: the icon left the bus, but the connection it was served on stayed open (#82).

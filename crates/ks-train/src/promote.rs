@@ -324,9 +324,11 @@ pub fn promote(request: &PromoteRequest<'_>) -> Result<i32, String> {
     for (source, target) in installed_files(request) {
         std::fs::copy(&source, root.join(target)).map_err(|error| error.to_string())?;
     }
-    // The receipt is an immutable record: the one of the replaced pair goes first.
+    // The receipt is an immutable record: the one of the replaced pair goes first, and with it the record of the sources
+    // that pair was taken over to.
     let receipt_path = root.join(RECEIPT);
     let _ = std::fs::remove_file(&receipt_path);
+    let _ = std::fs::remove_file(root.join(crate::reseal::RECORD));
     let (installed_seal, installed_prefix, installed_prefix_seal) = (root.join(INSTALLED_CONTEXT_SEAL), root.join(INSTALLED_PREFIX), root.join(INSTALLED_PREFIX_SEAL));
     let installed = EvaluationRequest { artifact: &released, seal: &installed_seal, prefix: &installed_prefix, prefix_seal: &installed_prefix_seal, ..evaluation };
     let receipt = export_receipt(&installed, request.report, request.devchat_ledger, &receipt_path)?;

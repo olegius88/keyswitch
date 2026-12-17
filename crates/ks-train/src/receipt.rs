@@ -451,20 +451,24 @@ pub fn require_provenance<'a>(root: &Path, named: impl IntoIterator<Item = &'a S
 pub fn validate_receipt(receipt: &Value, artifact: &Path, root: &Path, prefix_artifact: &Path, models_dir: &Path) -> Result<(), String> {
     validate_evidence(receipt, artifact, root, prefix_artifact, models_dir)?;
     let recipe = read_json(&root.join(RECIPE))?;
-    let hashes = receipt["provenance"].as_object().ok_or("invalid object: provenance")?;
+    // A pair taken over to changed sources that type the same is held to those (`reseal`). The record stands beside the
+    // receipt of the tree: a receipt that pins other sources is held to its own.
+    // A digest that is no text matches no file.
+    let own: BTreeMap<String, String> = receipt["provenance"].as_object().ok_or("invalid object: provenance")?.iter().map(|(name, digest)| (name.clone(), digest.as_str().unwrap_or_default().to_owned())).collect();
+    let hashes = crate::reseal::pinned_sources(root, &own)?.unwrap_or(own);
     require_provenance(root, hashes.keys())?;
-    for (name, expected) in hashes {
+    for (name, expected) in &hashes {
         if name.contains("..") || name.starts_with('/') || name.starts_with('.') {
             return Err("nonpublic provenance path".to_owned());
         }
-        if Some(crate::corpus::pinned_digest(root, name)?.as_str()) != expected.as_str() {
+        if &crate::corpus::pinned_digest(root, name)? != expected {
             return Err(format!("context provenance mismatch: {name}"));
         }
     }
-    if hashes.get(PREFIX_BASELINE) != Some(&receipt["prefix_baseline_sha256"]) && receipt["prefix_baseline_sha256"].as_str() != Some(checksum(&root.join(PREFIX_BASELINE))?.as_str()) {
+    if hashes.get(PREFIX_BASELINE).map(String::as_str) != receipt["prefix_baseline_sha256"].as_str() && receipt["prefix_baseline_sha256"].as_str() != Some(checksum(&root.join(PREFIX_BASELINE))?.as_str()) {
         return Err("prefix baseline mismatch".to_owned());
     }
-    if hashes.get(RECIPE) != Some(&receipt["recipe_sha256"]) || recipe["schema_version"] != json!(1) || recipe["feature_version"] != json!(3) || recipe["profiles"] != json!(PROFILES) {
+    if hashes.get(RECIPE).map(String::as_str) != receipt["recipe_sha256"].as_str() || recipe["schema_version"] != json!(1) || recipe["feature_version"] != json!(3) || recipe["profiles"] != json!(PROFILES) {
         return Err("baseline, recipe or gate policy mismatch".to_owned());
     }
     Ok(())
