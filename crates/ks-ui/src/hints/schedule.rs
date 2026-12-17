@@ -25,8 +25,14 @@ use ks_config::history::utc_timestamp_now;
 use crate::constants::{
     CARET_FALLBACK_AFTER_ATTEMPTS, HINT_CARET_TIMEOUT_SECONDS, HINT_FIRST_START_DELAY_SECONDS, HINT_QUIET_SECONDS,
     HINT_RULE_PROMPT_FOUND_SECONDS, HINT_SETTLE_WAIT_MAX_SECONDS, HINT_TRAY_TIMEOUT_SECONDS, HINT_TYPING_SETTLE_SECONDS,
-    HINT_WHATS_NEW_DELAY_SECONDS, HINTS_PER_DAY_MAX, TIMESTAMP_DATE_CHARACTERS,
+    HINT_WHATS_NEW_DELAY_SECONDS, HINTS_PER_DAY_MAX, SNIPPET_ADDED_TITLE, SNIPPET_GHOST_TITLE, SNIPPET_OTHER_NAMES, TIMESTAMP_DATE_CHARACTERS,
 };
+use crate::windows_ui_model::snippet_preview;
+use ks_engine::{AddedSnippet, SnippetGhost};
+
+/// The cards of abbreviations at the caret: no hints of the catalogue, shown each time their event comes.
+pub const SNIPPET_GHOST_ID: &str = "snippet_ghost";
+pub const SNIPPET_ADDED_ID: &str = "snippet_added";
 use super::catalogue::{
     Condition, CorrectionInfo, Counted, HINT_NEVER_AGAIN_LABEL, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_TITLE, HINT_UNDO_REMEMBERED_LABEL, Hint, Hotkeys,
     MODE_MANUAL, Opens, Place, Platform, SettingsPage, Trigger, Wording,
@@ -81,6 +87,9 @@ pub struct HintView {
     pub never: &'static str,
     /// What a click on the text opens.
     pub opens: Option<Opens>,
+    /// Buttons over the two, each a word to pick (`Click::Choice` of its place): the other names an abbreviation just
+    /// added may have. Empty for a hint.
+    pub choices: Vec<String>,
     index: usize,
     /// The word a notice is about.
     remembered: Option<RememberedWord>,
@@ -91,7 +100,30 @@ impl HintView {
     /// «Больше не показывать» turns it off, with the two buttons of a hint that repeats.
     #[must_use]
     pub fn notice(id: &'static str, place: Place, text: &str) -> HintView {
-        HintView { id, place, title: HINT_TITLE, text: text.to_owned(), ok: HINT_OK_LABEL, never: HINT_NEVER_AGAIN_LABEL, opens: None, index: usize::MAX, remembered: None }
+        HintView { id, place, title: HINT_TITLE, text: text.to_owned(), ok: HINT_OK_LABEL, never: HINT_NEVER_AGAIN_LABEL, opens: None, choices: Vec::new(), index: usize::MAX, remembered: None }
+    }
+
+    /// The text of an abbreviation begun, at the caret while Tab puts it in (`general.snippets_ghost`), in one line: no
+    /// buttons, nothing to click.
+    #[must_use]
+    pub fn snippet_ghost(ghost: &SnippetGhost) -> HintView {
+        HintView {
+            id: SNIPPET_GHOST_ID, place: Place::Caret, title: SNIPPET_GHOST_TITLE, text: snippet_preview(&ghost.text), ok: "", never: "",
+            opens: None, choices: Vec::new(), index: usize::MAX, remembered: None,
+        }
+    }
+
+    /// An abbreviation just made of the selected text (`hotkeys.selection_snippet`): its name and its text, the other names
+    /// it may have to pick, «Отменить» and «Понятно».
+    #[must_use]
+    pub fn snippet_added(added: &AddedSnippet, place: Place) -> HintView {
+        let choices: Vec<String> = added.names.iter().filter(|name| **name != added.trigger).cloned().collect();
+        let named = format!("{} → {}", added.trigger, snippet_preview(&added.text));
+        let text = if choices.is_empty() { named } else { format!("{named}\n{SNIPPET_OTHER_NAMES}") };
+        HintView {
+            id: SNIPPET_ADDED_ID, place, title: SNIPPET_ADDED_TITLE, text, ok: HINT_OK_LABEL, never: HINT_UNDO_REMEMBERED_LABEL, opens: None, choices,
+            index: usize::MAX, remembered: None,
+        }
     }
 }
 
@@ -469,6 +501,7 @@ impl<A: Clone> Scheduler<A> {
             ok: HINT_OK_LABEL,
             never,
             opens: hint.opens.map(|destination| destination.resolve(self.version)),
+            choices: Vec::new(),
             index,
             remembered,
         })

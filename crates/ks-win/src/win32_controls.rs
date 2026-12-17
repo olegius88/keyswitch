@@ -406,6 +406,15 @@ pub fn set_clip_children(window: HWND, clip: bool) {
     }
 }
 
+/// Adds `flags` to the style word of a window of this thread (a label's `SS_NOTIFY`, set once it has a tooltip).
+pub fn add_style(window: HWND, flags: u32) {
+    // SAFETY: reads and writes the style word of a window of this thread.
+    unsafe {
+        let style = GetWindowLongPtrW(window, GWL_STYLE).to::<isize>();
+        SetWindowLongPtrW(window, GWL_STYLE, (style | flags.to::<isize>()).to());
+    }
+}
+
 /// The stock black brush: in a window whose frame covers the client area its pixels, alpha included, are all zero, and
 /// DWM shows the material there.
 #[must_use]

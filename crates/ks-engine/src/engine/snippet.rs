@@ -7,11 +7,76 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{SNIPPET_PLAN_MODE, UNSCORED_CORRECTION_CONFIDENCE};
+use crate::constants::{SNIPPET_GHOST_CLIPBOARD, SNIPPET_PLAN_MODE, TAB_KEY_NAME, UNSCORED_CORRECTION_CONFIDENCE};
 use super::types::is_action_boundary_key;
-use ks_config::constants::{GENERAL_SNIPPETS, SNIPPET_MAX_CHARACTERS, SNIPPET_TRIGGER_MAX_CHARACTERS};
-use ks_config::snippets::{TriggerMatch, render_snippet, starts_a_word, uses_clipboard};
+use ks_config::constants::{
+    DEFAULT_SNIPPETS_GHOST, DEFAULT_SNIPPETS_INSTANT, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, SNIPPET_GHOST_MIN_CHARACTERS,
+    SNIPPET_MAX_CHARACTERS, SNIPPET_TRIGGER_MAX_CHARACTERS,
+};
+use ks_config::snippets::{Snippet, SnippetError, SnippetStore, TriggerMatch, render_snippet, starts_a_word, uses_clipboard};
 use ks_context::context_policy::DecideOptions as PolicyOptions;
+
+/// What puts an abbreviation's text in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ending {
+    /// A space, a sign, Enter or Tab after it: typed again after the text.
+    Boundary,
+    /// Its last character, with `general.snippets_instant`: nothing follows the text.
+    Instant,
+    /// Tab while its text shows at the caret (`general.snippets_ghost`): the Tab goes no further.
+    Tab,
+}
+
+impl Ending {
+    fn as_str(self) -> &'static str {
+        match self {
+            Ending::Boundary => "boundary",
+            Ending::Instant => "instant",
+            Ending::Tab => "tab",
+        }
+    }
+}
+
+/// An abbreviation just made of the selected text (`hotkeys.selection_snippet`), as the windows show it at the caret: its
+/// name, its text, the other names it may have, and the way to give it one of those or to take it back.
+#[derive(Clone)]
+pub struct AddedSnippet {
+    pub trigger: String,
+    pub text: String,
+    /// The names it may have (`snippets::proposed_triggers`), its own among them, the shortest first.
+    pub names: Vec<String>,
+    store: Arc<SnippetStore>,
+}
+
+impl AddedSnippet {
+    #[must_use]
+    pub fn new(snippet: &Snippet, names: Vec<String>, store: Arc<SnippetStore>) -> AddedSnippet {
+        AddedSnippet { trigger: snippet.trigger.clone(), text: snippet.replacement.clone(), names, store }
+    }
+
+    /// The same abbreviation under the name `name`: another of `names` picked at the caret.
+    pub fn renamed(&self, name: &str) -> Result<AddedSnippet, SnippetError> {
+        let snippet = self.store.rename(&self.trigger, name)?;
+        Ok(AddedSnippet::new(&snippet, self.names.clone(), self.store.clone()))
+    }
+
+    /// «Отменить»: the abbreviation goes, if it is still there. True when it was.
+    pub fn remove(&self) -> Result<bool, SnippetError> {
+        self.store.remove(&self.trigger)
+    }
+}
+
+impl std::fmt::Debug for AddedSnippet {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("AddedSnippet").field("trigger", &self.trigger).field("names", &self.names).finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for AddedSnippet {
+    fn eq(&self, other: &Self) -> bool {
+        self.trigger == other.trigger && self.text == other.text && self.names == other.names && Arc::ptr_eq(&self.store, &other.store)
+    }
+}
 
 /// The one character a key typed, if it typed one.
 fn one_character(text: &str) -> Option<char> {
@@ -49,13 +114,71 @@ impl EngineCore {
         self.snippet_keys.clear();
         self.snippet_start = start;
         self.snippet_after = None;
+        self.snippet_word_start = None;
+        self.snippet_set_ghost(None);
     }
 
     /// Backspace erased the last key kept, or a character before them all.
     pub(super) fn snippet_backspace(&mut self) {
         if self.snippet_keys.pop().is_none() {
             self.snippet_reset(false);
+        } else {
+            self.snippet_show_ghost();
         }
+    }
+
+    /// The text at the caret is now `ghost`: the windows are told when it changes.
+    fn snippet_set_ghost(&mut self, ghost: Option<(SnippetGhost, TriggerMatch)>) {
+        if self.snippet_ghost == ghost {
+            return;
+        }
+        self.snippet_ghost = ghost;
+        // On X11 the window has Tab before KeySwitch hears it, unless the backend takes it while a text waits for it.
+        self.backend.want_tab(self.snippet_ghost.is_some());
+        for callback in self.shared.snippet_ghost_callbacks() {
+            callback(self.snippet_ghost.as_ref().map(|(ghost, _)| ghost));
+        }
+    }
+
+    /// The text of the abbreviation whose beginning the keys kept end with, shown at the caret (`general.snippets_ghost`),
+    /// or none.
+    fn snippet_show_ghost(&mut self) {
+        let ghost = self.snippet_ghost_now();
+        self.snippet_set_ghost(ghost);
+    }
+
+    /// A password field never gets here: its keys leave nothing kept (`handle_inner`).
+    fn snippet_ghost_now(&mut self) -> Option<(SnippetGhost, TriggerMatch)> {
+        if !self.snippets_on() || !self.flag(GENERAL_SNIPPETS_GHOST.path(), DEFAULT_SNIPPETS_GHOST) || !self.shared.snippet_ghost_drawn() {
+            return None;
+        }
+        let found = self.snippets.suggest(&Self::snippet_readings(&self.snippet_keys), SNIPPET_GHOST_MIN_CHARACTERS)?;
+        let application = self.backend.active_application();
+        if self.snippet_refusal(None, &application).is_some() || (found.needs_start && !self.snippet_starts_word(found.typed, &application)) {
+            return None;
+        }
+        let text = render_snippet(&found.snippet.replacement, &ks_config::logsetup::local_time(), Some(SNIPPET_GHOST_CLIPBOARD));
+        let ghost = SnippetGhost { trigger: found.snippet.trigger.clone(), typed: found.typed, text };
+        Some((ghost, found.as_match()))
+    }
+
+    /// Whether the last `typed` keys kept stand where a word begins: known from what was typed before them, or from the
+    /// field, read once for each place (`snippet_word_start`).
+    fn snippet_starts_word(&mut self, typed: usize, application: &str) -> bool {
+        // Only opening brackets and quotes stand between the first key kept and the abbreviation (`TriggerStart::needs_start`).
+        if self.snippet_start {
+            return true;
+        }
+        let place = self.snippet_keys.len() - typed;
+        if let Some((known, starts)) = self.snippet_word_start
+            && known == place
+        {
+            return starts;
+        }
+        let keys = shown(self.snippet_keys.get(place..).unwrap_or_default());
+        let starts = matches!(self.snippet_field(&keys, None, application), FieldVerdict::Shows { joined: false, .. });
+        self.snippet_word_start = Some((place, starts));
+        starts
     }
 
     /// Each reading of `keys`: the characters on screen, then those of every layout; a reading in which a key types other
@@ -85,11 +208,18 @@ impl EngineCore {
             self.snippet_reset(false);
             return Ok(false);
         };
+        // The text shown at the caret goes in for a Tab, which goes no further: a Tab that comes here is one kept back
+        // (`handle_inner`). One that cannot go in now leaves the Tab to do what it does.
+        if let Some((_, found)) = self.snippet_ghost.clone().filter(|_| event.key_name == TAB_KEY_NAME && !event.shift())
+            && self.snippet_expand(&found, event, Ending::Tab)?
+        {
+            return Ok(true);
+        }
         let space = character.is_whitespace();
         if space || (!character.is_alphanumeric() && !self.snippet_continues(event)) {
             let readings = Self::snippet_readings(&self.snippet_keys);
             if let Some(found) = self.snippets.find(&readings)
-                && self.snippet_expand(&found, event)?
+                && self.snippet_expand(&found, event, Ending::Boundary)?
             {
                 return Ok(true);
             }
@@ -105,8 +235,52 @@ impl EngineCore {
             self.snippet_keys.remove(0);
             self.snippet_start = false;
             self.snippet_after = None;
+            self.snippet_word_start = None;
         }
+        if self.snippet_instant(event)? {
+            return Ok(true);
+        }
+        self.snippet_show_ghost();
         Ok(false)
+    }
+
+    /// With `general.snippets_instant`, an abbreviation the key just typed ends is replaced at once, with nothing after
+    /// its text; true when it was. It waits for a space, a sign, Enter or Tab, as it does without the setting, while more
+    /// keys may make it a longer abbreviation (`SnippetStore::extends`) or a longer word of a dictionary (`addr` begins
+    /// `address`): replaced at once, it would leave no way to type those.
+    fn snippet_instant(&mut self, event: &Stroke) -> EngineResult<bool> {
+        if !self.flag(GENERAL_SNIPPETS_INSTANT.path(), DEFAULT_SNIPPETS_INSTANT) {
+            return Ok(false);
+        }
+        let readings = Self::snippet_readings(&self.snippet_keys);
+        let Some(found) = self.snippets.find(&readings) else {
+            return Ok(false);
+        };
+        let waits = if self.snippets.extends(&readings, &found) {
+            Some("longer_abbreviation")
+        } else if self.snippet_begins_word(&found.snippet.trigger) {
+            Some("longer_word")
+        } else {
+            None
+        };
+        if let Some(reason) = waits {
+            technical_event!(self.shared, "snippet_waits", "reason": reason, "letters": found.length);
+            return Ok(false);
+        }
+        self.snippet_expand(&found, event, Ending::Instant)
+    }
+
+    /// Whether a word of a dictionary of the program begins with `trigger` and goes on after it. Only an abbreviation of
+    /// letters alone can begin one: the dictionaries hold no digits and no signs.
+    fn snippet_begins_word(&self, trigger: &str) -> bool {
+        if !trigger.chars().all(char::is_alphabetic) {
+            return false;
+        }
+        let folded = pystr::casefold(trigger);
+        self.models.iter().any(|model| {
+            let (start, stop, exact) = model.frequencies.words().prefix_range_and_exact(&folded);
+            stop - start > usize::from(exact)
+        })
     }
 
     /// Whether the sign just typed is a part of an abbreviation, as the full stop of `т.` is of `т.е.`.
@@ -116,8 +290,9 @@ impl EngineCore {
         self.snippets.continues(&Self::snippet_readings(&keys))
     }
 
-    /// Why the abbreviation found is not to be replaced here and now, if it is not.
-    fn snippet_refusal(&self, boundary: &Stroke, application: &str) -> Option<&'static str> {
+    /// Why the abbreviation found is not to be replaced here and now, if it is not; `key` is the one that replaces it, an
+    /// Enter or Tab kept back among them, and none for the text shown at the caret, which waits for no key.
+    fn snippet_refusal(&self, key: Option<&Stroke>, application: &str) -> Option<&'static str> {
         let own = self.shared.focused_window().is_some_and(|focus| focus.own) && !self.shared.test_field_focused();
         if own {
             // KeySwitch's own window: its abbreviations are typed in there to be kept, not expanded.
@@ -126,7 +301,7 @@ impl EngineCore {
             Some("application_excluded")
         } else if self.pending.is_some() || self.field_wait.is_some() || self.selection_pending.is_some() {
             Some("correction_pending")
-        } else if self.deferred_action.as_ref().is_some_and(|action| !Arc::ptr_eq(action, boundary)) {
+        } else if self.deferred_action.as_ref().is_some_and(|action| key.is_none_or(|key| !Arc::ptr_eq(action, key))) {
             Some("action_pending")
         } else if self.mention_shown.is_some() {
             Some("mention_shown")
@@ -135,8 +310,9 @@ impl EngineCore {
         }
     }
 
-    /// The field read once, where an abbreviation was found: never at any other key.
-    fn snippet_field(&self, typed: &str, boundary: &Stroke, application: &str) -> FieldVerdict {
+    /// The field read once, where an abbreviation was found or begins: never at any other key. `boundary` is the key after
+    /// `typed`, which may stand in the field already, or not yet.
+    fn snippet_field(&self, typed: &str, boundary: Option<&Stroke>, application: &str) -> FieldVerdict {
         let Some(field) = self
             .context_policy
             .reader
@@ -154,20 +330,23 @@ impl EngineCore {
             return FieldVerdict::Refused("selection");
         }
         // The boundary and the keys queued after it may stand in the field already, or not yet.
-        let ahead = if boundary.deferred { String::new() } else { boundary.character.clone() } + &self.typed_ahead(&self.strokes);
+        let ahead = boundary.filter(|boundary| !boundary.deferred).map_or_else(String::new, |boundary| boundary.character.clone()) + &self.typed_ahead(&self.strokes);
         let Some((before, _)) = Self::typed_in_field(&field, typed, &ahead) else {
             return FieldVerdict::Refused("other_text");
         };
         FieldVerdict::Shows { field_id: Self::checked_field_id(&field), joined: starts_a_word(before.chars()) == Some(false) }
     }
 
-    /// Replace the abbreviation `found` at `boundary`, if nothing stands in the way; whether a plan was made.
-    fn snippet_expand(&mut self, found: &TriggerMatch, boundary: &Stroke) -> EngineResult<bool> {
+    /// Replace the abbreviation `found` at `key`, if nothing stands in the way; whether a plan was made. `key` is the
+    /// boundary typed after it (`Ending::Boundary`), its own last key (`Ending::Instant`) or the Tab that takes the text
+    /// shown at the caret (`Ending::Tab`).
+    fn snippet_expand(&mut self, found: &TriggerMatch, key: &Stroke, ending: Ending) -> EngineResult<bool> {
+        let boundary = (ending == Ending::Boundary).then_some(key);
         let application = self.backend.active_application();
         let start = self.snippet_keys.len() - found.length;
         let keys: Strokes = self.snippet_keys.get(start..).unwrap_or_default().to_vec();
         let typed = shown(&keys);
-        let refusal = self.snippet_refusal(boundary, &application);
+        let refusal = self.snippet_refusal(Some(key), &application);
         let verdict = if refusal.is_some() { FieldVerdict::Unread } else { self.snippet_field(&typed, boundary, &application) };
         let refusal = refusal.or(match &verdict {
             FieldVerdict::Refused(reason) => Some(*reason),
@@ -210,22 +389,24 @@ impl EngineCore {
         replacement.push_str(&text);
         strokes.extend(lead);
         strokes.extend(keys);
-        let group = i64::from(boundary.group);
+        let group = i64::from(key.group);
         let field_checked = !field_id.is_empty();
         self.pending = Some(Arc::new(CorrectionPlan {
             mode: SNIPPET_PLAN_MODE,
             context_field: field_id,
             paste: clipboard.is_some(),
+            takes_action: ending == Ending::Tab,
             ..CorrectionPlan::new(
-                strokes, (!boundary.deferred).then(|| boundary.clone()), group, group, original, replacement, UNSCORED_CORRECTION_CONFIDENCE,
+                strokes, boundary.filter(|boundary| !boundary.deferred).cloned(), group, group, original, replacement, UNSCORED_CORRECTION_CONFIDENCE,
                 &application,
             )
         }));
-        self.pending_trigger_keycode = i64::from(boundary.keycode);
+        self.pending_trigger_keycode = i64::from(key.keycode);
         self.learning_prompt_after = None;
         technical_event!(
             self.shared, "snippet_matched", "letters": found.length, "reading": found.reading, "characters": characters,
             "lines": text.split('\n').count(), "clipboard": clipboard.is_some(), "field_checked": field_checked, "waiting_word": settled,
+            "ending": ending.as_str(),
         );
         // The word in progress is the abbreviation, or ends with it: it is no word to decide, and nothing typed before it
         // waits for it any more.

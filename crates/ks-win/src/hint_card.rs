@@ -47,6 +47,7 @@ struct Shown {
     text: String,
     ok: &'static str,
     never: &'static str,
+    choices: Vec<String>,
     /// Whether a click on the text leads somewhere.
     text_opens: bool,
     layout: CardLayout,
@@ -83,7 +84,7 @@ fn register() -> bool {
     registered
 }
 
-fn metrics(fonts: &Fonts, dpi: i32, text: &str, ok: &str, never: &str) -> CardMetrics {
+fn metrics(fonts: &Fonts, dpi: i32, text: &str, ok: &str, never: &str, choices: &[String]) -> CardMetrics {
     let width = scaled(HINT_CARD_WIDTH_PIXELS, dpi);
     let pad_x = scaled(LEARNING_PROMPT_CARD_PADDING_X_PIXELS, dpi);
     CardMetrics {
@@ -97,6 +98,7 @@ fn metrics(fonts: &Fonts, dpi: i32, text: &str, ok: &str, never: &str) -> CardMe
         link_height: w32::line_height(fonts.prompt_hint),
         ok_width: w32::text_width(fonts.prompt_hint, ok),
         never_width: w32::text_width(fonts.prompt_hint, never),
+        choice_widths: choices.iter().map(|choice| w32::text_width(fonts.prompt_hint, choice)).collect(),
     }
 }
 
@@ -105,7 +107,7 @@ fn metrics(fonts: &Fonts, dpi: i32, text: &str, ok: &str, never: &str) -> CardMe
 #[must_use]
 pub fn link_areas(dpi: i32, size: (i32, i32), ok: &str, never: &str) -> (Area, Area) {
     let fonts = Fonts::new(dpi);
-    let row = link_row(&metrics(&fonts, dpi, "", ok, never), size.1);
+    let row = link_row(&metrics(&fonts, dpi, "", ok, never, &[]), size.1);
     fonts.destroy();
     row
 }
@@ -129,7 +131,7 @@ fn show(view: &HintView, target: Area, gap: i32, callbacks: &Rc<Callbacks>) -> b
     destroy_window();
     let dpi = monitor_dpi(POINT { x: i32::midpoint(target.left, target.right), y: target.top });
     let fonts = Fonts::new(dpi);
-    let layout = card_layout(&metrics(&fonts, dpi, &view.text, view.ok, view.never));
+    let layout = card_layout(&metrics(&fonts, dpi, &view.text, view.ok, view.never, &view.choices));
     let (x, y) = card_position(target, layout.size, virtual_screen(), scaled(gap, dpi), scaled(LEARNING_PROMPT_SCREEN_MARGIN_PIXELS, dpi));
     let (width, height) = layout.size;
     let window = w32::create_window(
@@ -156,6 +158,7 @@ fn show(view: &HintView, target: Area, gap: i32, callbacks: &Rc<Callbacks>) -> b
             text: view.text.clone(),
             ok: view.ok,
             never: view.never,
+            choices: view.choices.clone(),
             text_opens: view.opens.is_some(),
             layout,
             callbacks: callbacks.clone(),
@@ -202,6 +205,9 @@ fn paint(window: HWND) {
             w32::draw_wrapped_text(hdc, &shown.text, &mut rect(shown.layout.text), fonts.prompt_hint, PROMPT_HINT_COLOR.colorref());
             w32::draw_label_text(hdc, shown.ok, &mut rect(shown.layout.ok), fonts.prompt_hint, PROMPT_WORD_COLOR.colorref());
             w32::draw_label_text(hdc, shown.never, &mut rect(shown.layout.never), fonts.prompt_hint, PROMPT_WORD_COLOR.colorref());
+            for (choice, area) in shown.choices.iter().zip(&shown.layout.choices) {
+                w32::draw_label_text(hdc, choice, &mut rect(*area), fonts.prompt_hint, PROMPT_WORD_COLOR.colorref());
+            }
         }
     });
     // SAFETY: ends the paint begun above.

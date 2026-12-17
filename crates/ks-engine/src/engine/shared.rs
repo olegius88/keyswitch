@@ -1,7 +1,8 @@
 //! What threads other than the worker touch: atomics the keyboard hook reads, the inbox, and the guarded snapshot.
 
 use super::logging::technical_event;
-use super::types::{Stroke, EngineSnapshot, CorrectionPlan, LearningPrompt, Hotkey, is_modifier_key, PROMPT_KEYS, Update};
+use super::snippet::AddedSnippet;
+use super::types::{Stroke, EngineSnapshot, CorrectionPlan, LearningPrompt, Hotkey, SnippetGhost, is_modifier_key, PROMPT_KEYS, Update};
 use super::layout_tap::{both_shifts_toggle, configured_convert_last_key, configured_layout_switch_key};
 use crate::constants::{ENGINE_EVENT_QUEUE_MAX_SIZE, LEARNING_PROMPT_TIMEOUT_SECONDS, POINTER_KEY_NAME, WHEEL_KEY_NAME};
 use ks_backend::constants::CHORD_MODIFIERS_MASK;
@@ -118,6 +119,8 @@ pub(super) type RuleRequestCallback = Arc<dyn Fn(&LearningPrompt) + Send + Sync>
 pub(super) type KeptByChoiceCallback = Arc<dyn Fn() + Send + Sync>;
 pub(super) type AutoSwitchCallback = Arc<dyn Fn(bool) + Send + Sync>;
 pub(super) type RememberedCallback = Arc<dyn Fn(&RememberedWord) + Send + Sync>;
+pub(super) type SnippetGhostCallback = Arc<dyn Fn(Option<&SnippetGhost>) + Send + Sync>;
+pub(super) type SnippetAddedCallback = Arc<dyn Fn(&AddedSnippet) + Send + Sync>;
 
 /// A word the engine remembered as a "keep" rule: a change of layout it made by itself was erased with Backspace and the
 /// word typed again as it was first typed (`EngineCore::settle_erased_layout`). The windows are told of it with the rule,
@@ -177,6 +180,8 @@ struct Guarded {
     kept_by_choice_callbacks: Vec<KeptByChoiceCallback>,
     auto_switch_callbacks: Vec<AutoSwitchCallback>,
     remembered_callbacks: Vec<RememberedCallback>,
+    snippet_ghost_callbacks: Vec<SnippetGhostCallback>,
+    snippet_added_callbacks: Vec<SnippetAddedCallback>,
 }
 
 pub struct Shared {
@@ -206,6 +211,9 @@ pub struct Shared {
     /// The user has an abbreviation on (`set_snippets_active`): the hook keeps Enter and Tab back for it, whatever the
     /// settings say of corrections at them.
     snippets_active: AtomicBool,
+    /// Whether the platform draws the text of an abbreviation begun at the caret without taking the keyboard from the
+    /// field (`set_snippet_ghost_drawn`).
+    snippet_ghost_drawn: AtomicBool,
     /// Swapped whole when the settings change; the hook only tries it, so it never waits.
     own_hotkeys: RwLock<Arc<Vec<Hotkey>>>,
     pub typed_events: AtomicI64,
@@ -249,6 +257,7 @@ impl Shared {
             typed_since_action: AtomicBool::new(true),
             action_keys: AtomicU8::new(0),
             snippets_active: AtomicBool::new(false),
+            snippet_ghost_drawn: AtomicBool::new(true),
             own_hotkeys: RwLock::new(Arc::new(Vec::new())),
             typed_events: AtomicI64::new(0),
             typed_presses: AtomicI64::new(0),
@@ -267,6 +276,8 @@ impl Shared {
                 kept_by_choice_callbacks: Vec::new(),
                 auto_switch_callbacks: Vec::new(),
                 remembered_callbacks: Vec::new(),
+                snippet_ghost_callbacks: Vec::new(),
+                snippet_added_callbacks: Vec::new(),
                 rule_request_callbacks: Vec::new(),
             }),
             log_redactor: Mutex::new(ks_config::log_privacy::LogRedactor::new()),
@@ -322,6 +333,18 @@ impl Shared {
             keys |= ACTION_TAB;
         }
         keys
+    }
+
+    /// Whether the platform can draw the text of an abbreviation begun at the caret, a window that leaves the keyboard
+    /// where it is: not where mapping a window gives it the keyboard (GNOME and KDE on Wayland). Where it cannot, no text
+    /// is offered and Tab is never taken for one (`general.snippets_ghost`).
+    pub fn set_snippet_ghost_drawn(&self, drawn: bool) {
+        self.snippet_ghost_drawn.store(drawn, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn snippet_ghost_drawn(&self) -> bool {
+        self.snippet_ghost_drawn.load(Ordering::Relaxed)
     }
 
     /// Whether the user has an abbreviation on; the hook is told at once (`configured_action_keys`).
@@ -729,6 +752,26 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
 
     pub fn remembered_callbacks(&self) -> Vec<RememberedCallback> {
         locked(&self.guarded).remembered_callbacks.clone()
+    }
+
+    /// Told on the engine's thread whenever the text of an abbreviation shown at the caret changes, and with None when it
+    /// goes (`general.snippets_ghost`): the windows draw it there, as a hint is drawn.
+    pub fn subscribe_snippet_ghost(&self, callback: SnippetGhostCallback) {
+        locked(&self.guarded).snippet_ghost_callbacks.push(callback);
+    }
+
+    pub fn snippet_ghost_callbacks(&self) -> Vec<SnippetGhostCallback> {
+        locked(&self.guarded).snippet_ghost_callbacks.clone()
+    }
+
+    /// Told on the engine's thread of an abbreviation made of the selected text (`hotkeys.selection_snippet`): the windows
+    /// say so at the caret, with the other names it may have and the way to take it back.
+    pub fn subscribe_snippet_added(&self, callback: SnippetAddedCallback) {
+        locked(&self.guarded).snippet_added_callbacks.push(callback);
+    }
+
+    pub fn snippet_added_callbacks(&self) -> Vec<SnippetAddedCallback> {
+        locked(&self.guarded).snippet_added_callbacks.clone()
     }
 
     /// `self.learning_prompt`.

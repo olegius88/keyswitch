@@ -37,6 +37,7 @@ pub use layout_tap::{
     LAYOUT_SWITCH_KEY_TITLE, LAYOUT_TAP_SOURCE, single_key_conflict,
 };
 pub use shared::{Command, QueueItem, RememberedWord, Shared};
+pub use snippet::AddedSnippet;
 pub use types::*;
 
 use crate::constants::{WHOLE_TOKEN_WORD_MIN_LETTERS, DOUBLE_CAPITALS, DOUBLE_CAPITALS_MIN_LETTERS, DOUBLE_CAPITALS_LEXICON_MIN_LETTERS, DOUBLE_CAPITALS_SHORT_WORD_PROSE_MIN_COUNT, UNSCORED_CORRECTION_CONFIDENCE, STRANDED_TERM_MAX_WORDS, MAX_REMEMBERED_APPLICATION_CONTEXTS, DEFAULT_EARLY_SWITCH_MIN_LENGTH, EARLY_SWITCH_FALLBACK_MIN_LENGTH, EARLY_SWITCH_MIN_LENGTH_SETTING_MIN, EARLY_SWITCH_MIN_LENGTH_SETTING_MAX, EARLY_SWITCH_CONFIDENCE, PREFIX_MIN_CHARACTERS, PREFIX_MAX_CHARACTERS, EARLY_PLAN_MODE, LATE_KEYS_OWED_SECONDS, LATE_KEYS_RETURN_SECONDS, LATE_STROKE_GRACE_SECONDS, TYPO_ENGLISH_LOCALE, UNDO_AVAILABLE_WINDOW_SECONDS, UNDO_REACH_MAX_KEYS, UNDO_REACH_SIGNS, TYPO_PLAN_MODE, CONTEXT_PHRASE_PLAN_MODE, ERASE_UNSEEN_SECONDS, DEFAULT_FIELD_CATCH_UP, FIELD_CATCH_UP_CHOICES, FIELD_CATCH_UP_OFF, MILLISECONDS_PER_SECOND, HOOK_SILENCE_MS, INPUT_DELAY_REPORT_INTERVAL_SECONDS, INPUT_DELAY_LATE_MS, INPUT_DELAY_SLOW_CALLBACK_MS, INPUT_DELAY_UNSTAMPED_MS, HOOK_GAP_MS, SELECTION_HOTKEYS, MENTION_FOLLOWERS, ACTION_TIMEOUT_SECONDS, BASIC_MULTILINGUAL_PLANE_MAX_CODEPOINT, MANUAL_RELEASE_TIMEOUT_SECONDS, PAUSE_CORRECTION_AGREEMENT_SECONDS, DOUBLE_CONVERT_PRESS_WINDOW_SECONDS, TRUSTED_SHORT_WORD_MAX_LENGTH, CONTEXT_ACTION_FEATURE_VERSION, KEPT_CONTEXT_WORD_MAX_CHARACTERS, PLANNED_CONTEXT_WORD_MAX_CHARACTERS, KEPT_WORDS_TAKEN_ALONG, CONTEXT_WAIT_SETTLE_MIN_SECONDS, STALE_PRESS_SECONDS, ENGINE_SWITCH_GRACE_SECONDS, NATURAL_SOURCE_BOUNDARY_MIN_CHARACTERS, NATURAL_SOURCE_BOUNDARY_NGRAM_FLOOR, JOINED_PART_MIN_LETTERS, REPLAYED_SIGNS_MIN_STEM_LETTERS, PAUSE_WORD_START_LETTERS, PAUSE_WORD_START_MAX_LETTERS, PAUSE_WORD_START_MIN_WORDS, PAUSE_WORD_START_PROSE_MIN_COUNT, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, PAUSE_TRAILING_MAX_KEYS, KEPT_WORD_PROSE_MIN_COUNT, DEFAULT_PAUSE_DELAY_SECONDS, PAUSE_DELAY_SETTING_MIN_SECONDS, PAUSE_DELAY_SETTING_MAX_SECONDS, DEFAULT_CONFIDENCE_THRESHOLD, CONFIDENCE_SETTING_MIN, CONFIDENCE_SETTING_MAX, DEFAULT_MINIMUM_WORD_LENGTH, MINIMUM_WORD_LENGTH_SETTING_MIN, MINIMUM_WORD_LENGTH_SETTING_MAX, LEGACY_RULE_CONFIRMATIONS_REQUIRED, LOGGED_SCORE_DECIMALS};
@@ -173,6 +174,12 @@ pub struct EngineCore {
     /// The space, Enter or Tab typed right before the first of `snippet_keys`: a word that waits for its next word
     /// (`context_waiting`) and ended at it is decided together with the abbreviation (`snippet_waiting_word`).
     pub snippet_after: Option<Stroke>,
+    /// What the field said of the place in `snippet_keys` where the beginning of an abbreviation of letters stands
+    /// (`snippet_starts_word`): read once there, not at every key.
+    pub snippet_word_start: Option<(usize, bool)>,
+    /// The text of an abbreviation shown at the caret (`general.snippets_ghost`), and the keys of it typed, which Tab
+    /// replaces with it.
+    pub snippet_ghost: Option<(SnippetGhost, ks_config::snippets::TriggerMatch)>,
     pub last_committed_stale: bool,
     pub caret_moved: bool,
     /// Characters tracked to the right of the caret across unmodified `Left`, `Right` and `Delete` moves; `None` once
@@ -406,6 +413,8 @@ impl EngineCore {
             snippet_keys: Vec::new(),
             snippet_start: false,
             snippet_after: None,
+            snippet_word_start: None,
+            snippet_ghost: None,
             last_committed_stale: false,
             caret_moved: false,
             caret_right: Some(0),

@@ -63,6 +63,7 @@ pub fn connect() -> Result<Arc<dyn X11Api>, X11Error> {
         keymap: Mutex::new(None),
         pid_atom: Mutex::new(None),
         grab: Mutex::new(None),
+        key_grab: Mutex::new(None),
     }))
 }
 
@@ -166,6 +167,8 @@ pub struct XcbApi {
     keymap: Mutex<Option<Arc<KeyMap>>>,
     pid_atom: Mutex<Option<u32>>,
     grab: Mutex<Option<Grab>>,
+    /// The connection that grabs Tab while the text of an abbreviation is shown (`grab_key`), opened the first time.
+    key_grab: Mutex<Option<RustConnection>>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -453,6 +456,46 @@ impl X11Api for XcbApi {
     fn keys_down(&self) -> Option<Vec<u8>> {
         let reply = self.control.query_keymap().ok()?.reply().ok()?;
         Some(keys_in(&reply.keys).collect())
+    }
+
+    fn grab_key(&self, keycode: u8) -> bool {
+        let mut guard = locked(&self.key_grab);
+        if guard.is_none() {
+            *guard = RustConnection::connect(Some(&self.display)).ok().map(|(connection, _)| connection);
+        }
+        let Some(connection) = guard.as_ref() else { return false };
+        let root = connection.setup().roots.get(self.screen).map_or(0, |screen| screen.root);
+        // Caps Lock and Num Lock are modifiers of the state too: a grab names each way they may stand.
+        let lock = xproto::ModMask::LOCK;
+        let num_lock = xproto::ModMask::M2;
+        let grabbed = [xproto::ModMask::from(0u16), lock, num_lock, lock | num_lock].into_iter().all(|modifiers| {
+            connection
+                .grab_key(false, root, modifiers, keycode, xproto::GrabMode::ASYNC, xproto::GrabMode::ASYNC)
+                .is_ok_and(|cookie| cookie.check().is_ok())
+        });
+        if !grabbed {
+            let _ = connection.ungrab_key(keycode, root, xproto::ModMask::ANY);
+            let _ = connection.flush();
+        }
+        grabbed
+    }
+
+    fn ungrab_key(&self, keycode: u8) {
+        let guard = locked(&self.key_grab);
+        let Some(connection) = guard.as_ref() else { return };
+        let root = connection.setup().roots.get(self.screen).map_or(0, |screen| screen.root);
+        let _ = connection.ungrab_key(keycode, root, xproto::ModMask::ANY);
+        let _ = connection.ungrab_keyboard(x11rb::CURRENT_TIME);
+        let _ = connection.get_input_focus().map(x11rb::cookie::Cookie::reply);
+        // The presses the grab brought here are of no use: RECORD told of them.
+        while let Ok(Some(_event)) = connection.poll_for_event() {}
+    }
+
+    fn end_key_grab(&self) {
+        let guard = locked(&self.key_grab);
+        let Some(connection) = guard.as_ref() else { return };
+        let _ = connection.ungrab_keyboard(x11rb::CURRENT_TIME);
+        let _ = connection.flush();
     }
 }
 

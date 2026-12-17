@@ -17,5 +17,5 @@ pub use catalogue::{
     Place, Platform, REMEMBERED_HINT_ID, RUNNING_PLATFORM, SettingsPage, TapKeys,
 };
 pub use controller::{Click, EngineInput, HintPresenter, Hints, subscribe};
-pub use schedule::{HintSettings, HintView, Moment, Scheduler, Step};
+pub use schedule::{HintSettings, HintView, Moment, SNIPPET_ADDED_ID, SNIPPET_GHOST_ID, Scheduler, Step};
 pub use store::{HintState, HintStore, How, Startup};

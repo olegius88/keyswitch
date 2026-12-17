@@ -974,7 +974,7 @@ mod scenario {
         let (x, y) = match link {
             Click::Ok => middle(ok),
             Click::Never => middle(never),
-            Click::Text | Click::Closed => (i32::midpoint(place.left, place.right), i32::midpoint(place.top, place.bottom)),
+            Click::Text | Click::Closed | Click::Choice(_) => (i32::midpoint(place.left, place.right), i32::midpoint(place.top, place.bottom)),
         };
         // SAFETY: a plain call with values.
         unsafe { SetCursorPos(x, y) };
@@ -1009,7 +1009,7 @@ mod scenario {
             return Err("a click on the card did not take it away".to_owned());
         }
         let wanted = match link {
-            Click::Ok => "ok",
+            Click::Ok | Click::Choice(_) => "ok",
             Click::Never => "forever",
             Click::Text | Click::Closed => "click",
         };

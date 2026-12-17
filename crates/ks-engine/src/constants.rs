@@ -23,7 +23,7 @@ pub const MINIMUM_WORD_LENGTH_SETTING_MAX: f64 = 12.0;
 pub const MINIMUM_WORD_LENGTH_SETTING_MIN: f64 = 2.0;
 pub const PAUSE_DELAY_SETTING_MAX_SECONDS: f64 = 5.0;
 pub const PAUSE_DELAY_SETTING_MIN_SECONDS: f64 = 0.3;
-pub const SELECTION_HOTKEYS: [&str; 3] = ["selection_layout", "selection_case", "selection_transliterate"];
+pub const SELECTION_HOTKEYS: [&str; 4] = ["selection_layout", "selection_case", "selection_transliterate", "selection_snippet"];
 /// The signs that may stand right after the caret where a quote opens a mention: those that end a phrase or close a
 /// bracket (`@name,`). Anything else glued there is the written text the quote opens (`mention_place`).
 pub const MENTION_FOLLOWERS: &str = ",.!?:;)]}»…";
@@ -120,6 +120,19 @@ pub const EARLY_PLAN_MODE: &str = "early";
 pub const LATE_STROKE_COMMIT_MODE: &str = "late_stroke_commit";
 /// The mode of a plan that replaces an abbreviation with its text (`engine/snippet.rs`): no correction, nothing to undo.
 pub const SNIPPET_PLAN_MODE: &str = "snippet";
+/// The key that puts in the text of an abbreviation shown at the caret (`general.snippets_ghost`), as every backend names
+/// it; Shift+Tab (`ISO_Left_Tab` on X11, Tab with Shift elsewhere) goes on as it is.
+pub const TAB_KEY_NAME: &str = "Tab";
+/// What the text shown at the caret has in place of the clipboard's text (`{clipboard}`): the clipboard is read only when
+/// the text goes in.
+pub const SNIPPET_GHOST_CLIPBOARD: &str = "[буфер обмена]";
+/// Why a Tab kept back went no further (`EngineCore::answer_deferred_action`): it put in the text shown at the caret.
+pub const SNIPPET_TAB_TAKEN: &str = "snippet_tab";
+/// What the notice at the caret says when the selection to add as an abbreviation could not be read.
+pub const SNIPPET_UNREAD: &str = "Выделение не прочитано · сокращение не добавлено";
+/// What the status line says of a selection with no letter or digit to name an abbreviation by, or whose names are all
+/// taken (`snippets::chosen_trigger`).
+pub const SNIPPET_UNNAMED: &str = "Сокращение не добавлено: в начале выделения нет букв для имени, или все имена уже заняты";
 /// How long an Enter or Tab the hook keeps back waits behind the letters a correction types again for those letters to
 /// come back through the hook, counted from the moment the correction has typed them. On Windows and Wayland they are
 /// back by then; on macOS the event tap reports them a moment later. Letters that have not come back by then are not

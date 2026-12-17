@@ -670,6 +670,8 @@ impl App {
                     app.open_rule_editor(draft, window);
                 });
             }));
+            // On Wayland a card mapped over a field may take the keyboard from it: no text of an abbreviation is offered.
+            engine.shared.set_snippet_ghost_drawn(!anchor_desktop.wayland);
             subscribe_hints(&engine.shared, wants_anchor, Arc::new(move || prompt_anchor(&anchor_desktop)), Arc::new(|input| post_app(move |app| app.hints.input(input))));
             let shared = engine.shared.clone();
             post_app(move |app| app.hints.engine_built(shared));

@@ -99,3 +99,13 @@ pub const REMEMBERED_WORD_SHOWN_MAX_CHARACTERS: usize = 24;
 /// The longest text of an abbreviation the list of abbreviations shows in its row, its lines joined; a longer one is cut
 /// short with an ellipsis.
 pub const SNIPPET_PREVIEW_MAX_CHARACTERS: usize = 60;
+/// The cards of abbreviations at the caret (`hints::controller`): the text of one begun, which Tab puts in
+/// (`general.snippets_ghost`), and one just made of the selected text, with the other names it may have
+/// (`hotkeys.selection_snippet`); how long the second stays.
+pub const SNIPPET_GHOST_TITLE: &str = "Tab — подставить";
+pub const SNIPPET_ADDED_TITLE: &str = "Сокращение добавлено";
+pub const SNIPPET_OTHER_NAMES: &str = "Другое имя:";
+pub const SNIPPET_ADDED_NOTICE_SECONDS: f64 = 15.0;
+/// The longest first sentence a settings row shows under its title; a longer one is cut at a word with an ellipsis. The
+/// whole description is the row's tooltip (`windows_ui_model::description_parts`).
+pub const DESCRIPTION_SHOWN_MAX_CHARACTERS: usize = 120;

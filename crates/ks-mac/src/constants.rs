@@ -288,10 +288,13 @@ pub const HINT_CARD_CORNER_POINTS: f64 = 6.0;
 /// clicks of one slot before the next slot starts, as one target serves them all.
 pub const PANEL_SLOT: isize = 0;
 pub const HINT_FIRST_PAGE_SLOT: isize = 1;
-pub const HINT_CLICKS_PER_SLOT: isize = 3;
+pub const HINT_CLICKS_PER_SLOT: isize = HINT_CLICK_FIRST_CHOICE + HINT_CHOICES_MAX;
 pub const HINT_CLICK_OK: isize = 0;
 pub const HINT_CLICK_NEVER: isize = 1;
 pub const HINT_CLICK_TEXT: isize = 2;
+/// The buttons of `HintView::choices` (the other names of an abbreviation just added) follow, at most this many.
+pub const HINT_CLICK_FIRST_CHOICE: isize = 3;
+pub const HINT_CHOICES_MAX: isize = 8;
 /// `NSWindowStyleMaskTitled`.
 pub const WINDOW_STYLE_TITLED: u64 = 1;
 /// `NSWindowCollectionBehaviorCanJoinAllSpaces` and `NSWindowCollectionBehaviorFullScreenAuxiliary`: the panel shows wherever
