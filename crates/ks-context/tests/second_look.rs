@@ -106,6 +106,11 @@ fn the_look_reads_the_rest_of_the_model_again_its_lean_and_the_facts_of_the_word
     // Every feature of the rest of the model stands beside its copy, which holds its value.
     let plain = extract_action_features(&item, &tables).expect("features");
     assert!(plain.iter().all(|(name, value)| features.get(name) == Some(value) && features.get(&format!("{SECOND_FEATURE_PREFIX}{name}")) == Some(value)));
+    assert_eq!(base.second_lean_fitted_onto(&item).expect("an answer"), Some(4.5));
+    // A word the model converts is not looked at again: its frame has no feature of the second look.
+    let sure = model(&[("bias", [0.0, 9.0, 0.0, 0.0])], &tables);
+    assert_eq!(sure.second_lean_fitted_onto(&item).expect("an answer"), None);
+    assert!(look(&sure, &item).is_empty());
     // A sign that is a letter of the other reading, one typed after the word, and one that is a letter of the typed reading.
     let sign = |item: &ContextEvidence, told: &str| assert!(look(&base, item).contains(told), "{told}: {:?}", look(&base, item));
     sign(&asked("bdf/", "ива.", ""), "~sign:none:direction:0");
@@ -137,14 +142,16 @@ fn the_look_moves_an_answer_over_the_threshold_or_back_and_only_in_its_class() {
     // Without its weights every word is answered as before.
     assert!(!model(&[leaning], &tables).looks_twice);
     assert_eq!(answer(&[leaning], &title), (ContextAction::Convert, false));
-    // With them a word of its class goes back or is held for the next word, and one outside it is answered by the rest.
+    // With them a word of its class that the rest converts is converted still: it is not looked at again. One a step under the
+    // threshold goes back or is held for the next word, and one outside the class is answered by the rest.
     let back = ("second|~bias:direction:1", [18.0, 0.0, 0.0, 0.0]);
     assert!(model(&[leaning, back], &tables).looks_twice);
-    assert_eq!(answer(&[leaning, back], &title), (ContextAction::Keep, false));
-    assert_eq!(answer(&[leaning, back], &small), (ContextAction::Convert, false));
-    assert_eq!(answer(&[leaning, ("second|~bias:direction:1", [0.0, 0.0, 18.0, 0.0])], &title), (ContextAction::Wait, false));
-    // And one a step under the threshold goes over it.
+    assert_eq!(answer(&[leaning, back], &title), (ContextAction::Convert, false));
     let short = ("bias", [0.0, 2.0, 0.0, 0.0]);
+    assert_eq!(answer(&[short, back], &title), (ContextAction::Keep, false));
+    assert_eq!(answer(&[short, back], &small), (ContextAction::Suggest, false));
+    assert_eq!(answer(&[short, ("second|~bias:direction:1", [0.0, 0.0, 18.0, 0.0])], &title), (ContextAction::Wait, false));
+    // Or over it.
     assert_eq!(answer(&[short], &title), (ContextAction::Suggest, false));
     assert_eq!(answer(&[short, ("second|bias", [0.0, 7.0, 0.0, 0.0])], &title), (ContextAction::Convert, false));
     // A suggestion that leans to the keys as typed is settled by no detector; one that leans to the other layout may be.

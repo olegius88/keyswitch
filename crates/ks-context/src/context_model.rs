@@ -677,7 +677,7 @@ pub struct ContextModel {
     /// weights since v105: a model fitted before answers it with the rest, as it was fitted to.
     pub answers_replies: bool,
     /// Whether the second look has weights here: a word that opens with a capital letter or has a sign of a sentence at its end
-    /// (`second_question`) is weighed again with them, unless a head answers it alone.
+    /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it (`looks_again`).
     pub looks_twice: bool,
     /// Whether the variable head has weights here: a letter after a word of Cyrillic letters is its class.
     pub answers_variables: bool,
@@ -920,14 +920,14 @@ impl ContextModel {
     /// The answer of the whole model, and to a question of an own class that of its head (`leaning`). The head of clipped words
     /// only takes a leaning to the other layout back: one it confirms stands as the rest of the model gave it. The reply head
     /// only converts: any other answer of its leaves the rest's. A question of no own class is weighed again with the second
-    /// look at it, where it is one of its class (`second_question`).
+    /// look at it, where it is one of its class and the rest does not convert it (`looks_again`).
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let asked = |own_classes, second| extract_action_features_for(item, &self.tables, self.heads(own_classes, second), |features| self.weighed(features));
         let shared = asked(OwnClasses::Shared, None)?;
         let answer = self.finish_prediction(&shared.0, shared.1);
         let leaning = if self.own_classes { self.leaning(item, &shared.0, &answer)? } else { None };
         let Some((class, lean)) = leaning.filter(|&(class, _)| class != REPLY_FEATURE_PREFIX || self.answers_replies) else {
-            if !(self.looks_twice && second_question(&item.original, &item.alternative, &item.field.before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit)) {
+            if !(self.looks_twice && looks_again(item, &answer)) {
                 return Ok(answer);
             }
             let (scores, supported) = asked(OwnClasses::Shared, Some(shared.0[1] - shared.0[0]))?;
@@ -1007,17 +1007,26 @@ impl ContextModel {
         Ok(self.leanings_fitted_onto(item)?.0)
     }
 
-    /// `leaning_fitted_onto`, and how far this model leans whatever the question.
-    fn leanings_fitted_onto(&self, item: &ContextEvidence) -> Result<(Option<f64>, f64), FeatureError> {
+    /// `leaning_fitted_onto`, how far this model leans whatever the question, and whether a second look fitted onto it is
+    /// asked (`looks_again`).
+    fn leanings_fitted_onto(&self, item: &ContextEvidence) -> Result<(Option<f64>, f64, bool), FeatureError> {
         let (scores, supported) = extract_action_features_for(item, &self.tables, self.heads(OwnClasses::Shared, None), |features| self.weighed(features))?;
-        Ok((self.leaning(item, &scores, &self.finish_prediction(&scores, supported))?.map(|(_, lean)| lean), scores[1] - scores[0]))
+        let answer = self.finish_prediction(&scores, supported);
+        let own = self.leaning(item, &scores, &answer)?.map(|(_, lean)| lean);
+        Ok((own, scores[1] - scores[0], own.is_none() && looks_again(item, &answer)))
+    }
+
+    /// How far this model leans in a question that a second look fitted onto it is asked (`looks_again`); None in any other.
+    pub fn second_lean_fitted_onto(&self, item: &ContextEvidence) -> Result<Option<f64>, FeatureError> {
+        let (_, lean, again) = self.leanings_fitted_onto(item)?;
+        Ok(again.then_some(lean))
     }
 
     /// The features of a question as a model whose heads are fitted onto this one reads them, the heads of the own classes
     /// (`OwnClasses`) and the second look among them.
     pub fn features_fitted_onto(&self, item: &ContextEvidence) -> Result<FeatureMap, FeatureError> {
-        let (own, lean) = self.leanings_fitted_onto(item)?;
-        let second = (own.is_none() && second_question(&item.original, &item.alternative, &item.field.before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit)).then_some(lean);
+        let (own, lean, again) = self.leanings_fitted_onto(item)?;
+        let second = again.then_some(lean);
         let own_classes = own.map_or(OwnClasses::Shared, |lean| OwnClasses::Alone(Some(lean)));
         extract_action_features_for(item, &self.tables, self.heads(own_classes, second), FeatureArena::to_index_map)
     }
@@ -1050,6 +1059,16 @@ impl ContextModel {
         }
         ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported, doubted: false }
     }
+}
+
+/// Whether the second look is asked of a question that `answer`, the rest of the model's, is given: one of its class
+/// (`second_question`) that the rest does not convert. Where the rest converts, the second look only ever took conversions
+/// back that were right: on the calibration of the corpus of cycle v104 it left 100 conversions the pair of 0.82 makes, and
+/// none of them false (`Ds,` for `Вы,` alone in a field, `Fllbct` for the name `Аддисе`), while every row of the rehearsals it
+/// restored was a word the rest had left as typed (`Oh.`, `Er,`, `UK.`).
+fn looks_again(item: &ContextEvidence, answer: &ContextPrediction) -> bool {
+    answer.action != ContextAction::Convert
+        && second_question(&item.original, &item.alternative, &item.field.before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit)
 }
 
 /// Whether the feature is of a head whose class may hold a reading with no letter the weights know.

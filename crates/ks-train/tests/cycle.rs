@@ -36,7 +36,7 @@ struct Fitted {
 fn cycle_recipe() -> Value {
     let mut options = recipe();
     options.as_object_mut().expect("an object").remove("second_curriculum");
-    options["frozen_base"]["heads"].as_object_mut().expect("the heads").remove("second");
+    options.pointer_mut("/frozen_base/heads").and_then(|heads| heads.as_object_mut()).expect("the heads").remove("second");
     options
 }
 
@@ -52,7 +52,7 @@ static FITTED: LazyLock<Fitted> = LazyLock::new(|| {
     let (model, seal) = (output.join("context-action.json"), output.join("candidate-seal.json"));
     let prefix_folder = folder.join("prefix");
     let prefix_recipe = tree.join("model/prefix_v2/recipe.json");
-    let mut small: Value = read(&tree.join("model/prefix_v2/recipe.json"));
+    let mut small = read(&tree.join("model/prefix_v2/recipe.json"));
     small["maximum_families"] = json!({"train": 60, "development": 16, "calibration": 16});
     small["epochs"] = json!(3);
     small["minimum_feature_mass"] = json!(1.0);

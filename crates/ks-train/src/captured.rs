@@ -363,7 +363,7 @@ pub struct SecondOptions {
 }
 
 /// The frames of the second look (`second_question`): the questions of its class that no head answers alone beside the model
-/// it is fitted onto. Of those that model answers rightly and by far (`SETTLED_CONVERT_LEAN`, `SETTLED_KEEP_LEAN`,
+/// it is fitted onto and that model does not convert (`ContextModel::second_lean_fitted_onto`). Of those that model answers rightly and by far (`SETTLED_CONVERT_LEAN`, `SETTLED_KEEP_LEAN`,
 /// `SETTLED_PROBABILITY`), a share is drawn by digest (`settled_share`, `settled_convert_share`) and weighs for those left
 /// out: they teach that the answer stands. With the weight of the share alone the head had mostly the hard words to learn
 /// from and grew wary of the plain ones: of the words of ordinary text typed in the other layout it left 1264 in 12 403
@@ -380,9 +380,8 @@ pub fn second_curriculum(tools: &Tools, split: &str, options: &SecondOptions, ca
     };
     let asked = |item: &ContextEvidence| {
         // A question no engine asks any more has no features.
-        framed(item).is_some_and(|item| {
-            features::second_question(&item.original, &item.alternative, &item.field.before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit) && model.leaning_fitted_onto(&item).is_ok_and(|lean| lean.is_none())
-        })
+        // Nor one the model under the second look converts, which it is not asked (`ContextModel::second_lean_fitted_onto`).
+        framed(item).is_some_and(|item| model.second_lean_fitted_onto(&item).is_ok_and(|lean| lean.is_some()))
     };
     let mut captured = options.captured.clone();
     if let (DEVELOPMENT, Some(weight)) = (split, options.development_convert_weight) {

@@ -644,7 +644,7 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
                         let detector = inputs.detector(profile);
                         let onto = tools.fitted_onto.as_ref().ok_or("the second look is fitted onto a frozen model")?;
                         entries.retain(|frame| match frame {
-                            Frame::Row(row) if row.category == SECOND_CATEGORY => onto.leaning_fitted_onto(&frame_evidence(tools, row, split, detector, Some(&inputs.ortho))).is_ok_and(|lean| lean.is_none()),
+                            Frame::Row(row) if row.category == SECOND_CATEGORY => onto.second_lean_fitted_onto(&frame_evidence(tools, row, split, detector, Some(&inputs.ortho))).is_ok_and(|lean| lean.is_some()),
                             Frame::Row(_) | Frame::Span(_) => true,
                         });
                     }
