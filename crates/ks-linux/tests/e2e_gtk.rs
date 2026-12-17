@@ -31,8 +31,11 @@ use ks_linux::sound::{Playing, SoundOutput};
 use ks_linux::tray::TrayAction;
 use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
 use ks_ui::hints::{Click, CorrectionInfo, EngineInput, HINT_OK_LABEL, HintPresenter, HintView, Hints, Moment, Opens, Place, RUNNING_PLATFORM, SettingsPage};
-use ks_ui::windows_ui_model::{BOTH_SHIFTS_TOGGLE_TITLE, DOUBLE_TAP_CONVERTS_TITLE, HINTS_SETTING_TITLE};
-use ks_config::constants::{DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_LAYOUT_SWITCH_KEY, HINTS_SETTING};
+use ks_ui::windows_ui_model::{BOTH_SHIFTS_TOGGLE_TITLE, DOUBLE_TAP_CONVERTS_TITLE, HINTS_SETTING_TITLE, hotkey_title};
+use ks_config::constants::{
+    DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_LAYOUT_SWITCH_KEY, HINTS_SETTING, HOTKEYS_CONVERT_LAST,
+    HOTKEYS_SELECTION_LAYOUT, HOTKEYS_UNDO,
+};
 use ks_config::config::SettingsStore;
 use ks_updates::{UpdatePhase, UpdateSnapshot};
 use serde_json::json;
@@ -834,6 +837,51 @@ fn hint_cards() -> Result<(), String> {
     Ok(())
 }
 
+/// The combination of the last word's conversion given to the selection's layout as well is stored: the two may share one.
+/// Given to another command, it is not: the row says which command has it, and the field goes back to what was stored.
+fn shared_hotkeys() -> Result<(), String> {
+    let root = gtk_app::with_app_window().ok_or("the window did not open")?;
+    let mut application = None;
+    gtk_app::with_app(|app| application = Some(app.services.settings.clone()));
+    let settings = application.ok_or("no application")?;
+    gtk_app::with_window_result(|window| window.show_page("hotkeys"));
+    pump(100);
+    let mut found = Vec::new();
+    every_widget(&root, &mut found);
+    let row = |path: &str| found.iter().filter_map(|widget| widget.downcast_ref::<adw::ActionRow>()).find(|row| row.title() == hotkey_title(path)).cloned();
+    let entry_of = |row: &adw::ActionRow| {
+        let mut inside = Vec::new();
+        every_widget(row.upcast_ref(), &mut inside);
+        inside.into_iter().find_map(|widget| widget.downcast::<gtk::Entry>().ok())
+    };
+    let selection = row(HOTKEYS_SELECTION_LAYOUT.path()).ok_or("no row of the selection's layout")?;
+    let undo = row(HOTKEYS_UNDO.path()).ok_or("no row of the undo")?;
+    let (selection_entry, undo_entry) = (entry_of(&selection).ok_or("no field of the selection's layout")?, entry_of(&undo).ok_or("no field of the undo")?);
+    let stored = |key| settings.read(key).unwrap_or_default();
+    let (convert, was_selection, was_undo) = (stored(HOTKEYS_CONVERT_LAST), stored(HOTKEYS_SELECTION_LAYOUT), stored(HOTKEYS_UNDO));
+    selection_entry.set_text(&convert);
+    selection_entry.emit_activate();
+    pump(50);
+    if stored(HOTKEYS_SELECTION_LAYOUT) != convert || selection.has_css_class(HOTKEY_PROBLEM_CSS_CLASS) {
+        return Err(format!("the selection's layout did not take {convert:?}: stored {:?}, said {:?}", stored(HOTKEYS_SELECTION_LAYOUT), selection.subtitle()));
+    }
+    undo_entry.set_text(&convert);
+    undo_entry.emit_activate();
+    pump(50);
+    let said = undo.subtitle().map_or_default(|text| text.to_string());
+    let refused = format!("«{convert}» уже назначено команде «{}»", hotkey_title(HOTKEYS_CONVERT_LAST.path()));
+    if stored(HOTKEYS_UNDO) != was_undo || undo_entry.text() != was_undo || !said.starts_with(&refused) || !undo.has_css_class(HOTKEY_PROBLEM_CSS_CLASS) {
+        return Err(format!("the undo took the conversion's combination: stored {:?}, shown {:?}, said {said:?}", stored(HOTKEYS_UNDO), undo_entry.text()));
+    }
+    selection_entry.set_text(&was_selection);
+    selection_entry.emit_activate();
+    pump(50);
+    if stored(HOTKEYS_SELECTION_LAYOUT) != was_selection {
+        return Err(format!("the selection's layout did not get {was_selection:?} back"));
+    }
+    Ok(())
+}
+
 /// The lists of a key tapped alone on the page of the hotkeys: a key the other list has is not stored, the row says why
 /// under its title and goes back to the key stored; a free key is stored, and the row says its own words again. Either
 /// Shift takes both Shifts from the conversion key. The switches of the double tap and of both Shifts store their settings,
@@ -1400,6 +1448,11 @@ fn main() {
         }
         note("single_keys();");
         if let Err(error) = single_keys() {
+            println!("E2E_FAILED: {error}");
+            failure.set(true);
+        }
+        note("shared_hotkeys();");
+        if let Err(error) = shared_hotkeys() {
             println!("E2E_FAILED: {error}");
             failure.set(true);
         }

@@ -1079,8 +1079,8 @@ struct Source {
 }
 
 impl SelectionSource for Source {
-    fn read_selection(&mut self, _application: &str, _window: i64) -> Result<SelectedText, SelectionError> {
-        Ok(SelectedText { text: "ghbdtn".to_owned(), source: "atspi".to_owned() })
+    fn read_selection(&mut self, _application: &str, _window: i64) -> Result<ReportedSelection, SelectionError> {
+        Ok(ReportedSelection { selected: SelectedText { text: "ghbdtn".to_owned(), source: "atspi".to_owned() }, whole_field: true })
     }
     fn write_selection(&mut self, _selected: &SelectedText, _replacement: &str) -> Result<Option<bool>, SelectionError> {
         self.writes.fetch_add(1, Ordering::SeqCst);
@@ -1110,6 +1110,8 @@ fn a_selection_written_by_the_field_leaves_the_group_where_asked_and_types_nothi
     let fake = Fake::new();
     let backend = selection_backend(&fake, Some(true));
     let selected = backend.read_selection("app", 5).expect("selected");
+    let reported = backend.read_reported_selection("app", 5).expect("reported");
+    assert_eq!((&reported.selected, reported.whole_field), (&selected, true), "the field's own answer, as it is");
     assert_eq!(backend.replace_selection(&selected, "привет", Some(1)), Ok(true));
     assert_eq!(typing(&fake), vec![Call::Lock(1)]);
 }

@@ -80,6 +80,15 @@ pub struct SelectedText {
     pub source: String,
 }
 
+/// A selection as the program reports it (`InputBackend::read_reported_selection`), and whether it covers all the text of
+/// its field: a field that selects its text when it gets the focus (an address bar clicked once, a field Tab reaches)
+/// selects it whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReportedSelection {
+    pub selected: SelectedText,
+    pub whole_field: bool,
+}
+
 /// Why a selection hotkey changed nothing: a refusal the log calls `refused`, or a failure of the backend the log calls
 /// `failed` and whose message goes to the status line. The Python raises one or the other through the same call.
 #[derive(Clone, Debug, PartialEq, Eq)]

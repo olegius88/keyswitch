@@ -554,6 +554,8 @@ struct ReaderScript {
     windows: Vec<i64>,
     attempts: usize,
     unavailable: bool,
+    /// The selection read covers the field.
+    whole_field: bool,
 }
 
 impl Default for ReaderScript {
@@ -567,6 +569,7 @@ impl Default for ReaderScript {
             windows: Vec::new(),
             attempts: 0,
             unavailable: false,
+            whole_field: false,
         }
     }
 }
@@ -582,7 +585,7 @@ fn script(setup: impl FnOnce(&mut ReaderScript)) -> SharedScript {
 struct FakeReader(SharedScript);
 
 impl SelectionReader for FakeReader {
-    fn read_selection(&self, window: i64) -> Result<Option<SelectedText>, SelectionError> {
+    fn read_selection(&self, window: i64) -> Result<Option<ReportedSelection>, SelectionError> {
         let (on_read, answer) = {
             let mut script = self.0.lock().unwrap();
             script.windows.push(window);
@@ -596,7 +599,8 @@ impl SelectionReader for FakeReader {
             } else {
                 script.answer.clone()
             };
-            (script.on_read.clone(), answer)
+            let whole_field = script.whole_field;
+            (script.on_read.clone(), answer.map(|answer| answer.map(|selected| ReportedSelection { selected, whole_field })))
         };
         if let Some(on_read) = on_read {
             on_read();
@@ -2691,6 +2695,42 @@ fn a_reader_that_cannot_be_built_is_tried_again_next_time() {
 fn a_windows_without_the_clipboard_calls_cannot_read_it() {
     let api = FakeWindowsAPI::plain();
     assert_eq!(refusal(&reading_backend(&api, &script(|_| {}))), RefusalReason::Unsupported);
+}
+
+fn reported_refusal(subject: &WindowsBackend) -> RefusalReason {
+    match subject.read_reported_selection("Notepad", SELECTION_FIXTURE_WINDOW) {
+        Err(SelectionError::Refused(refused)) => refused.reason,
+        other => panic!("not a refusal: {other:?}"),
+    }
+}
+
+#[test]
+fn a_reported_selection_is_what_ui_automation_says_and_nothing_is_copied() {
+    for api in [FakeWindowsAPI::with_clipboard(), FakeWindowsAPI::plain()] {
+        let reader = script(|script| {
+            script.answer = Ok(Some(selected_by(SOURCE_UIA, "ghbdtn")));
+            script.whole_field = true;
+        });
+        let subject = reading_backend(&api, &reader);
+        let reported = subject.read_reported_selection("Notepad", SELECTION_FIXTURE_WINDOW).unwrap();
+        assert_eq!((reported.selected, reported.whole_field), (selected_by(SOURCE_UIA, "ghbdtn"), true));
+        subject.read_reported_selection("Notepad", 0).unwrap();
+        assert_eq!(reader.lock().unwrap().windows, [SELECTION_FIXTURE_WINDOW, WINDOWS_FAKE_HWND]);
+        assert!(api.sent().is_empty());
+    }
+    // Where UI Automation cannot say, the selection is unknown: no copy, no wait for a Chromium window.
+    let api = FakeWindowsAPI::with_clipboard();
+    api.state().window_classes.insert(WINDOWS_FAKE_HWND, CHROMIUM_WINDOW_CLASS.to_owned());
+    for reader in [script(|_| {}), script(|script| script.answer = Err(provider_gone())), script(|script| script.unavailable = true)] {
+        assert_eq!(reported_refusal(&backend_with(&api, FakeClock::stepping(0.0), reader)), RefusalReason::Unsupported);
+    }
+    let reader = script(|script| script.answer = Err(refusing(RefusalReason::ReadOnly)));
+    assert_eq!(reported_refusal(&reading_backend(&api, &reader)), RefusalReason::ReadOnly);
+    api.state().window_classes.insert(WINDOWS_FAKE_HWND, "ConsoleWindowClass".to_owned());
+    let reader = script(|script| script.answer = Ok(Some(selected_by(SOURCE_UIA, "ghbdtn"))));
+    assert_eq!(reported_refusal(&reading_backend(&api, &reader)), RefusalReason::Terminal);
+    assert!(reader.lock().unwrap().windows.is_empty(), "a console is not asked");
+    assert!(api.sent().is_empty());
 }
 
 #[test]

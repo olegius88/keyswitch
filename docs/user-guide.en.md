@@ -50,12 +50,32 @@ short overview are in the [README](../README.en.md).
   the setting «Исправлять ДВе заглавные» turns it off;
 - manual conversion with `Pause` of the unfinished word, of symbols typed
   after a word boundary (for example `"` meant as `@`), or of the last word;
-  once anything else was typed after it, `Pause` only switches the layout. When
+  once anything else was typed after it, `Pause` only switches the layout, or
+  converts the text you selected (see below). When
   KeySwitch itself converted the word at a pause in typing less than 1.5 seconds
   before the press and nothing was typed since, the first `Pause` changes
   nothing: it asked for that very conversion. A second press converts the word
   back. A Mac keyboard has no `Pause`, so on macOS the manual conversion and the
-  double press that offers a rule default to `Control+Option+K`;
+  double press that offers a rule default to `Control+Option+K`. The command
+  that retypes the selection in the other layout (`Shift+Pause`) may be given
+  the same combination (for example `Pause` for both): it then converts the last
+  word, and with no word to convert, the selected text, as a double tap of
+  `Shift` does; with nothing selected, or a selection that cannot be read, it
+  switches the layout, as `Pause` with no word does. No other two commands may
+  share a combination: the settings window refuses it and names the command
+  that has it. `Pause` with no word (`Control+Option+K` on macOS) converts the
+  selected text too, as `Shift+Pause` does, when you have just selected it with
+  the mouse or the keys (`Shift` with the arrows, `Home`, `End`, `Ctrl+A`, `Cmd+A` on macOS) and
+  the program itself reports the selection: through UI Automation on Windows,
+  the accessibility interface on macOS and AT-SPI on Linux. Nothing is copied
+  for it, so `Pause` with nothing selected switches the layout as quickly as
+  before. Where the program does not report its selection (Chrome, Firefox and
+  Electron programs on macOS, some Windows programs), in terminals and in text
+  that cannot be edited, `Pause` only switches the layout, and `Shift+Pause`
+  converts the selection there. Text a field selected by itself when it was
+  clicked once (as a browser's address bar does) is not converted: a double
+  click or `Ctrl+A` selects it on purpose. The key of the setting
+  «Преобразовать последнее слово одной клавишей» does the same;
 - layout switching with a lone tap of a modifier, as in Punto Switcher and
   Caramba: either `Shift`, the left or right `Shift` or `Ctrl`, pressed and
   released with no other key, switches the layout, a double tap of that key
@@ -173,7 +193,7 @@ settings), on Linux the desktop's shortcut (`Super+Space` in GNOME; in XFCE and
 KDE whatever the keyboard layout settings say), on macOS `Control+Space` or the
 `Fn`/🌐 key. KeySwitch adds three ways to them:
 
-- `Pause` with nothing to convert only switches the layout (`Control+Option+K` on
+- `Pause` with nothing to convert and nothing selected switches the layout (`Control+Option+K` on
   macOS), and so does the key of the setting «Преобразовать последнее слово
   одной клавишей» (below);
 - the «Переключить на …» (switch to …) item of the tray menu;
@@ -228,8 +248,8 @@ The setting «Преобразовать последнее слово одно�
 word with a single key) on the same page offers the same keys but «Любой Shift»,
 and a tap counts
 there as it does here, but such a tap does what `Pause` does (`Control+Option+K`
-on macOS): it converts the last word, or switches the layout when there is
-nothing to convert, and a second tap right after the first offers a switching
+on macOS): it converts the last word, or with no word the text you selected, or
+switches the layout when there is neither, and a second tap right after the first offers a switching
 rule for the word. It works while autocorrection is paused and in excluded
 applications, as `Pause` does. It is off by default. One key cannot both switch
 the layout and convert: the settings window does not let one setting take a key

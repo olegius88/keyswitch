@@ -32,8 +32,8 @@ of the release in [RELEASE_NOTES.md](RELEASE_NOTES.md).
   corrects it without waiting for the end: `ghbd` → `прив`.
 - **Trained models decide.** Small models run on your computer, look at the word, the phrase around it and the
   application, and leave the word alone when in doubt. Links, paths, code and abbreviations stay as typed.
-- **Manual conversion.** `Pause` converts the last word or takes back a correction. Selected text can be retyped in the
-  other layout, have its case changed or be transliterated.
+- **Manual conversion.** `Pause` converts the last word or takes back a correction, and with no word, the selected
+  text. Selected text can be retyped in the other layout, have its case changed or be transliterated.
 - **One-key switching.** `Shift` pressed and released alone switches the layout, a double tap converts the last word
   or the selection, and both `Shift` keys together turn automatic switching off and on.
 - **TWo capitals:** `ПРивет` becomes `Привет`.
@@ -54,7 +54,7 @@ Every feature and setting is described in detail in the [user guide](docs/user-g
 
 | Action | Windows and Linux | macOS |
 | --- | --- | --- |
-| Convert the last word or take back a correction | `Pause` | `Control+Option+K` |
+| Convert the last word or take back a correction, with no word the selected text | `Pause` | `Control+Option+K` |
 | Offer a rule for the last word | `Pause` twice | `Control+Option+K` twice |
 | Retype the selection in the other layout | `Shift+Pause` | `Control+Option+L` |
 | Change the case of the selection | `Alt+Pause` | `Control+Option+U` |
@@ -66,7 +66,9 @@ Every feature and setting is described in detail in the [user guide](docs/user-g
 | Turn automatic switching off or on | both `Shift` keys together | both `Shift` keys together |
 
 The last three rows apply to a new installation; an installation updated from an earlier version keeps these settings
-as they were. Every key can be changed on the «Горячие клавиши» (hotkeys) page of the settings window. More in
+as they were. Every key can be changed on the «Горячие клавиши» (hotkeys) page of the settings window. Converting the
+last word and retyping the selection may share one combination: it then converts the word, and with no word, the
+selected text. More in
 [Which keys switch the layout](docs/user-guide.en.md#which-keys-switch-the-layout).
 
 ## Privacy

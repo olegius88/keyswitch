@@ -26,7 +26,9 @@ mod scenario {
 
     use ks_backend::InputBackend;
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS, HOTKEYS_TOGGLE, SNIPPETS_FILE_NAME};
+    use ks_config::constants::{
+        DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, ENABLED, GENERAL_HINTS, HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE, SNIPPETS_FILE_NAME,
+    };
     use ks_config::snippets::SnippetStore;
     use ks_mac::constants::{CF_STRING_ENCODING_UTF8, HINT_PANEL_GAP_POINTS};
     use ks_mac::hint_place::{CaretAnchor, Frame, caret_anchor};
@@ -838,7 +840,9 @@ mod scenario {
     }
 
     fn selection(driver: &Driver) -> Result<(), String> {
-        const CASES: [(&str, Option<&str>, char, &str, Option<i32>); 7] = [
+        // Control+Option+K converts the last word, and with none, the selection the editor reports, as Control+Option+L does.
+        const CASES: [(&str, Option<&str>, char, &str, Option<i32>); 8] = [
+            ("conversion hotkey", Some("ghbdtn vbh"), 'k', "привет мир", Some(1)),
             ("layout", Some("ghbdtn vbh"), 'l', "привет мир", Some(1)),
             ("layout mixed", Some("привет vbh"), 'l', "привет мир", None),
             ("layout back", Some("руддщ цщкдв"), 'l', "hello world", Some(0)),
@@ -1043,6 +1047,49 @@ mod scenario {
         Ok(())
     }
 
+    /// One combination for the last word and the selection's layout, Control+Option+K for both, in a program started for it:
+    /// a word just typed is converted; text selected with no word typed is converted once the keys are up, the pasteboard
+    /// kept as the user left it.
+    fn shared_hotkey(driver: &Driver, binary: &Path, folder: &Path) -> Result<(), String> {
+        let data = folder.join("data");
+        seed_hints(&data, &format!(r#"{{"last_run_version": "{VERSION}"}}"#))?;
+        let settings = SettingsStore::new(Some(folder.join("config/config.json")));
+        for key in [DETECTION_EARLY_SWITCH, GENERAL_HINTS] {
+            settings.write(key, false, true).map_err(|error| format!("{error:?}"))?;
+        }
+        for hotkey in [HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT] {
+            settings.write(hotkey, "Ctrl+Alt+K".to_owned(), true).map_err(|error| format!("{error:?}"))?;
+        }
+        let mut child = start_program(binary, folder, true)?;
+        driver.program.set(program_id(&child));
+        *driver.data.borrow_mut() = data;
+        std::thread::sleep(PROGRAM_STARTS);
+        let outcome = (|| -> Result<(), String> {
+            driver.put_text("")?;
+            driver.select(0)?;
+            driver.type_keys("the hello", false)?;
+            let typed = driver.value();
+            driver.chord('k', &[CONTROL, OPTION])?;
+            let converted = driver.wait_change(&typed);
+            driver.check("one combination for both: the word", (converted.as_str(), driver.group()) == ("the руддщ", 1), &format!("{typed:?} became {converted:?}"));
+            // Past the double press, which would take the word back.
+            std::thread::sleep(SETTLED);
+            driver.select(0)?;
+            driver.put_text("ghbdtn vbh")?;
+            driver.chord('a', &[COMMAND])?;
+            set_pasteboard(SENTINEL)?;
+            let before = driver.value();
+            driver.chord('k', &[CONTROL, OPTION])?;
+            let after = driver.wait_change(&before);
+            let (kept, group) = (pasteboard() == SENTINEL, driver.group());
+            driver.check("one combination for both: the selection", (after.as_str(), kept, group) == ("привет мир", true, 1), &format!("{before:?} became {after:?}, pasteboard kept: {kept}, group {group}"));
+            Ok(())
+        })();
+        let _ = child.kill();
+        let _ = child.wait();
+        outcome
+    }
+
     /// The Shift keys of a new installation (`detection.double_tap_converts`, `detection.both_shifts_toggle`): two quick
     /// taps of the layout switch key convert the word just typed, as Control+Option+K does, and both Shifts pause the
     /// automatic switching and let it go on.
@@ -1130,6 +1177,7 @@ mod scenario {
             driver.release_modifiers()?;
             let _ = child.kill();
             let _ = child.wait();
+            shared_hotkey(&driver, binary, &root.join("shared"))?;
             hint_at_the_item(&driver, binary, &root.join("tray"))?;
             hints_in_the_settings_window(&driver, binary, &root.join("settings"))
         })();

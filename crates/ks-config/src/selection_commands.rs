@@ -103,11 +103,17 @@ pub fn command_of_hotkey(name: &str) -> Option<SelectionCommand> {
 /// Enter or Tab to the program, which sends a chat message or leaves the field.
 const LINE_BREAKS: [char; 8] = ['\r', '\n', '\t', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'];
 
-/// A selection hotkey pressed and waiting for its keys to come up; given up at `deadline`.
+/// A selection hotkey pressed and waiting for its keys to come up; given up at `deadline`. `or_switch` holds the key of a
+/// conversion hotkey whose press found no word to convert and runs the command for the selection instead: where nothing
+/// is selected, or the selection cannot be read, that press switches the layout, as the conversion hotkey does with nothing
+/// to convert. `reported` reads the selection only as the program reports it, never by copying it
+/// (`InputBackend::read_reported_selection`): a press of Pause that found such a selection there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PendingSelection {
     pub command: SelectionCommand,
     pub deadline: f64,
+    pub or_switch: Option<i64>,
+    pub reported: bool,
 }
 
 /// What a command makes of the selection, and the layout the keyboard is left in (None: where it was).

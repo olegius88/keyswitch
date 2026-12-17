@@ -445,7 +445,7 @@ fn an_abbreviation_is_not_replaced_while_the_engine_waits_for_something_else() {
     let states: [(&str, fn(&mut EngineCore)); 5] = [
         ("a correction waits for its key to come up", |core| core.pending = Some(no_plan())),
         ("a correction waits for its field", |core| core.field_wait = Some(FieldWait { plan: no_plan(), learning_prompt: None, deadline: f64::MAX, presses: 0, rolled: 0 })),
-        ("a selection command waits for its key", |core| core.selection_pending = Some(PendingSelection { command: SelectionCommand::Layout, deadline: f64::MAX })),
+        ("a selection command waits for its key", |core| core.selection_pending = Some(PendingSelection { command: SelectionCommand::Layout, deadline: f64::MAX, or_switch: None, reported: false })),
         ("an Enter waits for its correction", |core| {
             core.deferred_action = Some(Arc::new(KeyEvent { pressed: true, keycode: 36, key_name: "Return".to_owned(), deferred: true, window: 1, ..KeyEvent::default() }));
         }),

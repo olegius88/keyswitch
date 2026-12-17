@@ -437,6 +437,34 @@ pub enum ConvertOutcome {
     Switch,
 }
 
+/// What a press of the conversion hotkey does when there is no word to convert (`EngineCore::schedule_conversion`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WithoutWord {
+    /// The layout switches at once: the second press of a double press, and Pause as the traces of the Python engine press
+    /// it (`schedule_manual_conversion`).
+    Switch,
+    /// The selected text is converted when the program reports a selection that can be changed, read at once and never
+    /// copied; otherwise the layout switches at once, as `Switch` does: Pause and the conversion key.
+    ReportedSelection,
+    /// The selected text is converted once the keys are up, copied where the program does not report it; with nothing
+    /// selected the layout switches then: a double tap of the layout switch key, and a conversion hotkey that is the
+    /// selection hotkey of the layout too.
+    Selection,
+}
+
+/// What the person did to select text since the last key that typed or edited it (`EngineCore::selection_gesture`): a
+/// press of Pause with no word looks at the selection only after one of these, so that a selection the program made
+/// itself (the text a field selects as it takes the focus) is left alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SelectionGesture {
+    /// A key that selects: Shift with a key that moves the caret, Ctrl+A or Cmd+A.
+    Keys,
+    /// Clicks of the pointer, `count` of them each within `MULTI_CLICK_SECONDS` of the one before (a double click
+    /// selects a word, a triple click a line), the last at `last_at`. A single click selects nothing in a field that
+    /// keeps its text as it is; one that selects its whole text as it takes the focus (an address bar) did it itself.
+    Clicks { count: u32, last_at: f64 },
+}
+
 /// The word of an automatic change of layout, as Backspace may reach it (`EngineCore::corrected_word`, `layout_erased`).
 #[derive(Clone, Debug)]
 pub struct CorrectedWord {
@@ -570,5 +598,12 @@ impl Hotkey {
         }
         let key_name = pystr::casefold(&event.key_name);
         key_names(&self.key).any(|name| name == key_name)
+    }
+
+    /// Whether a press that fires this hotkey fires `other` as well: the same modifiers, and a key that goes by a name of
+    /// the other's (`Pause` and `Break` both fire on a key named Break). Two commands on such hotkeys share every press.
+    #[must_use]
+    pub fn fires_with(&self, other: &Hotkey) -> bool {
+        !self.key.is_empty() && self.modifiers == other.modifiers && key_names(&self.key).any(|name| key_names(&other.key).any(|its| its == name))
     }
 }

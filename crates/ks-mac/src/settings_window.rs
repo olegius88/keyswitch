@@ -10,10 +10,10 @@ use ks_config::history::data_dir;
 use ks_config::snippets::Snippet;
 use ks_config::learning::{RuleAction, RuleMatch};
 use ks_engine::LearningPrompt;
-use ks_engine::engine::{Hotkey, single_key_conflict};
+use ks_engine::engine::single_key_conflict;
 use ks_engine::rule_editor::{RuleDraft, build_rule, draft_from_prompt, layout_hint, prompt_word_line};
 use ks_ui::hints::{HintView, Place};
-use ks_ui::windows_ui_model::{hotkey_problem_text, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
+use ks_ui::windows_ui_model::{hotkey_refusal, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 use ks_updates::UpdateSnapshot;
 use objc2::encode::{Encode, Encoding, RefEncode};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
@@ -462,12 +462,16 @@ impl Ui {
                     ControlKind::Text => {
                         let shown: Id = msg_send![control, stringValue];
                         let text = text_of(shown);
-                        let problem = if is_hotkey_setting(&spec.path) && !text.trim().is_empty() { Hotkey::problem(&text, key_name_exists) } else { None };
+                        let problem = if is_hotkey_setting(&spec.path) && !text.trim().is_empty() {
+                            hotkey_refusal(&settings, &spec.path, &text, key_name_exists)
+                        } else {
+                            None
+                        };
                         if let Some(problem) = problem {
-                            // A hotkey that can never fire is not stored: the field takes back what it had, and an
-                            // alert says why once the field has finished with its change.
+                            // A hotkey that can never fire, or one another command has, is not stored: the field takes
+                            // back what it had, and an alert says why once the field has finished with its change.
                             let _: () = msg_send![control, setStringValue: string(&control_text(&spec, settings.get(&spec.path).as_ref()))];
-                            alert_later(hotkey_problem_text(&spec.path, &problem));
+                            alert_later(problem);
                             None
                         } else if text.trim().is_empty() && is_hotkey_setting(&spec.path) {
                             None

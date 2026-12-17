@@ -300,6 +300,10 @@ fn a_failed_call_is_a_provider_failure_without_the_text_of_the_error() {
 // ---------------------------------------------------------------------------------------------------- selection
 
 fn select(fake: &Arc<Fake>, reader: &AtspiFieldReader, text: &str) -> Result<SelectedText, SelectionError> {
+    select_reported(fake, reader, text).map(|reported| reported.selected)
+}
+
+fn select_reported(fake: &Arc<Fake>, reader: &AtspiFieldReader, text: &str) -> Result<ReportedSelection, SelectionError> {
     fake.with(|tree| {
         tree.selections = Queue::of(&[1]);
         tree.texts = Queue::of(&[text.to_owned()]);
@@ -307,7 +311,7 @@ fn select(fake: &Arc<Fake>, reader: &AtspiFieldReader, text: &str) -> Result<Sel
     reader.read_selection("editor", WINDOW)
 }
 
-fn reason(result: Result<SelectedText, SelectionError>) -> &'static str {
+fn reason<T: std::fmt::Debug>(result: Result<T, SelectionError>) -> &'static str {
     match result {
         Err(SelectionError::Refused(refused)) => refused.reason.as_str(),
         other => panic!("not refused: {other:?}"),
@@ -318,9 +322,26 @@ fn reason(result: Result<SelectedText, SelectionError>) -> &'static str {
 fn a_selection_is_read_from_the_focused_editable_field() {
     let fake = Fake::new();
     let reader = fake.reader(None);
-    let selected = select(&fake, &reader, "ghbdtn").expect("selected");
-    assert_eq!((selected.text.as_str(), selected.source.as_str()), ("ghbdtn", "atspi"));
+    let reported = select_reported(&fake, &reader, "ghbdtn").expect("selected");
+    assert_eq!((reported.selected.text.as_str(), reported.selected.source.as_str()), ("ghbdtn", "atspi"));
+    assert!(!reported.whole_field, "the field holds more than the selection");
     assert_eq!(fake.with(|tree| tree.texts_asked.clone()), vec![(3, 9)], "the bounds come as they are");
+}
+
+#[test]
+fn a_selection_from_the_first_character_to_the_last_covers_the_field() {
+    let fake = Fake::new();
+    let reader = fake.reader(None);
+    let whole = |span: (i32, i32), count: i32| {
+        fake.with(|tree| {
+            tree.selection_span = Queue::of(&[span]);
+            tree.character_count = count;
+        });
+        select_reported(&fake, &reader, "ghbdtn").expect("selected").whole_field
+    };
+    assert!(whole((0, 6), 6));
+    assert!(!whole((0, 6), 7), "a character is left after it");
+    assert!(!whole((1, 6), 6), "a character is left before it");
 }
 
 #[test]
@@ -429,7 +450,7 @@ fn the_selection_source_connects_on_first_use_and_a_missing_bus_is_unsupported()
         tree.selections = Queue::of(&[1]);
         tree.texts = Queue::of(&["ghbdtn".to_owned()]);
     });
-    assert_eq!(source.read_selection("editor", WINDOW).expect("read").text, "ghbdtn");
+    assert_eq!(source.read_selection("editor", WINDOW).expect("read").selected.text, "ghbdtn");
     let mut offline = AtspiSelectionReader::new(Box::new(|| Err(AtspiError::Unavailable("no bus".to_owned()))), process);
     assert_eq!(reason(offline.read_selection("editor", WINDOW)), "unsupported");
 }
@@ -526,9 +547,9 @@ fn a_reader_has_nothing_to_close_and_a_source_connects_once() {
         tree.selections = Queue::of(&[1]);
         tree.texts = Queue::of(&["ghbdtn".to_owned()]);
     });
-    let selected = source.read_selection("editor", WINDOW).expect("read");
-    assert_eq!(source.read_selection("editor", WINDOW).expect("read again"), selected);
-    assert!(source.write_selection(&selected, "y").is_ok());
+    let reported = source.read_selection("editor", WINDOW).expect("read");
+    assert_eq!(source.read_selection("editor", WINDOW).expect("read again"), reported);
+    assert!(source.write_selection(&reported.selected, "y").is_ok());
 }
 
 #[test]

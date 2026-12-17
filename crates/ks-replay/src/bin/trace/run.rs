@@ -223,8 +223,9 @@ pub(crate) fn general(path: &str) -> String {
 /// Events only the Rust engine writes, with no line of the Python's to compare: where a quote may begin a mention, as the
 /// field or the keys say (`mention_head_place`), what came after the `@` shown for one (`mention_head_left`), and the
 /// model's answer when a converted word is asked about again after the next word went the other way
-/// (`converted_word_revisited`).
-const RUST_ONLY_EVENTS: &[&str] = &["mention_head_place", "mention_head_left", "converted_word_revisited"];
+/// (`converted_word_revisited`), and what a press of Pause with no word found selected after a click or a key that
+/// selects (`reported_selection_probed`; the Python's Pause never looked).
+const RUST_ONLY_EVENTS: &[&str] = &["mention_head_place", "mention_head_left", "converted_word_revisited", "reported_selection_probed"];
 
 fn compare_logs(expected: &[Value], actual: &[String]) -> Option<Difference> {
     let actual: Vec<String> = actual.iter().filter(|line| !RUST_ONLY_EVENTS.contains(&event_name(line).as_str())).cloned().collect();
