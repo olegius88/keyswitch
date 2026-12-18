@@ -17,6 +17,11 @@
 //! layout ends as the conversion leaves it (`convert_by_double_tap`). With no word to convert it converts the selection, as
 //! the selection hotkey of the layout does.
 //!
+//! The English key and the Russian key (`detection.english_key`, `detection.russian_key`) each turn their own layout on
+//! when tapped alone, as some switchers have a left Ctrl for English and a right Ctrl for Russian (`choose_layout_by_tap`).
+//! The tap is booked as the layout switch key's is, also when the layout was that one already: the person said which
+//! language the next word is in.
+//!
 //! Both Shifts pressed together and released with nothing else (`detection.both_shifts_toggle`) turn the automatic
 //! switching off or on, as the toggle hotkey does (`toggle_by_both_shifts`), unless the system does something with that
 //! chord itself: an option of the system that the backend reports, or a layout the system switched meanwhile.
@@ -30,7 +35,7 @@ use crate::constants::{
 use ks_config::config::Key;
 use ks_config::constants::{
     DEFAULT_BOTH_SHIFTS_TOGGLE, DEFAULT_DOUBLE_TAP_CONVERTS, DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS,
-    DETECTION_LAYOUT_SWITCH_KEY,
+    DETECTION_ENGLISH_KEY, DETECTION_LAYOUT_SWITCH_KEY, DETECTION_RUSSIAN_KEY, SINGLE_TAP_KEYS,
 };
 use ks_config::indicator::alternate_layout_group;
 
@@ -71,9 +76,30 @@ pub const CONVERT_LAST_KEY_DESCRIPTION: &str = "Нажатие и отпуска
 pub const CONVERT_LAST_KEY_LABELS: [(&str, &str); 5] =
     [LAYOUT_SWITCH_KEY_LABELS[0], LAYOUT_SWITCH_KEY_LABELS[2], LAYOUT_SWITCH_KEY_LABELS[3], LAYOUT_SWITCH_KEY_LABELS[4], LAYOUT_SWITCH_KEY_LABELS[5]];
 
-/// The settings of a lone tap, with the titles the windows give them: a key is chosen in one of them at most.
-const SINGLE_KEY_SETTINGS: [(Key<String>, &str); 2] =
-    [(DETECTION_LAYOUT_SWITCH_KEY, LAYOUT_SWITCH_KEY_TITLE), (DETECTION_CONVERT_LAST_KEY, CONVERT_LAST_KEY_TITLE)];
+/// What every settings window says of `detection.english_key` and `detection.russian_key`; they offer the keys the
+/// conversion key does.
+pub const ENGLISH_KEY_TITLE: &str = "Включать английскую раскладку одной клавишей";
+pub const RUSSIAN_KEY_TITLE: &str = "Включать русскую раскладку одной клавишей";
+pub const LANGUAGE_KEY_DESCRIPTION: &str = "Нажатие и отпускание выбранной клавиши без других клавиш включает эту \
+                                            раскладку, а если она уже включена, оставляет её; следующее слово остаётся \
+                                            как набрано. Например, левый Ctrl для английской и правый Ctrl для русской. \
+                                            Shift с буквой, щелчок или прокрутка с зажатой клавишей, Ctrl+C и долгое \
+                                            удержание раскладку не меняют. Клавишу, выбранную в другой настройке одной \
+                                            клавиши, выбрать нельзя. Не включайте, если система уже переключает \
+                                            раскладку этой клавишей. С залипанием клавиш не работает";
+pub const LANGUAGE_KEY_LABELS: [(&str, &str); 5] = CONVERT_LAST_KEY_LABELS;
+
+/// The language keys, each with the layout group it turns on (`LAYOUT_NAMES`: 0 English, 1 Russian).
+const LANGUAGE_KEYS: [(Key<String>, i64); 2] = [(DETECTION_ENGLISH_KEY, 0), (DETECTION_RUSSIAN_KEY, 1)];
+
+/// The settings of a lone tap, with the titles the windows give them, in the order a file that names one key in two of
+/// them gives it to the first: a key is chosen in one of them at most.
+const SINGLE_KEY_SETTINGS: [(Key<String>, &str); 4] = [
+    (DETECTION_LAYOUT_SWITCH_KEY, LAYOUT_SWITCH_KEY_TITLE),
+    (DETECTION_CONVERT_LAST_KEY, CONVERT_LAST_KEY_TITLE),
+    (DETECTION_ENGLISH_KEY, ENGLISH_KEY_TITLE),
+    (DETECTION_RUSSIAN_KEY, RUSSIAN_KEY_TITLE),
+];
 
 /// The layout switch key of `settings`, as every backend names it (`Shift_L`, `Control_R`) or `EITHER_SHIFT_KEY`; None for
 /// none or for a value not offered.
@@ -99,25 +125,35 @@ pub(crate) fn configured_convert_last_key(settings: &SettingsStore) -> Option<&'
     CONVERT_LAST_KEYS.iter().copied().find(|key| *key == name).filter(|key| !switch.is_some_and(|switch| names_key(switch, key)))
 }
 
+/// The layout group the key `name` turns on (`detection.english_key`, `detection.russian_key`); None for a key chosen in
+/// neither and for a value not offered. A key the layout switch key or the conversion key has too is theirs:
+/// `tap_action` asks them first.
+pub(crate) fn configured_language_key(settings: &SettingsStore, name: &str) -> Option<i64> {
+    LANGUAGE_KEYS.iter().find(|(setting, _)| settings.read(*setting).is_some_and(|key| key == name && SINGLE_TAP_KEYS.contains(&name))).map(|(_, group)| *group)
+}
+
+/// Whether a lone tap of any key turns a layout on.
+pub(crate) fn any_language_key(settings: &SettingsStore) -> bool {
+    SINGLE_TAP_KEYS.iter().any(|name| configured_language_key(settings, name).is_some())
+}
+
 /// Whether both Shifts together pause the automatic switching, as the settings say.
 pub(crate) fn both_shifts_toggle(settings: &SettingsStore) -> bool {
     settings.read(DETECTION_BOTH_SHIFTS_TOGGLE).unwrap_or(DEFAULT_BOTH_SHIFTS_TOGGLE)
 }
 
-/// Why `key` cannot be stored in the setting of a lone tap at `path`: the other such setting has it already. The answer is
+/// Why `key` cannot be stored in the setting of a lone tap at `path`: another such setting has it already. The answer is
 /// what the settings window says, naming the key as its list does and that setting by its title; None for a setting of
-/// another kind, for no key and for a key the other setting does not have.
+/// another kind, for no key and for a key no other setting has.
 #[must_use]
 pub fn single_key_conflict(settings: &SettingsStore, path: &str, key: &str) -> Option<String> {
     if key.is_empty() || !SINGLE_KEY_SETTINGS.iter().any(|(setting, _)| setting.path() == path) {
         return None;
     }
-    let (other, title) = SINGLE_KEY_SETTINGS.iter().find(|(setting, _)| setting.path() != path).expect("two settings, one of them at `path`");
-    let taken = settings.read(*other)?;
     // Either Shift shares its keys with the left and the right one: the window names the key the other setting holds.
-    if !(names_key(key, &taken) || names_key(&taken, key)) {
-        return None;
-    }
+    let (taken, title) = SINGLE_KEY_SETTINGS.iter().filter(|(setting, _)| setting.path() != path).find_map(|(other, title)| {
+        settings.read(*other).filter(|taken| names_key(key, taken) || names_key(taken, key)).map(|taken| (taken, *title))
+    })?;
     let label = LAYOUT_SWITCH_KEY_LABELS.iter().find(|(name, _)| *name == taken).map_or(taken.as_str(), |(_, label)| *label);
     Some(SINGLE_KEY_TAKEN_MESSAGE.replace(HOTKEY_MESSAGE_KEY_PLACE, label).replace(SINGLE_KEY_MESSAGE_SETTING_PLACE, title))
 }
@@ -143,7 +179,7 @@ impl EngineCore {
         } else if self.convert_last_key() == Some(name) {
             Some(TapAction::ConvertLast)
         } else {
-            None
+            configured_language_key(&self.settings, name).map(TapAction::ChooseLayout)
         }
     }
 
@@ -209,7 +245,7 @@ impl EngineCore {
         let first = self.switch_tapped.take();
         if held > LAYOUT_TAP_MAX_SECONDS {
             let ignored = match action {
-                TapAction::SwitchLayout => "layout_tap_ignored",
+                TapAction::SwitchLayout | TapAction::ChooseLayout(_) => "layout_tap_ignored",
                 TapAction::ConvertLast => "convert_tap_ignored",
             };
             technical_event!(
@@ -229,6 +265,7 @@ impl EngineCore {
                 None => self.switch_layout_by_tap(tap, event, held),
             },
             TapAction::ConvertLast => self.convert_by_tap(event, held),
+            TapAction::ChooseLayout(group) => self.choose_layout_by_tap(tap, event, held, group),
         }
     }
 
@@ -260,17 +297,39 @@ impl EngineCore {
             technical_event!(self.shared, "layout_tap_ignored", "reason": "no_alternate_layout", "key": event.key_name, "current_group": current);
             return Ok(());
         };
+        if !self.switch_by_tap(target) {
+            return Ok(());
+        }
+        self.book_layout_tap(tap, event, held, target, "keyswitch");
+        self.switch_tapped = Some(SwitchTapped { pressed_at: tap.pressed_at, group: current, manual: before });
+        Ok(())
+    }
+
+    /// A tap of the English key or the Russian key: the layout of `target` goes on, unless it is on already (the system may
+    /// have switched it on this key itself), and the choice is booked as a tap of the layout switch key books it.
+    fn choose_layout_by_tap(&mut self, tap: LayoutTap, event: &KeyEvent, held: f64, target: i64) -> EngineResult<()> {
+        let current = i64::from(self.backend.current_group()?);
+        if current == target {
+            self.book_layout_tap(tap, event, held, target, "already");
+            return Ok(());
+        }
+        if self.switch_by_tap(target) {
+            self.book_layout_tap(tap, event, held, target, "keyswitch");
+        }
+        Ok(())
+    }
+
+    /// The layout of `target` asked of the system for a tap; false, said in the log and the window, when it failed.
+    fn switch_by_tap(&mut self, target: i64) -> bool {
         if let Err(error) = self.backend.switch_group(target.to::<i32>()) {
             technical_event!(self.shared, "layout_switch_failed", "source": LAYOUT_TAP_SOURCE, "requested_group": target, "error": error.to_string());
             // A switch asked for and not confirmed in time is the engine's when it comes, as the Pause's is.
             self.note_unconfirmed_switch(&error);
             self.shared.update(Update { last_error: Some(error.to_string()), last_action: Some("Раскладка не переключена".to_owned()), ..Update::default() });
-            return Ok(());
+            return false;
         }
         self.note_engine_switch(target);
-        self.book_layout_tap(tap, event, held, target, "keyswitch");
-        self.switch_tapped = Some(SwitchTapped { pressed_at: tap.pressed_at, group: current, manual: before });
-        Ok(())
+        true
     }
 
     /// What `observe_group` books for a layout the person picked by hand.

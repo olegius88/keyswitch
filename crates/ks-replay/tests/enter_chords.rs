@@ -142,6 +142,88 @@ fn a_modifier_held_on_past_the_wait_lets_the_enter_go_with_the_word_as_typed() {
 }
 
 #[test]
+fn an_enter_with_nothing_to_convert_goes_while_its_modifiers_are_still_down() {
+    // Shift+Enter breaks a line in a chat, and Shift is often still down for the capital that begins the next line. An
+    // Enter whose word stays as typed goes on as its own key comes up: waiting for every modifier to come up as well, it
+    // kept the keyboard (the hook holds every key typed meanwhile) for as long as Shift stayed down, up to two seconds.
+    let mut bundle = Bundle::load(None);
+    for held in [&[SHIFT][..], &[CONTROL], &[CONTROL, SHIFT]] {
+        let names: Vec<&str> = held.iter().map(|(name, _, _)| *name).collect();
+        let mut session = bundle.session("Telegram", 0, Vec::new());
+        type_keys(&mut session, "the");
+        let state = state_of(held);
+        for (name, keycode, mask) in held {
+            let down = key(&session, name, *keycode, true, *mask);
+            session.handle(down);
+        }
+        session.advance(0.05);
+        let enter = KeyEvent { deferred: true, ..key(&session, "Return", RETURN_KEYCODE, true, state) };
+        session.backend.watch_enter(enter.clone());
+        session.handle(enter.clone());
+        session.handle(KeyEvent { pressed: false, deferred: false, ..enter });
+        session.advance(0.01);
+        assert_eq!(session.backend.stop_watching_enter().as_deref(), Some("the"), "{names:?}");
+        for (name, keycode, mask) in held {
+            let up = key(&session, name, *keycode, false, *mask);
+            session.handle(up);
+        }
+        session.idle(0.5);
+        assert!(session.backend.corrections().is_empty(), "{names:?}");
+        bundle.give_back(session);
+    }
+    // A modifier pressed after the Enter is none of its own: the Enter waits for it as for any key pressed after it.
+    let (name, keycode, mask) = CONTROL;
+    let (shift, shift_keycode, shift_mask) = SHIFT;
+    let mut session = bundle.session("Telegram", 0, Vec::new());
+    type_keys(&mut session, "the");
+    let down = key(&session, name, keycode, true, mask);
+    session.handle(down);
+    session.advance(0.05);
+    let enter = KeyEvent { deferred: true, ..key(&session, "Return", RETURN_KEYCODE, true, mask) };
+    session.backend.watch_enter(enter.clone());
+    session.handle(enter.clone());
+    session.advance(0.05);
+    let shift_down = key(&session, shift, shift_keycode, true, mask | shift_mask);
+    session.handle(shift_down);
+    session.handle(KeyEvent { pressed: false, deferred: false, state: mask | shift_mask, ..enter });
+    session.advance(0.01);
+    // The window still has the line and no Enter.
+    assert_eq!(session.backend.text().iter().collect::<String>(), "the");
+    let up = key(&session, name, keycode, false, mask | shift_mask);
+    session.handle(up);
+    let shift_up = key(&session, shift, shift_keycode, false, shift_mask);
+    session.handle(shift_up);
+    session.advance(0.01);
+    assert_eq!(session.backend.stop_watching_enter().as_deref(), Some("the"));
+    bundle.give_back(session);
+    // The last letter of the word still down as the Enter comes up (typed fast, the keys overlap): the Enter waits for it
+    // as for any key but its modifiers, and then goes under Shift.
+    let mut session = bundle.session("Telegram", 0, Vec::new());
+    type_keys(&mut session, "th");
+    let letter = KEYS.iter().find(|key| key.characters[0] == 'e').expect("a key of the US layout");
+    let last = KeyEvent { character: "e".to_owned(), characters: letter.strings(), ..key(&session, "e", letter.keycode, true, 0) };
+    session.backend.type_key(&last);
+    session.handle(last.clone());
+    let down = key(&session, shift, shift_keycode, true, shift_mask);
+    session.handle(down);
+    session.advance(0.05);
+    let enter = KeyEvent { deferred: true, ..key(&session, "Return", RETURN_KEYCODE, true, shift_mask) };
+    session.backend.watch_enter(enter.clone());
+    session.handle(enter.clone());
+    session.handle(KeyEvent { pressed: false, deferred: false, ..enter });
+    session.advance(0.01);
+    assert!(session.core.deferred_action.is_some(), "the Enter went with a letter down");
+    session.handle(KeyEvent { pressed: false, state: shift_mask, ..last });
+    session.advance(0.01);
+    assert!(session.core.deferred_action.is_none(), "the Enter waited for Shift");
+    assert_eq!(session.backend.stop_watching_enter().as_deref(), Some("the"));
+    let up = key(&session, shift, shift_keycode, false, shift_mask);
+    session.handle(up);
+    bundle.give_back(session);
+    bundle.clean();
+}
+
+#[test]
 fn other_keys_down_at_the_end_of_the_wait_are_answered_as_with_a_plain_enter() {
     let mut bundle = Bundle::load(None);
     let (name, keycode, mask) = CONTROL;

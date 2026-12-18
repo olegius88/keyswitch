@@ -15,7 +15,7 @@ use std::time::Instant;
 use gtk::prelude::*;
 use ks_backend::InputBackend;
 use ks_config::config::SettingsStore;
-use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, GENERAL_HINTS, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT};
+use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, DETECTION_RUSSIAN_KEY, ENABLED, GENERAL_HINTS, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT};
 use ks_config::history::HistoryStore;
 use ks_config::learning::LearningStore;
 use ks_config::snippets::SnippetStore;
@@ -360,6 +360,29 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
         }
         convert_key("")?;
         println!("CONVERT_KEY_TAP_E2E_OK");
+        // The English and Russian keys: a lone tap turns its own layout on, a second tap keeps it, and the word typed
+        // after a tap stays as typed, as after a layout picked by hand.
+        let language_keys = |english: &str, russian: &str| -> Result<(), String> {
+            settings.write(DETECTION_ENGLISH_KEY, english.to_owned(), false).map_err(|error| format!("{error:?}"))?;
+            settings.write(DETECTION_RUSSIAN_KEY, russian.to_owned(), false).map_err(|error| format!("{error:?}"))
+        };
+        language_keys("Shift_L", "Control_R")?;
+        prepare(0, "")?;
+        settle(INTER_CASE);
+        for (key, wanted) in [(CONTROL_R_KEYSYM, 1), (CONTROL_R_KEYSYM, 1), (SHIFT_L_KEYSYM, 0), (SHIFT_L_KEYSYM, 0)] {
+            typer.tap_keysym(key)?;
+            settle(MENU_LAYOUT);
+            if group() != wanted || engine.snapshot().current_group != i64::from(wanted) {
+                return Err(format!("language key: backend={} engine={} wanted {wanted}", group(), engine.snapshot().current_group));
+            }
+        }
+        typer.type_keys("ghbdtn ")?;
+        settle(SETTLE);
+        if (entry.text().as_str(), group()) != ("ghbdtn ", 0) {
+            return Err(format!("language key, the word after: text={:?} group={}", entry.text().as_str(), group()));
+        }
+        language_keys("", "")?;
+        println!("LANGUAGE_KEYS_E2E_OK");
         // The Shift keys of a new installation: either Shift switches the layout, two quick taps convert the word as Pause
         // does (the layout ends where Pause leaves it), both Shifts together pause the automatic switching and resume it.
         set("detection.layout_switch_key", json!("Shift"))?;

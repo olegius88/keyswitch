@@ -719,7 +719,7 @@ fn one_key_is_never_both_the_layout_switch_key_and_the_conversion_key() {
     let refused = single_key_conflict(settings, DETECTION_CONVERT_LAST_KEY.path(), CONVERT_KEY);
     assert_eq!(
         refused.as_deref(),
-        Some("Правый Ctrl уже выбран в настройке «Переключать раскладку одной клавишей»: одна клавиша не может и переключать раскладку, и преобразовывать слово. Выберите другую клавишу или сначала выключите её там")
+        Some("Правый Ctrl уже выбран в настройке «Переключать раскладку одной клавишей»: одна клавиша не может делать два дела сразу. Выберите другую клавишу или сначала выключите её там")
     );
     convert_with(&mut rechosen, "Shift_R");
     let settings = &rechosen.core.settings;

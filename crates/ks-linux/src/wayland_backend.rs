@@ -776,6 +776,15 @@ impl Inner {
         state.pressed.remove(&native.keycode);
         if state.action_prior_keys.contains(&native.keycode) && state.held.iter().any(|item| item.pressed && item.keycode == native.keycode) {
             state.held.push(NativeKeyEvent { replayed: false, ..*native });
+        } else if state.action_prior_keys.contains(&native.keycode)
+            && EVDEV_MODIFIER_KEYS.contains(&native.keycode)
+            && state.held.iter().any(|item| item.pressed)
+        {
+            // The keys kept back since the Enter were typed under this modifier, and its key-up has just gone to the
+            // window: typed again without it, the capital of the line after Shift+Enter came out small. It goes down
+            // again in front of them and up after them.
+            state.held.insert(0, NativeKeyEvent { pressed: true, replayed: false, ..*native });
+            state.held.push(NativeKeyEvent { replayed: false, ..*native });
         }
         state.action_prior_keys.remove(&native.keycode);
     }

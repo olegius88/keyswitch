@@ -1,7 +1,9 @@
 //! The values the engine uses, each once, as in the Python's `constants` folder.
 
 pub use ks_backend::constants::{HOOK_GAP_MS, INPUT_DELAY_LATE_MS, INPUT_DELAY_SLOW_CALLBACK_MS, INPUT_DELAY_UNSTAMPED_MS, POINTER_KEY_NAME, WHEEL_KEY_NAME};
-pub use ks_config::constants::{CONVERT_LAST_KEYS, DEFAULT_CONVERT_LAST_KEY, DEFAULT_LAYOUT_SWITCH_KEY, EITHER_SHIFT_KEY, LAYOUT_SWITCH_KEYS, SHIFT_KEYS};
+pub use ks_config::constants::{
+    CONVERT_LAST_KEYS, DEFAULT_CONVERT_LAST_KEY, DEFAULT_LAYOUT_SWITCH_KEY, EITHER_SHIFT_KEY, LAYOUT_SWITCH_KEYS, SHIFT_KEYS, SINGLE_TAP_KEYS,
+};
 pub use ks_context::constants::{
     CONTEXT_ACTION_FEATURE_VERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, KEPT_CONTEXT_WORD_MAX_CHARACTERS,
     PLANNED_CONTEXT_WORD_MAX_CHARACTERS, PREFIX_MAX_CHARACTERS,
@@ -192,7 +194,6 @@ pub const HOTKEY_MESSAGE_KEY_PLACE: &str = "{key}";
 /// What the settings window says of a key chosen for a lone tap that the other such setting has already
 /// (`single_key_conflict`): `HOTKEY_MESSAGE_KEY_PLACE` stands for the key as the list names it, and
 /// `SINGLE_KEY_MESSAGE_SETTING_PLACE` for the title of the setting that has it.
-pub const SINGLE_KEY_TAKEN_MESSAGE: &str = "{key} уже выбран в настройке «{setting}»: одна клавиша не может и переключать \
-                                            раскладку, и преобразовывать слово. Выберите другую клавишу или сначала \
-                                            выключите её там";
+pub const SINGLE_KEY_TAKEN_MESSAGE: &str = "{key} уже выбран в настройке «{setting}»: одна клавиша не может делать два дела \
+                                            сразу. Выберите другую клавишу или сначала выключите её там";
 pub const SINGLE_KEY_MESSAGE_SETTING_PLACE: &str = "{setting}";

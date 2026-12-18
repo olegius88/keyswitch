@@ -2434,6 +2434,50 @@ fn a_letter_autorepeat_after_enter_retains_its_balancing_release() {
     );
 }
 
+/// Shift+Enter, and the capital of the next line typed with the same Shift before the Enter went on: the letter is kept
+/// back with the Enter, and the Shift's key-up, let go meanwhile, goes to the window at once (the engine waits for it).
+/// Typed again after that key-up, the letter came out small (`g` for `G`, `п` for `П` on a laptop, 19.12.2026). The
+/// Shift goes down again in front of the keys kept back under it, and up after them, where the user let it go.
+#[test]
+fn keys_kept_back_under_the_shift_of_an_enter_are_typed_again_under_it() {
+    let enter_deferring = |api: &Arc<FakeWindowsAPI>| {
+        let subject = backend(api);
+        subject.set_key_filter(Some(Arc::new(|event: &KeyEvent| {
+            if event.key_name == "Return" { KeyDisposition::Defer } else { KeyDisposition::Pass }
+        })));
+        subject
+    };
+    let api = FakeWindowsAPI::plain();
+    let subject = enter_deferring(&api);
+    let shift = native(true, VK_LSHIFT, SCAN_CODE_LEFT_SHIFT, false, 1);
+    let letter = native(true, VK_D, HELD_KEY_SCAN_CODE, false, 3);
+    assert!(!subject.handle_native(shift));
+    assert!(subject.handle_native(ENTER_DOWN));
+    assert!(subject.handle_native(ENTER_UP));
+    assert!(subject.handle_native(letter));
+    assert!(subject.handle_native(NativeKeyEvent { pressed: false, ..letter }));
+    assert!(!subject.handle_native(NativeKeyEvent { pressed: false, ..shift }));
+    subject.complete_action(true).unwrap();
+    let sent = api.sent();
+    assert_eq!(
+        sent[1..],
+        [
+            vec![replayed_key(true, VK_LSHIFT, SCAN_CODE_LEFT_SHIFT)],
+            vec![replayed_key(true, VK_D, HELD_KEY_SCAN_CODE)],
+            vec![replayed_key(false, VK_D, HELD_KEY_SCAN_CODE)],
+            vec![replayed_key(false, VK_LSHIFT, SCAN_CODE_LEFT_SHIFT)],
+        ]
+    );
+    // A Shift let go before anything was kept back under it is just let go: nothing is typed again for it.
+    let api = FakeWindowsAPI::plain();
+    let subject = enter_deferring(&api);
+    assert!(!subject.handle_native(shift));
+    assert!(subject.handle_native(ENTER_DOWN));
+    assert!(subject.handle_native(ENTER_UP));
+    assert!(!subject.handle_native(NativeKeyEvent { pressed: false, ..shift }));
+    assert!(subject.inner.hold.lock().unwrap().held.is_empty());
+}
+
 #[test]
 fn a_replayed_second_enter_keeps_what_follows_it_until_it_is_completed() {
     let api = FakeWindowsAPI::plain();

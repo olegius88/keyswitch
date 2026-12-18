@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::snippet::AddedSnippet;
 use super::types::{Stroke, EngineSnapshot, CorrectionPlan, LearningPrompt, Hotkey, SnippetGhost, is_modifier_key, PROMPT_KEYS, Update};
-use super::layout_tap::{both_shifts_toggle, configured_convert_last_key, configured_layout_switch_key};
+use super::layout_tap::{any_language_key, both_shifts_toggle, configured_convert_last_key, configured_layout_switch_key};
 use crate::constants::{ENGINE_EVENT_QUEUE_MAX_SIZE, LEARNING_PROMPT_TIMEOUT_SECONDS, POINTER_KEY_NAME, WHEEL_KEY_NAME};
 use ks_backend::constants::CHORD_MODIFIERS_MASK;
 use ks_backend::{FocusInfo, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
@@ -321,6 +321,7 @@ impl Shared {
         self.injected_input.store(self.flag("detection.injected_input", false), Ordering::Relaxed);
         let tap_key_set = configured_layout_switch_key(&self.settings).is_some()
             || configured_convert_last_key(&self.settings).is_some()
+            || any_language_key(&self.settings)
             || both_shifts_toggle(&self.settings);
         self.layout_tap_enabled.store(tap_key_set, Ordering::Relaxed);
     }

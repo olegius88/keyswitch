@@ -590,6 +590,39 @@ fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
     assert_eq!((state.known_seqs.as_slice(), state.actions.as_slice()), ([Some(SEQ_THIRD)].as_slice(), [true].as_slice()));
 }
 
+/// Shift+Enter, and the capital of the next line typed with the same Shift before the Enter went on: the letter is kept
+/// back with the Enter, and the Shift's key-up goes to the window at once. Typed again after it, the letter came out
+/// small; the Shift goes down again in front of the keys kept back under it, and up after them.
+#[test]
+fn keys_kept_back_under_the_shift_of_an_enter_are_typed_again_under_it() {
+    let (api, backend, _events) = make();
+    backend.set_key_filter(filter(|event| if event.keycode == EVDEV_KEY_ENTER { KeyDisposition::Defer } else { KeyDisposition::Pass }));
+    assert!(!backend.handle_native(key(EVDEV_KEY_LEFTSHIFT, SEQ_FIRST, true)));
+    assert!(backend.handle_native(key(EVDEV_KEY_ENTER, SEQ_SECOND, true)));
+    assert!(backend.handle_native(key(EVDEV_KEY_ENTER, SEQ_SECOND + 1, false)));
+    assert!(backend.handle_native(key(EVDEV_KEY_A, SEQ_SECOND + 2, true)));
+    assert!(backend.handle_native(key(EVDEV_KEY_A, SEQ_SECOND + 3, false)));
+    assert!(!backend.handle_native(key(EVDEV_KEY_LEFTSHIFT, SEQ_SECOND + 4, false)));
+    backend.complete_action(true).unwrap();
+    let posted = api.st().posted.clone();
+    assert_eq!(
+        posted[1..],
+        [
+            vec![(true, EVDEV_KEY_LEFTSHIFT)],
+            vec![(true, EVDEV_KEY_A)],
+            vec![(false, EVDEV_KEY_A)],
+            vec![(false, EVDEV_KEY_LEFTSHIFT)],
+        ]
+    );
+    // A Shift let go before anything was kept back under it is just let go.
+    let (_api, backend, _events) = make();
+    backend.set_key_filter(filter(|event| if event.keycode == EVDEV_KEY_ENTER { KeyDisposition::Defer } else { KeyDisposition::Pass }));
+    assert!(!backend.handle_native(key(EVDEV_KEY_LEFTSHIFT, SEQ_FIRST, true)));
+    assert!(backend.handle_native(key(EVDEV_KEY_ENTER, SEQ_SECOND, true)));
+    assert!(!backend.handle_native(key(EVDEV_KEY_LEFTSHIFT, SEQ_SECOND + 1, false)));
+    assert!(lock(&backend.inner.state).held.is_empty());
+}
+
 #[test]
 fn a_withheld_enter_is_typed_checked_against_its_own_key() {
     let (api, backend, _events) = make();

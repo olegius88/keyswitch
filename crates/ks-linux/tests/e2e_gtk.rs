@@ -22,7 +22,9 @@ use gtk::gdk;
 use ks_engine::rule_editor::RuleDraft;
 use ks_config::history::{HistoryEntry, HistoryStore};
 use ks_config::learning::{LearnedRule, LearningStore, RuleAction, RuleMatch};
-use ks_engine::engine::{CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, EngineSnapshot, LAYOUT_SWITCH_KEY_LABELS, LearningPrompt};
+use ks_engine::engine::{
+    CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, ENGLISH_KEY_TITLE, EngineSnapshot, LANGUAGE_KEY_LABELS, LAYOUT_SWITCH_KEY_LABELS, LearningPrompt, RUSSIAN_KEY_TITLE,
+};
 use ks_linux::gtk_hint::{HintCalls, HintClicked, HintDriver, HintScreen, hint_content};
 use ks_linux::gtk_model::{HOTKEY_PROBLEM_CSS_CLASS, HINT_ACTION_NEVER, HINT_ACTION_OPEN, HINT_PLACE_ATTEMPTS, HINT_PLACE_RETRY_MS, HINT_WINDOW_TITLE};
 use ks_linux::gtk_prompt::PromptAnchor;
@@ -33,7 +35,8 @@ use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
 use ks_ui::hints::{Click, CorrectionInfo, EngineInput, HINT_OK_LABEL, HintPresenter, HintView, Hints, Moment, Opens, Place, RUNNING_PLATFORM, SettingsPage};
 use ks_ui::windows_ui_model::{BOTH_SHIFTS_TOGGLE_TITLE, DOUBLE_TAP_CONVERTS_TITLE, HINTS_SETTING_TITLE, hotkey_title};
 use ks_config::constants::{
-    DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_LAYOUT_SWITCH_KEY, HINTS_SETTING, HOTKEYS_CONVERT_LAST,
+    DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_LAYOUT_SWITCH_KEY, DETECTION_RUSSIAN_KEY,
+    HINTS_SETTING, HOTKEYS_CONVERT_LAST,
     HOTKEYS_SELECTION_LAYOUT, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
@@ -930,6 +933,28 @@ fn single_keys() -> Result<(), String> {
     pump(50);
     if stored() != (String::new(), String::new()) || layout.has_css_class(HOTKEY_PROBLEM_CSS_CLASS) {
         return Err(format!("the keys were not turned off: stored {:?}", stored()));
+    }
+    // The English and Russian keys: each stores a free key, and neither takes a key another lone tap has.
+    let english = list(ENGLISH_KEY_TITLE).ok_or("no list of the English key")?;
+    let russian = list(RUSSIAN_KEY_TITLE).ok_or("no list of the Russian key")?;
+    let languages = || (settings.read(DETECTION_ENGLISH_KEY).unwrap_or_default(), settings.read(DETECTION_RUSSIAN_KEY).unwrap_or_default());
+    english.set_selected(place_in(&LANGUAGE_KEY_LABELS, "Control_L"));
+    russian.set_selected(place_in(&LANGUAGE_KEY_LABELS, "Control_R"));
+    pump(50);
+    if languages() != ("Control_L".to_owned(), "Control_R".to_owned()) {
+        return Err(format!("the language keys were not stored: {:?}", languages()));
+    }
+    convert.set_selected(place_converting("Control_R"));
+    pump(50);
+    let said = convert.subtitle().map_or_default(|text| text.to_string());
+    if stored().1 != String::new() || !said.starts_with("Правый Ctrl уже выбран") || !said.contains(RUSSIAN_KEY_TITLE) {
+        return Err(format!("the conversion key took the Russian key: stored {:?}, said {said:?}", stored()));
+    }
+    english.set_selected(place_in(&LANGUAGE_KEY_LABELS, ""));
+    russian.set_selected(place_in(&LANGUAGE_KEY_LABELS, ""));
+    pump(50);
+    if languages() != (String::new(), String::new()) {
+        return Err(format!("the language keys were not turned off: {:?}", languages()));
     }
     let switch = |title: &str| found.iter().filter_map(|widget| widget.downcast_ref::<adw::SwitchRow>()).find(|row| row.title() == title).cloned();
     let double = switch(DOUBLE_TAP_CONVERTS_TITLE).ok_or("no switch of the double tap")?;

@@ -261,6 +261,16 @@ the other one has (with «Любой Shift» both `Shift` keys are taken), and w
 settings file edited by hand names one key in both, the key only switches the
 layout.
 
+The settings «Включать английскую раскладку одной клавишей» and «Включать
+русскую раскладку одной клавишей» (turn the English or the Russian layout on
+with a single key) on the same page give each layout a key of its own, for
+example the left `Ctrl` for English and the right `Ctrl` for Russian. They offer
+the keys of the conversion key, and a tap counts there as it does here. Such a
+tap turns its layout on, or leaves it on if it already is; the word typed after
+it stays as typed, as after a layout picked by hand. Both are off by default. A
+key may be chosen in one single-key setting at most: the settings window names
+the setting that has it.
+
 ## Switching rules
 
 To tell KeySwitch what to do with a particular word, press `Pause/Break` twice
