@@ -572,6 +572,8 @@ type Translations = std::collections::HashMap<(u32, u32, u32, i64), String>;
 #[derive(Default)]
 struct HookState {
     pressed: KeySet,
+    /// The keys of `pressed` by scan code, as a stroke names its key (`KeyEvent::keycode`): `keys_down_among`.
+    pressed_scan_codes: KeySet,
     consumed_keys: KeySet,
     /// Key time and window in front at the last key typed on this keyboard.
     last_typed: (i64, i64),
@@ -1869,9 +1871,11 @@ impl Inner {
                 self.caps_lock.fetch_xor(true, Ordering::Relaxed);
             }
             hook.pressed.insert(native.virtual_key);
+            hook.pressed_scan_codes.insert(native.scan_code);
             return;
         }
         hook.pressed.remove(native.virtual_key);
+        hook.pressed_scan_codes.remove(native.scan_code);
         drop(hook);
         let mut hold = lock(&self.hold);
         if hold.action_prior_keys.contains(native.virtual_key)
@@ -1939,8 +1943,19 @@ impl Inner {
         }
         let final_group = if kept_tail != 0 { rendered_source_group } else { target_group };
         let delete_count = erased.unwrap_or(strokes.len()) + literal.len() + late.len();
-        let delete_inputs: Vec<Vec<NativeInput>> =
-            (0..delete_count).map(|_| vec![NativeInput::key(true, VK_BACK), NativeInput::key(false, VK_BACK)]).collect();
+        // A key typed again whose key-up the window has not had goes up first, with the Backspaces. A window built on Qt
+        // (Telegram) takes a key-down of a key it holds down for an auto-repeat and types the character it recorded at the
+        // first press, not the one of the layout now: the last letter of a word switched early, pressed before the key of
+        // the switch came up and still down as the correction typed it again, stayed in the old layout, and `rybuf` came
+        // out as `книгf` (`QWindowsKeyMapper`, `KeyRecorder`). Its own key-down and key-up typed again let the key go for
+        // the system all the same; this key-up only comes before them.
+        let lifted = self.keys_down_among(strokes.iter().chain(late).chain(literal.iter().copied()));
+        let delete_inputs: Vec<Vec<NativeInput>> = lifted
+            .0
+            .into_iter()
+            .map(|scan_code| vec![NativeInput::scan(false, scan_code)])
+            .chain((0..delete_count).map(|_| vec![NativeInput::key(true, VK_BACK), NativeInput::key(false, VK_BACK)]))
+            .collect();
         let (converted, kept) = strokes.split_at(strokes.len() - kept_tail);
         let replay_inputs = self.strokes_inputs(converted.iter(), true, Some(target_group));
         let kept_inputs = self.strokes_inputs(kept.iter(), true, Some(final_group));
@@ -2397,6 +2412,17 @@ impl Inner {
             self.clock.sleep(pause);
         }
         Ok(())
+    }
+
+    /// The keys of `strokes` down by the hook's books, each once, by scan code: keys whose key-down went to the window and
+    /// whose key-up has not, held back meanwhile or still under the user's finger.
+    fn keys_down_among<'a>(&self, strokes: impl Iterator<Item = &'a KeyEvent>) -> KeySet {
+        let hook = lock(&self.hook);
+        let mut down = KeySet::default();
+        for stroke in strokes.filter(|stroke| hook.pressed_scan_codes.contains(stroke.keycode)) {
+            down.insert(stroke.keycode);
+        }
+        down
     }
 
     /// The Shift the user holds now by the hook's books, as the scan code of its key. The key-up of a Shift let go while a

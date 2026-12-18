@@ -1337,6 +1337,40 @@ fn late_and_held_keys_are_deleted_and_typed_again_as_the_users_own() {
     subject.stop();
 }
 
+/// The last letter of a word switched early was pressed before the key of the switch came up, and its key-up came while
+/// the correction was typed: the window still had that key down when its key was typed again. A window built on Qt took
+/// the second key-down for an auto-repeat and typed the character of the first press, in the old layout (`rybuf` came out
+/// as `книгf` in Telegram). The key goes up first, once however many letters of the word it types; a key already up does
+/// not, and the user's own key-up is typed again after the word as before.
+#[test]
+fn a_key_still_down_for_the_window_goes_up_before_it_is_typed_again() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    subject.start(collecting(&collected())).unwrap();
+    let hook = api.hook();
+    let vk_a = u32::from(b'A');
+    assert!(!hook(native(true, VK_D, LATE_KEY_SCAN_CODE, false, 9)));
+    assert!(!hook(native(false, VK_D, LATE_KEY_SCAN_CODE, false, 10)));
+    assert!(!hook(native(true, vk_a, SCAN_CODE_A, false, 11)));
+    subject.hold_input();
+    assert!(hook(native(false, vk_a, SCAN_CODE_A, false, 12)));
+
+    let strokes = [KeyEvent { keycode: LATE_KEY_SCAN_CODE, ..key_event() }, key_event(), key_event()];
+    let held = subject.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1) }).unwrap();
+    assert_eq!(held, 1);
+    let sent = api.sent();
+    let batch = &sent[0];
+    assert_eq!(batch[0], NativeInput::scan(false, SCAN_CODE_A));
+    assert_eq!(batch[1..7].iter().filter(|item| item.virtual_key == VK_BACK).count(), 6);
+    let typed: Vec<(bool, u32)> = batch[7..].iter().map(|item| (item.pressed, item.scan_code)).collect();
+    assert_eq!(
+        typed,
+        [(true, LATE_KEY_SCAN_CODE), (false, LATE_KEY_SCAN_CODE), (true, SCAN_CODE_A), (false, SCAN_CODE_A), (true, SCAN_CODE_A), (false, SCAN_CODE_A)]
+    );
+    assert_eq!(sent[1..].concat(), [replayed_key(false, vk_a, SCAN_CODE_A)]);
+    subject.stop();
+}
+
 #[test]
 fn a_failed_injection_still_types_the_held_keys_again() {
     let api = FakeWindowsAPI::plain();

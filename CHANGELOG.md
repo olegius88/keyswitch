@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: a word switched early no longer keeps a letter of the old layout in programs built on Qt (Telegram Desktop among them). When its last letter was pressed before the key of the switch came up and was still down as the replacement typed the word again, such a program took the second press of that key for an auto-repeat of the first and typed the character of the first press: `rybuf` came out as `книгf`, and `ckjdj` as `слjво`, whose third letter is on the key of its last one. A key still down for the window is now let go before the replacement types it, as on X11.
+
 ## 0.83.0 — 2026-12-18
 
 - «Преобразовать последнее слово» and «Сменить раскладку выделенного текста» may have one combination, for example `Pause` for both: a press converts the last word, and when there is no word to convert, it retypes the selected text in the other layout, as a double tap of `Shift` does; with nothing selected, or a selection the program cannot read, it switches the layout, as `Pause` with no word does. Given one combination before, the two commands ran only the conversion of the word, and the selection was never changed. Any other two commands may not share a combination: the settings window refuses it and names the command that has it. Such a pair was stored before, and one of the two commands never ran (#79).
