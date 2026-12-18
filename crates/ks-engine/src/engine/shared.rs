@@ -417,6 +417,12 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         self.paste_kept.store(kept, Ordering::Relaxed);
     }
 
+    /// The key is one of the paste chords the backend keeps back (`InputBackend::kept_paste_chords`).
+    pub fn is_kept_paste(&self, event: &KeyEvent) -> bool {
+        let chord = event.state & CHORD_MODIFIERS_MASK;
+        self.kept_paste_chords.iter().any(|(modifiers, key)| *modifiers == chord && pystr::casefold(&event.key_name) == *key)
+    }
+
     /// A key that may have left something to correct was pressed: the next Enter or Tab is kept back for it. The hook
     /// says so for every key it is asked about, and the engine for every key it takes, which covers a key that reached
     /// the engine by another way than the hook's question.
@@ -489,7 +495,7 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
             // (`EngineCore::paste_after_mention`). Pasted at once, `"` and Ctrl+V gave `@` and the title from the
             // clipboard, where the quote was meant. A hotkey of the program's own is that hotkey.
             if self.paste_kept.load(Ordering::Relaxed)
-                && self.kept_paste_chords.iter().any(|(modifiers, key)| *modifiers == chord && pystr::casefold(&event.key_name) == *key)
+                && self.is_kept_paste(event)
                 && !self.own_hotkeys.try_read().is_ok_and(|hotkeys| hotkeys.iter().any(|hotkey| hotkey.matches(event)))
             {
                 return KeyDisposition::Defer;

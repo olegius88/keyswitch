@@ -325,7 +325,7 @@ impl EngineCore {
             self.schedule_selection_command(selection_hotkey);
             return Ok(());
         }
-        if event.deferred && !is_action_boundary_key(&event.key_name) {
+        if event.deferred && self.shared.is_kept_paste(&event) {
             // The hook keeps back a paste only while the `@` shown for a quote stands at the caret (`Shared::consumes_key`).
             self.paste_after_mention(&event);
             return Ok(());
