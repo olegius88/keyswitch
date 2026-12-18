@@ -62,6 +62,7 @@ impl EngineCore {
         self.withheld_in_hand = withheld.then_some(completed);
         let result = self.handle_key(event);
         self.withheld_in_hand = None;
+        self.sync_paste_kept();
         if withheld && self.deferred_action.is_none() && self.actions_completed == completed {
             self.actions_completed += 1;
             technical_event!(self.shared, "action_unclaimed", "text_verified": false);
@@ -326,6 +327,11 @@ impl EngineCore {
             self.forget_text_after_correction();
             self.forget_caret_right();
             self.schedule_selection_command(selection_hotkey);
+            return Ok(());
+        }
+        if event.deferred && self.shared.is_kept_paste(&event) {
+            // The hook keeps back a paste only while the `@` shown for a quote stands at the caret (`Shared::consumes_key`).
+            self.paste_after_mention(&event);
             return Ok(());
         }
         if is_shortcut(&event) {

@@ -156,8 +156,10 @@ impl EngineCore {
         if self.flag("detection.protect_code", true) && self.detector.is_protected_token(original) {
             return "protected_token";
         }
-        // A word no read has shown yet waits for its field, not for this word: it holds no switch back.
-        if self.context_waiting.as_ref().is_some_and(|waiting| waiting.unread.is_none()) {
+        // A word converted at its space that waits for the next one to decide it again (`vs` as `мы` before `code`) goes
+        // back with that word at its space: switched while it is typed, the next word would leave it converted. A word the
+        // model left waiting holds no switch back, and neither does one no read has shown yet.
+        if self.context_waiting.as_ref().is_some_and(|waiting| waiting.converted && waiting.unread.is_none()) {
             return "context_word_waiting";
         }
         let ahead = self.typed_ahead(&self.strokes);

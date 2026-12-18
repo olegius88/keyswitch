@@ -20,6 +20,9 @@ impl EngineCore {
 
     pub fn complete_deferred_action(&mut self, deliver: bool, reason: &str) {
         let action = self.deferred_action.take();
+        if !deliver {
+            self.paste_tail = None;
+        }
         self.action_deadline = 0.0;
         self.actions_completed += 1;
         let taken = reason == SNIPPET_TAB_TAKEN;
@@ -30,7 +33,12 @@ impl EngineCore {
                     "key_name": action.as_ref().map_or("unknown", |action| action.key_name.as_str()), "reason": reason,
                     "text_verified": false,
                 );
-                if deliver {
+                if deliver && action.as_ref().is_some_and(|action| !is_action_boundary_key(&action.key_name)) {
+                    // A paste kept back for the `@` shown for a quote (`paste_after_mention`): the window has it now, and
+                    // what stands before the caret is not known key by key, as after any shortcut.
+                    self.snippet_reset(false);
+                    self.forget_caret_right();
+                } else if deliver {
                     // The window has the Enter now, as it has one the hook let through (`handle_key`): what was typed
                     // before it says nothing of the token typed after it. Left set, a key the engine does not follow
                     // (F5) or a caret move before the Enter kept the first word of the next line as typed.
@@ -227,6 +235,10 @@ impl EngineCore {
         self.forget_text_after_correction();
         self.typo_erased = None;
         self.layout_erased = None;
+        if let Some(tail) = self.paste_tail.take() {
+            // The paste the word ended with went on (`complete_deferred_action`): its text stands before the caret.
+            self.last_key_character = tail;
+        }
         self.shared.update(Update { current_word: Some(String::new()), last_action: action.map(str::to_owned), ..Update::default() });
     }
 

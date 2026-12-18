@@ -10,6 +10,9 @@ pub const ALT_MASK: u32 = 1 << 3;
 pub const SUPER_MASK: u32 = 1 << 6;
 /// The modifiers of a chord, Caps Lock aside: a key pressed with any of them held is no plain key.
 pub const CHORD_MODIFIERS_MASK: u32 = SHIFT_MASK | CONTROL_MASK | ALT_MASK | SUPER_MASK;
+/// The chords that paste the clipboard in a text field on Windows and Linux, as (modifiers, key name casefolded): Ctrl+V,
+/// Ctrl+Shift+V and Shift+Insert. A backend that can keep them back names them (`InputBackend::kept_paste_chords`).
+pub const PASTE_CHORDS: [(u32, &str); 3] = [(CONTROL_MASK, "v"), (CONTROL_MASK | SHIFT_MASK, "v"), (SHIFT_MASK, "insert")];
 /// The keyboard event pair (down, up) `complete_action` sends for one key.
 pub const COMPLETED_ACTION_EVENT_COUNT: i32 = 2;
 /// Language layout groups the application works with: 0 (EN) and 1 (RU). A third language would need

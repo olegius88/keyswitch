@@ -379,7 +379,41 @@ impl EngineCore {
             context: None,
             literal_head: &literal_head,
         })?;
-        if !decision.should_convert {
+        // The early switch converted this word while it was typed, and a word before it waits for it: as at a space
+        // (commit_word), the switched word is that word's neighbour converted from its layout, and the pair converts
+        // together. The early switch once never ran while a word waited, and the word itself converted here with the
+        // waiting one; with the switch let run, `d ghjtr` and a stop for thought left `d проек` where `в проек` was meant.
+        let switched_pair = match self.early_switch_origin {
+            Some(origin)
+                if origin != source_group
+                    && !decision.should_convert
+                    && inside.is_none()
+                    && head == 0
+                    && trailing.is_empty()
+                    && signs.is_empty()
+                    && self.late_stroke_dirty_from.is_none() =>
+            {
+                let neighbour = DetectionDecision {
+                    should_convert: true,
+                    source_group: origin,
+                    target_group: source_group,
+                    replacement: original.clone(),
+                    ..decision.clone()
+                };
+                let waiting = self.context_waiting.clone();
+                if waiting.is_none() {
+                    None
+                } else {
+                    let Some((found, _)) = self.resolve_context_wait(waiting.as_ref(), &strokes, None, &neighbour, &application, &alternatives, true)? else {
+                        // The pair stays as it is; the word that waits is asked again at the space.
+                        return Ok(());
+                    };
+                    Some(found)
+                }
+            }
+            _ => None,
+        };
+        if !decision.should_convert && switched_pair.is_none() {
             if let Some(dirty) = self.late_stroke_dirty_from.take() {
                 let plan = self.dirty_late_stroke_plan(
                     typed, None, source_group, self.late_stroke_origin(), dirty, "late_stroke", &application,
@@ -408,7 +442,10 @@ impl EngineCore {
         let mut kept = std::mem::take(&mut self.kept);
         let waiting = self.settle_unread(waiting, &mut kept, &text_for_group(&typed, source_group))?;
         let mut joint: Option<(PlanRef, DetectionDecision)> = None;
-        if !trailing.is_empty() || head != 0 || !signs.is_empty() {
+        if let (Some(found), Some(waited)) = (switched_pair, waiting.as_ref()) {
+            let taken = self.take_along(&kept, &found, pystr::len(&waited.plan.original), &application, true)?;
+            joint = Some((taken, decision.clone()));
+        } else if !trailing.is_empty() || head != 0 || !signs.is_empty() {
             self.log_context_wait(
                 "context_wait_cancelled", waiting.as_ref(), if !trailing.is_empty() || !signs.is_empty() { "literal_tail" } else { "literal_head" }, &[],
             );

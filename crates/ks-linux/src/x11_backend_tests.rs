@@ -25,6 +25,9 @@ const LINE_FEED: u8 = 27;
 /// Ctrl+V, which pastes the text of an abbreviation.
 const CONTROL_L: u8 = 37;
 const V: u8 = 55;
+/// Shift+Insert and a Ctrl+V with the right Ctrl, the pastes grabbed while the `@` shown for a quote stands.
+const INSERT: u8 = 118;
+const CONTROL_R: u8 = 105;
 const SHIFT: u32 = SHIFT_MASK;
 
 fn sym(keysyms: &[u32]) -> Vec<u32> {
@@ -59,6 +62,8 @@ fn keymap() -> KeyMap {
     put(LINE_FEED, 1, 1, 1, sym(&[0xff0a]));
     put(CONTROL_L, 1, 1, 1, sym(&[0xffe3]));
     put(V, 0, 2, 2, sym(&[0x76, 0x56, 0x6cd, 0x6ed]));
+    put(INSERT, 1, 1, 1, sym(&[0xff63]));
+    put(CONTROL_R, 1, 1, 1, sym(&[0xffe4]));
     KeyMap { min_keycode: 8, max_keycode: 120, types: vec![alphabetic, one_level, two_level], keys }
 }
 
@@ -73,8 +78,9 @@ enum Call {
     TakeKeyboards,
     LetKeyboardsGo,
     Marker(u32),
-    /// Tab grabbed while the text of an abbreviation is shown, let go, and the keyboard its press took given back.
-    GrabKey(u8),
+    /// Tab grabbed while the text of an abbreviation is shown, and a paste while the `@` shown for a quote stands, with
+    /// the modifiers held with it; let go, and the keyboard its press took given back.
+    GrabKey(u8, u16),
     UngrabKey(u8),
     EndKeyGrab,
 }
@@ -122,8 +128,9 @@ struct FakeState {
     after_ungrab: Vec<(bool, u8)>,
     /// Whether the RECORD stream brings markers back.
     echo_markers: bool,
-    /// Whether another client grabs Tab already.
+    /// Whether another client grabs Tab already, or that one key with those modifiers.
     key_taken: bool,
+    refused_grab: Option<(u8, u16)>,
 }
 
 impl FakeState {
@@ -333,10 +340,10 @@ impl X11Api for Fake {
     fn physical_keys_down(&self) -> Option<Vec<u8>> {
         self.with(|state| state.physical.clone())
     }
-    fn grab_key(&self, keycode: u8) -> bool {
+    fn grab_key(&self, keycode: u8, modifiers: u16) -> bool {
         self.with(|state| {
-            state.calls.push(Call::GrabKey(keycode));
-            !state.key_taken
+            state.calls.push(Call::GrabKey(keycode, modifiers));
+            !state.key_taken && state.refused_grab != Some((keycode, modifiers))
         })
     }
     fn ungrab_key(&self, keycode: u8) {
@@ -485,7 +492,7 @@ fn a_tab_grabbed_while_a_text_is_shown_waits_for_the_engine() {
     assert_eq!(backend.complete_action(true), Ok(0), "no Tab owed");
     backend.want_tab(true);
     backend.want_tab(true);
-    assert_eq!(fake.calls(), [Call::GrabKey(TAB)], "grabbed once");
+    assert_eq!(fake.calls(), [Call::GrabKey(TAB, 0)], "grabbed once");
     for modifiers in [1, 4, 8] {
         assert!(!tab(modifiers).deferred, "Shift, Ctrl, Alt: not grabbed");
     }
@@ -498,7 +505,7 @@ fn a_tab_grabbed_while_a_text_is_shown_waits_for_the_engine() {
     assert_eq!(*lock(&backend.shared.last_typed), typed, "no key typed in the window");
     // Typed now: the grab goes first, and the Tab comes back as the backend's own.
     assert_eq!(backend.complete_action(true), Ok(2));
-    let grabs: Vec<Call> = fake.calls().into_iter().filter(|call| matches!(call, Call::GrabKey(_) | Call::UngrabKey(_) | Call::EndKeyGrab | Call::Fake(..))).collect();
+    let grabs: Vec<Call> = fake.calls().into_iter().filter(|call| matches!(call, Call::GrabKey(..) | Call::UngrabKey(_) | Call::EndKeyGrab | Call::Fake(..))).collect();
     assert!(grabs.ends_with(&[Call::EndKeyGrab, Call::UngrabKey(TAB), Call::Fake(true, TAB), Call::Fake(false, TAB)]), "{grabs:?}");
     assert!(backend.shared.decode_event(&*fake, &payload(2, TAB, 0, 4)).expect("its echo").synthetic);
     // Dropped: the text went in for it.
@@ -528,6 +535,110 @@ fn a_tab_grabbed_while_a_text_is_shown_waits_for_the_engine() {
     assert_eq!(fake.calls().len(), before, "no key 0 grabbed: that would be every key");
     // A Tab owed to a backend closed meanwhile is typed nowhere.
     unopened.shared.tab_owed.store(true, Ordering::SeqCst);
+    assert_eq!(unopened.complete_action(true), Ok(0));
+}
+
+/// While the `@` shown for a quote stands, Ctrl+V, Ctrl+Shift+V and Shift+Insert are grabbed: a press of one comes
+/// `deferred` and gives the keyboard back at once, its release comes `deferred` too, and the engine's answer types it, the
+/// grabs let go first, or drops it. A modifier let go of meanwhile is typed around the paste; one still down, with either
+/// of its keys, is not. Another chord, a paste when nothing is shown, and pastes the server would not grab are the
+/// window's.
+#[test]
+fn a_paste_grabbed_while_the_at_sign_stands_waits_for_the_engine() {
+    let fake = Fake::new();
+    let unopened = fake.backend();
+    unopened.want_paste(true);
+    assert!(fake.calls().is_empty(), "no server, nothing grabbed");
+    let backend = opened(&fake);
+    let press = |keycode: u8, state: u16| backend.shared.decode_event(&*fake, &payload(2, keycode, state, 1)).expect("a key");
+    let release = |keycode: u8| backend.shared.decode_event(&*fake, &payload(3, keycode, 4, 2)).expect("a release");
+    let grabs = || -> Vec<Call> {
+        fake.calls().into_iter().filter(|call| matches!(call, Call::GrabKey(..) | Call::UngrabKey(_) | Call::EndKeyGrab | Call::Fake(..))).collect()
+    };
+    assert!(!press(V, 4).deferred, "nothing shown: the window's");
+    backend.want_paste(false);
+    backend.want_paste(true);
+    backend.want_paste(true);
+    assert_eq!(fake.calls(), [Call::GrabKey(V, 4), Call::GrabKey(V, 5), Call::GrabKey(INSERT, 1)], "grabbed once");
+    // Every chord grabbed is one the engine knows for a paste kept back (`Shared::is_kept_paste`), Caps Lock and Num Lock
+    // aside: a grabbed press it did not know went its usual way, and the paste never reached the window.
+    let known = |event: &KeyEvent| {
+        let chord = event.state & ks_backend::constants::CHORD_MODIFIERS_MASK;
+        backend.kept_paste_chords().iter().any(|(held, key)| *held == chord && event.key_name.to_lowercase() == *key)
+    };
+    for (keycode, modifiers) in [(V, 4), (V, 5), (INSERT, 1), (V, 4 | 2 | 16)] {
+        let event = press(keycode, modifiers);
+        assert!(event.deferred && known(&event), "{keycode} {modifiers}: {event:?}");
+        assert!(release(keycode).deferred);
+        assert_eq!(backend.complete_action(false), Ok(0));
+        backend.want_paste(true);
+    }
+    for (keycode, modifiers) in [(V, 0), (V, 1), (V, 4 | 8), (INSERT, 4), (A, 4)] {
+        assert!(!press(keycode, modifiers).deferred, "not a paste chord: {keycode} {modifiers}");
+    }
+    // Caps Lock, Num Lock and the group change no paste; Ctrl still down types none around it.
+    fake.with(|state| state.down = Some(vec![CONTROL_L]));
+    assert!(press(V, 4 | 2 | 16 | 1 << 13).deferred && fake.calls().ends_with(&[Call::EndKeyGrab]));
+    let typed = *lock(&backend.shared.last_typed);
+    assert!(release(V).deferred);
+    assert!(!release(V).deferred, "a release after");
+    assert!(!backend.shared.paste_taken(&*fake, 0, false, 0), "no release is owed for no key");
+    assert_eq!(*lock(&backend.shared.last_typed), typed, "no key typed in the window");
+    assert_eq!(backend.complete_action(true), Ok(2));
+    assert!(grabs().ends_with(&[Call::UngrabKey(V), Call::UngrabKey(INSERT), Call::Fake(true, V), Call::Fake(false, V)]), "{:?}", grabs());
+    assert!(backend.shared.decode_event(&*fake, &payload(2, V, 4, 3)).expect("its echo").synthetic);
+    // Ctrl+Shift+V with both let go: they go down before it and up after it.
+    fake.with(|state| state.down = Some(Vec::new()));
+    backend.want_paste(true);
+    assert!(press(V, 5).deferred);
+    assert_eq!(backend.complete_action(true), Ok(6));
+    assert!(typing(&fake).ends_with(&[
+        Call::Fake(true, CONTROL_L),
+        Call::Fake(true, SHIFT_L),
+        Call::Fake(true, V),
+        Call::Fake(false, V),
+        Call::Fake(false, SHIFT_L),
+        Call::Fake(false, CONTROL_L)
+    ]));
+    // The right Ctrl down is Ctrl down; Shift+Insert with Shift let go gets its Shift.
+    fake.with(|state| state.down = Some(vec![CONTROL_R]));
+    backend.want_paste(true);
+    assert!(press(V, 4).deferred);
+    assert_eq!(backend.complete_action(true), Ok(2));
+    fake.with(|state| state.down = None);
+    backend.want_paste(true);
+    assert!(press(INSERT, 1).deferred);
+    assert_eq!(backend.complete_action(true), Ok(4), "a server that does not tell its keys: Shift typed around");
+    // Dropped: the `@` stays before the text, typed by the engine.
+    backend.want_paste(true);
+    assert!(press(V, 4).deferred);
+    backend.want_paste(false);
+    let before = fake.calls().len();
+    assert_eq!(backend.complete_action(false), Ok(0));
+    assert_eq!(fake.calls().len(), before, "nothing typed");
+    assert_eq!(backend.complete_action(true), Ok(0), "no paste owed");
+    // A key XTest refuses fails the answer.
+    backend.want_paste(true);
+    assert!(press(V, 4).deferred);
+    fake.with(|state| state.fail_fake = Some(state.fakes_seen));
+    assert!(backend.complete_action(true).is_err());
+    assert_eq!(expected_len(&backend), 0);
+    // A server that refuses one chord leaves them all to the window.
+    fake.with(|state| state.refused_grab = Some((V, 5)));
+    let before = fake.calls().len();
+    backend.want_paste(true);
+    assert_eq!(fake.calls()[before..], [Call::GrabKey(V, 4), Call::GrabKey(V, 5), Call::UngrabKey(V), Call::UngrabKey(INSERT)]);
+    assert!(!press(V, 4).deferred);
+    // A keyboard with no Insert has no Shift+Insert to grab: a grab of key 0 would be every key.
+    fake.with(|state| {
+        state.refused_grab = None;
+        state.missing_keysyms.push(crate::constants::INSERT_KEYSYM);
+    });
+    let before = fake.calls().len();
+    backend.want_paste(true);
+    assert_eq!(fake.calls()[before..], [Call::GrabKey(V, 4), Call::GrabKey(V, 5)]);
+    // A paste owed to a backend closed meanwhile is typed nowhere.
+    *lock(&unopened.shared.paste_owed) = Some((V, 4));
     assert_eq!(unopened.complete_action(true), Ok(0));
 }
 
@@ -845,7 +956,7 @@ fn an_injection_needs_an_open_backend_and_the_keys_it_types() {
         fn marker_client(&self) -> u32 { self.0.marker_client() }
         fn keys_down(&self) -> Option<Vec<u8>> { self.0.keys_down() }
         fn physical_keys_down(&self) -> Option<Vec<u8>> { self.0.physical_keys_down() }
-        fn grab_key(&self, keycode: u8) -> bool { self.0.grab_key(keycode) }
+        fn grab_key(&self, keycode: u8, modifiers: u16) -> bool { self.0.grab_key(keycode, modifiers) }
         fn ungrab_key(&self, keycode: u8) { self.0.ungrab_key(keycode) }
         fn end_key_grab(&self) { self.0.end_key_grab() }
     }

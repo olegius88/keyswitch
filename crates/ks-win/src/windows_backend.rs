@@ -33,7 +33,8 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use ks_backend::constants::{
-    ALT_MASK, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK, UNICODE_PACKET_KEY_NAME,
+    ALT_MASK, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, PASTE_CHORDS, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK,
+    UNICODE_PACKET_KEY_NAME,
 };
 use ks_backend::selected_text::{SOURCE_CLIPBOARD, SOURCE_UIA};
 use ks_backend::{
@@ -572,6 +573,13 @@ type Translations = std::collections::HashMap<(u32, u32, u32, i64), String>;
 #[derive(Default)]
 struct HookState {
     pressed: KeySet,
+    /// The keys of `pressed` by scan code, as a stroke names its key (`KeyEvent::keycode`): `keys_down_among`.
+    pressed_scan_codes: KeySet,
+    /// Keys a correction let go for the window while the user still held them (`lift_keys_down_among`), by scan code,
+    /// until the user's own key-up or key-down of each comes. That key-up is the user's all the same: taken for one of a
+    /// key never seen going down, it went past the engine, which counted the key down until its stale timer forgot it,
+    /// three seconds on, and a correction or a withheld Enter waited for it meanwhile.
+    lifted_scan_codes: KeySet,
     consumed_keys: KeySet,
     /// Key time and window in front at the last key typed on this keyboard.
     last_typed: (i64, i64),
@@ -908,6 +916,12 @@ impl InputBackend for WindowsBackend {
     /// Ctrl and Shift (`KEPT_ENTER_CHORD_KEYS`): `complete_action` types the ones let go of since around the Enter.
     fn kept_enter_modifiers(&self) -> u32 {
         KEPT_ENTER_CHORD_KEYS.iter().fold(0, |modifiers, (modifier, _, _)| modifiers | modifier)
+    }
+
+    /// Ctrl+V, Ctrl+Shift+V and Shift+Insert (`PASTE_CHORDS`): the hook keeps them back as it keeps Ctrl+Enter, and
+    /// `complete_action` types them with the modifiers they were pressed with.
+    fn kept_paste_chords(&self) -> &'static [(u32, &'static str)] {
+        &PASTE_CHORDS
     }
 
     fn focused_window(&self) -> Option<FocusInfo> {
@@ -1711,7 +1725,10 @@ impl Inner {
         if !native.replayed {
             let (consumed_scan_code, down) = {
                 let hook = lock(&self.hook);
-                (hook.consumed_keys.contains(native.scan_code), hook.pressed.contains(native.virtual_key))
+                (
+                    hook.consumed_keys.contains(native.scan_code),
+                    hook.pressed.contains(native.virtual_key) || hook.lifted_scan_codes.contains(native.scan_code),
+                )
             };
             let mut hold = lock(&self.hold);
             // Key-ups the system did not take wait at the head of `held` with no hold on (`release_input_inner`), and
@@ -1864,14 +1881,19 @@ impl Inner {
 
     fn track_key_state(&self, native: NativeKeyEvent) {
         let mut hook = lock(&self.hook);
+        if !native.injected {
+            hook.lifted_scan_codes.remove(native.scan_code);
+        }
         if native.pressed {
             if native.virtual_key == VK_CAPITAL && !hook.pressed.contains(native.virtual_key) {
                 self.caps_lock.fetch_xor(true, Ordering::Relaxed);
             }
             hook.pressed.insert(native.virtual_key);
+            hook.pressed_scan_codes.insert(native.scan_code);
             return;
         }
         hook.pressed.remove(native.virtual_key);
+        hook.pressed_scan_codes.remove(native.scan_code);
         drop(hook);
         let mut hold = lock(&self.hold);
         if hold.action_prior_keys.contains(native.virtual_key)
@@ -1939,8 +1961,19 @@ impl Inner {
         }
         let final_group = if kept_tail != 0 { rendered_source_group } else { target_group };
         let delete_count = erased.unwrap_or(strokes.len()) + literal.len() + late.len();
-        let delete_inputs: Vec<Vec<NativeInput>> =
-            (0..delete_count).map(|_| vec![NativeInput::key(true, VK_BACK), NativeInput::key(false, VK_BACK)]).collect();
+        // A key typed again whose key-up the window has not had goes up first, with the Backspaces. A window built on Qt
+        // (Telegram) takes a key-down of a key it holds down for an auto-repeat and types the character it recorded at the
+        // first press, not the one of the layout now: the last letter of a word switched early, pressed before the key of
+        // the switch came up and still down as the correction typed it again, stayed in the old layout, and `rybuf` came
+        // out as `книгf` (`QWindowsKeyMapper`, `KeyRecorder`). Its own key-down and key-up typed again let the key go for
+        // the system all the same; this key-up only comes before them.
+        let lifted = self.lift_keys_down_among(strokes.iter().chain(late).chain(literal.iter().copied()));
+        let delete_inputs: Vec<Vec<NativeInput>> = lifted
+            .0
+            .into_iter()
+            .map(|scan_code| vec![NativeInput::scan(false, scan_code)])
+            .chain((0..delete_count).map(|_| vec![NativeInput::key(true, VK_BACK), NativeInput::key(false, VK_BACK)]))
+            .collect();
         let (converted, kept) = strokes.split_at(strokes.len() - kept_tail);
         let replay_inputs = self.strokes_inputs(converted.iter(), true, Some(target_group));
         let kept_inputs = self.strokes_inputs(kept.iter(), true, Some(final_group));
@@ -2397,6 +2430,21 @@ impl Inner {
             self.clock.sleep(pause);
         }
         Ok(())
+    }
+
+    /// The keys of `strokes` down by the hook's books, each once, by scan code: keys whose key-down went to the window and
+    /// whose key-up has not, held back meanwhile or still under the user's finger. Each is marked as let go by KeySwitch
+    /// (`lifted_scan_codes`): the correction is about to send its key-up.
+    fn lift_keys_down_among<'a>(&self, strokes: impl Iterator<Item = &'a KeyEvent>) -> KeySet {
+        let mut hook = lock(&self.hook);
+        let mut down = KeySet::default();
+        for stroke in strokes {
+            if hook.pressed_scan_codes.contains(stroke.keycode) {
+                down.insert(stroke.keycode);
+                hook.lifted_scan_codes.insert(stroke.keycode);
+            }
+        }
+        down
     }
 
     /// The Shift the user holds now by the hook's books, as the scan code of its key. The key-up of a Shift let go while a

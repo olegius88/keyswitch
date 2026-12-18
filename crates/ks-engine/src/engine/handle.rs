@@ -437,6 +437,7 @@ impl EngineCore {
         self.expire_learning_prompt(None);
         self.report_input_delay();
         self.report_unseen_input()?;
+        self.sync_paste_kept();
         Ok(())
     }
 

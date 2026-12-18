@@ -213,6 +213,11 @@ pub const KEPT_ENTER_CHORD_KEYS: [(u32, u32, [u32; 2]); 3] = [
     (ks_backend::constants::SUPER_MASK, MAC_VK_COMMAND, MAC_SUPER_KEYS),
 ];
 
+/// The chords that paste on a Mac, as (modifiers, key name) the way the engine names them (`InputBackend::kept_paste_chords`):
+/// Command+V and Command+Shift+V. Control+V is no paste there.
+pub const MAC_PASTE_CHORDS: [(u32, &str); 2] =
+    [(ks_backend::constants::SUPER_MASK, "v"), (ks_backend::constants::SUPER_MASK | ks_backend::constants::SHIFT_MASK, "v")];
+
 /// The flag bit that is set while a modifier key is down, by keycode, where the event carries a side-specific one.
 /// Caps Lock has none: its bit holds the lock, not the key (see `macos_backend::modifier_pressed`).
 pub const MAC_MODIFIER_DEVICE_FLAGS: [(u32, u64); 8] = [

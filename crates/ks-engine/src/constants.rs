@@ -27,6 +27,9 @@ pub const SELECTION_HOTKEYS: [&str; 4] = ["selection_layout", "selection_case", 
 /// The signs that may stand right after the caret where a quote opens a mention: those that end a phrase or close a
 /// bracket (`@name,`). Anything else glued there is the written text the quote opens (`mention_place`).
 pub const MENTION_FOLLOWERS: &str = ",.!?:;)]}»…";
+/// The most characters of the clipboard read to judge a paste after the `@` shown for a quote (`paste_after_mention`); a
+/// clipboard that holds more is no name, and the field tells what it ends with.
+pub const MENTION_PASTE_READ_MAX_CHARACTERS: usize = 4096;
 pub const DOUBLE_CAPITALS: usize = 2;
 /// The shortest word whose capitals `fix_double_capitals` fixes: three letters, where Shift is held too long most often
 /// (`КАк`, `ТАк`, `ANd`).

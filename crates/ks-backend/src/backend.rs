@@ -259,6 +259,19 @@ pub trait InputBackend: Send + Sync {
         0
     }
 
+    /// The chords that paste the clipboard (modifiers and key name casefolded, as `PASTE_CHORDS`) that this backend keeps
+    /// back from the window while the engine asks for it (`want_paste`) and delivers as pressed with `complete_action`:
+    /// the `@` a quote shows in a chat is written back first when the clipboard holds no name. None by default: the paste
+    /// goes on to the window at once where the backend cannot keep it back or the clipboard cannot be read.
+    fn kept_paste_chords(&self) -> &'static [(u32, &'static str)] {
+        &[]
+    }
+
+    /// Whether a paste chord is wanted back from the window: true while the `@` shown for a quote stands at the caret. A
+    /// backend that keeps keys back by the key filter needs nothing more (`kept_paste_chords`); one that only watches the
+    /// keys (X11) takes the chords from the window for that while, and marks their press `deferred`.
+    fn want_paste(&self, _wanted: bool) {}
+
     /// The input the hook did not see since the last call, on backends that can tell.
     fn take_unseen_input(&self) -> Result<Option<i64>, BackendError> {
         Ok(None)

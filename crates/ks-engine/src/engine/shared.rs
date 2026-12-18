@@ -192,6 +192,10 @@ pub struct Shared {
     swallows_hotkeys: bool,
     /// The modifiers an Enter may be pressed with and still be kept back (`InputBackend::kept_enter_modifiers`).
     kept_enter_modifiers: u32,
+    /// The paste chords the backend keeps back while the engine asks for them (`InputBackend::kept_paste_chords`).
+    kept_paste_chords: &'static [(u32, &'static str)],
+    /// The `@` shown for a quote stands at the caret: a paste is kept back for the engine to judge (`set_paste_kept`).
+    paste_kept: AtomicBool,
     // Read from the keyboard hook without a lock: see `consumes_key`.
     prompt_key_deadline: AtomicU64,
     input_suspended: AtomicBool,
@@ -238,6 +242,7 @@ impl Shared {
     ) -> Arc<Shared> {
         let swallows_hotkeys = backend.swallows_hotkeys();
         let kept_enter_modifiers = backend.kept_enter_modifiers();
+        let kept_paste_chords = backend.kept_paste_chords();
         let shared = Arc::new(Shared {
             settings,
             backend,
@@ -245,6 +250,8 @@ impl Shared {
             models_len,
             swallows_hotkeys,
             kept_enter_modifiers,
+            kept_paste_chords,
+            paste_kept: AtomicBool::new(false),
             prompt_key_deadline: AtomicU64::new(0f64.to_bits()),
             input_suspended: AtomicBool::new(false),
             test_field_focused: AtomicBool::new(false),
@@ -404,6 +411,18 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         self.front_excluded.load(Ordering::Relaxed)
     }
 
+    /// The engine tells the hook whether the `@` shown for a quote stands at the caret: a paste is kept back meanwhile
+    /// (`consumes_key`).
+    pub fn set_paste_kept(&self, kept: bool) {
+        self.paste_kept.store(kept, Ordering::Relaxed);
+    }
+
+    /// The key is one of the paste chords the backend keeps back (`InputBackend::kept_paste_chords`).
+    pub fn is_kept_paste(&self, event: &KeyEvent) -> bool {
+        let chord = event.state & CHORD_MODIFIERS_MASK;
+        self.kept_paste_chords.iter().any(|(modifiers, key)| *modifiers == chord && pystr::casefold(&event.key_name) == *key)
+    }
+
     /// A key that may have left something to correct was pressed: the next Enter or Tab is kept back for it. The hook
     /// says so for every key it is asked about, and the engine for every key it takes, which covers a key that reached
     /// the engine by another way than the hook's question.
@@ -471,6 +490,15 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
                 && self.own_hotkeys.try_read().is_ok_and(|hotkeys| hotkeys.iter().any(|hotkey| hotkey.matches(event)))
             {
                 return KeyDisposition::Consume;
+            }
+            // A paste where a quote shows as `@`: the window gets it once the engine has judged the clipboard
+            // (`EngineCore::paste_after_mention`). Pasted at once, `"` and Ctrl+V gave `@` and the title from the
+            // clipboard, where the quote was meant. A hotkey of the program's own is that hotkey.
+            if self.paste_kept.load(Ordering::Relaxed)
+                && self.is_kept_paste(event)
+                && !self.own_hotkeys.try_read().is_ok_and(|hotkeys| hotkeys.iter().any(|hotkey| hotkey.matches(event)))
+            {
+                return KeyDisposition::Defer;
             }
             // An Enter pressed with Ctrl, Shift or Cmd is kept back below as a plain one is, where the backend delivers it
             // with them (`InputBackend::kept_enter_modifiers`): let through, Ctrl+Enter sent a message with its last word

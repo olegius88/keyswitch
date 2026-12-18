@@ -31,6 +31,20 @@ pub const TAB_KEY_NAME: &str = "Tab";
 pub const X11_MODIFIER_BITS: u16 = 0xFF;
 pub const X11_LOCK_MODIFIER: u16 = 1 << 1;
 pub const X11_NUM_LOCK_MODIFIER: u16 = 1 << 4;
+/// The core modifiers of Shift and Ctrl (`ShiftMask`, `ControlMask`).
+pub const X11_SHIFT_MODIFIER: u16 = 1 << 0;
+pub const X11_CONTROL_MODIFIER: u16 = 1 << 2;
+pub const SHIFT_R_KEYSYM: u32 = 0xFFE2;
+pub const CONTROL_R_KEYSYM: u32 = 0xFFE4;
+pub const INSERT_KEYSYM: u32 = 0xFF63;
+/// The paste chords (`ks_backend::constants::PASTE_CHORDS`) as the server grabs them while the `@` shown for a quote
+/// stands at the caret (`X11Backend::want_paste`): a keysym and the core modifiers held with it.
+pub const X11_PASTE_GRABS: [(u32, u16); 3] =
+    [(V_KEYSYM, X11_CONTROL_MODIFIER), (V_KEYSYM, X11_CONTROL_MODIFIER | X11_SHIFT_MODIFIER), (INSERT_KEYSYM, X11_SHIFT_MODIFIER)];
+/// The modifiers a grabbed paste may be pressed with, each with the keysyms of its keys: one let go of before the paste
+/// is typed goes down before it and up after it, with the first of them (`X11Backend::complete_action`).
+pub const X11_PASTE_MODIFIER_KEYS: [(u16, [u32; 2]); 2] =
+    [(X11_CONTROL_MODIFIER, [CONTROL_L_KEYSYM, CONTROL_R_KEYSYM]), (X11_SHIFT_MODIFIER, [SHIFT_L_KEYSYM, SHIFT_R_KEYSYM])];
 pub const X11_MIN_KEYCODE: u8 = 8;
 pub const X11_MAX_KEYCODE: u8 = 255;
 /// `NoOperation`: the request the backend sends through the RECORD stream as a marker, with a number after its header.

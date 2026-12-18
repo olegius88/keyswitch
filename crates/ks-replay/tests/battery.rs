@@ -39,6 +39,18 @@
 //! Written again on 15.12.2026, when a lone letter converted at the start of a text came to stay converted before a word of
 //! the other language (`stays_converted`): 2 rows differ in either mode, `j` before `url?` and `e` before `mercury`. Their
 //! labels keep the letters: the streams are random words, and in written text such a letter is a Russian one.
+//! Written again on 18.12.2026, when a word that waits for the next one no longer holds back the early switch of that
+//! word: 26 rows differ without Hunspell and 27 with it (13 right that were wrong, 5 and 6 wrong that were right, the rest
+//! changing the reading of a sign), and `early:word` rises from 2681 to 2754. The wrong ones are a sign typed after a word
+//! switched while it was typed (`gjcgtib.` is now `поспешию`, as a word that waits for nothing already became); the right
+//! ones are the waiting words that now go with their switched neighbour (`f`, `D`, `e`, `z`).
+//! Written again on 19.12.2026, when that change met the signs of the Russian layout after an English word and the lone
+//! letter that stays converted at the start of a text, and a word converted at its space that waits to be decided again
+//! still holds the next word's early switch back: against the rows of the cycle alone 340 rows differ without Hunspell
+//! and 339 with it, 300 and 299 right that were wrong (mostly a sign typed after a word switched while it was typed, now
+//! the sign of the layout it was typed in: `ыущгд?` is `seoul?`, `цу?` `we?`), 17 wrong that were right (a sign after
+//! such a word that goes with its letters, `gjcgtib.` as `поспешию`, and lone letters before a sign that now stay, `b.`,
+//! `d!`, `z?`), the rest changing a reading off the label either way.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

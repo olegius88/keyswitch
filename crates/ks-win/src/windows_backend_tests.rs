@@ -1337,6 +1337,67 @@ fn late_and_held_keys_are_deleted_and_typed_again_as_the_users_own() {
     subject.stop();
 }
 
+/// The last letter of a word switched early was pressed before the key of the switch came up, and its key-up came while
+/// the correction was typed: the window still had that key down when its key was typed again. A window built on Qt took
+/// the second key-down for an auto-repeat and typed the character of the first press, in the old layout (`rybuf` came out
+/// as `книгf` in Telegram). The key goes up first, once however many letters of the word it types; a key already up does
+/// not, and the user's own key-up is typed again after the word as before.
+#[test]
+fn a_key_still_down_for_the_window_goes_up_before_it_is_typed_again() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    subject.start(collecting(&collected())).unwrap();
+    let hook = api.hook();
+    let vk_a = u32::from(b'A');
+    assert!(!hook(native(true, VK_D, LATE_KEY_SCAN_CODE, false, 9)));
+    assert!(!hook(native(false, VK_D, LATE_KEY_SCAN_CODE, false, 10)));
+    assert!(!hook(native(true, vk_a, SCAN_CODE_A, false, 11)));
+    subject.hold_input();
+    assert!(hook(native(false, vk_a, SCAN_CODE_A, false, 12)));
+
+    let strokes = [KeyEvent { keycode: LATE_KEY_SCAN_CODE, ..key_event() }, key_event(), key_event()];
+    let held = subject.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1) }).unwrap();
+    assert_eq!(held, 1);
+    let sent = api.sent();
+    let batch = &sent[0];
+    assert_eq!(batch[0], NativeInput::scan(false, SCAN_CODE_A));
+    assert_eq!(batch[1..7].iter().filter(|item| item.virtual_key == VK_BACK).count(), 6);
+    let typed: Vec<(bool, u32)> = batch[7..].iter().map(|item| (item.pressed, item.scan_code)).collect();
+    assert_eq!(
+        typed,
+        [(true, LATE_KEY_SCAN_CODE), (false, LATE_KEY_SCAN_CODE), (true, SCAN_CODE_A), (false, SCAN_CODE_A), (true, SCAN_CODE_A), (false, SCAN_CODE_A)]
+    );
+    assert_eq!(sent[1..].concat(), [replayed_key(false, vk_a, SCAN_CODE_A)]);
+    subject.stop();
+}
+
+/// The user's own key-up of a key the correction let go comes after the key-up the correction sent, which took the key
+/// out of the hook's books. It is still the user's: it reaches the engine, which counts the key down until then (a
+/// correction and a withheld Enter wait for every key to come up). A second key-up of the key is one never seen going down.
+#[test]
+fn the_users_key_up_of_a_key_let_go_by_a_correction_is_still_the_users() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    let delivered = collected();
+    subject.start(collecting(&delivered)).unwrap();
+    let hook = api.hook();
+    let vk_a = u32::from(b'A');
+    assert!(!hook(native(true, vk_a, SCAN_CODE_A, false, 11)));
+    subject.hold_input();
+    let strokes = [key_event()];
+    assert_eq!(subject.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1) }).unwrap(), 0);
+    assert_eq!(api.sent()[0][0], NativeInput::scan(false, SCAN_CODE_A));
+    // The key-up the correction sent comes back through the hook.
+    assert!(!hook(native(false, vk_a, SCAN_CODE_A, true, 12)));
+    assert_eq!(delivered.lock().unwrap().len(), 1);
+
+    assert!(!hook(native(false, vk_a, SCAN_CODE_A, false, 13)));
+    assert!(!hook(native(false, vk_a, SCAN_CODE_A, false, 14)));
+    let pressed: Vec<bool> = delivered.lock().unwrap().iter().map(|event| event.pressed).collect();
+    assert_eq!(pressed, [true, false]);
+    subject.stop();
+}
+
 #[test]
 fn a_failed_injection_still_types_the_held_keys_again() {
     let api = FakeWindowsAPI::plain();
@@ -2275,6 +2336,31 @@ fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
     assert!(subject.handle_native(ENTER_DOWN));
     assert_eq!(subject.complete_action(false).unwrap(), 0);
     assert_eq!(api.sent().len(), 1);
+}
+
+/// A paste the engine asks for is kept back as Ctrl+Enter is (`kept_paste_chords`), named as the engine's chords name it,
+/// and goes with its Ctrl once the quote is written back: Ctrl, let go of by then, is typed down before the V and up after.
+#[test]
+fn a_withheld_paste_goes_with_its_ctrl() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    assert_eq!(subject.kept_paste_chords(), PASTE_CHORDS);
+    subject.set_key_filter(Some(Arc::new(|event: &KeyEvent| {
+        if event.key_name == "v" && event.state == CONTROL_MASK { KeyDisposition::Defer } else { KeyDisposition::Pass }
+    })));
+    let events = collected();
+    subject.set_listener(Some(collecting(&events)));
+    assert!(!subject.handle_native(native(true, CTRL, SCAN_CODE_LEFT_CONTROL, false, 1)));
+    assert!(subject.handle_native(native(true, VK_V, SCAN_CODE_V, false, 2)));
+    assert!(events.lock().unwrap().last().is_some_and(|event| event.deferred && event.key_name == "v"));
+    assert!(subject.handle_native(native(false, VK_V, SCAN_CODE_V, false, 3)));
+    assert!(!subject.handle_native(native(false, CTRL, SCAN_CODE_LEFT_CONTROL, false, 4)));
+    assert_eq!(subject.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT + 2);
+    let v = |pressed| NativeInput { virtual_key: VK_V, scan_code: SCAN_CODE_V, ..NativeInput::new(pressed) };
+    let control = |pressed| NativeInput::key(pressed, VK_CONTROL);
+    assert_eq!(api.sent(), [vec![control(true), v(true), v(false), control(false)]]);
+    // Shift+Insert is named as the engine names it.
+    assert_eq!(key_name(VK_INSERT).to_lowercase(), PASTE_CHORDS[2].1);
 }
 
 #[test]
