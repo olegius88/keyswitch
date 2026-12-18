@@ -37,7 +37,7 @@ const SEALED_BEFORE_TEST: &str = "sealed-before-test";
 /// The file of the audited sequence protocols, every version a receipt may name.
 pub const PROTOCOLS: &str = "model/context_v3/protocols.json";
 /// The version of the sequence protocol this tree evaluates by.
-pub const SEQUENCE_PROTOCOL_VERSION: i64 = 6;
+pub const SEQUENCE_PROTOCOL_VERSION: i64 = 7;
 /// The version whose blocks stand at the top of the protocols file, where receipts of that version were checked; later
 /// versions stand under `versions`, by number.
 pub const TOP_LEVEL_PROTOCOL_VERSION: i64 = 4;

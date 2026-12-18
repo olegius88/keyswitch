@@ -59,14 +59,16 @@ fn a_replay_refuses_a_plan_it_cannot_type_as_asked() {
 
 /// Protocol 6: the settings a replay is given in either mode (`mode_settings`, the one place `Replayer::replay` takes them
 /// from) are those of an installation made before a new one was given its layout keys, and only the default mode switches
-/// early.
+/// early. From protocol 7 neither mode fixes the case of a word typed with two capitals at its start: the sequences measure
+/// the layout decision, and a text may hold such a word as written.
 #[test]
 fn a_replay_types_without_the_layout_keys_of_a_new_installation() {
-    use ks_config::constants::{DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_EARLY_SWITCH, DETECTION_LAYOUT_SWITCH_KEY};
+    use ks_config::constants::{DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CORRECT_TYPOS, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_EARLY_SWITCH, DETECTION_FIX_DOUBLE_CAPITALS, DETECTION_LAYOUT_SWITCH_KEY};
     let folder = scratch("replay-settings");
     for (mode, early) in [(Mode::Default, true), (Mode::EarlyOff, false)] {
         let settings = mode_settings(folder.join("settings.json"), mode);
         assert_eq!(settings.read(DETECTION_EARLY_SWITCH), Some(early));
+        assert_eq!((settings.read(DETECTION_CORRECT_TYPOS), settings.read(DETECTION_FIX_DOUBLE_CAPITALS)), (Some(false), Some(false)));
         assert_eq!((settings.read(DETECTION_LAYOUT_SWITCH_KEY).as_deref(), settings.read(DETECTION_DOUBLE_TAP_CONVERTS), settings.read(DETECTION_BOTH_SHIFTS_TOGGLE)), (Some(""), Some(false), Some(false)));
     }
 }

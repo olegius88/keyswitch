@@ -131,7 +131,8 @@ pub struct Replayer {
 #[must_use]
 pub fn mode_settings(path: PathBuf, mode: Mode) -> Arc<SettingsStore> {
     let settings = Arc::new(SettingsStore::new(Some(path)));
-    // The sequences measure the layout decision; the typo correction is measured apart.
+    // The sequences measure the layout decision; the typo correction is measured apart, and so is the fix of a word kept in its
+    // layout with two capitals at its start: a text that holds such a word as written (`AEneas`) is not a layout question.
     let mut changes = vec![
         ("detection.correct_typos", json!(false)),
         ("detection.pause_delay_seconds", json!(SEQUENCE_PROTOCOL_PAUSE_DELAY_SECONDS)),
@@ -152,6 +153,7 @@ pub fn mode_settings(path: PathBuf, mode: Mode) -> Arc<SettingsStore> {
     for (name, value) in changes {
         settings.set(name, value, false).expect("in memory");
     }
+    settings.write(ks_config::constants::DETECTION_FIX_DOUBLE_CAPITALS, false, false).expect("in memory");
     settings
 }
 
