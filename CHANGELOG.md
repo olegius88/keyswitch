@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.83.1 — 2026-12-18
+
 - Windows: a word switched early no longer keeps a letter of the old layout in programs built on Qt (Telegram Desktop among them). When its last letter was pressed before the key of the switch came up and was still down as the replacement typed the word again, such a program took the second press of that key for an auto-repeat of the first and typed the character of the first press: `rybuf` came out as `книгf`, and `ckjdj` as `слjво`, whose third letter is on the key of its last one. A key still down for the window is now let go before the replacement types it, as on X11.
 
 ## 0.83.0 — 2026-12-18
