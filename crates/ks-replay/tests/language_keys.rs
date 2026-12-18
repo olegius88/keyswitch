@@ -6,11 +6,12 @@
 
 use ks_backend::KeyEvent;
 use ks_backend::constants::{CONTROL_MASK, SHIFT_MASK};
-use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, DETECTION_LAYOUT_SWITCH_KEY, DETECTION_RUSSIAN_KEY};
+use ks_config::constants::{
+    DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, DETECTION_ENGLISH_KEY, DETECTION_LAYOUT_SWITCH_KEY, DETECTION_RUSSIAN_KEY, DIAGNOSTICS_TECHNICAL_LOGGING,
+};
 use ks_engine::constants::LAYOUT_TAP_MAX_SECONDS;
 use ks_engine::engine::{ENGLISH_KEY_TITLE, LAYOUT_TAP_SOURCE, RUSSIAN_KEY_TITLE, TapAction, single_key_conflict};
 use ks_replay::harness::{Bundle, KEYS, Session};
-use serde_json::json;
 
 fn keycode(name: &str) -> u32 {
     match name {
@@ -77,8 +78,8 @@ fn type_keys(session: &mut Session, english: &str) {
 /// keys change the layout while a word is typed.
 fn session(bundle: &mut Bundle, group: i32) -> Session {
     let session = bundle.session("firefox", group, Vec::new());
-    session.core.settings.set("detection.early_switch", json!(false), false).expect("in memory");
-    session.core.settings.set("diagnostics.technical_logging", json!(true), false).expect("in memory");
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    session.core.settings.write(DIAGNOSTICS_TECHNICAL_LOGGING, true, false).expect("in memory");
     session.core.settings.write(DETECTION_ENGLISH_KEY, "Control_L".to_owned(), false).expect("in memory");
     session.core.settings.write(DETECTION_RUSSIAN_KEY, "Control_R".to_owned(), false).expect("in memory");
     session.core.shared.refresh_hook_settings();
