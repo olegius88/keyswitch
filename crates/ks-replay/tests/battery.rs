@@ -36,6 +36,11 @@
 //! about the word before such a neighbour, and 2 rows differ in either mode, both of them that question. `Dhe` before
 //! `судштуб` (`celine,`) now stays as its label has it, and `rfr` before `ащщ_ифкж` (`foo_bar;`) now stays where its label
 //! wants `как`.
+//! Written again on 18.12.2026, when a word that waits for the next one no longer holds back the early switch of that
+//! word: 26 rows differ without Hunspell and 27 with it (13 right that were wrong, 5 and 6 wrong that were right, the rest
+//! changing the reading of a sign), and `early:word` rises from 2681 to 2754. The wrong ones are a sign typed after a word
+//! switched while it was typed (`gjcgtib.` is now `поспешию`, as a word that waits for nothing already became); the right
+//! ones are the waiting words that now go with their switched neighbour (`f`, `D`, `e`, `z`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

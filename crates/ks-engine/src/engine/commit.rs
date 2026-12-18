@@ -227,12 +227,16 @@ impl EngineCore {
             // The early switch converted this word while it was typed, and the switch stands:
             // for the words before it, it is a word converted from the switch's origin.
             let settled = trailing.is_empty() && head == 0 && signs.is_empty();
-            let switched = inside.is_none()
+            // A sign typed after the switched word stays as typed (`quick...`); the words before it are still asked with
+            // the word, as before a word converted at its space with such a sign.
+            let switched_word = inside.is_none()
                 && early_switch_origin.is_some_and(|origin| origin != source_group)
-                && settled
+                && head == 0
+                && signs.is_empty()
                 && !decided.should_convert;
+            let switched = switched_word && settled;
             let neighbour = match early_switch_origin {
-                Some(origin) if switched => DetectionDecision {
+                Some(origin) if switched_word => DetectionDecision {
                     should_convert: true,
                     source_group: origin,
                     target_group: source_group,
@@ -307,15 +311,17 @@ impl EngineCore {
                 if taken.mode == "context_phrase" {
                     joint = Some((taken, decided.clone()));
                 }
-            } else if let Some(origin) = early_switch_origin.filter(|_| joint.is_none() && switched) {
+            } else if let Some(origin) = early_switch_origin.filter(|_| joint.is_none() && switched_word) {
                 let base = Arc::new(CorrectionPlan {
                     typed: text_for_group(&strokes, origin),
+                    trailing: trailing.clone(),
                     ..CorrectionPlan::new(strokes.clone(), Some(boundary.clone()), origin, source_group, original.clone(), original.clone(), decided.confidence, &application)
                 });
                 let taken = self.take_along(&kept, &base, pystr::len(&original), &application, true)?;
                 if taken.mode == "context_phrase" {
                     joint = Some((taken, neighbour.clone()));
-                } else if let Some(signed) = self.boundary_sign_after_early(
+                } else if switched
+                    && let Some(signed) = self.boundary_sign_after_early(
                     pending_sign.as_ref(), &strokes, boundary, &original, origin, source_group, decided.confidence, &application,
                 ) {
                     pending_sign = None;

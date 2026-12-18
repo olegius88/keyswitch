@@ -156,9 +156,6 @@ impl EngineCore {
         if self.flag("detection.protect_code", true) && self.detector.is_protected_token(original) {
             return "protected_token";
         }
-        if self.context_waiting.is_some() {
-            return "context_word_waiting";
-        }
         let ahead = self.typed_ahead(&self.strokes);
         if self.insertion_holds(original, &ahead, &self.backend.active_application()) {
             // Letters typed into another word are not the start of one.
