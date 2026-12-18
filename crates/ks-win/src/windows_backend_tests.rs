@@ -1371,6 +1371,33 @@ fn a_key_still_down_for_the_window_goes_up_before_it_is_typed_again() {
     subject.stop();
 }
 
+/// The user's own key-up of a key the correction let go comes after the key-up the correction sent, which took the key
+/// out of the hook's books. It is still the user's: it reaches the engine, which counts the key down until then (a
+/// correction and a withheld Enter wait for every key to come up). A second key-up of the key is one never seen going down.
+#[test]
+fn the_users_key_up_of_a_key_let_go_by_a_correction_is_still_the_users() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    let delivered = collected();
+    subject.start(collecting(&delivered)).unwrap();
+    let hook = api.hook();
+    let vk_a = u32::from(b'A');
+    assert!(!hook(native(true, vk_a, SCAN_CODE_A, false, 11)));
+    subject.hold_input();
+    let strokes = [key_event()];
+    assert_eq!(subject.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1) }).unwrap(), 0);
+    assert_eq!(api.sent()[0][0], NativeInput::scan(false, SCAN_CODE_A));
+    // The key-up the correction sent comes back through the hook.
+    assert!(!hook(native(false, vk_a, SCAN_CODE_A, true, 12)));
+    assert_eq!(delivered.lock().unwrap().len(), 1);
+
+    assert!(!hook(native(false, vk_a, SCAN_CODE_A, false, 13)));
+    assert!(!hook(native(false, vk_a, SCAN_CODE_A, false, 14)));
+    let pressed: Vec<bool> = delivered.lock().unwrap().iter().map(|event| event.pressed).collect();
+    assert_eq!(pressed, [true, false]);
+    subject.stop();
+}
+
 #[test]
 fn a_failed_injection_still_types_the_held_keys_again() {
     let api = FakeWindowsAPI::plain();

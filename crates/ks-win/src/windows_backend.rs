@@ -574,6 +574,11 @@ struct HookState {
     pressed: KeySet,
     /// The keys of `pressed` by scan code, as a stroke names its key (`KeyEvent::keycode`): `keys_down_among`.
     pressed_scan_codes: KeySet,
+    /// Keys a correction let go for the window while the user still held them (`lift_keys_down_among`), by scan code,
+    /// until the user's own key-up or key-down of each comes. That key-up is the user's all the same: taken for one of a
+    /// key never seen going down, it went past the engine, which counted the key down until its stale timer forgot it,
+    /// three seconds on, and a correction or a withheld Enter waited for it meanwhile.
+    lifted_scan_codes: KeySet,
     consumed_keys: KeySet,
     /// Key time and window in front at the last key typed on this keyboard.
     last_typed: (i64, i64),
@@ -1713,7 +1718,10 @@ impl Inner {
         if !native.replayed {
             let (consumed_scan_code, down) = {
                 let hook = lock(&self.hook);
-                (hook.consumed_keys.contains(native.scan_code), hook.pressed.contains(native.virtual_key))
+                (
+                    hook.consumed_keys.contains(native.scan_code),
+                    hook.pressed.contains(native.virtual_key) || hook.lifted_scan_codes.contains(native.scan_code),
+                )
             };
             let mut hold = lock(&self.hold);
             // Key-ups the system did not take wait at the head of `held` with no hold on (`release_input_inner`), and
@@ -1866,6 +1874,9 @@ impl Inner {
 
     fn track_key_state(&self, native: NativeKeyEvent) {
         let mut hook = lock(&self.hook);
+        if !native.injected {
+            hook.lifted_scan_codes.remove(native.scan_code);
+        }
         if native.pressed {
             if native.virtual_key == VK_CAPITAL && !hook.pressed.contains(native.virtual_key) {
                 self.caps_lock.fetch_xor(true, Ordering::Relaxed);
@@ -1949,7 +1960,7 @@ impl Inner {
         // the switch came up and still down as the correction typed it again, stayed in the old layout, and `rybuf` came
         // out as `книгf` (`QWindowsKeyMapper`, `KeyRecorder`). Its own key-down and key-up typed again let the key go for
         // the system all the same; this key-up only comes before them.
-        let lifted = self.keys_down_among(strokes.iter().chain(late).chain(literal.iter().copied()));
+        let lifted = self.lift_keys_down_among(strokes.iter().chain(late).chain(literal.iter().copied()));
         let delete_inputs: Vec<Vec<NativeInput>> = lifted
             .0
             .into_iter()
@@ -2415,12 +2426,16 @@ impl Inner {
     }
 
     /// The keys of `strokes` down by the hook's books, each once, by scan code: keys whose key-down went to the window and
-    /// whose key-up has not, held back meanwhile or still under the user's finger.
-    fn keys_down_among<'a>(&self, strokes: impl Iterator<Item = &'a KeyEvent>) -> KeySet {
-        let hook = lock(&self.hook);
+    /// whose key-up has not, held back meanwhile or still under the user's finger. Each is marked as let go by KeySwitch
+    /// (`lifted_scan_codes`): the correction is about to send its key-up.
+    fn lift_keys_down_among<'a>(&self, strokes: impl Iterator<Item = &'a KeyEvent>) -> KeySet {
+        let mut hook = lock(&self.hook);
         let mut down = KeySet::default();
-        for stroke in strokes.filter(|stroke| hook.pressed_scan_codes.contains(stroke.keycode)) {
-            down.insert(stroke.keycode);
+        for stroke in strokes {
+            if hook.pressed_scan_codes.contains(stroke.keycode) {
+                down.insert(stroke.keycode);
+                hook.lifted_scan_codes.insert(stroke.keycode);
+            }
         }
         down
     }
