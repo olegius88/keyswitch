@@ -1,7 +1,7 @@
 //! The model editor and the fake clock a battery is typed over, and the models one replay shares between its engines.
 
 use ks_cast::To as _;
-use ks_backend::constants::FIELD_CONTEXT_MAX_CHARACTERS;
+use ks_backend::constants::{CHORD_MODIFIERS_MASK, FIELD_CONTEXT_MAX_CHARACTERS, PASTE_CHORDS};
 use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, InputBackend, RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused, Injection, KeyEvent, KeyFilter, KeyListener, TextExpansion};
 use ks_config::config::SettingsStore;
 use ks_config::history::HistoryStore;
@@ -499,9 +499,24 @@ impl InputBackend for Backend {
         let mut state = self.lock();
         if deliver && let Some(action) = state.enter.clone() {
             state.delivered = Some(state.text.iter().collect());
-            Self::type_into(&mut state, &KeyEvent { deferred: false, ..action });
+            let chord = action.state & CHORD_MODIFIERS_MASK;
+            if PASTE_CHORDS.iter().any(|(modifiers, key)| *modifiers == chord && action.key_name.eq_ignore_ascii_case(key)) {
+                // A paste kept back goes on as the text on the clipboard.
+                let pasted = state.clipboard.clone().unwrap_or_default();
+                let caret = state.caret;
+                let added: Vec<char> = pasted.chars().collect();
+                state.caret += added.len();
+                state.text.splice(caret..caret, added);
+            } else {
+                Self::type_into(&mut state, &KeyEvent { deferred: false, ..action });
+            }
         }
         Ok(0)
+    }
+
+    /// A backend that keeps a paste back where the engine asks for it, as those of Windows and X11 do.
+    fn kept_paste_chords(&self) -> &'static [(u32, &'static str)] {
+        &PASTE_CHORDS
     }
 
     fn stop(&self) {}

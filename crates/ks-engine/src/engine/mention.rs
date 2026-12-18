@@ -174,6 +174,57 @@ impl EngineCore {
         self.pending_trigger_keycode = trigger_keycode;
     }
 
+    /// A paste the hook kept back while the `@` shown for a quote stood at the caret (`Shared::consumes_key`): what is
+    /// pasted decides, as the word typed after the quote does.
+    ///
+    /// A name of Telegram (letters `a-z`, digits and underscores) pasted after the `@` is a mention, and the `@` stays.
+    /// Anything else - a title, a phrase, Russian words, text with spaces, a clipboard that cannot be read or holds more
+    /// than a name can - was pasted after a quote: the quote is written back before the window gets the paste. Pasted at
+    /// once, `"` and Ctrl+V gave `@` and the title from the clipboard, and the quote had to be put back by hand before the
+    /// paste.
+    ///
+    /// The paste goes on once every key is up, after the quote (`maybe_execute_pending`); with a modifier held on past
+    /// the wait it goes on with the `@`, as it went before (`expire_deferred_action`).
+    pub fn paste_after_mention(&mut self, event: &Stroke) {
+        self.deferred_action = Some(event.clone());
+        self.action_deadline = self.monotonic() + ACTION_TIMEOUT_SECONDS;
+        technical_event!(self.shared, "action_deferred", "key_name": event.key_name);
+        let Some(head) = self.mention_shown.take() else {
+            // The `@` went between the hook's answer and this key: the paste is one as any other.
+            self.action_goes_on("no_mention");
+            self.snippet_reset(false);
+            self.clear_word(None, "modifier_shortcut");
+            return;
+        };
+        let pasted = self.backend.read_clipboard_text(MENTION_PASTE_READ_MAX_CHARACTERS).ok();
+        let name = pasted.as_deref().is_some_and(Self::telegram_name);
+        // The quote typed after the pasted text closes it, where the field cannot tell (`show_mention_head`).
+        self.paste_tail = pasted.and_then(|text| text.chars().last()).map(String::from);
+        technical_event!(self.shared, "mention_head_left", "reason": "paste", "quote_back": !name);
+        if !name {
+            let application = self.backend.active_application();
+            self.pending = Some(self.mention_write_back(&head, &[], &[], None, &application));
+            self.learning_prompt_after = None;
+        }
+    }
+
+    /// Whether `text` is a username of Telegram: `a-z`, `0-9` and underscores, case aside
+    /// (<https://telegram.org/faq>, «What can I use as my username?»).
+    fn telegram_name(text: &str) -> bool {
+        !text.is_empty() && text.chars().all(|character| character.is_ascii_alphanumeric() || character == '_')
+    }
+
+    /// The hook and the backend are told whether the `@` shown for a quote stands at the caret: a paste is kept back for
+    /// `paste_after_mention` only while it does.
+    pub fn sync_paste_kept(&mut self) {
+        let shown = self.mention_shown.is_some();
+        if shown != self.paste_kept {
+            self.paste_kept = shown;
+            self.shared.set_paste_kept(shown);
+            self.backend.want_paste(shown);
+        }
+    }
+
     /// The plan that turns the shown `@` back into the quote, keeping what follows it.
     pub fn mention_write_back(&self, head: &Stroke, strokes: &[Stroke], trailing: &[Stroke], boundary: Option<Stroke>, application: &str) -> PlanRef {
         let head_group = i64::from(head.group);

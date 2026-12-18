@@ -19,7 +19,7 @@
 use ks_cast::To as _;
 use std::io;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -38,7 +38,8 @@ use crate::constants::{
     CLIPBOARD_ANSWER_TIMEOUT_SECONDS, CONTROL_L_KEYSYM, DESKTOP_ENGINE_SETTLE_MS, DESKTOP_GROUP_POLL_MS, DESKTOP_GROUP_WAIT_MS,
     DESKTOP_SWITCH_SETTLE_MS, GNOME_DESKTOP_NAME, GNOME_FLASHBACK_DESKTOP_NAME, GNOME_LAYOUTS_PER_KEYMAP, HOLD_RELEASE_ROUNDS,
     HOLD_SETTLE_POLL_MS, HOLD_SETTLE_WATCH_MS, HOLD_WATCHDOG_IDLE_MS, HOLD_WATCHDOG_RETRY_MS, HOLD_WATCHDOG_STUCK_MS,
-    INJECTION_SECONDS_PER_EVENT, TAB_KEYSYM, TAB_KEY_NAME, X11_LOCK_MODIFIER, X11_MODIFIER_BITS, X11_NUM_LOCK_MODIFIER, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
+    INJECTION_SECONDS_PER_EVENT, TAB_KEYSYM, TAB_KEY_NAME, X11_LOCK_MODIFIER, X11_MODIFIER_BITS, X11_NUM_LOCK_MODIFIER,
+    X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
     KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
     MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES,
     TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
@@ -183,10 +184,10 @@ pub trait X11Api: Send + Sync {
     /// The keys the physical keyboards have down (`XQueryDeviceState` of each slave keyboard but an XTest one), grabbed or
     /// not; None when the server does not answer.
     fn physical_keys_down(&self) -> Option<Vec<u8>>;
-    /// `XGrabKey` of `keycode` on the root window, with no modifier but Caps Lock and Num Lock, on a connection of its own:
-    /// a press of it comes to this client and not to the window, and RECORD still tells of it. False when the server
-    /// refuses (another client grabs that key).
-    fn grab_key(&self, keycode: u8) -> bool;
+    /// `XGrabKey` of `keycode` on the root window, with the core `modifiers` and whatever Caps Lock and Num Lock are, on a
+    /// connection of its own: a press of it comes to this client and not to the window, and RECORD still tells of it.
+    /// False when the server refuses (another client grabs that key).
+    fn grab_key(&self, keycode: u8, modifiers: u16) -> bool;
     /// `XUngrabKey` of `keycode` and `XUngrabKeyboard`, and a round trip: the key goes to the window again.
     fn ungrab_key(&self, keycode: u8);
     /// `XUngrabKeyboard` on that connection: the whole keyboard a press of the grabbed key took goes to the window again
@@ -404,6 +405,13 @@ struct Shared {
     /// `deferred` too.
     tab_owed: AtomicBool,
     tab_up_owed: AtomicBool,
+    /// The paste chords are grabbed (`want_paste`): the `@` shown for a quote stands at the caret.
+    paste_grabbed: AtomicBool,
+    /// A paste taken from the window waits for the engine's answer (`complete_action`): its keycode and the core
+    /// modifiers it was pressed with.
+    paste_owed: Mutex<Option<(u8, u16)>>,
+    /// The keycode of that paste, whose release comes marked `deferred` too; 0 for none.
+    paste_up_owed: AtomicU8,
 }
 
 /// Observe all core keyboard events and inject deterministic corrections.
@@ -452,6 +460,9 @@ impl X11Backend {
                 tab_grabbed: AtomicBool::new(false),
                 tab_owed: AtomicBool::new(false),
                 tab_up_owed: AtomicBool::new(false),
+                paste_grabbed: AtomicBool::new(false),
+                paste_owed: Mutex::new(None),
+                paste_up_owed: AtomicU8::new(0),
             }),
         }
     }
@@ -720,7 +731,8 @@ impl Shared {
         }
         let synthetic = self.consume_expected(pressed, keycode);
         // A Tab the grab took never reached the window: no key typed there, and the engine answers for it.
-        let deferred = !synthetic && key_name == TAB_KEY_NAME && self.tab_taken(api, pressed, state);
+        let deferred = !synthetic
+            && if key_name == TAB_KEY_NAME { self.tab_taken(api, pressed, state) } else { self.paste_taken(api, keycode, pressed, state) };
         if pressed && !synthetic && !deferred && !MODIFIER_KEYS.contains(&key_name.as_str()) {
             *lock(&self.last_typed) = Some(time);
         }
@@ -774,11 +786,81 @@ impl Shared {
         let keycode = api.keycode_for_keysym(TAB_KEYSYM);
         if wanted {
             // A server that refuses leaves Tab to the window: the text is shown, and a space or a sign still puts it in.
-            self.tab_grabbed.store(keycode != 0 && api.grab_key(keycode), Ordering::SeqCst);
+            self.tab_grabbed.store(keycode != 0 && api.grab_key(keycode, 0), Ordering::SeqCst);
         } else {
             api.ungrab_key(keycode);
             self.tab_grabbed.store(false, Ordering::SeqCst);
         }
+    }
+
+    /// Whether this key is a paste the grab took from the window (`want_paste`): one of `X11_PASTE_GRABS`, with no other
+    /// modifier but Caps Lock and Num Lock, while the pastes are grabbed, or the release of such a press. The grab of the
+    /// keyboard its press started ends at once, as a grabbed Tab's does.
+    fn paste_taken(&self, api: &dyn X11Api, keycode: u8, pressed: bool, state: u16) -> bool {
+        if !pressed {
+            return keycode != 0 && self.paste_up_owed.compare_exchange(keycode, 0, Ordering::SeqCst, Ordering::SeqCst).is_ok();
+        }
+        if !self.paste_grabbed.load(Ordering::SeqCst) {
+            return false;
+        }
+        let modifiers = state & X11_MODIFIER_BITS & !(X11_LOCK_MODIFIER | X11_NUM_LOCK_MODIFIER);
+        if !X11_PASTE_GRABS.iter().any(|(keysym, held)| *held == modifiers && api.keycode_for_keysym(*keysym) == keycode) {
+            return false;
+        }
+        api.end_key_grab();
+        *lock(&self.paste_owed) = Some((keycode, modifiers));
+        self.paste_up_owed.store(keycode, Ordering::SeqCst);
+        true
+    }
+
+    /// `want_paste`: the paste chords grabbed while the `@` shown for a quote stands at the caret, let go once it does
+    /// not. A server that refuses one of them leaves them all to the window, as before: the `@` stays before the text.
+    fn want_paste(&self, wanted: bool) {
+        if wanted == self.paste_grabbed.load(Ordering::SeqCst) {
+            return;
+        }
+        let Some(api) = self.api() else { return };
+        let mut grabs: Vec<(u8, u16)> = X11_PASTE_GRABS.iter().map(|(keysym, held)| (api.keycode_for_keysym(*keysym), *held)).collect();
+        // A keyboard without one of the keys has no such paste; a grab of key 0 would be every key.
+        grabs.retain(|(keycode, _)| *keycode != 0);
+        let grabbed = wanted && grabs.iter().all(|(keycode, held)| api.grab_key(*keycode, *held));
+        if !grabbed {
+            let mut keycodes: Vec<u8> = grabs.iter().map(|(keycode, _)| *keycode).collect();
+            keycodes.dedup();
+            for keycode in keycodes {
+                api.ungrab_key(keycode);
+            }
+        }
+        self.paste_grabbed.store(grabbed, Ordering::SeqCst);
+    }
+
+    /// `complete_action`: a paste the grab took goes to the window now (`deliver`), or is dropped. A modifier it was pressed
+    /// with and let go of since goes down before it and up after it; one still down is down for the window already. Its
+    /// keys come back through RECORD as the backend's.
+    fn complete_paste(&self, deliver: bool) -> Result<i32, X11Error> {
+        let Some((keycode, modifiers)) = lock(&self.paste_owed).take().filter(|_| deliver) else { return Ok(0) };
+        let Some(api) = self.api() else { return Ok(0) };
+        // The grabs go first, or the paste typed would come back to KeySwitch.
+        self.want_paste(false);
+        let _guard = lock(&self.inject_lock);
+        let down = api.keys_down().unwrap_or_default();
+        let around: Vec<u8> = X11_PASTE_MODIFIER_KEYS
+            .iter()
+            .filter(|(modifier, keysyms)| {
+                modifiers & modifier != 0 && !keysyms.iter().any(|keysym| down.contains(&api.keycode_for_keysym(*keysym)))
+            })
+            .map(|(_, keysyms)| api.keycode_for_keysym(keysyms[0]))
+            .collect();
+        let mut events: Vec<(bool, u8)> = around.iter().map(|modifier| (true, *modifier)).collect();
+        events.extend([(true, keycode), (false, keycode)]);
+        events.extend(around.iter().rev().map(|modifier| (false, *modifier)));
+        self.expect(&[&events]);
+        if let Err(error) = self.fake(api.as_ref(), &events) {
+            self.forget_expected();
+            return Err(error);
+        }
+        api.flush();
+        Ok(events.len().to::<i32>())
     }
 
     /// `complete_action`: a Tab the grab took goes to the window now (`deliver`), or is dropped; its own keys come back
@@ -1964,16 +2046,23 @@ impl InputBackend for X11Backend {
         self.shared.release_hold()
     }
 
-    /// `XRecord` cannot defer actions, but for a Tab grabbed while the text of an abbreviation is shown (`want_tab`): that
-    /// one is typed now, or dropped.
+    /// `XRecord` cannot defer actions, but for a Tab grabbed while the text of an abbreviation is shown (`want_tab`) and a
+    /// paste grabbed while the `@` shown for a quote stands (`want_paste`): the one taken is typed now, or dropped.
     fn complete_action(&self, deliver: bool) -> Result<i32, BackendError> {
-        self.shared.complete_tab(deliver)
+        let tab = self.shared.complete_tab(deliver)?;
+        Ok(tab + self.shared.complete_paste(deliver)?)
     }
 
     /// Tab is grabbed from the windows while the text of an abbreviation is shown at the caret; its press comes marked
     /// `deferred`, and `complete_action` types it or drops it.
     fn want_tab(&self, wanted: bool) {
         self.shared.want_tab(wanted);
+    }
+
+    /// Ctrl+V, Ctrl+Shift+V and Shift+Insert are grabbed from the windows while the `@` shown for a quote stands at the
+    /// caret; a press of one comes marked `deferred`, and `complete_action` types it with its modifiers or drops it.
+    fn want_paste(&self, wanted: bool) {
+        self.shared.want_paste(wanted);
     }
 
     fn stop(&self) {

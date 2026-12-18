@@ -38,7 +38,7 @@ use crate::constants::{
     EVENT_SCROLL_WHEEL, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, FILE_URL_TYPE, KEPT_ENTER_CHORD_KEYS,
     KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS,
     LAYOUT_SWITCH_TIMEOUT_SECONDS, MAC_ALT_KEYS, MAC_CONTROL_KEYS, MAC_DEVICE_FLAGS_MASK, MAC_MODIFIER_DEVICE_FLAGS,
-    MAC_MODIFIER_SHARED_FLAGS, MAC_SCRIPT_PROBE_KEYCODE, MAC_SHIFT_KEYS, MAC_SUPER_KEYS, MAC_VK_ANSI_C, MAC_VK_ANSI_V, MAC_VK_BACKSPACE,
+    MAC_MODIFIER_SHARED_FLAGS, MAC_PASTE_CHORDS, MAC_SCRIPT_PROBE_KEYCODE, MAC_SHIFT_KEYS, MAC_SUPER_KEYS, MAC_VK_ANSI_C, MAC_VK_ANSI_V, MAC_VK_BACKSPACE,
     MAC_VK_CAPS_LOCK, MAC_VK_COMMAND, MAC_VK_CONTROL, MAC_VK_DOWN_ARROW, MAC_VK_END, MAC_VK_ESCAPE, MAC_VK_FORWARD_DELETE,
     MAC_VK_FUNCTION, MAC_VK_HELP, MAC_VK_HOME, MAC_VK_KEYPAD_ENTER, MAC_VK_LEFT_ARROW, MAC_VK_OPTION, MAC_VK_PAGE_DOWN,
     MAC_VK_PAGE_UP, MAC_VK_RETURN, MAC_VK_RIGHT_ARROW, MAC_VK_RIGHT_COMMAND, MAC_VK_RIGHT_CONTROL, MAC_VK_RIGHT_OPTION,
@@ -656,6 +656,12 @@ impl InputBackend for MacBackend {
     /// Control, Shift and Command (`KEPT_ENTER_CHORD_KEYS`): `complete_action` posts the Enter flagged with them.
     fn kept_enter_modifiers(&self) -> u32 {
         KEPT_ENTER_CHORD_KEYS.iter().fold(0, |modifiers, (modifier, _, _)| modifiers | modifier)
+    }
+
+    /// Command+V and Command+Shift+V (`MAC_PASTE_CHORDS`): the tap keeps them back as it keeps Command+Enter, and
+    /// `complete_action` posts them with the flags they were pressed with.
+    fn kept_paste_chords(&self) -> &'static [(u32, &'static str)] {
+        &MAC_PASTE_CHORDS
     }
 
     fn supports_selection(&self) -> bool {

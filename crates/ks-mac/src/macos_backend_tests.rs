@@ -554,6 +554,23 @@ fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
     assert_eq!(api.posted().len(), 6);
 }
 
+/// A paste the engine asks for is kept back as Command+Enter is (`kept_paste_chords`: Command+V and Command+Shift+V), and
+/// goes flagged with Command once the quote is written back; Command, let go of by then, is posted around it.
+#[test]
+fn a_withheld_paste_goes_with_its_command() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    assert_eq!(backend.kept_paste_chords(), [(SUPER_MASK, "v"), (SUPER_MASK | SHIFT_MASK, "v")]);
+    backend.set_key_filter(Some(Arc::new(|event: &KeyEvent| if event.keycode == MAC_VK_ANSI_V { KeyDisposition::Defer } else { KeyDisposition::Pass })));
+    assert!(!backend.handle_native(native(true, MAC_VK_COMMAND)));
+    assert!(backend.handle_native(native(true, MAC_VK_ANSI_V)));
+    assert!(backend.handle_native(native(false, MAC_VK_ANSI_V)));
+    assert!(!backend.handle_native(native(false, MAC_VK_COMMAND)));
+    assert_eq!(backend.complete_action(true), Ok(COMPLETED_ACTION_EVENT_COUNT + 2));
+    let v = |pressed| NativeInput { command: true, ..NativeInput::new(pressed, MAC_VK_ANSI_V) };
+    assert_eq!(api.posted(), vec![NativeInput::new(true, MAC_VK_COMMAND), v(true), v(false), NativeInput::new(false, MAC_VK_COMMAND)]);
+}
+
 #[test]
 fn a_withheld_enter_is_dropped_when_the_place_of_input_changed() {
     let api = FakeMac::new();

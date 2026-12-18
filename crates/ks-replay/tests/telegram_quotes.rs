@@ -10,9 +10,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use ks_backend::constants::{CONTROL_MASK, SHIFT_MASK};
-use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
-use ks_config::constants::DETECTION_CONTEXT_READ_FIELD;
+use ks_backend::constants::{ALT_MASK, CONTROL_MASK, SHIFT_MASK, SUPER_MASK};
+use ks_backend::{FieldContext, FieldReader, FieldRole, KeyDisposition, KeyEvent};
+use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, HOTKEYS_CONVERT_LAST};
 use ks_replay::harness::{Backend, Bundle, KEYS, PAUSE_KEYCODE, Session, UnreadField};
 
 const ENGLISH: i32 = 0;
@@ -41,6 +41,14 @@ enum Step {
     Click(usize),
     /// Ctrl+V with this text on the clipboard.
     Paste(&'static str),
+    /// Shift+Insert with this text on the clipboard.
+    ShiftInsert(&'static str),
+    /// Ctrl+V with this text on the clipboard, Ctrl held on past the wait for the keys to come up.
+    PasteHeld(&'static str),
+    /// Ctrl+V with this text on the clipboard where the backend cannot keep the paste back: it lands at once.
+    PasteAtOnce(&'static str),
+    /// Ctrl+V with a clipboard the program cannot read; the window pastes nothing either.
+    PasteUnread,
     /// The layout picked by hand.
     Pick(i32),
     /// The conversion hotkey.
@@ -52,7 +60,7 @@ enum Step {
     /// The layout on now is this one.
     Layout(i32),
 }
-use Step::{Click, Delete, Down, End, Erase, Home, Idle, Keys, Layout, Left, Paste, Pause, Pick, Right, Shows, Up};
+use Step::{Click, Delete, Down, End, Erase, Home, Idle, Keys, Layout, Left, Paste, PasteAtOnce, PasteHeld, PasteUnread, Pause, Pick, Right, ShiftInsert, Shows, Up};
 
 /// A scene: its name, the text in the field before it, its steps and the text it ends with.
 type Scene = (&'static str, &'static str, Vec<Step>, &'static str);
@@ -89,18 +97,46 @@ fn tap_then(session: &mut Session, name: &str, change: impl Fn(&mut Vec<char>, &
     session.backend.set_caret(caret);
 }
 
-/// Ctrl+V: the text lands as the V key goes down, before the engine hears of the key.
-fn paste(session: &mut Session, text: &str) {
-    let control = |session: &Session, pressed: bool| KeyEvent { pressed, ..named(session, "Control_L", CONTROL_MASK) };
-    let down = control(session, true);
+/// How a paste reaches the window.
+#[derive(Clone, Copy, PartialEq)]
+enum Pasting {
+    /// As the hook answers: kept back while the `@` shown for a quote stands at the caret, at once otherwise.
+    Hooked,
+    /// The modifier is held on past the wait for the keys to come up.
+    Held,
+    /// At once, where the backend cannot keep it back.
+    AtOnce,
+}
+
+/// A paste with `modifier` held and `key` pressed, `text` on the clipboard (None for one that cannot be read): the hook
+/// is asked as it is in the program, and the text lands as the key goes down, before the engine hears of the key, unless
+/// the hook keeps the key back; the backend pastes that one once the engine lets it go.
+fn paste_with(session: &mut Session, (modifier, mask): (&str, u32), key: KeyEvent, text: Option<&str>, pasting: Pasting) {
+    session.backend.set_clipboard(text);
+    let held = |session: &Session, pressed: bool| KeyEvent { pressed, ..named(session, modifier, mask) };
+    let down = held(session, true);
     session.handle(down);
-    session.backend.insert_at_caret(text);
-    let v = key_event(session, 'v', CONTROL_MASK);
-    session.handle(v.clone());
-    session.handle(KeyEvent { pressed: false, ..v });
-    let up = control(session, false);
+    let kept = pasting != Pasting::AtOnce && session.core.shared.consumes_key(&key) == KeyDisposition::Defer;
+    if kept {
+        session.backend.watch_enter(key.clone());
+    } else {
+        session.backend.insert_at_caret(text.unwrap_or_default());
+    }
+    session.handle(KeyEvent { deferred: kept, ..key.clone() });
+    session.handle(KeyEvent { pressed: false, ..key });
+    if pasting == Pasting::Held {
+        session.idle(3.0);
+    }
+    let up = held(session, false);
     session.handle(up);
     session.idle(0.1);
+    session.backend.stop_watching_enter();
+}
+
+/// Ctrl+V.
+fn paste(session: &mut Session, text: Option<&str>, pasting: Pasting) {
+    let v = key_event(session, 'v', CONTROL_MASK);
+    paste_with(session, ("Control_L", CONTROL_MASK), v, text, pasting);
 }
 
 /// The steps played; what a `Shows` step found otherwise.
@@ -139,7 +175,14 @@ fn play(session: &mut Session, steps: &[Step]) -> Vec<String> {
                 session.backend.set_caret(place);
                 session.pointer();
             }
-            Paste(text) => paste(session, text),
+            Paste(text) => paste(session, Some(text), Pasting::Hooked),
+            PasteHeld(text) => paste(session, Some(text), Pasting::Held),
+            PasteAtOnce(text) => paste(session, Some(text), Pasting::AtOnce),
+            PasteUnread => paste(session, None, Pasting::Hooked),
+            ShiftInsert(text) => {
+                let insert = named(session, "Insert", SHIFT_MASK);
+                paste_with(session, ("Shift_L", SHIFT_MASK), insert, Some(text), Pasting::Hooked);
+            }
             Pick(group) => session.select_layout(group),
             Pause => {
                 let event = KeyEvent { keycode: PAUSE_KEYCODE, ..named(session, "Pause", 0) };
@@ -379,17 +422,81 @@ fn only_a_field_that_tells_keeps_the_quote() {
 }
 
 /// Quotes around a paste. The quote after the pasted text closes it. A paste right after the `@` shown for a quote is
-/// taken as it comes: a name pasted there is a mention, and the text after it shows the `@` to the person who typed it,
-/// Pause before the paste gives the quote.
+/// kept back, and what is pasted decides, as the word typed after the quote does: a name of Telegram is a mention and
+/// the `@` stays; a title, a phrase, Russian words or a clipboard that cannot be read get the quote back before the
+/// window has the paste.
 #[test]
 fn quotes_around_a_paste() {
     let mut bundle = Bundle::load(None);
-    let failed = failures(&mut bundle, true, &[
+    // A paste the hook lets through: the field tells what it put before the caret.
+    let mut failed = failures(&mut bundle, true, &[
         ("a paste, then the closing quote", "", vec![Keys("@"), Pause, Paste("текст"), Keys("@"), Shows('"')], "\"текст\""),
-        ("a name pasted after the shown @", "", vec![Keys("@"), Paste("john"), Keys(" ")], "@john "),
-        ("a paste right after the shown @, then a quote", "", vec![Keys("@"), Paste("текст"), Keys("@"), Shows('"')], "@текст\""),
         ("a pasted text, then quotes around it", "", vec![Paste("текст"), Home, Keys("@"), Shows('"'), End, Keys("@"), Shows('"')], "\"текст\""),
     ]);
+    // A paste kept back after the `@`: the engine knows what it put in, with the field read or not.
+    let scenes: Vec<Scene> = vec![
+        // A title pasted between two quotes, as the text goes.
+        ("a title pasted after the quote", "", vec![Keys("@"), Shows('@'), Paste("Война и мир"), Shows('р'), Keys("@"), Shows('"')], "\"Война и мир\""),
+        ("a title pasted in a sentence", "смотри ", vec![Keys("@"), Paste("Война и мир"), Keys("@ ")], "смотри \"Война и мир\" "),
+        ("a Russian word pasted", "", vec![Keys("@"), Paste("текст"), Keys("@")], "\"текст\""),
+        ("English words pasted", "", vec![Keys("@"), Paste("The Matrix"), Keys("@")], "\"The Matrix\""),
+        ("a title of one English word and a sign", "", vec![Keys("@"), Paste("Matrix!"), Keys("@")], "\"Matrix!\""),
+        ("a pasted line ending in a space", "", vec![Keys("@"), Paste("john ")], "\"john "),
+        ("pasted with Shift+Insert", "", vec![Keys("@"), ShiftInsert("Война и мир"), Keys("@")], "\"Война и мир\""),
+        ("a clipboard that cannot be read", "", vec![Keys("@"), PasteUnread, Shows('"')], "\""),
+        ("an empty clipboard", "", vec![Keys("@"), Paste(""), Shows('"')], "\""),
+        // A name of Telegram pasted after the `@` is a mention.
+        ("a name pasted after the shown @", "", vec![Keys("@"), Paste("john"), Keys(" ")], "@john "),
+        ("a name with digits and an underscore", "", vec![Keys("@"), Paste("John_Doe2")], "@John_Doe2"),
+        // The list of people still opens again after a paste the quote went back for.
+        ("the list opened after a pasted title", "", vec![Keys("@"), Paste("текст"), Keys("@ @"), Shows('@'), Down], "\"текст\" @"),
+        // Ctrl held on past the wait, and a backend that cannot keep the paste back: the paste goes as it comes.
+        ("Ctrl held on after the paste", "", vec![Keys("@"), PasteHeld("текст"), Keys("@"), Shows('"')], "@текст\""),
+        ("a backend that cannot keep the paste", "", vec![Keys("@"), PasteAtOnce("текст")], "@текст"),
+    ];
+    failed.extend(failures(&mut bundle, true, &scenes));
+    failed.extend(failures(&mut bundle, false, &scenes));
     bundle.clean();
     assert_none(&failed);
+}
+
+/// The hook keeps a paste back only while the `@` shown for a quote stands at the caret, and only the chords the backend
+/// says it keeps: Ctrl+V, Ctrl+Shift+V and Shift+Insert here. Another chord, a hotkey of the program's own and a paste
+/// with nothing shown go on to the window as they are pressed.
+#[test]
+fn a_paste_is_kept_back_only_while_the_at_sign_stands() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("Telegram", RUSSIAN, Vec::new());
+    let chord = |session: &Session, english: char, state: u32| key_event(session, english, state);
+    let insert = |session: &Session, state: u32| named(session, "Insert", state);
+    let disposition = |session: &Session, event: &KeyEvent| session.core.shared.consumes_key(event);
+    assert_eq!(disposition(&session, &chord(&session, 'v', CONTROL_MASK)), KeyDisposition::Pass, "nothing shown");
+    play(&mut session, &[Keys("@"), Shows('@')]);
+    for event in [chord(&session, 'v', CONTROL_MASK), chord(&session, 'v', CONTROL_MASK | SHIFT_MASK), insert(&session, SHIFT_MASK)] {
+        assert_eq!(disposition(&session, &event), KeyDisposition::Defer, "{} {}", event.key_name, event.state);
+    }
+    for event in [chord(&session, 'v', ALT_MASK), chord(&session, 'c', CONTROL_MASK), insert(&session, CONTROL_MASK), chord(&session, 'v', SUPER_MASK)] {
+        assert_eq!(disposition(&session, &event), KeyDisposition::Pass, "{} {}", event.key_name, event.state);
+    }
+    session.core.settings.write(HOTKEYS_CONVERT_LAST, "Ctrl+V".to_owned(), false).expect("in memory");
+    session.core.shared.refresh_hook_settings();
+    assert_eq!(disposition(&session, &chord(&session, 'v', CONTROL_MASK)), KeyDisposition::Pass, "a hotkey of its own");
+    session.core.settings.write(HOTKEYS_CONVERT_LAST, "Pause".to_owned(), false).expect("in memory");
+    session.core.shared.refresh_hook_settings();
+    // A letter typed after the `@` writes the quote back: no paste is kept for it from then on.
+    play(&mut session, &[Keys("l")]);
+    assert_eq!(disposition(&session, &chord(&session, 'v', CONTROL_MASK)), KeyDisposition::Pass, "the @ is gone");
+    // The `@` went between the hook's answer and the paste: the paste goes on as it was pressed, and nothing is written
+    // back for it.
+    let before: String = session.backend.text().into_iter().collect();
+    session.backend.set_clipboard(Some("текст"));
+    let v = chord(&session, 'v', CONTROL_MASK);
+    session.backend.watch_enter(v.clone());
+    session.handle(KeyEvent { deferred: true, ..v.clone() });
+    session.handle(KeyEvent { pressed: false, ..v });
+    session.idle(0.1);
+    session.backend.stop_watching_enter();
+    assert_eq!(session.backend.text().into_iter().collect::<String>(), format!("{before}текст"));
+    bundle.give_back(session);
+    bundle.clean();
 }

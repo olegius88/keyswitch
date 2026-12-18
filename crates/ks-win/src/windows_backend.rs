@@ -33,7 +33,8 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use ks_backend::constants::{
-    ALT_MASK, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK, UNICODE_PACKET_KEY_NAME,
+    ALT_MASK, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, PASTE_CHORDS, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK,
+    UNICODE_PACKET_KEY_NAME,
 };
 use ks_backend::selected_text::{SOURCE_CLIPBOARD, SOURCE_UIA};
 use ks_backend::{
@@ -915,6 +916,12 @@ impl InputBackend for WindowsBackend {
     /// Ctrl and Shift (`KEPT_ENTER_CHORD_KEYS`): `complete_action` types the ones let go of since around the Enter.
     fn kept_enter_modifiers(&self) -> u32 {
         KEPT_ENTER_CHORD_KEYS.iter().fold(0, |modifiers, (modifier, _, _)| modifiers | modifier)
+    }
+
+    /// Ctrl+V, Ctrl+Shift+V and Shift+Insert (`PASTE_CHORDS`): the hook keeps them back as it keeps Ctrl+Enter, and
+    /// `complete_action` types them with the modifiers they were pressed with.
+    fn kept_paste_chords(&self) -> &'static [(u32, &'static str)] {
+        &PASTE_CHORDS
     }
 
     fn focused_window(&self) -> Option<FocusInfo> {

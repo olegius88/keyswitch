@@ -66,6 +66,9 @@ fn what_a_backend_answers_by_default() {
     assert!(backend.erases_any_length() && !backend.swallows_hotkeys() && !backend.supports_selection() && !backend.typed_key_by_key());
     // An Enter pressed with a modifier is not kept back where the backend does not say it types the chord again.
     assert_eq!(backend.kept_enter_modifiers(), 0);
+    // Nor is a paste: it reaches the window as it is pressed.
+    assert!(backend.kept_paste_chords().is_empty());
+    backend.want_paste(true);
     assert_eq!(backend.take_unseen_input(), Ok(None));
     assert!(backend.take_input_delay().is_none() && backend.take_hook_gap().is_none() && backend.input_anchor().is_none());
     assert!(!backend.restore_window(None) && !backend.keep_window_inactive(1) && !backend.system_takes_both_shifts());

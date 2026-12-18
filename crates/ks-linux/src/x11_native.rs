@@ -458,7 +458,7 @@ impl X11Api for XcbApi {
         Some(keys_in(&reply.keys).collect())
     }
 
-    fn grab_key(&self, keycode: u8) -> bool {
+    fn grab_key(&self, keycode: u8, modifiers: u16) -> bool {
         let mut guard = locked(&self.key_grab);
         if guard.is_none() {
             *guard = RustConnection::connect(Some(&self.display)).ok().map(|(connection, _)| connection);
@@ -468,9 +468,10 @@ impl X11Api for XcbApi {
         // Caps Lock and Num Lock are modifiers of the state too: a grab names each way they may stand.
         let lock = xproto::ModMask::LOCK;
         let num_lock = xproto::ModMask::M2;
-        let grabbed = [xproto::ModMask::from(0u16), lock, num_lock, lock | num_lock].into_iter().all(|modifiers| {
+        let held = xproto::ModMask::from(modifiers);
+        let grabbed = [xproto::ModMask::from(0u16), lock, num_lock, lock | num_lock].into_iter().all(|locks| {
             connection
-                .grab_key(false, root, modifiers, keycode, xproto::GrabMode::ASYNC, xproto::GrabMode::ASYNC)
+                .grab_key(false, root, held | locks, keycode, xproto::GrabMode::ASYNC, xproto::GrabMode::ASYNC)
                 .is_ok_and(|cookie| cookie.check().is_ok())
         });
         if !grabbed {

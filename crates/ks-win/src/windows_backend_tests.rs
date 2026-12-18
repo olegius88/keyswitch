@@ -2338,6 +2338,31 @@ fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
     assert_eq!(api.sent().len(), 1);
 }
 
+/// A paste the engine asks for is kept back as Ctrl+Enter is (`kept_paste_chords`), named as the engine's chords name it,
+/// and goes with its Ctrl once the quote is written back: Ctrl, let go of by then, is typed down before the V and up after.
+#[test]
+fn a_withheld_paste_goes_with_its_ctrl() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    assert_eq!(subject.kept_paste_chords(), PASTE_CHORDS);
+    subject.set_key_filter(Some(Arc::new(|event: &KeyEvent| {
+        if event.key_name == "v" && event.state == CONTROL_MASK { KeyDisposition::Defer } else { KeyDisposition::Pass }
+    })));
+    let events = collected();
+    subject.set_listener(Some(collecting(&events)));
+    assert!(!subject.handle_native(native(true, CTRL, SCAN_CODE_LEFT_CONTROL, false, 1)));
+    assert!(subject.handle_native(native(true, VK_V, SCAN_CODE_V, false, 2)));
+    assert!(events.lock().unwrap().last().is_some_and(|event| event.deferred && event.key_name == "v"));
+    assert!(subject.handle_native(native(false, VK_V, SCAN_CODE_V, false, 3)));
+    assert!(!subject.handle_native(native(false, CTRL, SCAN_CODE_LEFT_CONTROL, false, 4)));
+    assert_eq!(subject.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT + 2);
+    let v = |pressed| NativeInput { virtual_key: VK_V, scan_code: SCAN_CODE_V, ..NativeInput::new(pressed) };
+    let control = |pressed| NativeInput::key(pressed, VK_CONTROL);
+    assert_eq!(api.sent(), [vec![control(true), v(true), v(false), control(false)]]);
+    // Shift+Insert is named as the engine names it.
+    assert_eq!(key_name(VK_INSERT).to_lowercase(), PASTE_CHORDS[2].1);
+}
+
 #[test]
 fn shift_enter_is_not_intercepted() {
     let api = FakeWindowsAPI::plain();
