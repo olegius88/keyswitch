@@ -560,6 +560,19 @@ fn a_paste_grabbed_while_the_at_sign_stands_waits_for_the_engine() {
     backend.want_paste(true);
     backend.want_paste(true);
     assert_eq!(fake.calls(), [Call::GrabKey(V, 4), Call::GrabKey(V, 5), Call::GrabKey(INSERT, 1)], "grabbed once");
+    // Every chord grabbed is one the engine knows for a paste kept back (`Shared::is_kept_paste`), Caps Lock and Num Lock
+    // aside: a grabbed press it did not know went its usual way, and the paste never reached the window.
+    let known = |event: &KeyEvent| {
+        let chord = event.state & ks_backend::constants::CHORD_MODIFIERS_MASK;
+        backend.kept_paste_chords().iter().any(|(held, key)| *held == chord && event.key_name.to_lowercase() == *key)
+    };
+    for (keycode, modifiers) in [(V, 4), (V, 5), (INSERT, 1), (V, 4 | 2 | 16)] {
+        let event = press(keycode, modifiers);
+        assert!(event.deferred && known(&event), "{keycode} {modifiers}: {event:?}");
+        assert!(release(keycode).deferred);
+        assert_eq!(backend.complete_action(false), Ok(0));
+        backend.want_paste(true);
+    }
     for (keycode, modifiers) in [(V, 0), (V, 1), (V, 4 | 8), (INSERT, 4), (A, 4)] {
         assert!(!press(keycode, modifiers).deferred, "not a paste chord: {keycode} {modifiers}");
     }

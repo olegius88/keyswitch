@@ -24,7 +24,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError, Weak
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, SHIFT_MASK};
+use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, PASTE_CHORDS, SHIFT_MASK};
 use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyEvent, KeyFilter, KeyListener, ScreenAnchor, TextExpansion};
 use ks_config::logsetup;
@@ -2057,6 +2057,12 @@ impl InputBackend for X11Backend {
     /// `deferred`, and `complete_action` types it or drops it.
     fn want_tab(&self, wanted: bool) {
         self.shared.want_tab(wanted);
+    }
+
+    /// The chords `want_paste` grabs, as the engine knows a paste kept back by them (`X11_PASTE_GRABS`). Left empty, the
+    /// engine took the grabbed press for no paste, and the paste never reached the window.
+    fn kept_paste_chords(&self) -> &'static [(u32, &'static str)] {
+        &PASTE_CHORDS
     }
 
     /// Ctrl+V, Ctrl+Shift+V and Shift+Insert are grabbed from the windows while the `@` shown for a quote stands at the
