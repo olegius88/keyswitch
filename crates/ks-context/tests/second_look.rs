@@ -107,10 +107,13 @@ fn the_look_reads_the_rest_of_the_model_again_its_lean_and_the_facts_of_the_word
     let plain = extract_action_features(&item, &tables).expect("features");
     assert!(plain.iter().all(|(name, value)| features.get(name) == Some(value) && features.get(&format!("{SECOND_FEATURE_PREFIX}{name}")) == Some(value)));
     assert_eq!(base.second_lean_fitted_onto(&item).expect("an answer"), Some(4.5));
-    // A word the model converts is not looked at again: its frame has no feature of the second look.
+    // A word the model converts is not looked at again: its frame has no feature of the second look. The model knows the letters
+    // of `Куй` and `Req` (`model`), and without them it would only suggest, which is looked at again.
     let sure = model(&[("bias", [0.0, 9.0, 0.0, 0.0])], &tables);
-    assert_eq!(sure.second_lean_fitted_onto(&item).expect("an answer"), None);
-    assert!(look(&sure, &item).is_empty());
+    let known = asked("Куй", "Req", "Старая пословица: ");
+    assert_eq!(sure.second_lean_fitted_onto(&known).expect("an answer"), None);
+    assert!(look(&sure, &known).is_empty());
+    assert_eq!(sure.second_lean_fitted_onto(&item).expect("an answer"), Some(9.0));
     // A sign that is a letter of the other reading, one typed after the word, and one that is a letter of the typed reading.
     let sign = |item: &ContextEvidence, told: &str| assert!(look(&base, item).contains(told), "{told}: {:?}", look(&base, item));
     sign(&asked("bdf/", "ива.", ""), "~sign:none:direction:0");
