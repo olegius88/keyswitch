@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.83.2 — 2026-12-18
+
 - Telegram: a title pasted right after a quote stays in quotes. The quote at the start of a word shows as `@` so that Telegram opens its list of people, and a paste right after it went in at once: `"` and `Ctrl+V` gave `@Война и мир`, and the quote had to be put back by hand. The paste now waits until KeySwitch has read the clipboard: a Telegram username (Latin letters, digits and underscores, no spaces) keeps the `@` and makes a mention, any other text (a title, a phrase, Russian words, an empty clipboard or one that cannot be read) gets the quote back first, and then the program gets the paste. `Ctrl+V`, `Ctrl+Shift+V` and `Shift+Insert` on Windows and Linux with X11, `Cmd+V` and `Cmd+Shift+V` on macOS; Ctrl or Cmd held on for longer than two seconds lets the paste go at once, with the `@`. On X11 KeySwitch takes these chords for itself only while the `@` stands, and gives them back to the window right after. In a Wayland session the clipboard cannot be read, and the paste goes in at once, as before. A quote typed after the pasted title closes it, and Backspace and the quote again still open the list of people.
 - For developers: `InputBackend::kept_paste_chords` names the paste chords a backend keeps back (`ks_backend::constants::PASTE_CHORDS`, `MAC_PASTE_CHORDS` on macOS), and `InputBackend::want_paste` tells it while the `@` stands; `Shared::set_paste_kept` turns the hook's `Defer` for them on and off, and `EngineCore::paste_after_mention` judges the clipboard. `X11Api::grab_key` takes the modifiers of the grab.
 
