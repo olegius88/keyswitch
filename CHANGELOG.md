@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: an automatic update no longer puts back a desktop shortcut that was deleted. The installer took the choices of the previous installation, the shortcut among them, and every silent update made the shortcut again. Only an installer started by hand makes it now, with its box ticked; a shortcut already on the desktop keeps working.
+
 ## 0.84.0 — 2026-12-19
 
 - Shift+Enter, Ctrl+Enter and Cmd+Enter no longer hold the keyboard while Shift, Ctrl or Cmd is still down. When there was no word to convert before such an Enter, it still waited until every modifier was up: with Shift held on after Shift+Enter the new line came only as Shift was let go, up to almost a second later, and the keys typed meanwhile came after it. The Enter now goes as soon as its own key is up, and with a word to convert it waits for the modifiers as before, so that the correction is not typed under them. On Windows, macOS and Wayland.
