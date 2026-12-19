@@ -120,6 +120,11 @@ pub struct EngineCore {
     pub kept: Vec<Arc<KeptWord>>,
     pub last_baseline: Option<DetectionDecision>,
     pub context_wait_sequence: i64,
+    /// The word just committed stayed as typed because the user picked its layout by hand (`commit_word`).
+    pub last_word_picked: bool,
+    /// The wait (`WaitingContextWord::diagnostic_id`) of a word typed right after a word kept in a layout picked by hand:
+    /// it is not converted alone before a kept next word (`decide_with_kept_neighbour`).
+    pub waiting_after_picked: Option<i64>,
     pub correction_sequence: i64,
     pub late_refusal: String,
     /// The window in front as `track_focus` last read it, an own one included; 0 when the backend named none. A key the
@@ -386,6 +391,8 @@ impl EngineCore {
             kept: Vec::new(),
             last_baseline: None,
             context_wait_sequence: 0,
+            last_word_picked: false,
+            waiting_after_picked: None,
             correction_sequence: 0,
             late_refusal: String::new(),
             window_in_front: 0,

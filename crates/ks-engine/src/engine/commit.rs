@@ -127,6 +127,8 @@ impl EngineCore {
         // An explicit layout selection is the strongest available user intent.
         // It protects exactly one word even when an older learned rule exists.
         let manual_layout_protected = manual_layout_selected;
+        // Whether the word before this one stayed in a layout picked by hand; the next word reads this one's.
+        let after_picked = std::mem::replace(&mut self.last_word_picked, manual_layout_protected);
         let protection = manual_layout_selected.then(|| self.protection_details());
         if manual_layout_selected {
             self.manual_layout_group = None;
@@ -266,7 +268,14 @@ impl EngineCore {
                 joint = Some((taken, found.1.clone()));
             } else {
                 let mut matched = false;
-                if let Some(waited) = waiting.as_ref().filter(|_| unsplit && !decided.should_convert) {
+                // A word typed right after one kept in a layout picked by hand is not converted alone before a kept next
+                // word: both its neighbours stay in the picked layout, the layout with them, and it alone would stand in
+                // the other language between them. It goes on as a kept word below, which the word that converts takes
+                // along. Converted alone, `фы` of `He уьукпув фы еру` (`emerged as the`, the first word kept by the
+                // layout picked before it) became `as еру` with the Russian layout left on: five of the six such
+                // corrections on the measure of the rehearsals' text (20.12.2026). Beside words the user typed, the
+                // waiting word still converts alone, as `зк` before `б` after `все` was meant.
+                if let Some(waited) = waiting.as_ref().filter(|waited| unsplit && !decided.should_convert && self.waiting_after_picked != Some(waited.diagnostic_id)) {
                     alone = self.decide_with_kept_neighbour(waited, &strokes, boundary, &decided, &application)?;
                     // The waiting word converts on its own; its kept neighbour stays as it was typed.
                     matched = alone.is_some();
@@ -449,6 +458,7 @@ impl EngineCore {
                 // A token whose head converted alone or whose typo was fixed is settled: no next word takes it
                 // back or along as it was typed, which its keys no longer show.
                 let waits = !head_alone && !has_typo && self.start_context_wait(&plan, &decided, boundary, &trailing, head, false);
+                self.waiting_after_picked = (waits && after_picked).then_some(self.context_wait_sequence);
                 if let Some(typo) = typo {
                     // Kept as typed and misspelt: the word is settled in its own language, so no later word takes
                     // it along or back (it is no kept word and no provisional one).
