@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.84.1 — 2026-12-19
+
 - Windows: an automatic update no longer puts back a desktop shortcut that was deleted. The installer took the choices of the previous installation, the shortcut among them, and every silent update made the shortcut again. Only an installer started by hand makes it now, with its box ticked; a shortcut already on the desktop keeps working.
 
 ## 0.84.0 — 2026-12-19
