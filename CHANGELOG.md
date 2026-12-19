@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.84.0 — 2026-12-19
+
 - Shift+Enter, Ctrl+Enter and Cmd+Enter no longer hold the keyboard while Shift, Ctrl or Cmd is still down. When there was no word to convert before such an Enter, it still waited until every modifier was up: with Shift held on after Shift+Enter the new line came only as Shift was let go, up to almost a second later, and the keys typed meanwhile came after it. The Enter now goes as soon as its own key is up, and with a word to convert it waits for the modifiers as before, so that the correction is not typed under them. On Windows, macOS and Wayland.
 - A capital letter typed right after Shift+Enter, with Shift still down, stays a capital. Such a letter waited for the Enter and went to the program after Shift was already up there: `Shift+Enter` and then `G` with the same Shift gave a new line and `g`. It now goes with its Shift.
 - Separate keys for the two layouts: «Включать английскую раскладку одной клавишей» and «Включать русскую раскладку одной клавишей» on the hotkeys page. A tap of the chosen key alone turns its layout on, and leaves it on if it already is, for example the left Ctrl for English and the right Ctrl for Russian; the word typed after it stays as typed. The left or right Shift or Ctrl can be chosen; Shift with a letter, Ctrl+C and the other combinations of the key do what they always did. A key may serve one of the single-key settings at most, and the settings window says which one already has it. Both are off by default, on Windows, macOS and Linux.
