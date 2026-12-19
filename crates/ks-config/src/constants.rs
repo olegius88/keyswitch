@@ -209,6 +209,13 @@ pub const LAYOUT_SWITCH_KEYS: [&str; 5] = [EITHER_SHIFT_KEY, SINGLE_TAP_KEYS[0],
 /// switch key is either Shift) to the layout switch key.
 pub const DEFAULT_CONVERT_LAST_KEY: &str = "";
 pub const CONVERT_LAST_KEYS: [&str; 4] = SINGLE_TAP_KEYS;
+/// `detection.english_key` and `detection.russian_key`: the modifier that turns the English layout on, and the one that
+/// turns the Russian layout on, when it is pressed and released alone, from the four keys of `SINGLE_TAP_KEYS`, or empty for
+/// none, the default, so that an update changes nothing. A key is chosen in one setting of a lone tap at most, as the
+/// conversion key is: a file that names one key twice leaves it to the first of the layout switch key, the conversion key,
+/// the English key and the Russian key that names it.
+pub const DEFAULT_ENGLISH_KEY: &str = "";
+pub const DEFAULT_RUSSIAN_KEY: &str = "";
 /// `detection.double_tap_converts`: two taps of the layout switch key in quick succession do what the conversion hotkey
 /// does, or what the selection hotkey of the layout does when text is selected; the layout the first tap switched is taken
 /// back first. Off by default, so that an update changes nothing; a new installation turns it on
@@ -247,9 +254,11 @@ pub const APPEARANCE_BACKDROP_ACRYLIC: &str = "acrylic";
 /// `general.sound_file` by the desktop programs that play the correction sound and by their settings windows, never by
 /// the engine; the engine never reads `appearance.backdrop`, the look of a window), so those traces hold none of these
 /// keys and name the defaults without them (`settings_diagnostics::defaults_sha256`).
-pub const SETTINGS_SINCE_PYTHON: [&str; 13] = [
+pub const SETTINGS_SINCE_PYTHON: [&str; 15] = [
     DETECTION_LAYOUT_SWITCH_KEY.path(),
     DETECTION_CONVERT_LAST_KEY.path(),
+    DETECTION_ENGLISH_KEY.path(),
+    DETECTION_RUSSIAN_KEY.path(),
     DETECTION_DOUBLE_TAP_CONVERTS.path(),
     DETECTION_BOTH_SHIFTS_TOGGLE.path(),
     HINTS_SETTING,
@@ -317,6 +326,8 @@ macro_rules! for_each_setting {
             DETECTION_RESPECT_MANUAL_LAYOUT, DetectionRespectManualLayout, bool, "detection.respect_manual_layout";
             DETECTION_LAYOUT_SWITCH_KEY, DetectionLayoutSwitchKey, String, "detection.layout_switch_key";
             DETECTION_CONVERT_LAST_KEY, DetectionConvertLastKey, String, "detection.convert_last_key";
+            DETECTION_ENGLISH_KEY, DetectionEnglishKey, String, "detection.english_key";
+            DETECTION_RUSSIAN_KEY, DetectionRussianKey, String, "detection.russian_key";
             DETECTION_DOUBLE_TAP_CONVERTS, DetectionDoubleTapConverts, bool, "detection.double_tap_converts";
             DETECTION_BOTH_SHIFTS_TOGGLE, DetectionBothShiftsToggle, bool, "detection.both_shifts_toggle";
             DETECTION_FIX_DOUBLE_CAPITALS, DetectionFixDoubleCapitals, bool, "detection.fix_double_capitals";
@@ -364,7 +375,8 @@ mod shipped {
 #![expect(clippy::disallowed_types, clippy::disallowed_macros, clippy::disallowed_methods, reason = "the shipped settings are the literal JSON of the file they seed")]
 use super::{
     DEFAULT_BOTH_SHIFTS_TOGGLE, DEFAULT_DOUBLE_TAP_CONVERTS, DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_CONVERT_LAST_HOTKEY, DEFAULT_CONVERT_LAST_KEY, DEFAULT_EARLY_SWITCH_MIN_LENGTH, DEFAULT_FIELD_CATCH_UP, DEFAULT_HISTORY_LIMIT,
-    DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_REMOTE_KEY_INTERVAL_MS, DEFAULT_SELECTION_CASE_HOTKEY,
+    DEFAULT_ENGLISH_KEY, DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_REMOTE_KEY_INTERVAL_MS, DEFAULT_RUSSIAN_KEY,
+    DEFAULT_SELECTION_CASE_HOTKEY,
     DEFAULT_SELECTION_LAYOUT_HOTKEY, DEFAULT_SELECTION_SNIPPET_HOTKEY, DEFAULT_SELECTION_TRANSLITERATE_HOTKEY, DEFAULT_SNIPPETS_GHOST, DEFAULT_SNIPPETS_INSTANT,
     EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, HOTKEY_CONVERT_LAST, HOTKEY_SELECTION_CASE, HOTKEY_SELECTION_LAYOUT, HOTKEY_SELECTION_SNIPPET,
     HOTKEY_SELECTION_TRANSLITERATE,
@@ -412,6 +424,8 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
             "respect_manual_layout": true,
             "layout_switch_key": DEFAULT_LAYOUT_SWITCH_KEY,
             "convert_last_key": DEFAULT_CONVERT_LAST_KEY,
+            "english_key": DEFAULT_ENGLISH_KEY,
+            "russian_key": DEFAULT_RUSSIAN_KEY,
             "double_tap_converts": DEFAULT_DOUBLE_TAP_CONVERTS,
             "both_shifts_toggle": DEFAULT_BOTH_SHIFTS_TOGGLE,
             // A word kept in its layout and typed with two capitals at its start (`ПРивет`, `HEllo`) gets

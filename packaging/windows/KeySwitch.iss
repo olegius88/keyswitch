@@ -82,7 +82,7 @@ Source: "{#SourceDir}\resources\*"; DestDir: "{app}\resources"; Flags: ignorever
 
 [Icons]
 Name: "{group}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"
-Name: "{autodesktop}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"; Tasks: desktopicon
+Name: "{autodesktop}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"; Tasks: desktopicon; Check: not IsKeySwitchAutoUpdate
 
 [Run]
 Filename: "{app}\KeySwitch.exe"; Description: "Запустить KeySwitch"; Flags: nowait postinstall skipifsilent

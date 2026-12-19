@@ -25,14 +25,14 @@ mod scenario {
     use std::time::{Duration, Instant};
 
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
+    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
     use ks_config::history::HistoryStore;
     use ks_config::learning::LearningStore;
     use ks_ui::constants::HINT_TYPING_SETTLE_SECONDS;
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::SETTINGS_LABEL;
-    use ks_win::constants::{HINT_CARD_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
+    use ks_win::constants::{HINT_CARD_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::windows_backend::{NativeInput, NativeKeyEvent, WindowsAPI, WindowsSelectionAPI};
@@ -874,6 +874,25 @@ mod scenario {
         Ok(())
     }
 
+    /// The English key (`detection.english_key` set to Left Ctrl): a lone tap turns the English layout on, a second tap
+    /// keeps it, and the keys typed after it type English. The Russian key is the same setting for the other layout.
+    fn english_key(editor: &Editor) -> Result<(), String> {
+        editor.prepare(1)?;
+        let control = |pressed: bool| NativeInput { virtual_key: VK_LCONTROL, ..user(pressed) };
+        for _ in 0..2 {
+            editor.send(&[control(true), control(false)])?;
+            if !editor.pump_until(LONG, |editor| editor.group() == 0) {
+                return Err(format!("Left Ctrl left the layout at {}", editor.group()));
+            }
+            editor.pump(TAPS_APART);
+        }
+        editor.scans(&HELLO)?;
+        editor.pump(PHASE_SETTLE);
+        editor.expect("hello", 0, LONG)?;
+        println!("WINDOWS_LANGUAGE_KEY_E2E_OK");
+        Ok(())
+    }
+
     /// The Shift keys of a new installation (`detection.double_tap_converts`, `detection.both_shifts_toggle`): two quick
     /// taps of the layout switch key convert the word just typed as Pause does, both sent at once and at a person's pace,
     /// and both Shifts pause the automatic switching and let it go on. Windows sends a key-up of Ctrl as the window takes
@@ -1388,7 +1407,9 @@ mod scenario {
                     ("detection.both_shifts_toggle", json!(true)),
                 ],
             )?;
-            SettingsStore::new(Some(root.join("config/config.json"))).write(DETECTION_CONVERT_LAST_KEY, "Control_R".to_owned(), true).map_err(|error| format!("{error:?}"))?;
+            let stored = SettingsStore::new(Some(root.join("config/config.json")));
+            stored.write(DETECTION_CONVERT_LAST_KEY, "Control_R".to_owned(), true).map_err(|error| format!("{error:?}"))?;
+            stored.write(DETECTION_ENGLISH_KEY, "Control_L".to_owned(), true).map_err(|error| format!("{error:?}"))?;
             let engine_before = engine_ready_line(&root);
             let restarted = Instant::now();
             child = start(binary, &root)?;
@@ -1414,6 +1435,7 @@ mod scenario {
             }
             layout_key(&editor)?;
             convert_key(&editor)?;
+            english_key(&editor)?;
             shift_keys(&editor, &root)?;
             function_key(&editor, &root)
         })();

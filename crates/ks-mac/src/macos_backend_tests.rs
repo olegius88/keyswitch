@@ -554,6 +554,30 @@ fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
     assert_eq!(api.posted().len(), 6);
 }
 
+/// Shift+Enter, and the capital of the next line typed with the same Shift before the Enter went on: the letter is kept
+/// back with the Enter, and the Shift's key-up goes to the window at once. Posted again after it without the Shift flag,
+/// the letter came out small; it goes flagged with Shift, and a key typed after the Shift came up does not.
+#[test]
+fn keys_kept_back_under_the_shift_of_an_enter_are_posted_with_it() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    backend.set_key_filter(Some(Arc::new(|event: &KeyEvent| if event.keycode == MAC_VK_RETURN { KeyDisposition::Defer } else { KeyDisposition::Pass })));
+    assert!(!backend.handle_native(native(true, MAC_VK_SHIFT)));
+    assert!(backend.handle_native(native(true, MAC_VK_RETURN)));
+    assert!(backend.handle_native(native(false, MAC_VK_RETURN)));
+    assert!(backend.handle_native(native(true, KEY_Z)));
+    assert!(backend.handle_native(native(false, KEY_Z)));
+    assert!(!backend.handle_native(native(false, MAC_VK_SHIFT)));
+    assert!(backend.handle_native(native(true, KEY_Q)));
+    assert_eq!(backend.complete_action(true), Ok(COMPLETED_ACTION_EVENT_COUNT + 2));
+    let shifted = |pressed, keycode| NativeInput { replayed: true, shift: true, ..NativeInput::new(pressed, keycode) };
+    assert_eq!(
+        // The Enter goes between the Shift posted down and up again (four events), then the keys kept back.
+        api.posted()[4..],
+        [shifted(true, KEY_Z), shifted(false, KEY_Z), NativeInput { replayed: true, ..NativeInput::new(true, KEY_Q) }]
+    );
+}
+
 /// A paste the engine asks for is kept back as Command+Enter is (`kept_paste_chords`: Command+V and Command+Shift+V), and
 /// goes flagged with Command once the quote is written back; Command, let go of by then, is posted around it.
 #[test]

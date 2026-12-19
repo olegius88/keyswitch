@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
     APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, DETECTION_BOTH_SHIFTS_TOGGLE,
-    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_REMEMBER_RETYPED, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
+    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_REMEMBER_RETYPED, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_SNIPPET, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
@@ -28,8 +28,8 @@ use ks_engine::constants::{
     PAUSE_DELAY_SETTING_MIN_SECONDS, PREFIX_MIN_CHARACTERS, SELECTION_HOTKEYS, UNDO_AVAILABLE_WINDOW_SECONDS,
 };
 use ks_engine::engine::{
-    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, EngineSnapshot, Hotkey, HotkeyProblem, LAYOUT_SWITCH_KEY_DESCRIPTION,
-    LAYOUT_SWITCH_KEY_LABELS, LAYOUT_SWITCH_KEY_TITLE,
+    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, ENGLISH_KEY_TITLE, EngineSnapshot, Hotkey, HotkeyProblem,
+    LANGUAGE_KEY_DESCRIPTION, LANGUAGE_KEY_LABELS, LAYOUT_SWITCH_KEY_DESCRIPTION, LAYOUT_SWITCH_KEY_LABELS, LAYOUT_SWITCH_KEY_TITLE, RUSSIAN_KEY_TITLE,
 };
 use ks_engine::rule_editor::{action_text, condition_text, other_layout_text};
 use ks_text::pystr;
@@ -430,6 +430,8 @@ pub fn hotkey_settings() -> Vec<SettingSpec> {
         ),
         spec(DETECTION_DOUBLE_TAP_CONVERTS.path(), DOUBLE_TAP_CONVERTS_TITLE, &format!("{}.", double_tap_converts_description()), Bool),
         spec(DETECTION_BOTH_SHIFTS_TOGGLE.path(), BOTH_SHIFTS_TOGGLE_TITLE, &format!("{}.", both_shifts_toggle_description()), Bool),
+        choice(spec(DETECTION_ENGLISH_KEY.path(), ENGLISH_KEY_TITLE, &format!("{LANGUAGE_KEY_DESCRIPTION}."), Choice), &LANGUAGE_KEY_LABELS),
+        choice(spec(DETECTION_RUSSIAN_KEY.path(), RUSSIAN_KEY_TITLE, &format!("{LANGUAGE_KEY_DESCRIPTION}."), Choice), &LANGUAGE_KEY_LABELS),
         spec("hotkeys.toggle", hotkey_title("hotkeys.toggle"), "Глобальная пауза автоматического переключения.", Text),
         spec(
             HOTKEYS_CONVERT_LAST.path(),
@@ -1746,7 +1748,7 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 18 + 1 + 6 + 11 + 12 + 2 + 1 + 3 + 1 + 1 + 1);
+        assert_eq!(count, 18 + 1 + 6 + 13 + 12 + 2 + 1 + 3 + 1 + 1 + 1);
     }
 
     #[test]
@@ -1959,7 +1961,7 @@ mod tests {
         assert!(find(&hotkeys, "hotkeys.undo").description.ends_with("Доступно 10 секунд после исправления."));
         assert!(find(&update_settings(), "updates.check_automatically").description.ends_with("раз в 6 часов."));
         assert!(find(&autocorrection_settings(), "detection.early_switch_min_length").description.contains("(2–8)"));
-        assert_eq!(hotkeys.len(), 11);
+        assert_eq!(hotkeys.len(), 13);
         let tap = find(&hotkeys, "detection.layout_switch_key");
         assert_eq!((tap.kind, control_text(tap, Some(&json!(""))), control_text(tap, Some(&json!("Shift_L")))), (Choice, "Выключено".to_owned(), "Левый Shift".to_owned()));
         assert_eq!((choice_value(tap, "Правый Ctrl"), choice_value(tap, "Любой Shift")), ("Control_R".to_owned(), "Shift".to_owned()));
@@ -1980,6 +1982,13 @@ mod tests {
             both_shifts_toggle_subtitle(Some("переключают раскладку")),
             "Недоступно: в настройках клавиатуры системы оба Shift вместе переключают раскладку. KeySwitch оставляет это сочетание системе"
         );
+        // The English and Russian keys come right after both Shifts, and offer the keys of the conversion key.
+        assert_eq!((place("detection.english_key"), place("detection.russian_key")), (3, 4));
+        for (path, title) in [("detection.english_key", "Включать английскую раскладку одной клавишей"), ("detection.russian_key", "Включать русскую раскладку одной клавишей")] {
+            let language = find(&hotkeys, path);
+            assert_eq!((language.kind, &language.choices, language.title.as_str()), (Choice, &either, title));
+            assert_eq!(control_text(language, Some(&json!(""))), "Выключено");
+        }
         assert_eq!(place("detection.convert_last_key"), place("hotkeys.convert_last") + 1);
         assert!(convert.description.starts_with("Нажатие и отпускание выбранной клавиши") && convert.description.ends_with("с удалённого компьютера."));
         // The texts name the conversion hotkey of this system: Pause has no key on a Mac.

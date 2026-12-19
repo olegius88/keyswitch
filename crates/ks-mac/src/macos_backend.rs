@@ -452,6 +452,10 @@ struct HoldState {
     /// The modifiers held as `deferred_action` was pressed (`KeyEvent::state`): it is delivered with them.
     action_state: u32,
     action_prior_keys: Vec<u32>,
+    /// How many of the first keys in `held` were typed under a Shift held since before the Enter and let go of before
+    /// they were posted again: they are posted with the Shift flag, as a Shift posted on its own does not reach them.
+    /// Posted without it, the capital of the line after Shift+Enter came out small.
+    shifted: usize,
 }
 
 struct TapThread {
@@ -856,24 +860,29 @@ impl Inner {
         let mut count = 0;
         let mut outcome = Ok(());
         loop {
-            let item = {
+            let (item, shift) = {
                 let mut hold = lock(&self.hold);
-                if hold.deferred_action.is_some() {
+                let index = if hold.deferred_action.is_some() {
                     // A reposted second Enter starts the next transaction. Let its preceding key-ups reach the worker,
                     // retaining all following text until that action is completed.
-                    let index = hold.held.iter().position(|item| !item.pressed && hold.action_prior_keys.contains(&item.keycode));
-                    match index.and_then(|index| hold.held.remove(index)) {
-                        Some(item) => item,
+                    match hold.held.iter().position(|item| !item.pressed && hold.action_prior_keys.contains(&item.keycode)) {
+                        Some(index) => index,
                         None => break,
                     }
-                } else if let Some(item) = hold.held.pop_front() {
-                    item
-                } else {
+                } else if hold.held.is_empty() {
                     hold.holding = false;
+                    hold.shifted = 0;
                     break;
+                } else {
+                    0
+                };
+                let shift = index < hold.shifted;
+                if shift {
+                    hold.shifted -= 1;
                 }
+                (hold.held.remove(index).expect("found above"), shift)
             };
-            let input = NativeInput { replayed: true, ..NativeInput::new(item.pressed, item.keycode) };
+            let input = NativeInput { replayed: true, shift, ..NativeInput::new(item.pressed, item.keycode) };
             if let Err(error) = self.post_exact(&[input]) {
                 outcome = Err(error);
                 break;
@@ -1002,6 +1011,9 @@ impl Inner {
                 {
                     // An auto-repeat after Enter belongs to the held next input. Its key-up also has to follow that repost.
                     hold.held.push_back(NativeKeyEvent { replayed: false, ..native });
+                } else if hold.action_prior_keys.contains(&native.keycode) && MAC_SHIFT_KEYS.contains(&native.keycode) {
+                    // Every key kept back so far was typed under this Shift, which has just gone up for the window.
+                    hold.shifted = hold.held.len();
                 }
                 hold.action_prior_keys.retain(|key| *key != native.keycode);
             }

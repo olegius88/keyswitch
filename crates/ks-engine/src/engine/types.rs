@@ -60,6 +60,8 @@ pub enum TapAction {
     SwitchLayout,
     /// `detection.convert_last_key`: what a press of the conversion hotkey does.
     ConvertLast,
+    /// `detection.english_key` (group 0) or `detection.russian_key` (group 1): the layout of this group is turned on.
+    ChooseLayout(i64),
 }
 
 /// A lone press of the layout switch key (`detection.layout_switch_key`) or of the conversion key

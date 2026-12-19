@@ -1901,6 +1901,15 @@ impl Inner {
         {
             // An auto-repeat after Enter belongs to the held next input. Its key-up also has to follow that replay.
             hold.keep(NativeKeyEvent { replayed: false, ..native });
+        } else if hold.action_prior_keys.contains(native.virtual_key)
+            && MODIFIER_KEYS.contains(&native.virtual_key)
+            && hold.held.iter().any(|item| item.pressed)
+        {
+            // The keys kept back since the Enter were typed under this modifier, and its key-up has just gone to the
+            // window: typed again without it, the capital of the line after Shift+Enter came out small. It goes down
+            // again in front of them and up after them.
+            hold.held.push_front(NativeKeyEvent { pressed: true, replayed: false, ..native });
+            hold.keep(NativeKeyEvent { replayed: false, ..native });
         }
         hold.action_prior_keys.remove(native.virtual_key);
     }

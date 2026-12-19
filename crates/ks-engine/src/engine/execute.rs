@@ -4,6 +4,7 @@ use super::logging::technical_event;
 use super::shared::QueueItem;
 use super::*;
 use crate::constants::{LATE_STROKE_COMMIT_MODE, SNIPPET_PLAN_MODE};
+use ks_backend::constants::CHORD_MODIFIERS_MASK;
 use ks_backend::{BackendError, Injection, TextExpansion};
 use ks_context::context_policy::{caret_lag, ends_with_typed, typed_short_of};
 use ks_context::input_context::CONTEXT_TTL;
@@ -380,7 +381,11 @@ impl EngineCore {
             self.advance_selection_command();
             return Ok(());
         }
-        if self.deferred_action.is_some() && self.pressed.is_empty() && self.modifier_keycodes.is_empty() {
+        let goes = self
+            .deferred_action
+            .as_ref()
+            .is_some_and(|action| self.pressed.is_empty() && self.modifier_keycodes.is_empty() || self.goes_under_its_modifiers(action.state));
+        if goes {
             if self.pending.is_none() && self.field_wait.is_some() {
                 // The Enter waits with its correction for the field (below): a key coming up meanwhile changes nothing.
                 return Ok(());
@@ -458,6 +463,22 @@ impl EngineCore {
         }
         self.execute_correction(plan, learning_prompt);
         Ok(())
+    }
+
+    /// Whether the Enter kept back, pressed with the modifiers of `state`, goes on now though keys are still down: its own
+    /// key is up, no correction is left to type before it, and every key still down is a modifier it was pressed with. The
+    /// backend delivers it under them as pressed (Shift+Enter breaks a line in a chat). Waiting for those modifiers to
+    /// come up too, it kept the keyboard while Shift stayed down for the capital that begins the next line: the hook
+    /// holds every key typed meanwhile, and the user saw the keyboard hang for up to two seconds. An Enter waiting for the
+    /// field has its correction (`pending`) or is held below.
+    fn goes_under_its_modifiers(&self, state: u32) -> bool {
+        let pressed_at = self.action_deadline - ACTION_TIMEOUT_SECONDS;
+        state & CHORD_MODIFIERS_MASK != 0
+            && self.pending.is_none()
+            && self.pressed.iter().all(|keycode| {
+                self.modifier_keycodes.contains(keycode)
+                    && self.pressed_since.iter().any(|(down, since)| down == keycode && *since <= pressed_at)
+            })
     }
 
     /// `execute_correction`; what a replay asks to see is noted here, on success, as the plan was asked to run.

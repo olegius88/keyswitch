@@ -18,7 +18,8 @@ use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::config::SettingsStore;
 use ks_config::constants::{
     DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_FIELD_CATCH_UP, DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS,
-    DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_REMEMBER_RETYPED, GENERAL_SOUND_FILE,
+    DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_REMEMBER_RETYPED,
+    DETECTION_RUSSIAN_KEY, GENERAL_SOUND_FILE,
 };
 use ks_config::history::HistoryStore;
 use ks_config::learning::LearnedRule;
@@ -36,8 +37,8 @@ use ks_context::typo_correction::{
 };
 use ks_engine::EngineSnapshot;
 use ks_engine::engine::{
-    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, LAYOUT_SWITCH_KEY_DESCRIPTION, LAYOUT_SWITCH_KEY_LABELS,
-    LAYOUT_SWITCH_KEY_TITLE, single_key_conflict,
+    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, ENGLISH_KEY_TITLE, LANGUAGE_KEY_DESCRIPTION, LANGUAGE_KEY_LABELS,
+    LAYOUT_SWITCH_KEY_DESCRIPTION, LAYOUT_SWITCH_KEY_LABELS, LAYOUT_SWITCH_KEY_TITLE, RUSSIAN_KEY_TITLE, single_key_conflict,
 };
 use ks_engine::constants::{
     CONFIDENCE_SETTING_MAX, CONFIDENCE_SETTING_MIN, DEFAULT_EARLY_SWITCH_MIN_LENGTH, EARLY_SWITCH_MIN_LENGTH_SETTING_MAX,
@@ -1745,6 +1746,8 @@ impl Builder<'_> {
         let both = self.switch_row(DETECTION_BOTH_SHIFTS_TOGGLE.path(), BOTH_SHIFTS_TOGGLE_TITLE, &both_shifts_toggle_subtitle(taken));
         both.set_sensitive(taken.is_none());
         switching.add(&both);
+        switching.add(&self.single_key_row(DETECTION_ENGLISH_KEY.path(), ENGLISH_KEY_TITLE, LANGUAGE_KEY_DESCRIPTION, &LANGUAGE_KEY_LABELS));
+        switching.add(&self.single_key_row(DETECTION_RUSSIAN_KEY.path(), RUSSIAN_KEY_TITLE, LANGUAGE_KEY_DESCRIPTION, &LANGUAGE_KEY_LABELS));
         page.append(&switching);
         let commands = group("Команды");
         // The commands are called as in the other windows: a combination another command has is refused by its title.

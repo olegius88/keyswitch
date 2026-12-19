@@ -27,7 +27,7 @@ mod scenario {
     use ks_backend::InputBackend;
     use ks_config::config::SettingsStore;
     use ks_config::constants::{
-        DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, ENABLED, GENERAL_HINTS, HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE, SNIPPETS_FILE_NAME,
+        DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, DETECTION_ENGLISH_KEY, ENABLED, GENERAL_HINTS, HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE, SNIPPETS_FILE_NAME,
     };
     use ks_config::snippets::SnippetStore;
     use ks_mac::constants::{CF_STRING_ENCODING_UTF8, HINT_PANEL_GAP_POINTS};
@@ -1047,6 +1047,20 @@ mod scenario {
         Ok(())
     }
 
+    /// The English key (`detection.english_key` set to Left Control): a lone tap turns the English layout on, and a second
+    /// tap keeps it. The Russian key is the same setting for the other layout.
+    fn english_key(driver: &Driver) -> Result<(), String> {
+        driver.put_text("")?;
+        driver.select(1)?;
+        for tap in ["first", "second"] {
+            driver.key(CONTROL, true)?;
+            driver.key(CONTROL, false)?;
+            std::thread::sleep(Duration::from_millis(500));
+            driver.check(&format!("{tap} tap of the English key"), driver.group() == 0, &format!("group {}", driver.group()));
+        }
+        Ok(())
+    }
+
     /// One combination for the last word and the selection's layout, Control+Option+K for both, in a program started for it:
     /// a word just typed is converted; text selected with no word typed is converted once the keys are up, the pasteboard
     /// kept as the user left it.
@@ -1145,6 +1159,8 @@ mod scenario {
         settings.write(HOTKEYS_TOGGLE, "F13".to_owned(), true).map_err(|error| format!("{error:?}"))?;
         // The conversion key is Right Control (`convert_key`).
         settings.write(DETECTION_CONVERT_LAST_KEY, "Control_R".to_owned(), true).map_err(|error| format!("{error:?}"))?;
+        // The English key is Left Control (`english_key`).
+        settings.write(DETECTION_ENGLISH_KEY, "Control_L".to_owned(), true).map_err(|error| format!("{error:?}"))?;
         // The abbreviations of `abbreviations`, read by the program when it starts.
         let snippets = SnippetStore::open(root.join("data").join(SNIPPETS_FILE_NAME));
         for (trigger, text) in [(";sig", "Привет, мир"), (";addr", "Строка 1\nСтрока 2"), (";clip", "<{clipboard}>")] {
@@ -1172,6 +1188,7 @@ mod scenario {
             conversion(&driver)?;
             layout_key(&driver)?;
             convert_key(&driver)?;
+            english_key(&driver)?;
             shift_keys(&driver, &root)?;
             function_key(&driver, &root)?;
             driver.release_modifiers()?;
