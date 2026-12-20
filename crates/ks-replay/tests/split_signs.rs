@@ -125,7 +125,8 @@ fn a_letter_and_a_sign_after_a_latin_word_are_asked_about_as_the_letter() {
 fn a_word_of_the_other_layout_is_not_cut_at_its_last_letter() {
     let mut bundle = Bundle::load(None);
     let mut last = |text: &str| asked(&mut bundle, ENGLISH, text).pop().expect("a question");
-    for whole in ["cthdbcf[", "utythfwb."] {
+    // Nor where the lexicon lacks the whole too and what the sign would leave only begins its words: `созревани` (cycle v108).
+    for whole in ["cthdbcf[", "utythfwb.", "cjphtdfyb.", "pfuhzpytyb."] {
         assert_eq!(last(&format!("{whole} ")), whole);
     }
     for (typed, word) in [("ghbdtn. ", "ghbdtn"), ("list[ ", "list")] {

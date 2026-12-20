@@ -12,8 +12,8 @@
 use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
-    CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS, CYRLETTER_FEATURE_PREFIX,
-    DIGIT_DOT_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
+    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
@@ -677,7 +677,7 @@ pub struct ContextModel {
     /// weights since v105: a model fitted before answers it with the rest, as it was fitted to.
     pub answers_replies: bool,
     /// Whether the second look has weights here: a word that opens with a capital letter or has a sign of a sentence at its end
-    /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it (`looks_again`).
+    /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it surely (`looks_again`).
     pub looks_twice: bool,
     /// Whether the variable head has weights here: a letter after a word of Cyrillic letters is its class.
     pub answers_variables: bool,
@@ -920,7 +920,7 @@ impl ContextModel {
     /// The answer of the whole model, and to a question of an own class that of its head (`leaning`). The head of clipped words
     /// only takes a leaning to the other layout back: one it confirms stands as the rest of the model gave it. The reply head
     /// only converts: any other answer of its leaves the rest's. A question of no own class is weighed again with the second
-    /// look at it, where it is one of its class and the rest does not convert it (`looks_again`).
+    /// look at it, where it is one of its class and the rest does not convert it surely (`looks_again`).
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let asked = |own_classes, second| extract_action_features_for(item, &self.tables, self.heads(own_classes, second), |features| self.weighed(features));
         let shared = asked(OwnClasses::Shared, None)?;
@@ -1062,12 +1062,13 @@ impl ContextModel {
 }
 
 /// Whether the second look is asked of a question that `answer`, the rest of the model's, is given: one of its class
-/// (`second_question`) that the rest does not convert. Where the rest converts, the second look only ever took conversions
-/// back that were right: on the calibration of the corpus of cycle v104 it left 100 conversions the pair of 0.82 makes, and
-/// none of them false (`Ds,` for `Вы,` alone in a field, `Fllbct` for the name `Аддисе`), while every row of the rehearsals it
-/// restored was a word the rest had left as typed (`Oh.`, `Er,`, `UK.`).
+/// (`second_question`) that the rest does not convert, or converts with doubt (`CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION`).
+/// Where the rest converts surely, the second look mostly took conversions back that were right: on the calibration of the
+/// corpus of cycle v104 it left 100 conversions the pair of 0.82 makes (`Ds,` for `Вы,` alone in a field, `Fllbct` for the
+/// name `Аддисе`), while the rehearsal rows it restored were words the rest had left as typed (`Oh.`, `Er,`, `UK.`) or
+/// converted with doubt.
 fn looks_again(item: &ContextEvidence, answer: &ContextPrediction) -> bool {
-    answer.action != ContextAction::Convert
+    (answer.action != ContextAction::Convert || answer.probability < CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION)
         && second_question(&item.original, &item.alternative, &item.field.before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit)
 }
 

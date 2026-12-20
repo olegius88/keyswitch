@@ -150,6 +150,10 @@ fn the_look_moves_an_answer_over_the_threshold_or_back_and_only_in_its_class() {
     let back = ("second|~bias:direction:1", [18.0, 0.0, 0.0, 0.0]);
     assert!(model(&[leaning, back], &tables).looks_twice);
     assert_eq!(answer(&[leaning, back], &title), (ContextAction::Convert, false));
+    // One the rest converts with doubt, at p 0.998, is looked at again (cycle v108: `Эша`, `Сунув`).
+    let doubted = ("bias", [0.0, 7.5, 0.0, 0.0]);
+    assert_eq!(answer(&[doubted], &title), (ContextAction::Convert, false));
+    assert_eq!(answer(&[doubted, back], &title), (ContextAction::Keep, false));
     let short = ("bias", [0.0, 2.0, 0.0, 0.0]);
     assert_eq!(answer(&[short, back], &title), (ContextAction::Keep, false));
     assert_eq!(answer(&[short, back], &small), (ContextAction::Suggest, false));

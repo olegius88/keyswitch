@@ -920,6 +920,11 @@ pub const CONTEXT_V1_CONVERSION_THRESHOLD: f64 = 0.985;
 // asked beside its next word the same model converts it at p=1.00.
 pub const CONTEXT_DOUBTFUL_KEEP_PROBABILITY: f64 = 0.3;
 
+// A conversion of the rest of the model less likely than this is looked at a second time too (context_model.rs
+// looks_again): the rehearsals' conversions that spoiled a word typed right lay there (`Br.` for `Ик.` at p 0.993, `Эша`
+// at 0.997, `Сунув` at 0.992).
+pub const CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION: f64 = 0.999;
+
 // ContextModel feature_version of the context-v1/v2 scheme, feature schema 2; context_model.py
 // exports it as FEATURE_VERSION.
 pub const CONTEXT_MODEL_FEATURE_VERSION: usize = 2;

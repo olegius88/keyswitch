@@ -113,12 +113,18 @@ impl EngineCore {
     /// a letter it spoiled 30 so, and 18 of them are whole now (13.12.2026, the early switch off). No word ends in an
     /// opening bracket, and what is left of the other split is written nowhere, while text writes the whole. The split
     /// stands where this layout writes a word before the sign (`list[`).
+    ///
+    /// The lexicon lacks the whole as often as the model: `cjphtdfyb.` (`созреванию`) came out `созревани.`, a split
+    /// that leaves the start of a word (`созревание`) and no word of its own. One sign off such a start is a letter of the
+    /// whole too (cycle v108: 14 such rows in a measure of 32 sets, the early switch off, both pairs lost).
     fn one_word_of_the_other_layout(&self, strokes: &[Stroke], signs: usize, source_group: i64, target: i64) -> bool {
         let (whole, stem) = (pystr::casefold(&text_for_group(strokes, target)), &strokes[..strokes.len() - signs]);
         let bracket = strokes.last().is_some_and(|last| OPENING_BRACKETS.contains(&last.character.as_str()));
+        let start = pystr::casefold(&text_for_group(stem, target));
+        let start_of_a_word = signs == 1 && pystr::len(&whole) >= WHOLE_TOKEN_WORD_MIN_LETTERS && words_begun_with(self.model(target), &start) > 0;
         pystr::isalpha(&whole)
             && !self.written(&pystr::casefold(&text_for_group(stem, source_group)), source_group)
-            && (bracket || (self.written(&whole, target) && !self.written(&pystr::casefold(&text_for_group(stem, target)), target)))
+            && (bracket || ((self.written(&whole, target) || start_of_a_word) && !self.written(&start, target)))
     }
 
     /// Whether the lexicon of a layout's language or its prose knows `word`.
