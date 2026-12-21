@@ -654,6 +654,8 @@ struct Inner {
     runner: BackgroundRunner,
     install_request: Option<InstallRequest>,
     automatic_install_gate: Option<AutomaticInstallGate>,
+    /// The program is replaced by hand, from the release page, whatever its target ([`UpdateManager::offering_only`]).
+    offer_only: bool,
     state: Mutex<State>,
 }
 
@@ -677,6 +679,7 @@ impl UpdateManager {
                 runner: default_runner(),
                 install_request: None,
                 automatic_install_gate: None,
+                offer_only: false,
                 state: Mutex::new(State { observers: Vec::new(), release: None, busy: false, closed: false, snapshot }),
             }),
         })
@@ -713,6 +716,14 @@ impl UpdateManager {
     #[must_use]
     pub fn with_automatic_install_gate(self, gate: AutomaticInstallGate) -> Self {
         self.rebuilt(|inner| inner.automatic_install_gate = Some(gate))
+    }
+
+    /// A manager that finds and offers each new version, with its release page, but never downloads or installs one: the
+    /// copy it serves is replaced by hand (a portable copy of the Windows program, which the installer would move into the
+    /// profile).
+    #[must_use]
+    pub fn offering_only(self) -> Self {
+        self.rebuilt(|inner| inner.offer_only = true)
     }
 
     #[must_use]
@@ -784,6 +795,11 @@ impl Inner {
         );
     }
 
+    /// The manager downloads and installs the updates of `target` itself.
+    fn installs(&self, target: UpdateTarget) -> bool {
+        target.installs_itself() && !self.offer_only
+    }
+
     fn check_worker(&self, automatic: bool, install_automatically: bool) {
         let Some(target) = self.target else {
             self.fail(&UpdateError::new("Автообновление не поддерживает эту архитектуру"));
@@ -814,7 +830,7 @@ impl Inner {
         if !self.transition(available, None) {
             return;
         }
-        if automatic && install_automatically && target.installs_itself() {
+        if automatic && install_automatically && self.installs(target) {
             let Some(message) = self.automatic_install_gate.as_ref().and_then(|gate| gate(&release)) else {
                 self.download_worker(&release);
                 return;
@@ -911,7 +927,7 @@ impl UpdateController for UpdateManager {
     fn install_available(&self) -> bool {
         let release = {
             let mut state = self.inner.lock();
-            let installable = self.inner.target.is_some_and(UpdateTarget::installs_itself);
+            let installable = self.inner.target.is_some_and(|target| self.inner.installs(target));
             match &state.release {
                 Some(release) if !state.closed && !state.busy && installable => {
                     let release = release.clone();

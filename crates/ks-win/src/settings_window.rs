@@ -60,7 +60,7 @@ use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
 use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, ShowMessage, WindowBackdrop, builds_on, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
-use crate::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
+use crate::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, text_scaled_dpi, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
 const ID_BASE: usize = 1000;
@@ -286,7 +286,11 @@ struct Ui {
     /// The sidebar's own window while the window shows a material; null with the solid background, where the sidebar is
     /// painted on the frame.
     sidebar: Cell<HWND>,
+    /// The DPI the contents are laid out and drawn at: the monitor's, grown by `text_scale`. The frame stays at the
+    /// monitor's (`GetDpiForWindow`).
     dpi: Cell<i32>,
+    /// The text size of Windows as the window last read it (`w32::text_scale_factor`), at its making and at each opening.
+    text_scale: Cell<f64>,
     active: Cell<usize>,
     pages: RefCell<Vec<Option<Rc<Page>>>>,
     controls: RefCell<Controls>,
@@ -382,19 +386,10 @@ pub fn create(services: Services) -> Option<HWND> {
         }
     }
     let dpi = unsafe_system_dpi();
+    let text_scale = w32::text_scale_factor();
     let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
-    let mut frame = RECT { left: 0, top: 0, right: scaled(MAIN_WINDOW_WIDTH_PIXELS, dpi), bottom: scaled(MAIN_WINDOW_HEIGHT_PIXELS, dpi) };
-    // SAFETY: fills the rectangle it is given.
-    unsafe { AdjustWindowRectExForDpi(&raw mut frame, style, 0, 0, dpi.bits::<u32>()) };
-    let window = w32::create_window(
-        SETTINGS_WINDOW_CLASS,
-        &settings_window_title(crate::windows_app::VERSION),
-        style,
-        0,
-        null_mut(),
-        0,
-        (CW_USEDEFAULT, CW_USEDEFAULT, frame.right - frame.left, frame.bottom - frame.top),
-    );
+    let place = frame_place(text_scaled_dpi(dpi, text_scale), dpi, w32::work_area_at(POINT { x: 0, y: 0 }));
+    let window = w32::create_window(SETTINGS_WINDOW_CLASS, &settings_window_title(crate::windows_app::VERSION), style, 0, null_mut(), 0, place);
     if window.is_null() {
         return None;
     }
@@ -423,7 +418,8 @@ pub fn create(services: Services) -> Option<HWND> {
         backdrop: Cell::new(WindowBackdrop::Solid),
         dwm: Cell::new(DwmBackdrop::Untouched),
         sidebar: Cell::new(null_mut()),
-        dpi: Cell::new(if window_dpi > 0 { window_dpi } else { dpi }),
+        dpi: Cell::new(text_scaled_dpi(if window_dpi > 0 { window_dpi } else { dpi }, text_scale)),
+        text_scale: Cell::new(text_scale),
         active: Cell::new(0),
         pages: RefCell::new((0..PAGE_NAMES.len()).map(|_| None).collect()),
         controls: RefCell::new(Controls::default()),
@@ -439,6 +435,23 @@ pub fn create(services: Services) -> Option<HWND> {
     let theme = instance.theme_setting();
     instance.apply_theme(&theme, false);
     Some(window)
+}
+
+/// Where the frame goes and how big it is, for contents laid out at `layout_dpi` in a frame at the monitor's `window_dpi`:
+/// the designed size where the work area has room for it, left for Windows to place; otherwise as much of it as the work
+/// area holds, in its middle. At a large scale or text size the designed size is taller than a laptop's screen, and a
+/// frame Windows places would hang below it, with the bottom of the pages out of reach.
+fn frame_place(layout_dpi: i32, window_dpi: i32, work: RECT) -> (i32, i32, i32, i32) {
+    let mut frame = RECT { left: 0, top: 0, right: scaled(MAIN_WINDOW_WIDTH_PIXELS, layout_dpi), bottom: scaled(MAIN_WINDOW_HEIGHT_PIXELS, layout_dpi) };
+    // SAFETY: fills the rectangle it is given.
+    unsafe { AdjustWindowRectExForDpi(&raw mut frame, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, window_dpi.bits::<u32>()) };
+    let (width, height) = (frame.right - frame.left, frame.bottom - frame.top);
+    let (room_width, room_height) = (work.right - work.left, work.bottom - work.top);
+    if width <= room_width && height <= room_height {
+        return (CW_USEDEFAULT, CW_USEDEFAULT, width, height);
+    }
+    let (width, height) = (width.min(room_width), height.min(room_height));
+    (work.left + (room_width - width) / 2, work.top + (room_height - height) / 2, width, height)
 }
 
 fn unsafe_system_dpi() -> i32 {
@@ -678,11 +691,16 @@ impl Ui {
             WM_GETMINMAXINFO => {
                 let dpi = self.dpi.get();
                 let mut outer = RECT { left: 0, top: 0, right: scaled(MAIN_WINDOW_MIN_WIDTH_PIXELS, dpi), bottom: scaled(MAIN_WINDOW_MIN_HEIGHT_PIXELS, dpi) };
-                // SAFETY: fills the rectangle; `lparam` points at the structure the system gave for this message.
+                // SAFETY: fills the rectangle with the frame of the monitor's DPI (the contents' may be grown by the text
+                // size); `lparam` points at the structure the system gave for this message.
                 unsafe {
-                    AdjustWindowRectExForDpi(&raw mut outer, WS_OVERLAPPEDWINDOW, 0, 0, dpi.bits::<u32>());
+                    AdjustWindowRectExForDpi(&raw mut outer, WS_OVERLAPPEDWINDOW, 0, 0, GetDpiForWindow(self.window));
+                    // The least size is never more than the screen holds: the pages scroll.
+                    let mut shown = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                    GetWindowRect(self.window, &raw mut shown);
+                    let work = w32::work_area_at(POINT { x: i32::midpoint(shown.left, shown.right), y: i32::midpoint(shown.top, shown.bottom) });
                     let info = &mut *lparam.pointer_mut::<MINMAXINFO>();
-                    info.ptMinTrackSize = POINT { x: outer.right - outer.left, y: outer.bottom - outer.top };
+                    info.ptMinTrackSize = POINT { x: (outer.right - outer.left).min(work.right - work.left), y: (outer.bottom - outer.top).min(work.bottom - work.top) };
                 }
                 Some(0)
             }
@@ -690,7 +708,7 @@ impl Ui {
                 let dpi = low_word(wparam).low::<i32>();
                 // SAFETY: for this message `lparam` points at the suggested rectangle.
                 let suggested = unsafe { *lparam.pointer::<RECT>() };
-                self.dpi.set(dpi);
+                self.dpi.set(text_scaled_dpi(dpi, self.text_scale.get()));
                 self.release();
                 // SAFETY: the window is ours.
                 unsafe {
@@ -765,11 +783,45 @@ impl Ui {
         }
         if !self.opened.replace(true) {
             (self.services.hints.opened)();
+            self.follow_text_scale();
             let theme = self.theme_setting();
             self.apply_theme(&theme, true);
         }
         // After the scheme, which may have changed the background.
         if builds_on(message, self.has_backdrop()) {
+            self.build();
+        }
+    }
+
+    /// The text size of Windows changed while the window was closed: its contents are laid out anew at the grown DPI, and
+    /// the frame takes the size designed for them, as much of it as the screen holds.
+    fn follow_text_scale(&self) {
+        let text_scale = w32::text_scale_factor();
+        if text_scale.total_cmp(&self.text_scale.get()).is_eq() {
+            return;
+        }
+        self.text_scale.set(text_scale);
+        // SAFETY: plain queries of the window, which is ours.
+        let (window_dpi, mut shown) = unsafe {
+            let mut shown = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            GetWindowRect(self.window, &raw mut shown);
+            (GetDpiForWindow(self.window).bits::<i32>(), shown)
+        };
+        let layout_dpi = text_scaled_dpi(window_dpi, text_scale);
+        let release = self.built.get();
+        if release {
+            self.release();
+        }
+        self.dpi.set(layout_dpi);
+        let work = w32::work_area_at(POINT { x: i32::midpoint(shown.left, shown.right), y: i32::midpoint(shown.top, shown.bottom) });
+        let (x, y, width, height) = frame_place(layout_dpi, window_dpi, work);
+        if x != CW_USEDEFAULT {
+            shown.left = x;
+            shown.top = y;
+        }
+        // SAFETY: the window is ours.
+        unsafe { SetWindowPos(self.window, null_mut(), shown.left, shown.top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) };
+        if release {
             self.build();
         }
     }
@@ -1806,7 +1858,9 @@ impl Ui {
         w32::set_text(controls.update_version, &view.version);
         w32::set_text(controls.update_status, &view.status);
         w32::set_text(controls.update_progress, &view.progress);
-        for (button, enabled) in [(controls.update_check, view.check_enabled), (controls.update_install, view.install_enabled), (controls.update_release, view.release_enabled)] {
+        // A portable copy is updated by hand (`portable`): it has nothing to install.
+        let install_enabled = view.install_enabled && !crate::portable::is_portable();
+        for (button, enabled) in [(controls.update_check, view.check_enabled), (controls.update_install, install_enabled), (controls.update_release, view.release_enabled)] {
             // SAFETY: the button is ours.
             unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow(button, i32::from(enabled)) };
         }
@@ -2921,7 +2975,11 @@ impl Builder<'_> {
         let (release, release_button) = self.button_cell("Открыть выпуск", Button::OpenRelease, gap);
         let row = flow_row(vec![check, install, release, self.spacer()], 0);
         let note = self.label(
-            "Автоустановка работает для Setup EXE текущего пользователя и не требует прав администратора. При обновлении окно закроется и KeySwitch запустится снова.",
+            if crate::portable::is_portable() {
+                "Это портативная копия: настройки и данные лежат в папках config и data рядом с KeySwitch.exe. Обновляется она вручную: откройте выпуск, скачайте архив для своей системы, закройте KeySwitch и распакуйте архив поверх этой папки. Настройки и данные при этом сохранятся."
+            } else {
+                "Автоустановка работает для Setup EXE текущего пользователя и не требует прав администратора. При обновлении окно закроется и KeySwitch запустится снова."
+            },
             LabelStyle::Muted,
             0,
             self.px(GROUP_GAP_PIXELS),

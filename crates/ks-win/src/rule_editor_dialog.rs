@@ -20,7 +20,7 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{BeginPaint, EndPaint, HDC, PAINTSTRUCT};
 use windows_sys::Win32::System::SystemServices::{SS_LEFT, SS_NOPREFIX};
 use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, EM_SETSEL};
-use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
+use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BS_DEFPUSHBUTTON, BS_OWNERDRAW, BS_PUSHBUTTON, CW_USEDEFAULT, DefWindowProcW, DestroyWindow, EN_CHANGE,
@@ -235,15 +235,15 @@ pub fn open(arguments: Arguments) {
 
 /// The window size that has this client area.
 fn outer_size(window: HWND) -> (i32, i32) {
-    let (client, dpi) = DIALOG.with(|slot| {
+    let client = DIALOG.with(|slot| {
         let slot = slot.borrow();
         let dialog = slot.as_ref().expect("the dialog is open");
-        (w32::client_rect(dialog.window), dialog.dpi)
+        w32::client_rect(dialog.window)
     });
     let mut rect = client;
-    // SAFETY: fills the rectangle it is given.
-    unsafe { AdjustWindowRectExForDpi(&raw mut rect, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, 0, WS_EX_TOPMOST, dpi.bits::<u32>()) };
-    let _ = window;
+    // SAFETY: fills the rectangle it is given. The frame is the monitor's: the DPI of the dialog's contents may be grown
+    // by the text size of Windows.
+    unsafe { AdjustWindowRectExForDpi(&raw mut rect, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, 0, WS_EX_TOPMOST, GetDpiForWindow(window)) };
     (rect.right - rect.left, rect.bottom - rect.top)
 }
 
@@ -353,15 +353,15 @@ fn layout() {
         // SAFETY: the controls are ours.
         unsafe { windows_sys::Win32::UI::WindowsAndMessaging::MoveWindow(*hwnd, *x, *y, *w, *h, 1) };
     }
-    let (window, dpi) = DIALOG.with(|slot| {
+    let window = DIALOG.with(|slot| {
         let slot = slot.borrow();
         let dialog = slot.as_ref().expect("the dialog is open");
-        (dialog.window, dialog.dpi)
+        dialog.window
     });
     let mut rect = RECT { left: 0, top: 0, right: width, bottom: height };
-    // SAFETY: fills the rectangle; the window is ours.
+    // SAFETY: fills the rectangle; the window is ours. The frame is the monitor's, as in `outer_size`.
     unsafe {
-        AdjustWindowRectExForDpi(&raw mut rect, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, 0, WS_EX_TOPMOST, dpi.bits::<u32>());
+        AdjustWindowRectExForDpi(&raw mut rect, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, 0, WS_EX_TOPMOST, GetDpiForWindow(window));
         SetWindowPos(window, null_mut(), 0, 0, rect.right - rect.left, rect.bottom - rect.top, SWP_NOZORDER | SWP_NOACTIVATE | windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOMOVE);
     }
     w32::invalidate(window);

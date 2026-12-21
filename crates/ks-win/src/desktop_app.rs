@@ -862,6 +862,9 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
         data_dir().join("updates"),
         Arc::new(crate::winhttp::WinHttpOpener),
     ) {
+        // A portable copy is offered the release page instead: the installer would put the program into the profile and
+        // leave the portable folder, with its settings, behind.
+        Ok(manager) if crate::portable::is_portable() => Arc::new(manager.offering_only()),
         Ok(manager) => Arc::new(manager.with_install_request(Arc::new(|path: &std::path::Path| {
             let path = path.to_path_buf();
             request_install(Box::new(move || {

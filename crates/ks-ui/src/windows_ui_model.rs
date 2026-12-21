@@ -40,7 +40,7 @@ use crate::tray_model::AUTO_SWITCH_LABEL;
 use crate::constants::{
     CONFIDENCE_SETTING_STEP, CONVERT_HOTKEY_NAME, CORRECTION_SOUND_LONGEST_SECONDS, HISTORY_LIMIT_SETTING_MAX, HISTORY_LIMIT_SETTING_MIN,
     HISTORY_LIMIT_SETTING_STEP, NUMBER_DISPLAY_DECIMAL_PLACES, PAUSE_DELAY_SETTING_STEP_SECONDS, RIFF_FIELD_BYTES, RIFF_WAVE_HEADER_BYTES,
-    DESCRIPTION_SHOWN_MAX_CHARACTERS, SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
+    DESCRIPTION_SHOWN_MAX_CHARACTERS, SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, TEXT_SCALE_FACTOR_MAX, TEXT_SCALE_FACTOR_MIN, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
     WINDOWS_ACRYLIC_KEY_LIGHT, WINDOWS_BACKDROP_MIN_BUILD, WINDOWS_BACKDROP_MIN_MAJOR, WINDOWS_MICA_KEY_DARK, WINDOWS_MICA_KEY_LIGHT,
     WINDOWS_SOUND_HEADER_BYTES, WINDOWS_SOUND_PATH_MAX_CHARACTERS,
 };
@@ -1073,6 +1073,15 @@ pub fn settings_window_title(version: &str) -> String {
     format!("KeySwitch {version}")
 }
 
+/// The DPI the windows of the program lay out and draw at: the monitor's `dpi` grown by the «Text size» of Windows
+/// (`text_scale`, Settings, Accessibility, Text size). The whole window grows with its text, so a control keeps room for
+/// the text it holds. A factor outside the documented range, or none the system gave (NaN), is taken at its nearest edge.
+#[must_use]
+pub fn text_scaled_dpi(dpi: i32, text_scale: f64) -> i32 {
+    let factor = if text_scale.is_nan() { TEXT_SCALE_FACTOR_MIN } else { text_scale.clamp(TEXT_SCALE_FACTOR_MIN, TEXT_SCALE_FACTOR_MAX) };
+    (dpi.to::<f64>() * factor).round().to::<i32>()
+}
+
 /// The last engine snapshot the tray and the status of the settings window were handed. They show whether the engine runs
 /// and switches, the layout, the count of corrections and the last action or error, but not the word typed so far, with
 /// which the engine updates its snapshot at every key: `changed` lets on only a snapshot that changes what they show, so
@@ -1677,6 +1686,12 @@ mod tests {
     #[test]
     fn the_settings_window_names_its_version() {
         assert_eq!(settings_window_title("0.71.2"), "KeySwitch 0.71.2");
+        assert_eq!(text_scaled_dpi(96, 1.0), 96);
+        assert_eq!(text_scaled_dpi(144, 1.5), 216);
+        assert_eq!(text_scaled_dpi(120, 1.25), 150);
+        assert_eq!(text_scaled_dpi(96, 3.0), 216);
+        assert_eq!(text_scaled_dpi(96, 0.5), 96);
+        assert_eq!(text_scaled_dpi(96, f64::NAN), 96);
     }
 
     #[test]

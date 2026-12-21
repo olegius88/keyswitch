@@ -168,12 +168,16 @@ if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) {
     throw "Inno Setup did not produce $Installer"
 }
 
-# The portable archive: the staged folder as it is, for a computer where nothing is installed.
+# The portable archive: the staged folder, for a computer where nothing is installed, and the file by which the program
+# keeps its settings and data next to itself (crates/ks-win/src/portable.rs). The installer is built first, without it.
 $Archive = Join-Path $OutputDirectory "KeySwitch-$Version-windows-$Architecture.zip"
 if (Test-Path -LiteralPath $Archive) {
     Remove-Item -Force -LiteralPath $Archive
 }
+$PortableMarker = Join-Path $Stage "portable.txt"
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "windows\portable.txt") -Destination $PortableMarker
 Compress-Archive -Path (Join-Path $Stage "*") -DestinationPath $Archive -CompressionLevel Optimal
+Remove-Item -Force -LiteralPath $PortableMarker
 
 function Format-Size([long]$Bytes) { return "{0:N1} MB" -f ($Bytes / 1MB) }
 $ResourceBytes = (Get-ChildItem -LiteralPath $ResourceStage -Recurse -File | Measure-Object Length -Sum).Sum

@@ -58,6 +58,111 @@ use crate::constants::{CHECK_MARK_COLOR, WHEEL_GUARD_SUBCLASS_ID};
 use crate::windows_native::wide;
 use crate::windows_ui_model::{DwmBackdrop, Palette, inside_any};
 
+// The Windows Runtime calls of `text_scale_factor`, as `roapi.h` and `winstring.h` declare them (library RuntimeObject.lib,
+// https://learn.microsoft.com/en-us/windows/win32/api/roapi/nf-roapi-roactivateinstance); windows-sys leaves them out.
+#[link(name = "runtimeobject")]
+unsafe extern "system" {
+    fn RoInitialize(init_type: i32) -> i32;
+    fn RoUninitialize();
+    fn RoActivateInstance(class_id: *mut c_void, instance: *mut *mut c_void) -> i32;
+    fn WindowsCreateString(source: *const u16, length: u32, string: *mut *mut c_void) -> i32;
+    fn WindowsDeleteString(string: *mut c_void) -> i32;
+}
+
+/// `RO_INIT_MULTITHREADED`.
+const RO_INIT_MULTITHREADED: i32 = 1;
+const UI_SETTINGS_CLASS: &str = "Windows.UI.ViewManagement.UISettings";
+/// `IUISettings2`, the interface of `UISettings.TextScaleFactor`.
+const IID_IUISETTINGS2: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0xbad8_2401_2721_44f9_bb91_2bb2_28be_442f);
+
+/// The start of every Windows Runtime interface: `IUnknown`, then the three calls of `IInspectable`.
+#[repr(C)]
+struct InspectableTable {
+    query_interface: unsafe extern "system" fn(*mut c_void, *const windows_sys::core::GUID, *mut *mut c_void) -> i32,
+    add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
+    release: unsafe extern "system" fn(*mut c_void) -> u32,
+    get_iids: *const c_void,
+    get_runtime_class_name: *const c_void,
+    get_trust_level: *const c_void,
+}
+
+/// `IUISettings2`: its first call reads the factor.
+#[repr(C)]
+struct UiSettings2Table {
+    inspectable: InspectableTable,
+    text_scale_factor: unsafe extern "system" fn(*mut c_void, *mut f64) -> i32,
+}
+
+/// The «Text size» of Windows (Settings, Accessibility, Text size) as a factor, 1 to 2.25; 1 when the system does not say
+/// (`UISettings.TextScaleFactor`, https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor).
+/// Windows does not grow the text of a desktop program's own windows by it (the settings window of 0.84.1 kept its text
+/// at 150 % while the taskbar's grew, Windows 11 24H2), so the windows of the program grow by it themselves. It is asked
+/// on a thread of its own, which initializes the Windows Runtime for this alone and leaves the window's thread as it is.
+#[must_use]
+pub fn text_scale_factor() -> f64 {
+    std::thread::spawn(|| {
+        // SAFETY: the thread initializes the Windows Runtime before the call and ends it after.
+        unsafe {
+            if RoInitialize(RO_INIT_MULTITHREADED) < 0 {
+                return None;
+            }
+            let factor = read_text_scale_factor();
+            RoUninitialize();
+            factor
+        }
+    })
+    .join()
+    .ok()
+    .flatten()
+    .unwrap_or(ks_ui::constants::TEXT_SCALE_FACTOR_MIN)
+}
+
+/// # Safety
+/// The calling thread has initialized the Windows Runtime.
+unsafe fn read_text_scale_factor() -> Option<f64> {
+    let name: Vec<u16> = UI_SETTINGS_CLASS.encode_utf16().collect();
+    // SAFETY: the string is made from the name and deleted after the activation; each interface is released once, after
+    // its last call; the tables are those the interfaces asked for begin with.
+    unsafe {
+        let mut class = null_mut();
+        if WindowsCreateString(name.as_ptr(), name.len().low::<u32>(), &raw mut class) < 0 {
+            return None;
+        }
+        let mut settings = null_mut();
+        let activated = RoActivateInstance(class, &raw mut settings);
+        WindowsDeleteString(class);
+        if activated < 0 || settings.is_null() {
+            return None;
+        }
+        let table = settings.cast::<*const InspectableTable>().read();
+        let mut second = null_mut();
+        let interface = IID_IUISETTINGS2;
+        let asked = ((*table).query_interface)(settings, &raw const interface, &raw mut second);
+        ((*table).release)(settings);
+        if asked < 0 || second.is_null() {
+            return None;
+        }
+        let table = second.cast::<*const UiSettings2Table>().read();
+        let mut factor = ks_ui::constants::TEXT_SCALE_FACTOR_MIN;
+        let read = ((*table).text_scale_factor)(second, &raw mut factor);
+        ((*table).inspectable.release)(second);
+        (read >= 0).then_some(factor)
+    }
+}
+
+/// The work area (the screen without the taskbar) of the monitor nearest to `point`, in physical pixels.
+#[must_use]
+pub fn work_area_at(point: POINT) -> RECT {
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
+    // SAFETY: the structure is plain data whose size the call is told.
+    unsafe {
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = size_of::<MONITORINFO>().low::<u32>();
+        GetMonitorInfoW(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST), &raw mut info);
+        info.rcWork
+    }
+}
+
 #[must_use]
 pub fn scaled(pixels: i32, dpi: i32) -> i32 {
     // Round half up, as MulDiv does.

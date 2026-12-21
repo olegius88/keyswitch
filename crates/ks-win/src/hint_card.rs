@@ -26,7 +26,7 @@ use crate::constants::{
     LEARNING_PROMPT_SCREEN_MARGIN_PIXELS,
 };
 use crate::hint_layout::{Area, CardLayout, CardMetrics, card_hit, card_layout, card_position, card_text_width, link_row};
-use crate::learning_prompt::{monitor_dpi, virtual_screen};
+use crate::learning_prompt::{text_dpi, virtual_screen};
 use crate::win32_controls::{self as w32, Fonts, scaled};
 use crate::windows_native::wide;
 use crate::windows_ui_model::{PROMPT_BORDER, PROMPT_CARD, PROMPT_HINT_COLOR, PROMPT_TITLE_COLOR, PROMPT_WORD_COLOR};
@@ -129,7 +129,7 @@ fn show(view: &HintView, target: Area, gap: i32, callbacks: &Rc<Callbacks>) -> b
         return false;
     }
     destroy_window();
-    let dpi = monitor_dpi(POINT { x: i32::midpoint(target.left, target.right), y: target.top });
+    let dpi = text_dpi(POINT { x: i32::midpoint(target.left, target.right), y: target.top });
     let fonts = Fonts::new(dpi);
     let layout = card_layout(&metrics(&fonts, dpi, &view.text, view.ok, view.never, &view.choices));
     let (x, y) = card_position(target, layout.size, virtual_screen(), scaled(gap, dpi), scaled(LEARNING_PROMPT_SCREEN_MARGIN_PIXELS, dpi));

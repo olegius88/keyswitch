@@ -17,7 +17,7 @@ sent anywhere.
 [Documentation map](docs/README.md) (guides other than the user guide are in Russian)
 
 The latest published stable release is
-[0.84.1](https://github.com/olegius88/keyswitch/releases/tag/v0.84.1).
+[0.85.0](https://github.com/olegius88/keyswitch/releases/tag/v0.85.0).
 The changes are listed in [CHANGELOG.md](CHANGELOG.md) and the known defects
 of the release in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
@@ -105,24 +105,33 @@ that transfer.
 ## Install
 
 The files are on the page of the
-[published 0.84.1 release](https://github.com/olegius88/keyswitch/releases/tag/v0.84.1).
+[published 0.85.0 release](https://github.com/olegius88/keyswitch/releases/tag/v0.85.0).
 Exactly one file for your system is needed:
 
 | System | File | How to install |
 | --- | --- | --- |
-| Windows 10/11 x64 | `KeySwitch-Setup-0.84.1-x64.exe` | Run the installer |
-| Windows on Arm | `KeySwitch-Setup-0.84.1-arm64.exe` | Run the installer |
-| 32-bit Windows 10 | `KeySwitch-Setup-0.84.1-x86.exe` | Run the installer |
-| macOS 13+ with Apple silicon (M1 and later) | `KeySwitch-0.84.1-macos-arm64.zip` | Unpack and move `KeySwitch.app` to Applications |
-| macOS 13+ with an Intel processor | `KeySwitch-0.84.1-macos-x86_64.zip` | Unpack and move `KeySwitch.app` to Applications |
-| Ubuntu, amd64 | `keyswitch_0.84.1_amd64.deb` | `sudo apt install ./keyswitch_0.84.1_amd64.deb` |
+| Windows 10/11 x64 | `KeySwitch-Setup-0.85.0-x64.exe` | Run the installer |
+| Windows on Arm | `KeySwitch-Setup-0.85.0-arm64.exe` | Run the installer |
+| 32-bit Windows 10 | `KeySwitch-Setup-0.85.0-x86.exe` | Run the installer |
+| macOS 13+ with Apple silicon (M1 and later) | `KeySwitch-0.85.0-macos-arm64.zip` | Unpack and move `KeySwitch.app` to Applications |
+| macOS 13+ with an Intel processor | `KeySwitch-0.85.0-macos-x86_64.zip` | Unpack and move `KeySwitch.app` to Applications |
+| Ubuntu, amd64 | `keyswitch_0.85.0_amd64.deb` | `sudo apt install ./keyswitch_0.85.0_amd64.deb` |
 
 ### Install on Windows
 
 The per-user installation goes to `%LOCALAPPDATA%\Programs\KeySwitch` and does not require administrator privileges.
-Each architecture also has a portable archive: `KeySwitch-0.84.1-windows-x64.zip`,
-`KeySwitch-0.84.1-windows-arm64.zip`, `KeySwitch-0.84.1-windows-x86.zip`. The x64 installer installs on an Arm computer
-too, but the program then runs under emulation. Each build updates itself with the installer of its own architecture.
+Each architecture also has a portable archive: `KeySwitch-0.85.0-windows-x64.zip`,
+`KeySwitch-0.85.0-windows-arm64.zip`, `KeySwitch-0.85.0-windows-x86.zip`. The x64 installer installs on an Arm computer
+too, but the program then runs under emulation. Each installed build updates itself with the installer of its own
+architecture.
+
+The program from a portable archive keeps its settings and data next to itself, in the `config` and `data` folders, so
+it can be carried on a USB stick. The `portable.txt` file next to `KeySwitch.exe` turns this on; without it the program
+keeps everything in the user profile, as the installed one does. On its first start a portable copy takes a copy of the
+settings and data the profile holds, if there are any. If the program's folder cannot be written, the settings and data
+stay in the profile, and the log says why. A portable copy is not updated by the installer: it tells of a new version,
+and the archive of the new version is unpacked over its folder with KeySwitch closed; the `config` and `data` folders are
+kept.
 
 After launch, KeySwitch appears in the notification area. Windows 11 hides the icons of new programs behind the Show
 hidden icons arrow; only the user can bring `EN/RU` onto the taskbar: Settings → Personalization → Taskbar → Other
@@ -189,6 +198,7 @@ in after the first installation: the shell finds a new extension only at login.
 | Settings | `%APPDATA%\KeySwitch\config.json` | `~/.config/keyswitch/config.json` |
 | History, switching rules, user dictionaries, log | `%LOCALAPPDATA%\KeySwitch` | `~/.local/share/keyswitch` |
 
+A portable copy for Windows keeps the same in the `config` and `data` folders next to `KeySwitch.exe`.
 `KEYSWITCH_CONFIG_DIR` and `KEYSWITCH_DATA_DIR` override these folders. The full list of files, what the log records
 and how switching rules work are in [Settings and data](docs/user-guide.en.md#settings-and-data) in the user guide.
 The Linux commands and data paths are also in the `man keyswitch` page.
@@ -211,7 +221,7 @@ The Linux commands and data paths are also in the `man keyswitch` page.
   input does not count as typing (the setting «Ввод от других программ»).
 - The 32-bit Windows build is tested, keystrokes included, on 64-bit Windows,
   where 32-bit programs run through WOW64: CI has no machine with 32-bit Windows.
-- The published Windows 0.84.1 Setup EXE is not signed with a publisher certificate.
+- The published Windows 0.85.0 Setup EXE is not signed with a publisher certificate.
 - macOS: the spelling autocorrection (in TextEdit, for example) can change a word
   at the space before KeySwitch does; KeySwitch then does not write over that
   edit and the word stays as it is. Turning autocorrection off in such an
