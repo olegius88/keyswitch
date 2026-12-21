@@ -372,16 +372,10 @@ pub struct SecondOptions {
 /// model under it had left for the next word.
 pub fn second_curriculum(tools: &Tools, split: &str, options: &SecondOptions, category: &str) -> Result<Curriculum, String> {
     let model = tools.fitted_onto.as_ref().ok_or("the second look is fitted onto a frozen model")?;
-    // The question as its frame asks it: the other reading is that of the keys, which the engine's may not be, and the boundary
-    // one the trainer names.
-    let framed = |item: &ContextEvidence| {
-        let alternative = crate::physical::translated(&item.original, item.source_group).ok()?;
-        Some(ContextEvidence { alternative, after_origin: framed_origin(item), trigger: static_trigger(&item.trigger).to_owned(), ..item.clone() })
-    };
     let asked = |item: &ContextEvidence| {
         // A question no engine asks any more has no features.
         // Nor one the model under the second look converts, which it is not asked (`ContextModel::second_lean_fitted_onto`).
-        framed(item).is_some_and(|item| model.second_lean_fitted_onto(&item).is_ok_and(|lean| lean.is_some()))
+        framed_question(item).is_some_and(|item| model.second_lean_fitted_onto(&item).is_ok_and(|lean| lean.is_some()))
     };
     let mut captured = options.captured.clone();
     if let (DEVELOPMENT, Some(weight)) = (split, options.development_convert_weight) {
@@ -395,7 +389,7 @@ pub fn second_curriculum(tools: &Tools, split: &str, options: &SecondOptions, ca
             Keep | Convert => Wait,
             Wait | Suggest => return None,
         };
-        let answer = model.predict(&framed(item).expect("a question asked")).probabilities;
+        let answer = model.predict(&framed_question(item).expect("a question asked")).probabilities;
         let lean = (answer[1] / answer[0].max(f64::MIN_POSITIVE)).ln();
         let settled = match label {
             Convert => lean >= SETTLED_CONVERT_LEAN,
@@ -409,6 +403,23 @@ pub fn second_curriculum(tools: &Tools, split: &str, options: &SecondOptions, ca
         }
         let share = if label == Convert { options.settled_convert_share } else { options.settled_share };
         (variant_choice(&place(), "settled", SETTLED_DRAWS).to::<f64>() < share * SETTLED_DRAWS.to::<f64>()).then(|| (label, share.recip() * settled_weight))
+    })
+}
+
+/// A captured question as its frame asks it: the other reading is that of the keys, which the engine's may not be, and the
+/// boundary one the trainer names; None where the keys have no other reading.
+fn framed_question(item: &ContextEvidence) -> Option<ContextEvidence> {
+    let alternative = crate::physical::translated(&item.original, item.source_group).ok()?;
+    Some(ContextEvidence { alternative, after_origin: framed_origin(item), trigger: static_trigger(&item.trigger).to_owned(), ..item.clone() })
+}
+
+/// Whether a captured question is one the head of an own class whose prefix is given answers (`own_class`): one of its class,
+/// as its frame asks it, that the model the head is fitted onto puts to it (`ContextModel::leaning_fitted_onto`), every one
+/// where it is fitted onto none. A question no engine asks any more has no features, and is not.
+pub fn own_class_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> bool {
+    framed_question(item).is_some_and(|item| {
+        features::own_class(&item, &tools.tables).is_ok_and(|class| class == Some(prefix))
+            && tools.fitted_onto.as_ref().is_none_or(|model| model.leaning_fitted_onto(&item).is_ok_and(|lean| lean.is_some()))
     })
 }
 

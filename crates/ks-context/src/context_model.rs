@@ -13,7 +13,7 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
-    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
@@ -676,6 +676,10 @@ pub struct ContextModel {
     /// Whether a short reply typed in the English layout (`known_reply_question`) is answered by its head alone here, which has
     /// weights since v105: a model fitted before answers it with the rest, as it was fitted to.
     pub answers_replies: bool,
+    /// Whether the keys of a Russian word with a sign among them typed with the English layout on after Russian text
+    /// (`sign_key_question`) that the rest of the model does not convert are put to their head here: the head has weights since
+    /// cycle v108, and a model fitted before answers them with the rest.
+    pub answers_sign_keys: bool,
     /// Whether the second look has weights here: a word that opens with a capital letter or has a sign of a sentence at its end
     /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it surely (`looks_again`).
     pub looks_twice: bool,
@@ -715,6 +719,7 @@ impl ContextModel {
         let compact_letter_head = weights.has_prefix("letter|bias:o:");
         let own_classes = weights.has_prefix(SERIAL_FEATURE_PREFIX);
         let answers_replies = weights.has_prefix(REPLY_FEATURE_PREFIX);
+        let answers_sign_keys = weights.has_prefix(SIGN_KEY_FEATURE_PREFIX);
         let looks_twice = weights.has_prefix(SECOND_FEATURE_PREFIX);
         ContextModel {
             weights,
@@ -725,6 +730,7 @@ impl ContextModel {
             compact_letter_head,
             own_classes,
             answers_replies,
+            answers_sign_keys,
             looks_twice,
             answers_variables: flags.1,
             answers_alnum: flags.2,
@@ -919,47 +925,65 @@ impl ContextModel {
 
     /// The answer of the whole model, and to a question of an own class that of its head (`leaning`). The head of clipped words
     /// only takes a leaning to the other layout back: one it confirms stands as the rest of the model gave it. The reply head
-    /// only converts: any other answer of its leaves the rest's. A question of no own class is weighed again with the second
-    /// look at it, where it is one of its class and the rest does not convert it surely (`looks_again`).
+    /// only converts: any other answer of its leaves the rest's. So does the head of the keys of signs, and the rest's answer is
+    /// then weighed again as that of a question of no own class. A question of no own class is
+    /// weighed again with the second look at it, where it is one of its class and the rest does not convert it surely
+    /// (`looks_again`).
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let asked = |own_classes, second| extract_action_features_for(item, &self.tables, self.heads(own_classes, second), |features| self.weighed(features));
         let shared = asked(OwnClasses::Shared, None)?;
         let answer = self.finish_prediction(&shared.0, shared.1);
         let leaning = if self.own_classes { self.leaning(item, &shared.0, &answer)? } else { None };
-        let Some((class, lean)) = leaning.filter(|&(class, _)| class != REPLY_FEATURE_PREFIX || self.answers_replies) else {
-            if !(self.looks_twice && looks_again(item, &answer)) {
-                return Ok(answer);
+        if let Some((class, lean)) = leaning.filter(|&(class, _)| self.answers_alone(class)) {
+            let (scores, supported) = asked(OwnClasses::Alone(Some(lean)), None)?;
+            let own = self.finish_prediction(&scores, supported);
+            match (class, own.action) {
+                (CLIPPED_FEATURE_PREFIX, ContextAction::Convert) => return Ok(answer),
+                (CLIPPED_FEATURE_PREFIX, _) => return Ok(ContextPrediction { doubted: true, ..own }),
+                // The reply head only hastens a conversion. A suggestion of its at a space stayed for good: no pause asks a
+                // suggested word again, and the rest of the model waits on it, which a pause converts (`gr` for `пк` in
+                // experiment r1 of cycle v105, at p 0.959).
+                (REPLY_FEATURE_PREFIX, action) if action != ContextAction::Convert => return Ok(answer),
+                (SIGN_KEY_FEATURE_PREFIX, action) if action != ContextAction::Convert => {}
+                _ => return Ok(own),
             }
-            let (scores, supported) = asked(OwnClasses::Shared, Some(shared.0[1] - shared.0[0]))?;
-            let second = self.finish_prediction(&scores, supported);
-            // The detector and the orthotactic model settle a suggestion that leans to the other layout. One that leans to the
-            // keys as typed they do not, where the word was looked at twice: `Abu` opening an English sentence, kept at p 0.63,
-            // came out `Фиг` at a pause (a rehearsal of the sealed test, cycle v106). Elsewhere they do: `xfn` for `чат`, kept
-            // at less than p 0.7, is a word they know. The letter order alone settles none here: the second look reads it, and
-            // the orthotactic model made `Rtew` of the surname `Кеуц`, suggested at p 0.94.
-            let leans = second.probabilities[1] >= second.probabilities[0] && item.baseline_convert;
-            let doubted = supported && second.action == ContextAction::Suggest && !leans;
-            return Ok(ContextPrediction { doubted, ..second });
-        };
-        let (scores, supported) = asked(OwnClasses::Alone(Some(lean)), None)?;
-        let own = self.finish_prediction(&scores, supported);
-        Ok(match (class, own.action) {
-            (CLIPPED_FEATURE_PREFIX, ContextAction::Convert) => answer,
-            (CLIPPED_FEATURE_PREFIX, _) => ContextPrediction { doubted: true, ..own },
-            // The reply head only hastens a conversion. A suggestion of its at a space stayed for good: no pause asks a
-            // suggested word again, and the rest of the model waits on it, which a pause converts (`gr` for `пк` in
-            // experiment r1 of cycle v105, at p 0.959).
-            (REPLY_FEATURE_PREFIX, action) if action != ContextAction::Convert => answer,
-            _ => own,
-        })
+        }
+        if !(self.looks_twice && looks_again(item, &answer)) {
+            return Ok(answer);
+        }
+        let (scores, supported) = asked(OwnClasses::Shared, Some(shared.0[1] - shared.0[0]))?;
+        let second = self.finish_prediction(&scores, supported);
+        // The detector and the orthotactic model settle a suggestion that leans to the other layout. One that leans to the
+        // keys as typed they do not, where the word was looked at twice: `Abu` opening an English sentence, kept at p 0.63,
+        // came out `Фиг` at a pause (a rehearsal of the sealed test, cycle v106). Elsewhere they do: `xfn` for `чат`, kept
+        // at less than p 0.7, is a word they know. The letter order alone settles none here: the second look reads it, and
+        // the orthotactic model made `Rtew` of the surname `Кеуц`, suggested at p 0.94.
+        let leans = second.probabilities[1] >= second.probabilities[0] && item.baseline_convert;
+        let doubted = supported && second.action == ContextAction::Suggest && !leans;
+        Ok(ContextPrediction { doubted, ..second })
+    }
+
+    /// Whether the head of an own class has weights here, where it came after the heads of v104 (`own_classes`).
+    fn answers_alone(&self, class: &str) -> bool {
+        match class {
+            REPLY_FEATURE_PREFIX => self.answers_replies,
+            SIGN_KEY_FEATURE_PREFIX => self.answers_sign_keys,
+            _ => true,
+        }
     }
 
     /// The head that answers a question alone and how far the rest of the model, whose scores and answer are given, leans to
     /// the other reading in it; None in a question the rest answers itself. The head of clipped words is asked where the rest
-    /// of the model converts or suggests it: what the rest leaves as typed stays so.
+    /// of the model converts or suggests it: what the rest leaves as typed stays so. The head of the keys of signs is asked where
+    /// it does not convert.
     fn leaning(&self, item: &ContextEvidence, scores: &[f64; ACTION_COUNT], answer: &ContextPrediction) -> Result<Option<(&'static str, f64)>, FeatureError> {
-        let leans = matches!(answer.action, ContextAction::Convert | ContextAction::Suggest);
-        Ok(own_class(item, &self.tables)?.filter(|&class| class != CLIPPED_FEATURE_PREFIX || leans).map(|class| (class, scores[1] - scores[0])))
+        let converts = answer.action == ContextAction::Convert;
+        let asked = |class: &str| match class {
+            CLIPPED_FEATURE_PREFIX => converts || answer.action == ContextAction::Suggest,
+            SIGN_KEY_FEATURE_PREFIX => !converts,
+            _ => true,
+        };
+        Ok(own_class(item, &self.tables)?.filter(|&class| asked(class)).map(|class| (class, scores[1] - scores[0])))
     }
 
     /// The scores the weights give the features, and whether they know the letters of both readings.
@@ -1074,7 +1098,7 @@ fn looks_again(item: &ContextEvidence, answer: &ContextPrediction) -> bool {
 
 /// Whether the feature is of a head whose class may hold a reading with no letter the weights know.
 fn reads_no_letters(name: &str) -> bool {
-    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
+    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
 }
 
 fn integer(value: Option<&Value>) -> Option<i64> {

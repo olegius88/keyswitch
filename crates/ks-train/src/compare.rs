@@ -4,21 +4,22 @@
 //! (`changed_frames`), so that a class of false conversions and every regression show on data a fit may read. The test
 //! split is never read.
 use crate::corpus::{CALIBRATION, DEVELOPMENT};
-use crate::fit::{Columns, FeatureSet, FitInputs, Frame, Stages, build_features_of_splits};
+use crate::fit::{Columns, FeatureSet, FitInputs, Frame, Stages, build_features_of_splits, frame_question};
 use crate::ACTIONS;
-use ks_context::constants::{ABBREVIATION_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, CAPITALS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
+use ks_context::constants::{ABBREVIATION_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, CAPITALS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
 use ks_context::context_action_features::FeatureMap;
-use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextModel, softmax};
+use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel, softmax};
 use serde_json::{Map, Value, json};
 use ks_text::pystr;
 use std::collections::{BTreeMap, HashMap};
 
 /// The classes a frame is counted in, by the first head whose prefix its features hold: a token in capitals is counted
 /// with the upper-case heads whatever other head answers it too.
-const HEAD_CLASSES: [(&str, &str); 20] = [
+const HEAD_CLASSES: [(&str, &str); 21] = [
     ("upper", UPPER_FEATURE_PREFIX),
     ("upperru", UPPER_RUSSIAN_FEATURE_PREFIX),
     ("clipped", CLIPPED_FEATURE_PREFIX),
+    ("signkey", SIGN_KEY_FEATURE_PREFIX),
     ("reply", REPLY_FEATURE_PREFIX),
     ("tail", TAIL_FEATURE_PREFIX),
     ("common", COMMON_FEATURE_PREFIX),
@@ -27,6 +28,12 @@ const HEAD_CLASSES: [(&str, &str); 20] = [
     ("start", START_FEATURE_PREFIX), ("capitals", CAPITALS_FEATURE_PREFIX), ("kept", KEPT_FEATURE_PREFIX), ("unknown", UNKNOWN_FEATURE_PREFIX), ("joined", JOINED_FEATURE_PREFIX),
     ("first", FIRST_FEATURE_PREFIX), ("term", TERM_FEATURE_PREFIX), ("brief", BRIEF_FEATURE_PREFIX), ("second", SECOND_FEATURE_PREFIX),
 ];
+/// The classes whose heads answer together with the rest of the model (`ContextModel::answered`): the head of clipped words
+/// only takes a conversion of the rest back, the reply head and the head of the keys of signs only convert, and where a model
+/// has no such head the rest answers alone. A frame of theirs holds the head's evidence alone, which a model without the head
+/// reads as nothing: scored on it, the 8 076 calibration frames of 42 334 that a head of rare words tried in cycle v108 asked
+/// counted as left as typed for the installed pair, whose rest converted them.
+const SHARED_ANSWER_CLASSES: [&str; 3] = ["clipped", "signkey", "reply"];
 const BASE_CLASS: &str = "base";
 const ALL_FRAMES: &str = "all";
 const CONVERT: usize = 1;
@@ -46,13 +53,17 @@ struct FrameText {
     origin: &'static str,
 }
 
-/// The frames of each profile and split as the build hands them on, in the order their features are scored.
+/// The frames of each profile and split as the build hands them on, in the order their features are scored, and their texts.
 #[derive(Default)]
-struct FrameTexts(HashMap<(String, String), Vec<FrameText>>);
+struct FrameTexts {
+    texts: HashMap<(String, String), Vec<FrameText>>,
+    frames: HashMap<(String, String), Vec<Frame>>,
+}
 
 impl Stages for FrameTexts {
     fn frames(&mut self, name: &str, frames: &[Frame]) {
         let Some((profile, split)) = name.strip_prefix("entries-").and_then(|rest| rest.rsplit_once('-')) else { return };
+        self.frames.insert((profile.to_owned(), split.to_owned()), frames.to_vec());
         let texts = frames
             .iter()
             .map(|frame| match frame {
@@ -74,7 +85,7 @@ impl Stages for FrameTexts {
                 },
             })
             .collect();
-        self.0.insert((profile.to_owned(), split.to_owned()), texts);
+        self.texts.insert((profile.to_owned(), split.to_owned()), texts);
     }
 }
 
@@ -168,10 +179,26 @@ struct ChangedFrame {
     p_first: f64,
 }
 
-fn score_split(models: &[(String, ContextModel)], part: &Columns, names: &[String], texts: &[FrameText]) -> Value {
+fn score_split(models: &[(String, ContextModel)], part: &Columns, names: &[String], texts: &[FrameText], ask: &dyn Fn(usize) -> ContextEvidence) -> Value {
     let rows: Vec<(FeatureMap, u8)> = part.feature_rows(names).map(|(features, label, _)| (features, label)).collect();
     let classes: Vec<&'static str> = rows.iter().map(|(features, _)| head_class(features)).collect();
-    let decisions: Vec<Vec<(bool, f64)>> = models.iter().map(|(_, model)| rows.iter().map(|(features, _)| converts(model, features)).collect()).collect();
+    // A question whose head answers together with the rest of the model is asked of each model as the engine asks it.
+    let questions: Vec<Option<ContextEvidence>> = classes.iter().enumerate().map(|(index, class)| SHARED_ANSWER_CLASSES.contains(class).then(|| ask(index))).collect();
+    let decisions: Vec<Vec<(bool, f64)>> = models
+        .iter()
+        .map(|(_, model)| {
+            rows.iter()
+                .zip(&questions)
+                .map(|((features, _), question)| match question {
+                    Some(item) => {
+                        let answer = model.predict(item);
+                        (answer.action == ContextAction::Convert, answer.probabilities[CONVERT])
+                    }
+                    None => converts(model, features),
+                })
+                .collect()
+        })
+        .collect();
     let mut report = Map::new();
     for (position, (name, model)) in models.iter().enumerate() {
         let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
@@ -218,10 +245,69 @@ pub fn compare(inputs: &FitInputs, artifacts: &[(String, std::path::PathBuf)], j
         let mut by_profile = Map::new();
         for profile in &inputs.profiles {
             // The build hands on the frames of every profile and split it scores, one for each row of its features.
-            let frames = &texts.0[&(profile.clone(), split.to_owned())];
-            by_profile.insert(profile.clone(), score_split(&models, features.part_of(profile, split), features.feature_names(), frames));
+            let key = (profile.clone(), split.to_owned());
+            let built = &texts.frames[&key];
+            let ask = |index: usize| frame_question(inputs, profile, split, &built[index]).into_owned();
+            by_profile.insert(profile.clone(), score_split(&models, features.part_of(profile, split), features.feature_names(), &texts.texts[&key], &ask));
         }
         report.insert(split.to_owned(), Value::Object(by_profile));
     }
     Ok(Value::Object(report))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ks_backend::{FieldContext, FieldRole};
+    use ks_context::context_model::TermTables;
+    use ks_context::flat_table::WeightTable;
+    use std::sync::Arc;
+
+    /// `im.` for `шью` after Russian text, a question of the head of the keys of signs.
+    fn signed() -> ContextEvidence {
+        let mut field = FieldContext::new("firefox", "1");
+        "я думаю, что это ".clone_into(&mut field.before);
+        field.role = FieldRole::Text;
+        let mut item = ContextEvidence::new("im.", "шью", 0, field);
+        "space".clone_into(&mut item.trigger);
+        " ".clone_into(&mut item.boundary_text);
+        item
+    }
+
+    #[test]
+    fn a_question_whose_head_answers_with_the_rest_is_scored_as_the_engine_answers_it() {
+        let tables = Arc::new(TermTables::load(&std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/models"))).expect("the shipped tables"));
+        let model = |name: &str, rest: [f64; 4], head: Option<[f64; 4]>| {
+            // The letters of `im.` and `шью` known, which the rest's answer is supported by, and a head of v104, after which the
+            // heads of the own classes answer.
+            let mut weights = vec![("bias", rest), ("source:char:0:2:im", [0.0; 4]), ("target:char:0:2:шь", [0.0; 4]), ("serial|bias", [1.0, 0.0, 0.0, 0.0])];
+            weights.extend(head.map(|weights| ("signkey|bias", weights)));
+            (name.to_owned(), ContextModel::new(WeightTable::from_entries(weights), "context-v3-compare", 0.99, tables.clone()))
+        };
+        let (leave, convert) = ([9.0, 0.0, 0.0, 0.0], [0.0, 9.0, 0.0, 0.0]);
+        // The frame holds the head's evidence alone, as it is read where the model the heads were fitted onto leaves the keys.
+        let item = signed();
+        let features = model("base", leave, None).1.features_fitted_onto(&item).expect("the features");
+        assert!(features.keys().all(|name| name.starts_with(SIGN_KEY_FEATURE_PREFIX)), "{features:?}");
+        let names: Vec<String> = features.keys().cloned().collect();
+        let count = u32::try_from(names.len()).expect("a count");
+        let part = Columns { ids: (0..count).collect(), values: features.values().copied().collect(), counts: vec![count], labels: vec![1], importance: vec![1.0], weights: vec![1.0] };
+        // A model without the head and one whose head does not convert answer as their rest does, which converts; one whose
+        // rest leaves the keys answers as its head does.
+        let models = [model("none", convert, None), model("keeps", convert, Some(leave)), model("left", leave, Some(leave)), model("converts", leave, Some(convert))];
+        let report = score_split(&models, &part, &names, &[text_of(&item)], &|_| item.clone());
+        let right: Vec<i64> = models.iter().map(|(name, _)| report[name]["by_class"]["signkey"]["right"].as_i64().expect("a count")).collect();
+        assert_eq!(right, [1, 1, 0, 1]);
+        // A frame of no such class is scored on its features.
+        let plain = Columns { ids: vec![0, 1, 2], values: vec![1.0; 3], counts: vec![3], labels: vec![1], importance: vec![1.0], weights: vec![1.0] };
+        let names = ["bias", "source:char:0:2:im", "target:char:0:2:шь"].map(str::to_owned);
+        let report = score_split(&models, &plain, &names, &[text_of(&item)], &|_| panic!("a frame of no such class is not asked"));
+        let right: Vec<i64> = models.iter().map(|(name, _)| report[name]["by_class"]["base"]["right"].as_i64().expect("a count")).collect();
+        assert_eq!(right, [1, 1, 0, 0]);
+    }
+
+    /// The text of a frame of `item`, as a listing spells it back.
+    fn text_of(item: &ContextEvidence) -> FrameText {
+        FrameText { original: item.original.clone(), alternative: item.alternative.clone(), before: String::new(), after: String::new(), trigger: item.trigger.clone(), origin: "field" }
+    }
 }

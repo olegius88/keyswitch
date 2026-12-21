@@ -322,12 +322,17 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         question(2, "да", "lf", 1, &[("before", json!("это очень важная вещь для всех ")), ("before_origin", json!("planned_previous_reading"))]),
         question(2, "вы", "ds", 1, &[("before", json!("это очень важная вещь для всех ")), ("before_origin", json!("planned_previous_reading")), ("baseline_convert", json!(true))]),
         question(2, "ljv", "дом", 0, &[("before_origin", json!("planned_previous_reading"))]),
+        // The keys of a Russian word with a sign among them after Russian text; the same planned beside a next word with nothing
+        // after it, which no engine asks; keys with no other reading.
+        question(2, "im.", "шью", 0, &[("label", "convert".into())]),
+        question(2, "im.", "шью", 0, &[("after_origin", "planned_next_conversion".into()), ("label", "convert".into())]),
+        question(2, "im.€", "шью€", 0, &[("label", "convert".into())]),
     ];
     let manifest = manifest_of("planned.jsonl.xz", 2, &rows);
     let mut wanted = recipe();
     let held = ["да", "ща"];
     let mut framed = BTreeMap::new();
-    for head in ["hypothesis", "short", "slip", "common"] {
+    for head in ["hypothesis", "short", "slip", "common", "signkey"] {
         let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
@@ -337,6 +342,15 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         framed.insert(head, frames.iter().map(|frame| (frame.original.clone(), frame.field.before.clone())).collect::<Vec<_>>());
     }
     assert_eq!(framed.get("common"), Some(&vec![("ру".to_owned(), "сайт майл ".to_owned())]));
+    assert_eq!(framed.get("signkey"), Some(&vec![("im.".to_owned(), "это дом ".to_owned())]));
+    // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
+    let onto = |entries: Vec<(&'static str, [f64; 4])>| {
+        let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
+        tools.fitted_onto = Some(ContextModel::new(WeightTable::from_entries(entries), "context-v3-onto", 0.99, TOOLS.tables.clone()));
+        own_curriculum(&tools, "signkey", "train", &[], &wanted).expect("the frames").0.len()
+    };
+    assert_eq!(onto(Vec::new()), 1);
+    assert_eq!(onto(vec![("bias", [0.0, 30.0, 0.0, 0.0]), ("serial|bias", [1.0, 0.0, 0.0, 0.0]), ("source:char:0:2:im", [0.0; 4]), ("target:char:0:2:шь", [0.0; 4])]), 0);
 }
 
 /// The recipe of the second look over one file, as the recipe spells it: of the questions settled `share` is framed, of the

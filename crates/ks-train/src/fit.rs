@@ -19,7 +19,7 @@ use crate::tools::{Lexicons, Options, Tools, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, LOG_LOSS_PROBABILITY_FLOOR};
 use ks_context::constants::{ALONE_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
 use ks_context::context_action_features::{FeatureMap, extract_action_features, tail_question};
-use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextModel};
+use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel};
 use ks_context::flat_table::WeightTable;
 use ks_lang::Resources;
 use ks_lang::detector::{IntentClassifier, LanguageDetector, LanguageScorer};
@@ -28,6 +28,7 @@ use ks_lang::ortho_model::{OrthoModel, artifact_path};
 use ks_text::{Indent, JsonOptions, json_dumps, py_round_ndigits, pystr};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -280,7 +281,7 @@ fn tail_curricula(inputs: &FitInputs) -> Result<Curriculum, String> {
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
         ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
     ] {
         add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
     }
@@ -432,15 +433,20 @@ struct Chunk {
     counts: Vec<u32>,
 }
 
+/// The question a frame of a profile and split asks the model: that of its row, with the profile's detector and the
+/// orthotactic model, or the one an engine asked in its span.
+pub(crate) fn frame_question<'a>(inputs: &FitInputs, profile: &str, split: &str, frame: &'a Frame) -> Cow<'a, ContextEvidence> {
+    match frame {
+        Frame::Row(row) => Cow::Owned(frame_evidence(&inputs.tools, row, split, inputs.detector(profile), Some(&inputs.ortho))),
+        Frame::Span(span) => Cow::Borrowed(&span.evidence),
+    }
+}
+
 fn featurize(inputs: &FitInputs, profile: &str, split: &str, frames: &[Frame]) -> Chunk {
-    let detector = inputs.detector(profile);
     let mut local: HashMap<String, u32> = HashMap::new();
     let mut chunk = Chunk { names: Vec::new(), ids: Vec::new(), values: Vec::new(), counts: Vec::with_capacity(frames.len()) };
     for frame in frames {
-        let features = match frame {
-            Frame::Row(row) => sorted_features(&inputs.tools, &frame_evidence(&inputs.tools, row, split, detector, Some(&inputs.ortho))),
-            Frame::Span(span) => sorted_features(&inputs.tools, &span.evidence),
-        };
+        let features = sorted_features(&inputs.tools, &frame_question(inputs, profile, split, frame));
         chunk.counts.push(features.len().to::<u32>());
         for (name, value) in features {
             let next = chunk.names.len().to::<u32>();
@@ -1565,7 +1571,7 @@ mod tests {
         let tail: BTreeSet<String> = [TAIL_FEATURE_PREFIX.to_owned()].into();
         let mut row = ActionRow::new("tail", "idf", 0, crate::rows::public_field("Telegram", "шов ", ""), "pause", ContextAction::Convert, "tail", "");
         "/".clone_into(&mut row.literal_tail);
-        let mut evidence = ks_context::context_model::ContextEvidence::new("idf", "шва", 0, ks_backend::FieldContext::new("telegram", "1"));
+        let mut evidence = ContextEvidence::new("idf", "шва", 0, ks_backend::FieldContext::new("telegram", "1"));
         "/".clone_into(&mut evidence.literal_tail);
         let span = Frame::Span(SpanFrame { evidence, action: ContextAction::Convert, parent_family: String::new(), source_identifier: String::new(), sequence_id: String::new(), sample_weight: 1.0 });
         let row = Frame::Row(row);

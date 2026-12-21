@@ -15,7 +15,7 @@ use ks_text::{pystr, ucd};
 
 /// What the key of `sign` types in the other layout, `sign` typed in the layout of `group` (0 the US one, 1 the Russian one);
 /// None for a character no key of the two layouts types.
-fn other_key(sign: char, group: i64) -> Option<char> {
+pub(super) fn other_key(sign: char, group: i64) -> Option<char> {
     let (from, to) = match group {
         0 => (TAIL_KEYS_US, TAIL_KEYS_RU),
         1 => (TAIL_KEYS_RU, TAIL_KEYS_US),

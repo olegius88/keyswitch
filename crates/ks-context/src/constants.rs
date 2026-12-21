@@ -701,6 +701,19 @@ pub const CLIPPED_MIN_NAMED: u64 = 50;
 
 pub const CLIPPED_RUSSIAN_PER_LATIN: usize = 2;
 
+// The keys of a Russian word typed with the English layout on after Russian text with a sign of the US layout among them whose
+// Russian key is a letter (`,b` for `би`, `.y` for `юн`, `im.` for `шью`), which the rest of the model leaves as typed or only
+// suggests, have a head of their own under this prefix (context_action_features::sign_key). The rehearsals of cycle v108 left
+// them so where the pair they are compared with converted them: the rest of the model leaned to them at p 0.2 to 0.98. The
+// head converts or leaves the rest's answer.
+pub const SIGN_KEY_FEATURE_PREFIX: &str = "signkey|";
+
+// The Russian reading is one that Russian text writes at least this many times.
+pub const SIGN_KEY_MIN_RUSSIAN_COUNT: u64 = 1;
+
+// The head counts letters up to this many, the rest as one bucket.
+pub const SIGN_KEY_LETTERS_CAP: usize = 7;
+
 // It reads the differences of two counts' orders in steps, and crossed with the rest coarsely: in bands of
 // UPPER_COARSE_WIDTH orders, up to UPPER_COARSE_BANDS either way (context_action_features::capitals).
 pub const UPPER_COARSE_WIDTH: i64 = 3;
