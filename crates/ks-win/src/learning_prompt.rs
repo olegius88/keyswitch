@@ -91,6 +91,11 @@ pub(crate) fn monitor_dpi(point: POINT) -> i32 {
     if result == 0 && x > 0 { x.bits::<i32>() } else { BASE_DPI }
 }
 
+/// The DPI a card at `point` lays out and draws at: the monitor's, grown by the text size of Windows.
+pub(crate) fn text_dpi(point: POINT) -> i32 {
+    crate::windows_ui_model::text_scaled_dpi(monitor_dpi(point), w32::text_scale_factor())
+}
+
 pub(crate) fn virtual_screen() -> (i32, i32, i32, i32) {
     // SAFETY: plain metrics queries.
     unsafe {
@@ -116,7 +121,7 @@ pub fn show(prompt: &LearningPrompt, anchor: Option<ScreenAnchor>, callbacks: Rc
         Some(ScreenAnchor { x: point.x, y: point.y, window: None })
     });
     let Some(place) = anchor else { return };
-    let dpi = monitor_dpi(POINT { x: place.x, y: place.y });
+    let dpi = text_dpi(POINT { x: place.x, y: place.y });
     let fonts = Fonts::new(dpi);
     let word_line = prompt_word_line(prompt);
     let widest = [(fonts.prompt_title, PROMPT_TITLE), (fonts.prompt_word, word_line.as_str()), (fonts.prompt_hint, PROMPT_HINT)]

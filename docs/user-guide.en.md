@@ -477,6 +477,17 @@ On Windows:
 - autostart: the per-user
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` registry key.
 
+The program from a portable archive (`KeySwitch-<version>-windows-<architecture>.zip`) keeps its settings in the `config`
+folder and the history, rules, dictionaries and log in the `data` folder next to `KeySwitch.exe`. The `portable.txt` file
+of the archive turns this on: without it the copy keeps everything in the profile, as the installed one does. The first
+start of a portable copy copies the settings and data of the profile to it, except downloaded updates; the profile stays
+as it was. If the program's folder cannot be written (unpacked into `Program Files`, for example), the settings and data
+stay in the profile, and the log says why. A portable copy is updated by hand: the Updates page tells of a new version and
+opens its release, and the archive is unpacked over the program's folder with KeySwitch closed.
+
+The windows of KeySwitch follow the Windows scale (Settings → System → Display → Scale) on each monitor and the text size
+(Settings → Accessibility → Text size). The settings window takes a new text size the next time it opens.
+
 On Linux:
 
 - settings: `~/.config/keyswitch/config.json`;

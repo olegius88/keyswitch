@@ -11,6 +11,7 @@ pub mod constants;
 #[cfg(windows)]
 pub mod desktop_app;
 pub mod log;
+pub mod portable;
 pub mod tray_icon;
 pub use ks_ui::tray_model;
 pub mod windows_app;

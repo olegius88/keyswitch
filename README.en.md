@@ -122,7 +122,16 @@ Exactly one file for your system is needed:
 The per-user installation goes to `%LOCALAPPDATA%\Programs\KeySwitch` and does not require administrator privileges.
 Each architecture also has a portable archive: `KeySwitch-0.84.1-windows-x64.zip`,
 `KeySwitch-0.84.1-windows-arm64.zip`, `KeySwitch-0.84.1-windows-x86.zip`. The x64 installer installs on an Arm computer
-too, but the program then runs under emulation. Each build updates itself with the installer of its own architecture.
+too, but the program then runs under emulation. Each installed build updates itself with the installer of its own
+architecture.
+
+The program from a portable archive keeps its settings and data next to itself, in the `config` and `data` folders, so
+it can be carried on a USB stick. The `portable.txt` file next to `KeySwitch.exe` turns this on; without it the program
+keeps everything in the user profile, as the installed one does. On its first start a portable copy takes a copy of the
+settings and data the profile holds, if there are any. If the program's folder cannot be written, the settings and data
+stay in the profile, and the log says why. A portable copy is not updated by the installer: it tells of a new version,
+and the archive of the new version is unpacked over its folder with KeySwitch closed; the `config` and `data` folders are
+kept.
 
 After launch, KeySwitch appears in the notification area. Windows 11 hides the icons of new programs behind the Show
 hidden icons arrow; only the user can bring `EN/RU` onto the taskbar: Settings → Personalization → Taskbar → Other
@@ -189,6 +198,7 @@ in after the first installation: the shell finds a new extension only at login.
 | Settings | `%APPDATA%\KeySwitch\config.json` | `~/.config/keyswitch/config.json` |
 | History, switching rules, user dictionaries, log | `%LOCALAPPDATA%\KeySwitch` | `~/.local/share/keyswitch` |
 
+A portable copy for Windows keeps the same in the `config` and `data` folders next to `KeySwitch.exe`.
 `KEYSWITCH_CONFIG_DIR` and `KEYSWITCH_DATA_DIR` override these folders. The full list of files, what the log records
 and how switching rules work are in [Settings and data](docs/user-guide.en.md#settings-and-data) in the user guide.
 The Linux commands and data paths are also in the `man keyswitch` page.

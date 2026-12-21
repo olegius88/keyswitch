@@ -675,3 +675,17 @@ pub const US_FLAG_STAR_STEP: usize = 2;
 /// The widest a tooltip of the settings window gets before its text wraps: the whole description of a setting
 /// (`windows_ui_model::description_parts`).
 pub const SETTINGS_TOOLTIP_WIDTH_PIXELS: i32 = 420;
+
+// ------------------------------------------------------------------------------------------- portable.rs: the copy
+
+/// The file the portable archive puts next to `KeySwitch.exe` and the installer does not: the copy beside it keeps its
+/// settings and data in its own folder.
+pub const PORTABLE_MARKER_FILE_NAME: &str = "portable.txt";
+/// The folders of a portable copy, next to the program: the settings (`%APPDATA%\KeySwitch` of an installed copy) and the
+/// data (`%LOCALAPPDATA%\KeySwitch`: the rules, the history, the hints, the log).
+pub const PORTABLE_CONFIG_FOLDER_NAME: &str = "config";
+pub const PORTABLE_DATA_FOLDER_NAME: &str = "data";
+/// The file written and removed at once to learn whether the program's folder can be written.
+pub const PORTABLE_WRITE_CHECK_FILE_NAME: &str = ".keyswitch-write-check";
+/// The folder of downloaded updates in the data folder: a portable copy does not copy it from the profile.
+pub const UPDATES_FOLDER_NAME: &str = "updates";

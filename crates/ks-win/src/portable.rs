@@ -1,0 +1,378 @@
+//! A portable copy: the program unpacked from the archive keeps its settings and data in its own folder.
+//!
+//! The portable archive carries `portable.txt` next to `KeySwitch.exe`; the installer does not. A copy that finds the file
+//! beside it keeps its settings in `config` and its data (the rules, the history, the hints, the log) in `data` next to
+//! itself, instead of `%APPDATA%\KeySwitch` and `%LOCALAPPDATA%\KeySwitch`. It says so to the rest of the program the way
+//! the tests and the build do, by `KEYSWITCH_CONFIG_DIR` and `KEYSWITCH_DATA_DIR`, set at the very start of `main`, before
+//! any thread runs and before anything reads a folder.
+//!
+//! - A folder that cannot be written (unpacked into Program Files, a read-only stick) keeps the folders of the profile, and
+//!   the log says why.
+//! - The first start of a portable copy copies what the profile holds into its folders (an earlier version of the same
+//!   archive kept everything there), except the downloaded updates; the profile keeps its own files.
+//! - Folders already given by the environment stay as they are.
+//! - A portable copy is not updated by the installer, which would install the program into the profile and leave the
+//!   portable folder behind: it offers the release page instead, whose archive unpacked over the folder keeps `config` and
+//!   `data` (`desktop_app`).
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use ks_config::logsetup::{self, Level};
+
+use crate::constants::{
+    PORTABLE_CONFIG_FOLDER_NAME, PORTABLE_DATA_FOLDER_NAME, PORTABLE_MARKER_FILE_NAME, PORTABLE_WRITE_CHECK_FILE_NAME,
+    UPDATES_FOLDER_NAME,
+};
+
+const LOGGER: &str = "keyswitch.portable";
+/// The variables by which the rest of the program learns its folders (`ks_config::config::config_dir_from`,
+/// `ks_config::history::data_dir_from`).
+pub const CONFIG_FOLDER_VARIABLE: &str = "KEYSWITCH_CONFIG_DIR";
+pub const DATA_FOLDER_VARIABLE: &str = "KEYSWITCH_DATA_DIR";
+
+/// What the copy copied from the profile at its first start.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Copied {
+    pub files: usize,
+    /// Each file that could not be copied, with the error.
+    pub failures: Vec<String>,
+}
+
+/// Where this copy keeps its settings and data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// In the profile: an installed copy, or folders the environment gives.
+    Profile,
+    /// In the program's folder.
+    Portable { folder: PathBuf, copied: Copied },
+    /// A portable copy whose folder cannot be written: in the profile.
+    Unwritable { folder: PathBuf, error: String },
+}
+
+/// The settings and data folders of the profile, as an installed copy has them.
+pub struct ProfileFolders {
+    pub config: PathBuf,
+    pub data: PathBuf,
+}
+
+static PLACEMENT: OnceLock<Placement> = OnceLock::new();
+
+/// Learns the placement of the copy in `program_folder` (None: the program's file is unknown, the profile serves), makes
+/// the folders and tells the rest of the program by `set`.
+pub fn place(
+    program_folder: Option<&Path>,
+    environment: &dyn Fn(&str) -> Option<String>,
+    profile: &ProfileFolders,
+    set: &mut dyn FnMut(&str, &Path),
+) -> Placement {
+    let Some(folder) = program_folder.filter(|folder| folder.join(PORTABLE_MARKER_FILE_NAME).is_file()) else {
+        return Placement::Profile;
+    };
+    let given = [CONFIG_FOLDER_VARIABLE, DATA_FOLDER_VARIABLE].iter().any(|name| environment(name).is_some_and(|value| !value.is_empty()));
+    if given {
+        return Placement::Profile;
+    }
+    let config = folder.join(PORTABLE_CONFIG_FOLDER_NAME);
+    let data = folder.join(PORTABLE_DATA_FOLDER_NAME);
+    let first_start = !config.exists() && !data.exists();
+    if let Err(error) = make_writable_folders(&config, &data) {
+        return Placement::Unwritable { folder: folder.to_path_buf(), error: error.to_string() };
+    }
+    let mut copied = Copied::default();
+    if first_start {
+        copy_tree(&profile.config, &config, None, &mut copied);
+        copy_tree(&profile.data, &data, Some(UPDATES_FOLDER_NAME), &mut copied);
+    }
+    set(CONFIG_FOLDER_VARIABLE, &config);
+    set(DATA_FOLDER_VARIABLE, &data);
+    Placement::Portable { folder: folder.to_path_buf(), copied }
+}
+
+fn make_writable_folders(config: &Path, data: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(config)?;
+    std::fs::create_dir_all(data)?;
+    // A folder made is not yet a file written: an access list may allow the one and refuse the other.
+    let check = config.join(PORTABLE_WRITE_CHECK_FILE_NAME);
+    std::fs::write(&check, b"")?;
+    std::fs::remove_file(check)
+}
+
+/// Copies every file under `from` that `to` does not have yet, leaving out the top-level folder `skip`. A missing `from`
+/// copies nothing.
+fn copy_tree(from: &Path, to: &Path, skip: Option<&str>, copied: &mut Copied) {
+    let Ok(entries) = std::fs::read_dir(from) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if skip.is_some_and(|skip| name == skip) {
+            continue;
+        }
+        let source = entry.path();
+        let target = to.join(&name);
+        if source.is_dir() {
+            match std::fs::create_dir_all(&target) {
+                Ok(()) => copy_tree(&source, &target, None, copied),
+                Err(error) => copied.failures.push(format!("{}: {error}", source.display())),
+            }
+        } else if !target.exists() {
+            match std::fs::copy(&source, &target) {
+                Ok(_) => copied.files += 1,
+                Err(error) => copied.failures.push(format!("{}: {error}", source.display())),
+            }
+        }
+    }
+}
+
+/// `place` for this process, once, with its environment and the profile folders it would use; what it found is kept for
+/// [`placement`]. It runs first in `main`: `set` changes the process's environment.
+pub fn start(program_folder: Option<&Path>) {
+    let profile = ProfileFolders { config: ks_config::config::config_dir(), data: ks_config::history::data_dir() };
+    let found = place(program_folder, &|name| std::env::var(name).ok(), &profile, &mut set_environment);
+    let _ = PLACEMENT.set(found);
+}
+
+#[expect(unsafe_code, reason = "the environment of the process is changed, which the standard library leaves to the caller")]
+fn set_environment(name: &str, value: &Path) {
+    // SAFETY: called from `start`, at the beginning of `main`, before the program starts a thread: no other thread reads
+    // or writes the environment meanwhile.
+    unsafe { std::env::set_var(name, value) };
+}
+
+/// What `start` found; None before it ran (a test that builds the parts of the program itself).
+#[must_use]
+pub fn placement() -> Option<&'static Placement> {
+    PLACEMENT.get()
+}
+
+/// This copy keeps its settings and data in its own folder.
+#[must_use]
+pub fn is_portable() -> bool {
+    matches!(placement(), Some(Placement::Portable { .. }))
+}
+
+/// The line of the log about the placement, with its level; nothing for a copy in the profile.
+#[must_use]
+pub fn log_line(placement: &Placement) -> Option<(Level, String)> {
+    match placement {
+        Placement::Profile => None,
+        Placement::Portable { folder, copied } => {
+            let mut line = format!("Портативная копия: настройки и данные хранятся в {}", folder.display());
+            let mut level = Level::Info;
+            if copied.files > 0 {
+                line.push_str(&format!("; из профиля пользователя скопировано файлов: {}", copied.files));
+            }
+            if !copied.failures.is_empty() {
+                line.push_str(&format!("; не скопированы: {}", copied.failures.join(", ")));
+                level = Level::Warning;
+            }
+            Some((level, line))
+        }
+        Placement::Unwritable { folder, error } => Some((
+            Level::Warning,
+            format!("Портативная копия: в папку {} нельзя записать ({error}), настройки и данные хранятся в профиле пользователя", folder.display()),
+        )),
+    }
+}
+
+/// Writes what `start` found into the log, once the log is open.
+pub fn log_placement() {
+    if let Some((level, line)) = placement().and_then(log_line) {
+        logsetup::log(level, LOGGER, &line);
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let path = std::env::temp_dir().join(format!("ks-portable-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("a scratch folder");
+            Folder(path)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn nothing(_: &str) -> Option<String> {
+        None
+    }
+
+    fn run(program: Option<&Path>, environment: &dyn Fn(&str) -> Option<String>, profile: &ProfileFolders) -> (Placement, BTreeMap<String, PathBuf>) {
+        let mut set = BTreeMap::new();
+        let placement = place(program, environment, profile, &mut |name, value| {
+            set.insert(name.to_owned(), value.to_path_buf());
+        });
+        (placement, set)
+    }
+
+    fn profile_in(root: &Path) -> ProfileFolders {
+        ProfileFolders { config: root.join("roaming"), data: root.join("local") }
+    }
+
+    #[test]
+    fn an_installed_copy_keeps_the_profile() {
+        let root = Folder::new("installed");
+        let profile = profile_in(&root.0);
+        assert_eq!(run(Some(&root.0), &nothing, &profile), (Placement::Profile, BTreeMap::new()));
+        assert_eq!(run(None, &nothing, &profile), (Placement::Profile, BTreeMap::new()));
+        assert!(!root.0.join(PORTABLE_CONFIG_FOLDER_NAME).exists());
+    }
+
+    #[test]
+    fn folders_the_environment_gives_win_over_the_marker() {
+        let root = Folder::new("given");
+        std::fs::write(root.0.join(PORTABLE_MARKER_FILE_NAME), "").unwrap();
+        let profile = profile_in(&root.0);
+        let config = |name: &str| (name == CONFIG_FOLDER_VARIABLE).then(|| "C:/given".to_owned());
+        let data = |name: &str| (name == DATA_FOLDER_VARIABLE).then(|| "C:/given".to_owned());
+        let empty = |_: &str| Some(String::new());
+        assert_eq!(run(Some(&root.0), &config, &profile).0, Placement::Profile);
+        assert_eq!(run(Some(&root.0), &data, &profile).0, Placement::Profile);
+        assert!(matches!(run(Some(&root.0), &empty, &profile).0, Placement::Portable { .. }));
+    }
+
+    #[test]
+    fn a_portable_copy_keeps_everything_next_to_itself_and_takes_the_profile_once() {
+        let root = Folder::new("portable");
+        let program = root.0.join("KeySwitch");
+        std::fs::create_dir_all(&program).unwrap();
+        std::fs::write(program.join(PORTABLE_MARKER_FILE_NAME), "").unwrap();
+        let profile = profile_in(&root.0);
+        std::fs::create_dir_all(profile.config.join("nested")).unwrap();
+        std::fs::write(profile.config.join("config.json"), "{}").unwrap();
+        std::fs::write(profile.config.join("nested").join("inner.json"), "1").unwrap();
+        std::fs::create_dir_all(profile.data.join(UPDATES_FOLDER_NAME)).unwrap();
+        std::fs::write(profile.data.join(UPDATES_FOLDER_NAME).join("KeySwitch-Setup.exe"), "x").unwrap();
+        std::fs::write(profile.data.join("learning.json"), "[]").unwrap();
+        let (placement, set) = run(Some(&program), &nothing, &profile);
+        let config = program.join(PORTABLE_CONFIG_FOLDER_NAME);
+        let data = program.join(PORTABLE_DATA_FOLDER_NAME);
+        assert_eq!(placement, Placement::Portable { folder: program.clone(), copied: Copied { files: 3, failures: vec![] } });
+        assert_eq!(set, BTreeMap::from([(CONFIG_FOLDER_VARIABLE.to_owned(), config.clone()), (DATA_FOLDER_VARIABLE.to_owned(), data.clone())]));
+        assert_eq!(std::fs::read_to_string(config.join("nested").join("inner.json")).unwrap(), "1");
+        assert!(data.join("learning.json").is_file());
+        assert!(!data.join(UPDATES_FOLDER_NAME).exists());
+        assert!(!config.join(PORTABLE_WRITE_CHECK_FILE_NAME).exists());
+        // A later start copies nothing: what the copy changed is its own.
+        std::fs::write(config.join("config.json"), "{\"enabled\": false}").unwrap();
+        std::fs::write(profile.config.join("later.json"), "{}").unwrap();
+        assert_eq!(run(Some(&program), &nothing, &profile).0, Placement::Portable { folder: program.clone(), copied: Copied::default() });
+        assert_eq!(std::fs::read_to_string(config.join("config.json")).unwrap(), "{\"enabled\": false}");
+        assert!(!config.join("later.json").exists());
+    }
+
+    #[test]
+    fn a_file_already_there_is_kept_and_a_file_that_fails_is_named() {
+        let root = Folder::new("failures");
+        let from = root.0.join("from");
+        let to = root.0.join("to");
+        std::fs::create_dir_all(from.join("folder")).unwrap();
+        std::fs::write(from.join("kept.json"), "new").unwrap();
+        std::fs::write(from.join("added.json"), "added").unwrap();
+        std::fs::write(from.join("folder").join("inner"), "x").unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(to.join("kept.json"), "old").unwrap();
+        let mut copied = Copied::default();
+        copy_tree(&from, &to, None, &mut copied);
+        assert_eq!(copied, Copied { files: 2, failures: vec![] });
+        assert_eq!(std::fs::read_to_string(to.join("kept.json")).unwrap(), "old");
+        assert!(to.join("folder").join("inner").is_file());
+        // Into a file nothing goes: each file and folder is named.
+        let file_target = root.0.join("file-target");
+        std::fs::write(&file_target, "").unwrap();
+        let mut failed = Copied::default();
+        copy_tree(&from, &file_target, None, &mut failed);
+        assert_eq!(failed.files, 0);
+        assert_eq!(failed.failures.len(), 3, "{:?}", failed.failures);
+        assert!(failed.failures.iter().any(|failure| failure.contains("folder")));
+        // A source that is no folder copies nothing.
+        let mut nothing_copied = Copied::default();
+        copy_tree(&from.join("kept.json"), &to, None, &mut nothing_copied);
+        assert_eq!(nothing_copied, Copied::default());
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_written_keeps_the_profile() {
+        let root = Folder::new("unwritable");
+        std::fs::write(root.0.join(PORTABLE_MARKER_FILE_NAME), "").unwrap();
+        // The folder of the settings is taken by a file: it cannot be made.
+        std::fs::write(root.0.join(PORTABLE_CONFIG_FOLDER_NAME), "").unwrap();
+        let (placement, set) = run(Some(&root.0), &nothing, &profile_in(&root.0));
+        assert!(matches!(&placement, Placement::Unwritable { folder, .. } if *folder == root.0), "{placement:?}");
+        assert!(set.is_empty());
+        std::fs::remove_file(root.0.join(PORTABLE_CONFIG_FOLDER_NAME)).unwrap();
+        std::fs::write(root.0.join(PORTABLE_DATA_FOLDER_NAME), "").unwrap();
+        assert!(matches!(run(Some(&root.0), &nothing, &profile_in(&root.0)).0, Placement::Unwritable { .. }));
+        std::fs::remove_file(root.0.join(PORTABLE_DATA_FOLDER_NAME)).unwrap();
+        // The check file is taken by a folder that is not empty: it can be neither written nor removed.
+        std::fs::create_dir_all(root.0.join(PORTABLE_CONFIG_FOLDER_NAME).join(PORTABLE_WRITE_CHECK_FILE_NAME).join("x")).unwrap();
+        assert!(matches!(run(Some(&root.0), &nothing, &profile_in(&root.0)).0, Placement::Unwritable { .. }));
+    }
+
+    #[test]
+    fn the_log_says_where_the_copy_keeps_its_files() {
+        let folder = PathBuf::from("D:/KeySwitch");
+        assert_eq!(log_line(&Placement::Profile), None);
+        let quiet = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied::default() }).unwrap();
+        assert!(quiet.0 == Level::Info && quiet.1.contains("D:/KeySwitch") && !quiet.1.contains("скопировано"));
+        let copied = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied { files: 4, failures: vec![] } }).unwrap();
+        assert!(copied.0 == Level::Info && copied.1.contains("скопировано файлов: 4"));
+        let failed = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied { files: 0, failures: vec!["a: denied".to_owned()] } }).unwrap();
+        assert!(failed.0 == Level::Warning && failed.1.contains("не скопированы: a: denied"));
+        let unwritable = log_line(&Placement::Unwritable { folder, error: "denied".to_owned() }).unwrap();
+        assert!(unwritable.0 == Level::Warning && unwritable.1.contains("(denied)"));
+    }
+
+    /// `start` changes the environment of the process, so it runs in a process of its own.
+    #[test]
+    fn the_program_learns_its_folders_from_the_start() {
+        const CHILD: &str = "KS_TEST_PORTABLE_CHILD";
+        const FOLDER: &str = "KS_TEST_PORTABLE_FOLDER";
+        if let Some(folder) = std::env::var_os(FOLDER).filter(|_| std::env::var_os(CHILD).is_some()) {
+            let folder = PathBuf::from(folder);
+            assert_eq!(placement(), None);
+            assert!(!is_portable());
+            log_placement();
+            start(Some(&folder));
+            assert!(is_portable());
+            assert_eq!(ks_config::config::config_dir(), folder.join(PORTABLE_CONFIG_FOLDER_NAME));
+            assert_eq!(ks_config::history::data_dir(), folder.join(PORTABLE_DATA_FOLDER_NAME));
+            log_placement();
+            return;
+        }
+        let root = Folder::new("start");
+        std::fs::write(root.0.join(PORTABLE_MARKER_FILE_NAME), "").unwrap();
+        let unwritable = Folder::new("start-unwritable");
+        let name = "portable::tests::the_program_learns_its_folders_from_the_start";
+        let child = |folder: &Path| {
+            std::process::Command::new(std::env::current_exe().expect("this test"))
+                .args(["--exact", name])
+                .env(CHILD, "1")
+                .env(FOLDER, folder)
+                .env_remove(CONFIG_FOLDER_VARIABLE)
+                .env_remove(DATA_FOLDER_VARIABLE)
+                .env("APPDATA", unwritable.0.join("roaming"))
+                .env("LOCALAPPDATA", unwritable.0.join("local"))
+                .env("XDG_CONFIG_HOME", unwritable.0.join("roaming"))
+                .env("XDG_DATA_HOME", unwritable.0.join("local"))
+                .status()
+                .expect("started")
+        };
+        assert!(child(&root.0).success());
+        assert!(root.0.join(PORTABLE_DATA_FOLDER_NAME).is_dir());
+    }
+}

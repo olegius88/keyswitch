@@ -1,0 +1,9 @@
+Этот файл делает копию KeySwitch портативной: настройки хранятся в папке config, а данные (правила, история, журнал) — в папке data рядом с KeySwitch.exe.
+Если удалить этот файл, KeySwitch будет хранить их в профиле пользователя (%APPDATA%\KeySwitch и %LOCALAPPDATA%\KeySwitch).
+Если в папку программы нельзя записывать, KeySwitch тоже хранит их в профиле пользователя и пишет об этом в журнал.
+Новую версию распакуйте поверх этой папки, закрыв KeySwitch: папки config и data сохранятся.
+
+This file makes this copy of KeySwitch portable: the settings are kept in the config folder and the data (rules, history, log) in the data folder next to KeySwitch.exe.
+Without this file KeySwitch keeps them in the user profile (%APPDATA%\KeySwitch and %LOCALAPPDATA%\KeySwitch).
+If the program's folder cannot be written, KeySwitch keeps them in the user profile as well and says so in its log.
+To update, close KeySwitch and unpack the new version over this folder: the config and data folders are kept.

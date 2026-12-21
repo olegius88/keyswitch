@@ -593,6 +593,21 @@ fn automatic_and_manual_windows_install_paths() {
 }
 
 #[test]
+fn a_copy_replaced_by_hand_is_offered_the_release_and_nothing_is_downloaded() {
+    let client = FakeReleaseClient::new(available("1.0.0"));
+    let (request, installed) = recording_installer();
+    let portable = manager("0.4.0", client.clone(), UpdateTarget::WindowsX64).with_install_request(request).offering_only();
+    assert!(portable.check(true, true));
+    let snapshot = portable.snapshot();
+    assert_eq!(snapshot.phase, UpdatePhase::Available);
+    assert_eq!(snapshot.available_version, "1.0.0");
+    assert!(!snapshot.release_url.is_empty());
+    assert!(!portable.install_available());
+    assert_eq!(client.downloads.load(Ordering::SeqCst), 0);
+    assert!(installed.lock().unwrap().is_empty());
+}
+
+#[test]
 fn the_arm64_and_x86_builds_install_their_own_updates() {
     for target in [UpdateTarget::WindowsArm64, UpdateTarget::WindowsX86] {
         let client = FakeReleaseClient::new(checked_release("1.0.0", target, b"p"));

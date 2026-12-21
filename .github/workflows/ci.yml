@@ -200,7 +200,14 @@ jobs:
           $null = $process.Handle
           if (-not $process.WaitForExit(60000)) { $process.Kill(); throw "the unpacked program did not answer --version" }
           if ($process.ExitCode -ne 0) { throw "the unpacked program exited with $($process.ExitCode)" }
-      - name: The installed program against a real window
+          # It keeps its settings and data next to itself: its log is in the data folder there.
+          if (-not (Test-Path -LiteralPath (Join-Path $folder "portable.txt") -PathType Leaf)) { throw "the archive has no portable.txt" }
+          $process = Start-Process -FilePath (Join-Path $folder "KeySwitch.exe") -ArgumentList "--diagnose" -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP "portable-diagnose.json") -PassThru
+          $null = $process.Handle
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw "the unpacked program did not finish --diagnose" }
+          if ($process.ExitCode -notin @(0, 1)) { throw "the unpacked program's --diagnose exited with $($process.ExitCode)" }
+          if (-not (Test-Path -LiteralPath (Join-Path $folder "config") -PathType Container)) { throw "the portable program made no config folder" }
+          if (-not (Get-ChildItem -LiteralPath (Join-Path $folder "data") -File -ErrorAction SilentlyContinue)) { throw "the portable program wrote nothing into its data folder" }      - name: The installed program against a real window
         timeout-minutes: 15
         shell: pwsh
         run: |
