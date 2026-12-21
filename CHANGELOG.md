@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.85.0 — 2026-12-21
+
 - Windows: the program from a portable archive keeps its settings and data next to itself, in the `config` and `data` folders beside `KeySwitch.exe`, instead of `%APPDATA%\KeySwitch` and `%LOCALAPPDATA%\KeySwitch` (#90). The archive carries `portable.txt`, which turns this on; the installer does not, and an installed program keeps its folders. On its first start a portable copy copies the settings and data of the profile to its folders, except downloaded updates, so the settings of an earlier portable version are not lost; the profile stays as it was. A copy whose folder cannot be written (unpacked into Program Files, a read-only drive) keeps the profile, and the log says why. A portable copy is no longer updated by the installer, which installed the program into the profile and left the portable folder behind: the Updates page tells of the new version and opens its release, and the archive is unpacked over the folder.
 - Windows: the windows of KeySwitch follow the text size of Windows (Settings, Accessibility, Text size) as well as its scale (#90): the settings window, the switching rule editor, the hint cards and the learning card grow with it. Before, their text stayed small with a larger text size, while the text of Windows grew. The settings window takes a new text size when it next opens.
 - Windows: the settings window opened at a large scale or text size fits the screen. It opened at its designed size, which at 150 % is taller than a 1080-pixel screen's work area, so its bottom hung below the taskbar; it now takes as much as the work area holds, in its middle, and may be made as small as that, its pages scrolling.
