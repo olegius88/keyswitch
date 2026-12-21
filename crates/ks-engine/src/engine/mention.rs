@@ -160,6 +160,36 @@ impl EngineCore {
         self.hide_mention_head(&head, boundary, i64::from(event.keycode));
     }
 
+    /// Whether the quote shown as `@` waits to be written back with the sign or the space typed after it: one more of
+    /// them stands after that one, and goes with the same correction.
+    pub fn sign_follows_quote(&self, event: &KeyEvent) -> bool {
+        self.pending.as_ref().is_some_and(|pending| pending.mode == "mention_hidden" && pending.boundary.is_some()) && Self::safe_text_stroke(event)
+    }
+
+    /// The quote shown as `@`, and the correction that waits to write it back with the space or the signs typed after it.
+    #[must_use]
+    pub fn quote_waits(&self) -> Option<(Stroke, PlanRef)> {
+        let waits = self.pending.as_ref().filter(|pending| pending.mode == "mention_hidden" && pending.boundary.is_some())?;
+        Some((self.mention_shown.clone()?, waits.clone()))
+    }
+
+    /// Backspace took the last of what stands after the quote (`quote_waits`): the rest is written back with it, or the
+    /// `@` is the last character again. The write-back dropped, the next letter began one that forgot what was left, and
+    /// it erased as many characters too few.
+    pub fn erase_after_quote(&mut self, shown: Stroke, waits: &PlanRef, trigger_keycode: i64) {
+        let mut left = waits.trailing.clone();
+        if let Some(last) = left.pop() {
+            self.symbol_strokes.pop();
+            self.pending = Some(waits.replaced_with(|plan| {
+                plan.trailing = left;
+                plan.boundary = Some(last);
+            }));
+            self.pending_trigger_keycode = trigger_keycode;
+        } else {
+            self.symbol_strokes = vec![shown];
+        }
+    }
+
     pub fn hide_mention_head(&mut self, head: &Stroke, boundary: Option<&Stroke>, trigger_keycode: i64) {
         if boundary.is_none() && self.pending.as_ref().is_some_and(|pending| pending.mode == "mention_hidden") {
             // Already waiting for the first letter to come up; it takes the
@@ -189,6 +219,9 @@ impl EngineCore {
         self.deferred_action = Some(event.clone());
         self.action_deadline = self.monotonic() + ACTION_TIMEOUT_SECONDS;
         technical_event!(self.shared, "action_deferred", "key_name": event.key_name);
+        // A space or a sign typed between them says it was a quote, and its key may not be up yet: the quote waits to be
+        // written back with it.
+        let written_back = self.quote_waits().is_some();
         let Some(head) = self.mention_shown.take() else {
             // The `@` went between the hook's answer and this key: the paste is one as any other.
             self.action_goes_on("no_mention");
@@ -197,13 +230,16 @@ impl EngineCore {
             return;
         };
         let pasted = self.backend.read_clipboard_text(MENTION_PASTE_READ_MAX_CHARACTERS).ok();
-        let name = pasted.as_deref().is_some_and(Self::telegram_name);
+        // A letter typed between the quote and the paste says as much as one typed after them: it was a quote. Written
+        // back without the letter, the letter came back behind the pasted text, as the start of the word typed next.
+        let typed = self.strokes.clone();
+        let name = !written_back && typed.is_empty() && pasted.as_deref().is_some_and(Self::telegram_name);
         // The quote typed after the pasted text closes it, where the field cannot tell (`show_mention_head`).
         self.paste_tail = pasted.and_then(|text| text.chars().last()).map(String::from);
         technical_event!(self.shared, "mention_head_left", "reason": "paste", "quote_back": !name);
-        if !name {
+        if !name && !written_back {
             let application = self.backend.active_application();
-            self.pending = Some(self.mention_write_back(&head, &[], &[], None, &application));
+            self.pending = Some(self.mention_write_back(&head, &typed, &[], None, &application));
             self.learning_prompt_after = None;
         }
     }

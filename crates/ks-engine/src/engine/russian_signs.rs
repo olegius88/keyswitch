@@ -137,7 +137,10 @@ impl EngineCore {
     /// true when it was taken here.
     pub(super) fn russian_sign_follows(&mut self, event: &Stroke) -> bool {
         let ended = event.character == " ";
+        // A space after letters typed since the sign ends their word, not the sign: taken for the sign's, it stood right
+        // after it in the plan, and the keys were typed again in another order (`црфе.ч о` became `what. xj`).
         if ended
+            && self.strokes.is_empty()
             && let Some(pending) = self.pending.as_ref().filter(|pending| pending.russian_signs && pending.sign_replayed)
             && let Some(again) = Self::signs_again(pending, std::slice::from_ref(event), ended)
         {

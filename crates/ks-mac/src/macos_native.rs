@@ -12,7 +12,7 @@ use ks_backend::constants::{ALT_MASK, CONTROL_MASK, LOCK_MASK, SHIFT_MASK};
 use ks_backend::{BackendError, ScreenAnchor};
 use objc2::msg_send;
 
-use crate::constants::{DISPATCH_TIME_NOW, CF_STRING_ENCODING_UTF8, CF_STRING_MAX_BYTES, CF_NUMBER_SINT32_TYPE, UC_MODIFIER_SHIFT, UC_MODIFIER_ALPHA_LOCK, UC_MODIFIER_OPTION, UC_MODIFIER_CONTROL, WINDOW_LIST_ON_SCREEN_ONLY, WINDOW_LIST_EXCLUDE_DESKTOP, NULL_WINDOW_ID, NORMAL_WINDOW_LAYER, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, EVENT_LEFT_MOUSE_DOWN, EVENT_RIGHT_MOUSE_DOWN, EVENT_OTHER_MOUSE_DOWN, EVENT_SCROLL_WHEEL, EVENT_SOURCE_USER_DATA_FIELD, KEYBOARD_EVENT_KEYCODE_FIELD, EVENT_FLAGS_CHANGED, EVENT_KEY_DOWN, EVENT_MARK_INJECTED, EVENT_MARK_REPLAYED, MACOS_MAIN_THREAD_WAIT_SECONDS, MACOS_TAP_MAIN_THREAD_WAIT_SECONDS, MACOS_LAYOUT_SWITCH_WAIT_SECONDS, UC_KEY_TRANSLATE_BUFFER_CHARACTERS, UC_KEY_ACTION_DISPLAY, UC_KEY_TRANSLATE_NO_DEAD_KEYS_MASK, SESSION_EVENT_TAP, EVENT_FLAG_ALPHA_SHIFT, EVENT_KEY_UP, HEAD_INSERT_EVENT_TAP, EVENT_TAP_OPTION_DEFAULT, EVENT_TAP_RUN_LOOP_SLICE_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS, AX_SUCCESS, AX_VALUE_TYPE_CF_RANGE, AX_VALUE_TYPE_CG_RECT};
+use crate::constants::{DISPATCH_TIME_NOW, CF_STRING_ENCODING_UTF8, CF_STRING_MAX_BYTES, CF_NUMBER_SINT32_TYPE, UC_MODIFIER_SHIFT, UC_MODIFIER_ALPHA_LOCK, UC_MODIFIER_OPTION, UC_MODIFIER_CONTROL, WINDOW_LIST_ON_SCREEN_ONLY, WINDOW_LIST_EXCLUDE_DESKTOP, NULL_WINDOW_ID, NORMAL_WINDOW_LAYER, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, EVENT_LEFT_MOUSE_DOWN, EVENT_RIGHT_MOUSE_DOWN, EVENT_OTHER_MOUSE_DOWN, EVENT_SCROLL_WHEEL, EVENT_SOURCE_USER_DATA_FIELD, KEYBOARD_EVENT_KEYCODE_FIELD, KEYBOARD_EVENT_AUTOREPEAT_FIELD, EVENT_FLAGS_CHANGED, EVENT_KEY_DOWN, EVENT_MARK_INJECTED, EVENT_MARK_REPLAYED, MACOS_MAIN_THREAD_WAIT_SECONDS, MACOS_TAP_MAIN_THREAD_WAIT_SECONDS, MACOS_LAYOUT_SWITCH_WAIT_SECONDS, UC_KEY_TRANSLATE_BUFFER_CHARACTERS, UC_KEY_ACTION_DISPLAY, UC_KEY_TRANSLATE_NO_DEAD_KEYS_MASK, SESSION_EVENT_TAP, EVENT_FLAG_ALPHA_SHIFT, EVENT_KEY_UP, HEAD_INSERT_EVENT_TAP, EVENT_TAP_OPTION_DEFAULT, EVENT_TAP_RUN_LOOP_SLICE_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS, AX_SUCCESS, AX_VALUE_TYPE_CF_RANGE, AX_VALUE_TYPE_CG_RECT};
 use crate::hint_place::{BOUNDS_FOR_RANGE_ATTRIBUTE, CaretAccessibilityAPI, Frame};
 use crate::macos_backend::{MacAPI, MacBackendError, MacPasteboardAPI, NativeInput, NativeKeyEvent, PasteboardContents, TapListener, TapReady, modifier_pressed};
 use crate::macos_context::{AccessibilityAPI, SelectionAccessibilityAPI};
@@ -325,25 +325,27 @@ fn heard(listener: &TapListener, event: NativeKeyEvent) -> bool {
 extern "C" fn on_event(_proxy: CFRef, event_type: u32, event: *mut c_void, _info: *mut c_void) -> *mut c_void {
     let Some(listener) = locked(&TAP_LISTENER).clone() else { return event };
     if event_type == EVENT_TAP_DISABLED_BY_TIMEOUT || event_type == EVENT_TAP_DISABLED_BY_USER_INPUT {
-        heard(&listener, NativeKeyEvent { pressed: false, keycode: 0, timestamp: 0, injected: false, replayed: false, event_type, pointer: false });
+        heard(&listener, NativeKeyEvent { pressed: false, keycode: 0, timestamp: 0, injected: false, replayed: false, event_type, pointer: false, flags: 0, repeat: false });
         return event;
     }
     // SAFETY: the system hands a valid event for the time of this call.
     unsafe {
         let timestamp = CGEventGetTimestamp(event).bits::<i64>();
         if event_type == EVENT_LEFT_MOUSE_DOWN || event_type == EVENT_RIGHT_MOUSE_DOWN || event_type == EVENT_OTHER_MOUSE_DOWN {
-            heard(&listener, NativeKeyEvent { pressed: true, keycode: 0, timestamp, injected: false, replayed: false, event_type: 0, pointer: true });
+            heard(&listener, NativeKeyEvent { pressed: true, keycode: 0, timestamp, injected: false, replayed: false, event_type: 0, pointer: true, flags: 0, repeat: false });
             return event;
         }
         if event_type == EVENT_SCROLL_WHEEL {
-            heard(&listener, NativeKeyEvent { pressed: false, keycode: 0, timestamp, injected: false, replayed: false, event_type, pointer: false });
+            heard(&listener, NativeKeyEvent { pressed: false, keycode: 0, timestamp, injected: false, replayed: false, event_type, pointer: false, flags: 0, repeat: false });
             return event;
         }
         let mark = CGEventGetIntegerValueField(event, EVENT_SOURCE_USER_DATA_FIELD);
         let keycode = CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE_FIELD).low::<u32>();
         // A modifier comes as a flags change, which says nothing about up or down by itself.
-        let pressed = if event_type == EVENT_FLAGS_CHANGED { modifier_pressed(keycode, CGEventGetFlags(event)) } else { event_type == EVENT_KEY_DOWN };
-        let native = NativeKeyEvent { pressed, keycode, timestamp, injected: mark == EVENT_MARK_INJECTED, replayed: mark == EVENT_MARK_REPLAYED, event_type, pointer: false };
+        let flags = CGEventGetFlags(event);
+        let pressed = if event_type == EVENT_FLAGS_CHANGED { modifier_pressed(keycode, flags) } else { event_type == EVENT_KEY_DOWN };
+        let repeat = CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT_FIELD) != 0;
+        let native = NativeKeyEvent { pressed, keycode, timestamp, injected: mark == EVENT_MARK_INJECTED, replayed: mark == EVENT_MARK_REPLAYED, event_type, pointer: false, flags, repeat };
         if heard(&listener, native) { std::ptr::null_mut() } else { event }
     }
 }
@@ -448,6 +450,9 @@ impl MacAPI for NativeMacAPI {
                 let flags = item.flags(made);
                 if flags != made {
                     CGEventSetFlags(event, flags);
+                }
+                if item.repeat {
+                    CGEventSetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT_FIELD, 1);
                 }
                 CGEventSetIntegerValueField(event, EVENT_SOURCE_USER_DATA_FIELD, if item.replayed { EVENT_MARK_REPLAYED } else { EVENT_MARK_INJECTED });
                 CGEventPost(SESSION_EVENT_TAP, event);

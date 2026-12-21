@@ -41,6 +41,7 @@ impl EngineCore {
             self.clear_word(None, "layout_without_model");
             return Ok(());
         }
+        let quote = self.quote_waits();
         if self.pending.as_ref().is_some_and(|pending| pending.mode != "early") {
             self.log_pending_dropped("next_word_committed");
             self.pending = None;
@@ -373,7 +374,9 @@ impl EngineCore {
                 let quotation_closed = mention.first().is_some_and(|first| Self::quotation_closed(first, &trailing, Some(boundary)));
                 let base = base.replaced_with(|plan| {
                     plan.trailing.clone_from(&trailing);
-                    plan.head = if !mention.is_empty() && quotation_closed { Vec::new() } else { mention.clone() };
+                    // The sign goes with the word it stands before: in `"веб-ыукмук` it stands before `веб`, and taken along
+                    // with `ыукмук`, it had the hyphen erased in its place and `@` typed there (`"веб@server`).
+                    plan.head = if quotation_closed || head != 0 { Vec::new() } else { mention.clone() };
                 });
                 // The whole token's correction holds its signs, typed again in the layout it was begun in.
                 let mut converted = if whole.is_some() { base } else { self.with_closing_sign(&self.with_signs(&base, &signs), &opened) };
@@ -658,8 +661,18 @@ impl EngineCore {
             // back (keys held over each other). A word that converts took the
             // head with it above; any other ending means it was not a mention.
             self.log_pending_dropped("mention_head_written_back");
-            let word = &typed[..typed.len() - trailing.len()];
-            self.pending = Some(self.mention_write_back(shown, word, &trailing, (!boundary.deferred).then(|| boundary.clone()), &application));
+            let ends = (!boundary.deferred).then(|| boundary.clone());
+            self.pending = Some(if let Some((_, waits)) = quote {
+                // A space or a sign stands between the quote and this word (`" т.` typed in one go): written back without
+                // it, the quote was typed over it, and the `@` stayed.
+                waits.replaced_with(|plan| {
+                    let between = plan.boundary.take();
+                    plan.trailing.extend(between.into_iter().chain(typed.iter().cloned()));
+                    plan.boundary = ends;
+                })
+            } else {
+                self.mention_write_back(shown, &typed[..typed.len() - trailing.len()], &trailing, ends, &application)
+            });
             self.learning_prompt_after = None;
             self.pending_trigger_keycode = i64::from(boundary.keycode);
         }

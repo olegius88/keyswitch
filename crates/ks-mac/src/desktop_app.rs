@@ -357,7 +357,8 @@ fn attach_engine(services: &Arc<Services>, wants_caret: Arc<AtomicBool>) {
                     return;
                 };
                 if notifications {
-                    logsetup::info(LOGGER, &format!("{title}: {message}"));
+                    // The words go to the notification alone: the ordinary log holds none, and the technical one masks a
+                    // password among them.
                     notify(title, &message);
                 }
                 if sound {

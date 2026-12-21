@@ -456,9 +456,9 @@ mod scenario {
         log.lines().rev().find(|line| line.contains("\"engine_initialized\"")).map(str::to_owned)
     }
 
-    fn history_of(root: &Path) -> Result<Vec<(String, String)>, String> {
+    fn history_of(root: &Path) -> Vec<(String, String)> {
         let history = HistoryStore::new(Some(root.join("data/history.jsonl")), 200);
-        Ok(history.read(None).map_err(|error| error.to_string())?.into_iter().map(|item| (item.original, item.replacement)).collect())
+        history.read(None).into_iter().map(|item| (item.original, item.replacement)).collect()
     }
 
     fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -505,8 +505,8 @@ mod scenario {
         }
         // The engine records a correction after it has typed it.
         let wanted = pairs(&[("ghbdtn", "привет"), ("руддщ", "hello")]);
-        if !editor.pump_until(STANDARD, |_| history_of(root).is_ok_and(|history| tail(history, 2) == wanted)) {
-            return Err(format!("unexpected correction history: {:?}", tail(history_of(root)?, 2)));
+        if !editor.pump_until(STANDARD, |_| tail(history_of(root), 2) == wanted) {
+            return Err(format!("unexpected correction history: {:?}", tail(history_of(root), 2)));
         }
         println!("WINDOWS_RU_TO_EN_E2E_OK");
         editor.pump(PHASE_SETTLE);
@@ -1390,8 +1390,8 @@ mod scenario {
             editor.scans(&[SCAN_SPACE])?;
             editor.expect("руддщ ", 1, LONG)?;
             let wanted = pairs(&[("ghbdtn", "привет"), ("руддщ", "hello"), ("hello", "руддщ")]);
-            if !editor.pump_until(STANDARD, |_| history_of(&root).is_ok_and(|history| tail(history, 3) == wanted)) {
-                return Err(format!("unexpected learned history: {:?}", tail(history_of(&root)?, 3)));
+            if !editor.pump_until(STANDARD, |_| tail(history_of(&root), 3) == wanted) {
+                return Err(format!("unexpected learned history: {:?}", tail(history_of(&root), 3)));
             }
             println!("WINDOWS_LEARNING_PROMPT_E2E_OK");
             tray_switches(&editor, child.id())?;

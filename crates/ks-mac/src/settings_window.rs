@@ -13,7 +13,7 @@ use ks_engine::LearningPrompt;
 use ks_engine::engine::single_key_conflict;
 use ks_engine::rule_editor::{RuleDraft, build_rule, draft_from_prompt, layout_hint, prompt_word_line};
 use ks_ui::hints::{HintView, Place};
-use ks_ui::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
+use ks_ui::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, with_application, SnippetEditor};
 use ks_updates::UpdateSnapshot;
 use objc2::encode::{Encode, Encoding, RefEncode};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
@@ -341,6 +341,11 @@ fn area_text(view: Id) -> String {
     })
 }
 
+/// The entries of a list typed one to a line.
+fn area_lines(view: Id) -> Vec<String> {
+    area_text(view).lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect()
+}
+
 fn set_label(field: Id, text: &str) {
     if field.is_null() {
         return;
@@ -522,7 +527,7 @@ impl Ui {
     }
 
     fn refresh_history(&self) {
-        let rows = self.services.history.read(None).unwrap_or_default();
+        let rows = self.services.history.read(None);
         let lines: Vec<String> = rows.iter().rev().map(|entry| {
             let row = history_row(entry);
             format!("{}  {} → {}  ({})", row[0], row[1], row[2], row[3])
@@ -629,23 +634,21 @@ impl Ui {
         });
     }
 
+    /// The program picked from the list is added to the page as it stands, and the page is saved: a changed setting has
+    /// both lists shown anew, and what was typed into them and not saved yet was gone.
     fn add_catalog_application(&self) {
         // SAFETY: a message on the main thread to the list of this window.
         let index: isize = unsafe { msg_send![self.catalog, indexOfSelectedItem] };
         let Some((_, identifier)) = usize::try_from(index).ok().and_then(|index| self.catalog_items.get(index)) else { return };
-        let mut names = string_list(self.setting("exclusions.applications").as_ref());
-        if !names.contains(identifier) {
-            names.push(identifier.clone());
-            if let Err(error) = self.services.settings.set("exclusions.applications", json!(names), true) {
-                show_error(&format!("Исключения не сохранены: {error}"));
-            }
+        if let Some(names) = with_application(area_lines(self.applications), identifier) {
+            set_area(self.applications, &names.join("\n"));
+            self.save_exclusions();
         }
     }
 
     fn save_exclusions(&self) {
-        let lines = |view: Id| -> Vec<String> { area_text(view).lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect() };
         let settings = &self.services.settings;
-        let saved = settings.set("exclusions.applications", json!(lines(self.applications)), true).and_then(|()| settings.set("exclusions.words", json!(lines(self.words)), true));
+        let saved = settings.set("exclusions.applications", json!(area_lines(self.applications)), true).and_then(|()| settings.set("exclusions.words", json!(area_lines(self.words)), true));
         if let Err(error) = saved {
             show_error(&format!("Исключения не сохранены: {error}"));
         }
@@ -861,11 +864,13 @@ fn action(tag: isize) {
             let _ = open_path(&data_dir().display().to_string());
         }
         ACTION_RESET_SETTINGS => {
-            with_ui(|ui| {
-                if let Err(error) = ui.services.settings.reset() {
-                    show_error(&format!("Настройки не сброшены: {error}"));
-                }
-            });
+            if confirm("Сбросить настройки", "Вернуть все параметры KeySwitch по умолчанию?") {
+                with_ui(|ui| {
+                    if let Err(error) = ui.services.settings.reset() {
+                        show_error(&format!("Настройки не сброшены: {error}"));
+                    }
+                });
+            }
         }
         ACTION_QUIT => quit(),
         ACTION_PICK_SOUND => {

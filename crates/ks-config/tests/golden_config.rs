@@ -235,12 +235,9 @@ fn history() {
                         err = bad(e);
                     }
                 }
-                "read" => match store.read(op[1].as_i64()) {
-                    Ok(items) => {
-                        value = json!([items.iter().map(|e| json!([e.timestamp, e.original, e.replacement, e.application, format!("{:016x}", e.confidence.to_bits())])).collect::<Vec<_>>()]);
-                    }
-                    Err(e) => err = bad(e),
-                },
+                "read" => {
+                    value = json!([store.read(op[1].as_i64()).iter().map(|e| json!([e.timestamp, e.original, e.replacement, e.application, format!("{:016x}", e.confidence.to_bits())])).collect::<Vec<_>>()]);
+                }
                 "clear" => store.clear().unwrap(),
                 "unlink" => {
                     let _ = std::fs::remove_file(&path);

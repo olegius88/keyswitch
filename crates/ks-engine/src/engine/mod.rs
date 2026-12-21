@@ -141,6 +141,9 @@ pub struct EngineCore {
     pub deferred_action: Option<Stroke>,
     pub action_deadline: f64,
     pub strokes: Strokes,
+    /// The program the word in progress was begun in: once another window is in front, the word is still that program's
+    /// (`clear_word`).
+    pub word_application: String,
     pub source_group: i64,
     pub last_word_input_at: Option<f64>,
     pub pause_correction_pending: bool,
@@ -359,7 +362,7 @@ impl EngineCore {
         );
         let snapshot = EngineSnapshot {
             enabled: settings.with_value("enabled", |value| value.is_none_or(truthy)),
-            correction_count: history.read(None).map_or(0, |entries| entries.len().to::<i64>()),
+            correction_count: history.read(None).len().to::<i64>(),
             ..EngineSnapshot::default()
         };
         let shared = Shared::new(settings.clone(), backend.clone(), clock.clone(), models.len(), snapshot);
@@ -404,6 +407,7 @@ impl EngineCore {
             deferred_action: None,
             action_deadline: 0.0,
             strokes: Vec::new(),
+            word_application: String::new(),
             source_group: -1,
             last_word_input_at: None,
             pause_correction_pending: false,

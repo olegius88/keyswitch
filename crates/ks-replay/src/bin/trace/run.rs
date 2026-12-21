@@ -733,7 +733,7 @@ impl Worker {
             state.history = Some(history.clone());
         }
         if let Some(expected) = &state.history {
-            let actual: Vec<Value> = core.history.read(None).unwrap_or_default().iter().map(|entry| json!([entry.original, entry.replacement, entry.application, entry.confidence])).collect();
+            let actual: Vec<Value> = core.history.read(None).iter().map(|entry| json!([entry.original, entry.replacement, entry.application, entry.confidence])).collect();
             if !same(expected, &Value::Array(actual.clone())) {
                 return differ("history", format!("python {}; rust {}", compact(expected), compact(&Value::Array(actual))));
             }

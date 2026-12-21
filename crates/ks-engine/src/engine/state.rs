@@ -202,7 +202,7 @@ impl EngineCore {
         if self.early_switch_origin.is_some() && !self.strokes.is_empty() {
             // The rewritten prefix stays on screen: record it so that the
             // history lists it and the undo hotkey can still revert it.
-            let application = self.backend.active_application();
+            let application = self.word_application.clone();
             self.finish_early_switch(self.strokes.clone(), None, &application, self.source_group, Vec::new());
             self.last_committed_stale = true;
         }
@@ -350,12 +350,13 @@ impl EngineCore {
     fn focus_changed(&mut self, previous: i64, window: i64) {
         self.own_layout_ignored = false;
         self.forget_taps();
-        self.shared.set_sensitive_context_window(None);
-        self.shared.set_front_excluded(false);
         self.convert_press_at = 0.0;
         let dropped = self.strokes.len();
         self.snippet_reset(false);
         self.clear_word(None, "focus_changed");
+        // After the word is dropped: its letters are those of a password field until then, and are logged as such.
+        self.shared.set_sensitive_context_window(None);
+        self.shared.set_front_excluded(false);
         self.caret_right = Some(0);
         self.end_is_space = false;
         self.untracked_token = false;

@@ -1109,7 +1109,9 @@ fn the_event_state_tracks_modifiers_caps_and_an_unknown_group() {
     for virtual_key in modifiers {
         let _ = subject.handle_native(native(true, virtual_key, virtual_key, false, 1));
     }
-    // A repeated CapsLock key-down must not toggle the lock back off.
+    // Windows has turned the lock over once the press was answered. A repeated CapsLock key-down must not toggle the lock
+    // back off.
+    api.state().caps_lock = true;
     let _ = subject.handle_native(native(true, VK_CAPITAL, VK_CAPITAL, false, 2));
     assert_eq!(events.lock().unwrap().last().unwrap().state, SHIFT_MASK | CONTROL_MASK | ALT_MASK | SUPER_MASK | LOCK_MASK);
     for virtual_key in modifiers {
@@ -1123,6 +1125,33 @@ fn the_event_state_tracks_modifiers_caps_and_an_unknown_group() {
     assert_eq!(events.lock().unwrap().last().unwrap().group, -1);
     subject.set_listener(None);
     let _ = subject.handle_native(native(false, u32::from(b'A'), SCAN_CODE_A, false, 5));
+}
+
+/// Caps Lock pressed where the hook does not see it, on the lock screen or in the window of a program run as administrator,
+/// or kept from every window by a hook behind this one: the next key is read in the case it types.
+#[test]
+fn caps_lock_turned_over_unseen_is_known_at_the_next_key() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    let events = collected();
+    subject.start(collecting(&events)).unwrap();
+    let hook = api.hook();
+    let mut time = 100;
+    let mut letter_in_capitals = || {
+        time += 10;
+        hook(native(true, VK_A, SCAN_CODE_A, false, time));
+        hook(native(false, VK_A, SCAN_CODE_A, false, time + 1));
+        events.lock().unwrap().last().expect("the letter").caps_lock()
+    };
+    assert!(!letter_in_capitals());
+    api.state().caps_lock = true;
+    assert!(letter_in_capitals(), "turned on unseen");
+    api.state().caps_lock = false;
+    assert!(!letter_in_capitals(), "turned off unseen");
+    // The press is seen, and a hook behind this one keeps it: Windows leaves the lock as it was.
+    hook(native(true, VK_CAPITAL, VK_CAPITAL, false, 200));
+    hook(native(false, VK_CAPITAL, VK_CAPITAL, false, 201));
+    assert!(!letter_in_capitals(), "kept from Windows");
 }
 
 // --------------------------------------------------------------------------------------------------------- injection

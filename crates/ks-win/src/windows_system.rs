@@ -241,6 +241,21 @@ impl WindowsAutostartManager {
         Ok(!program.is_empty() && (self.exists)(program))
     }
 
+    fn own_command(&self, start_hidden: bool) -> Result<String, WindowsSystemError> {
+        match self.command.as_deref() {
+            Some(command) if !command.is_empty() => Ok(command.to_owned()),
+            _ => windows_launcher_command(start_hidden, None),
+        }
+    }
+
+    /// Whether the next logon starts another copy of `KeySwitch`: the value names a program that is there and is not this
+    /// one.
+    pub fn starts_another_copy(&self) -> Result<bool, WindowsSystemError> {
+        let Some(registered) = self.registry.read_autostart(AUTOSTART_VALUE_NAME)? else { return Ok(false) };
+        let program = |command: &str| first_shell_word(command).map(|word| pystr::casefold(pystr::strip_chars(&word, "\"")));
+        Ok(self.target_exists(&registered)? && program(&registered)? != program(&self.own_command(false)?)?)
+    }
+
     /// Write or remove the value; `override_system_block` also lifts a Windows block.
     ///
     /// The startup sync at every launch must not fight a choice the user made in Windows, so only an explicit toggle in the
@@ -252,10 +267,7 @@ impl WindowsAutostartManager {
         override_system_block: bool,
     ) -> Result<(), WindowsSystemError> {
         if enabled {
-            let command = match self.command.as_deref() {
-                Some(command) if !command.is_empty() => command.to_owned(),
-                _ => windows_launcher_command(start_hidden, None)?,
-            };
+            let command = self.own_command(start_hidden)?;
             self.registry.write_autostart(AUTOSTART_VALUE_NAME, &command)?;
             if override_system_block {
                 self.registry.clear_startup_approval(AUTOSTART_VALUE_NAME)?;
@@ -530,6 +542,20 @@ mod tests {
         // No command given: the program names itself.
         manager(&registry, "", true).set_enabled(true, false, false).unwrap();
         assert!(!registry.autostart.lock().unwrap()[AUTOSTART_VALUE_NAME].is_empty());
+    }
+
+    #[test]
+    fn a_value_of_another_copy_that_is_there_is_told_from_its_own() {
+        let registry = Arc::new(FakeRegistry::default());
+        let installed = format!("\"{PRESENT}\" --hidden");
+        let portable = r"E:\KeySwitch\KeySwitch.exe --hidden";
+        // Nothing starts at the logon: nothing to leave alone.
+        assert!(!manager(&registry, portable, true).starts_another_copy().unwrap());
+        manager(&registry, &installed, true).set_enabled(true, true, false).unwrap();
+        assert!(manager(&registry, portable, true).starts_another_copy().unwrap());
+        // Its own value, whatever its letters and its switch, and the value of a copy that is gone.
+        assert!(!manager(&registry, &installed.to_uppercase().replace(" --HIDDEN", ""), true).starts_another_copy().unwrap());
+        assert!(!manager(&registry, portable, false).starts_another_copy().unwrap());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! The engine keeps what was typed since the last space (`EngineCore::snippet_keys`) and asks [`SnippetStore::find`] at a
 //! space, a sign, Enter or Tab whether it ends with an abbreviation; [`render_snippet`] gives the text that takes its place.
 
-use crate::config::set_aside_unreadable;
+use crate::config::UnreadFile;
 use crate::constants::{
     SNIPPET_CLIPBOARD_NAMES, SNIPPET_DATETIME_FORMAT, SNIPPET_DATETIME_NAMES, SNIPPET_DATE_FIELDS, SNIPPET_DATE_FORMAT,
     SNIPPET_DATE_NAMES, SNIPPET_MAX_CHARACTERS, SNIPPET_NAME_MAX_CHARACTERS, SNIPPET_NAME_MIN_CHARACTERS, SNIPPET_OPENING_SIGNS, SNIPPET_SHORT_YEAR_MODULUS, SNIPPET_TIME_FORMAT, SNIPPET_TIME_NAMES,
@@ -392,6 +392,7 @@ pub struct SnippetStore {
     snippets: Mutex<Vec<Snippet>>,
     any_enabled: AtomicBool,
     observers: Mutex<Vec<SnippetObserver>>,
+    unread: UnreadFile,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -409,17 +410,19 @@ impl SnippetStore {
         data_dir().join(SNIPPETS_FILE_NAME)
     }
 
-    /// The abbreviations kept at `path`. A file that cannot be read is moved aside (`set_aside_unreadable`) and the list
+    /// The abbreviations kept at `path`. A file that cannot be read is moved aside (`UnreadFile`) and the list
     /// starts empty; one with entries that cannot be used is moved aside too, and the entries that can are written back.
     #[must_use]
     pub fn open(path: PathBuf) -> SnippetStore {
-        let (loaded, rewrite) = load_snippets(&path);
+        let unread = UnreadFile::default();
+        let (loaded, rewrite) = load_snippets(&path, &unread);
         let store = SnippetStore {
             path,
             persist: true,
             any_enabled: AtomicBool::new(any_enabled(&loaded)),
             snippets: Mutex::new(loaded),
             observers: Mutex::new(Vec::new()),
+            unread,
         };
         if rewrite {
             // The file is aside whole; a list not written back now is written with the next change.
@@ -438,6 +441,7 @@ impl SnippetStore {
             snippets: Mutex::new(Vec::new()),
             any_enabled: AtomicBool::new(false),
             observers: Mutex::new(Vec::new()),
+            unread: UnreadFile::default(),
         }
     }
 
@@ -637,6 +641,7 @@ impl SnippetStore {
         if !self.persist {
             return Ok(());
         }
+        self.unread.before_save(&self.path)?;
         create_parent(&self.path)?;
         let options = JsonOptions { ensure_ascii: false, indent: Some(Indent::Spaces(USER_DATA_JSON_INDENT)), ..JsonOptions::default() };
         let encoded = format!("{}\n", dumps(&SavedSnippets { schema_version: SNIPPETS_STORE_SCHEMA_VERSION, snippets }, &options));
@@ -655,7 +660,7 @@ impl SnippetStore {
 
 /// The abbreviations of the file at `path`, and whether the file has to be written again: it was moved aside because some
 /// of its entries could not be used, and the others are to be kept.
-fn load_snippets(path: &Path) -> (Vec<Snippet>, bool) {
+fn load_snippets(path: &Path, unread: &UnreadFile) -> (Vec<Snippet>, bool) {
     if !path.exists() {
         return (Vec::new(), false);
     }
@@ -666,7 +671,7 @@ fn load_snippets(path: &Path) -> (Vec<Snippet>, bool) {
         .map(|file| file.0)
         .filter(|file| file.schema_version == Some(SNIPPETS_STORE_SCHEMA_VERSION));
     let Some(parsed) = parsed else {
-        let _ = set_aside_unreadable(path);
+        let _ = unread.set_aside(path);
         return (Vec::new(), false);
     };
     let total = parsed.snippets.len();
@@ -682,7 +687,7 @@ fn load_snippets(path: &Path) -> (Vec<Snippet>, bool) {
         return (kept, false);
     }
     warning(LOGGER_NAME, &format!("{}: {} of {total} entries cannot be used", path.display(), total - kept.len()));
-    let moved = set_aside_unreadable(path).is_some();
+    let moved = unread.set_aside(path).is_some();
     (kept, moved)
 }
 

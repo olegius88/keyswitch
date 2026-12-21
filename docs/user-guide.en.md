@@ -157,8 +157,8 @@ The contextual assistant is a separate local four-action classifier, not an
 LLM: keep, convert, wait or suggest. It uses recent text and application
 identity; for example, it can wait for the next word in `e 'njuj` → `у этого`.
 `assist` is enabled by default; `shadow` leaves automatic decisions to the
-baseline detector. Optional reading of existing field text through OS
-accessibility is off by default. Quality is not established for real chats.
+baseline detector. Reading of existing field text through OS
+accessibility is on by default and can be turned off. Quality is not established for real chats.
 The expanded [context-v2 corpus](../model/context_v2/README.md) exposed limitations
 of both its baseline and candidate; the candidate failed its quality conditions
 and **is not deployed**. Since 0.37.0 the application ships a
@@ -483,7 +483,9 @@ of the archive turns this on: without it the copy keeps everything in the profil
 start of a portable copy copies the settings and data of the profile to it, except downloaded updates; the profile stays
 as it was. If the program's folder cannot be written (unpacked into `Program Files`, for example), the settings and data
 stay in the profile, and the log says why. A portable copy is updated by hand: the Updates page tells of a new version and
-opens its release, and the archive is unpacked over the program's folder with KeySwitch closed.
+opens its release, and the archive is unpacked over the program's folder with KeySwitch closed. The autostart entry
+in the registry is one for all copies: a portable copy takes it from another copy that is still there only when its own
+start with Windows setting is switched.
 
 The windows of KeySwitch follow the Windows scale (Settings → System → Display → Scale) on each monitor and the text size
 (Settings → Accessibility → Text size). The settings window takes a new text size the next time it opens.

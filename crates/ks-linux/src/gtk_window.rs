@@ -736,7 +736,7 @@ impl MainWindow {
     }
 
     pub fn refresh_history(&self) {
-        let entries = self.services.history.read(Some(GTK_HISTORY_PAGE_ENTRIES)).unwrap_or_default();
+        let entries = self.services.history.read(Some(GTK_HISTORY_PAGE_ENTRIES));
         let live = &self.live;
         clear_list(&live.history_list);
         if entries.is_empty() {

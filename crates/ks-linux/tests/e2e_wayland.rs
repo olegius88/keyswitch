@@ -698,7 +698,7 @@ fn packaged(binary: &Path, desktop: &str) -> Result<(), String> {
         if !converted {
             return Err(format!("conversion and deferred Enter failed: activated={:?} text={:?}", target.activations(), target.text()));
         }
-        let entries = history.read(None).map_err(|error| error.to_string())?;
+        let entries = history.read(None);
         if !entries.iter().any(|item| item.replacement == "привет") {
             return Err("the history misses the word".to_owned());
         }

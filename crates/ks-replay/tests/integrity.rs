@@ -15,7 +15,10 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ks_backend::constants::{ALT_MASK, CONTROL_MASK, SHIFT_MASK};
+use ks_backend::constants::{ALT_MASK, CONTROL_MASK, PASTE_CHORDS, SHIFT_MASK};
+use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
+use ks_backend::TextExpansion;
+use ks_config::snippets::SnippetStore;
 use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, Injection, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
 use ks_engine::engine::{CorrectionPlan, EngineCore, QueueItem, Strokes};
 use ks_replay::harness::{Bundle, FakeClock, KEYS, PAUSE_KEYCODE};
@@ -23,6 +26,8 @@ use ks_replay::harness::{Bundle, FakeClock, KEYS, PAUSE_KEYCODE};
 /// An Enter or Tab kept back is answered well within this once every key is up.
 const SLOW_ANSWER_SECONDS: f64 = 1.0;
 const F5_KEYCODE: u32 = 171;
+const SHIFT_RIGHT_KEYCODE: u32 = 151;
+const CONTROL_RIGHT_KEYCODE: u32 = 138;
 const SHIFT_KEYCODE: u32 = 150;
 const CONTROL_KEYCODE: u32 = 137;
 const ALT_KEYCODE: u32 = 164;
@@ -127,11 +132,37 @@ enum Act {
     Lag(usize),
     /// The next correction fails as it does when the window goes away under it: nothing is typed.
     Fail,
+    /// Another program comes to the front with an empty field.
+    Program(&'static str),
+    /// Another program types this text (remote control, a macro).
+    Foreign(&'static str),
 }
 
 struct DeskState {
     cells: Vec<Cell>,
     caret: usize,
+    /// The window of a wide walk (`Walk::wide`): it selects text, and takes Shift+Enter for a new line.
+    wide: bool,
+    /// Where the selection was begun; the caret is its other end.
+    anchor: Option<usize>,
+    /// The engine asked the X11 hook to keep the next Tab, or the next paste, from the window.
+    tab_wanted: bool,
+    paste_wanted: bool,
+    /// Shift, Ctrl and Alt as they were when the key now kept back was pressed.
+    deferred_with: (bool, bool, bool),
+    /// The hook keeps KeySwitch's own hotkeys from the window, as the one of macOS does.
+    swallows: bool,
+    /// The field tells what is selected in it, and keeps the text put in place of a selection selected.
+    reports_selection: bool,
+    reselects: bool,
+    /// The texts of the abbreviations, those with a date or the clipboard in them by their ends.
+    texts: Vec<String>,
+    expansions: usize,
+    selections: usize,
+    /// The correction just typed went into an excluded program: whose it was is known once the engine is back.
+    typed_in_excluded: bool,
+    /// What the engine last read from the clipboard.
+    clip_read: &'static str,
     /// The field in front hides what is typed into it: a password field.
     masked: bool,
     group: i32,
@@ -248,7 +279,28 @@ impl DeskState {
         self.window
     }
 
+    /// Where the selection begins and ends; None with nothing selected.
+    fn selection(&self) -> Option<(usize, usize)> {
+        self.anchor.filter(|anchor| *anchor != self.caret).map(|anchor| (anchor.min(self.caret), anchor.max(self.caret)))
+    }
+
+    /// What is typed or pasted goes in place of the selection.
+    fn take_selection_out(&mut self) -> bool {
+        let selected = self.selection();
+        self.anchor = None;
+        if let Some((start, end)) = selected {
+            self.cells.drain(start..end);
+            self.caret = start;
+        }
+        selected.is_some()
+    }
+
+    fn excluded(&self) -> bool {
+        self.application == EXCLUDED_PROGRAM
+    }
+
     fn another_field(&mut self, masked: bool) {
+        self.anchor = None;
         self.window_before = self.window;
         self.window += 1;
         self.cells.clear();
@@ -293,8 +345,42 @@ impl DeskState {
         if !raw.pressed {
             return;
         }
+        if self.wide && ["Left", "Right", "Home", "End"].contains(&raw.name) {
+            let selected = self.selection();
+            if self.shift {
+                self.anchor.get_or_insert(self.caret);
+            } else {
+                self.anchor = None;
+                if let Some((start, end)) = selected.filter(|_| ["Left", "Right"].contains(&raw.name)) {
+                    self.caret = if raw.name == "Left" { start } else { end };
+                    return;
+                }
+            }
+        }
+        if self.wide && raw.name.is_empty() && self.control && !self.alt && characters_of(raw.keycode, false).is_some_and(|characters| characters[0] == 'a') {
+            self.anchor = Some(0);
+            self.caret = self.cells.len();
+            return;
+        }
+        if self.wide && raw.name == "Return" && self.shift {
+            self.take_selection_out();
+            self.cells.insert(self.caret, Cell { character: '\n', origin: None });
+            self.caret += 1;
+            let line = format!("the window takes Shift+Enter: «{}»", self.shown());
+            self.note(line);
+            return;
+        }
+        if ["BackSpace", "Delete"].contains(&raw.name) && self.take_selection_out() {
+            return;
+        }
+        if typed.is_some() || (raw.name.is_empty() && self.control) {
+            if typed.is_some() || characters_of(raw.keycode, false).is_some_and(|characters| characters[0] == 'v') {
+                self.take_selection_out();
+            }
+        }
         match raw.name {
             "Return" => {
+                self.anchor = None;
                 let line = format!("the window takes Enter with «{}»", self.shown());
                 self.note(line);
                 self.submitted.push(self.cells.iter().map(|cell| cell.character).collect());
@@ -341,8 +427,8 @@ impl DeskState {
 
     fn track_modifiers(&mut self, raw: Raw) {
         match raw.name {
-            "Shift_L" => self.shift = raw.pressed,
-            "Control_L" => self.control = raw.pressed,
+            "Shift_L" | "Shift_R" => self.shift = self.down.contains(&SHIFT_KEYCODE) || self.down.contains(&SHIFT_RIGHT_KEYCODE),
+            "Control_L" | "Control_R" => self.control = self.down.contains(&CONTROL_KEYCODE) || self.down.contains(&CONTROL_RIGHT_KEYCODE),
             "Alt_L" => self.alt = raw.pressed,
             _ => {}
         }
@@ -390,12 +476,20 @@ impl DeskState {
             }
             _ => KeyDisposition::Pass,
         };
+        // X11: the grab takes a Tab for the text shown at the caret, and a paste while the `@` of a quote stands there.
+        let disposition = if self.wide && !self.holds && raw.pressed && self.deferred.is_none() {
+            let paste = PASTE_CHORDS.iter().any(|(modifiers, name)| *modifiers == event.state && *name == event.key_name);
+            if (self.tab_wanted && raw.name == "Tab" && event.state == 0) || (self.paste_wanted && paste) { KeyDisposition::Defer } else { disposition }
+        } else {
+            disposition
+        };
+        self.deferred_with = if disposition == KeyDisposition::Defer { (self.shift, self.control, self.alt) } else { self.deferred_with };
         self.track_modifiers(raw);
         match disposition {
             KeyDisposition::Pass => self.type_into(raw, typed),
             KeyDisposition::Consume => {}
             KeyDisposition::Defer => {
-                self.holding = true;
+                self.holding = self.holds;
                 self.deferred = Some(raw);
                 self.action_prior = self.down.clone();
                 self.deferred_actions += 1;
@@ -478,6 +572,19 @@ impl Desk {
             state: Mutex::new(DeskState {
                 cells: Vec::new(),
                 caret: 0,
+                wide: mode.wide,
+                anchor: None,
+                tab_wanted: false,
+                paste_wanted: false,
+                deferred_with: (false, false, false),
+                swallows: false,
+                reports_selection: false,
+                reselects: false,
+                texts: Vec::new(),
+                expansions: 0,
+                selections: 0,
+                typed_in_excluded: false,
+                clip_read: "",
                 masked: false,
                 group,
                 window: 1,
@@ -600,7 +707,12 @@ impl InputBackend for Desk {
             state.violation(text);
         }
         if deliver {
+            let now = (state.shift, state.control, state.alt);
+            if state.wide {
+                (state.shift, state.control, state.alt) = state.deferred_with;
+            }
             state.type_into(action, None);
+            (state.shift, state.control, state.alt) = now;
         } else {
             state.dropped_actions += 1;
             let line = format!("{} is NOT passed on, the window shows «{}»", action.name, state.shown());
@@ -633,6 +745,155 @@ impl InputBackend for Desk {
         let state = self.lock();
         assert!(!state.panicking, "the backend failed in a way nobody foresaw");
         state.application.to_owned()
+    }
+
+    fn want_tab(&self, wanted: bool) {
+        self.lock().tab_wanted = wanted;
+    }
+
+    fn want_paste(&self, wanted: bool) {
+        self.lock().paste_wanted = wanted;
+    }
+
+    fn swallows_hotkeys(&self) -> bool {
+        self.lock().swallows
+    }
+
+    fn kept_enter_modifiers(&self) -> u32 {
+        let state = self.lock();
+        if state.wide && state.holds { CONTROL_MASK | SHIFT_MASK } else { 0 }
+    }
+
+    fn kept_paste_chords(&self) -> &'static [(u32, &'static str)] {
+        if self.lock().wide { &PASTE_CHORDS } else { &[] }
+    }
+
+    fn read_clipboard_text(&self, limit: usize) -> Result<String, BackendError> {
+        let mut state = self.lock();
+        state.clip_read = state.clipboard;
+        if state.clipboard.chars().count() > limit { Err(BackendError::Refused("too long".to_owned())) } else { Ok(state.clipboard.to_owned()) }
+    }
+
+    fn supports_selection(&self) -> bool {
+        self.lock().wide
+    }
+
+    fn read_selection(&self, _application: &str, _window: i64) -> Result<SelectedText, SelectionError> {
+        let state = self.lock();
+        if state.masked {
+            return Err(SelectionRefused::new(RefusalReason::SensitiveField).into());
+        }
+        let Some((start, end)) = state.selection() else {
+            return Err(SelectionRefused::new(RefusalReason::NoSelection).into());
+        };
+        Ok(SelectedText { text: state.cells[start..end].iter().map(|cell| cell.character).collect(), source: "desk".to_owned() })
+    }
+
+    fn read_reported_selection(&self, application: &str, window: i64) -> Result<ReportedSelection, SelectionError> {
+        if !self.lock().reports_selection {
+            return Err(SelectionRefused::new(RefusalReason::Unsupported).into());
+        }
+        self.read_selection(application, window).map(|selected| ReportedSelection { selected, whole_field: false })
+    }
+
+    fn replace_selection(&self, selected: &SelectedText, replacement: &str, final_group: Option<i32>) -> Result<bool, SelectionError> {
+        let mut state = self.lock();
+        let shown = state.selection().map(|(start, end)| state.cells[start..end].iter().map(|cell| cell.character).collect::<String>());
+        if shown.as_deref() != Some(selected.text.as_str()) {
+            let text = format!("a selection command types over «{shown:?}» what it read as «{}»", selected.text);
+            state.violation(text);
+        }
+        if (state.masked && state.read) || state.excluded() {
+            let text = format!("a selection command types «{replacement}» into a protected field");
+            state.violation(text);
+        }
+        state.take_selection_out();
+        let start = state.caret;
+        state.cells.splice(start..start, replacement.chars().map(|character| Cell { character, origin: None }));
+        state.caret = start + replacement.chars().count();
+        if let Some(group) = final_group {
+            state.group = group;
+        }
+        state.selections += 1;
+        let line = format!("the selection becomes «{replacement}», the window shows «{}»", state.shown());
+        state.note(line);
+        state.rush();
+        let reselects = state.reselects;
+        if reselects {
+            state.anchor = Some(start);
+        }
+        Ok(reselects)
+    }
+
+    fn inject_text_expansion(&self, expansion: TextExpansion<'_>) -> Result<i32, BackendError> {
+        let mut state = self.lock();
+        let TextExpansion { erase, typed, text, boundary, late, .. } = expansion;
+        if state.failing {
+            state.failing = false;
+            state.note("an abbreviation fails: the window does not take it".to_owned());
+            state.release_held();
+            return Err(BackendError::Refused("the window is gone".to_owned()));
+        }
+        let count = erase + usize::from(boundary.is_some()) + late.len();
+        let expected: String = typed.chars().chain(boundary.iter().chain(&late.iter().collect::<Vec<_>>()).flat_map(|key| key.character.chars())).collect();
+        if (state.masked && state.read) || state.excluded() {
+            let line = format!("an abbreviation types «{text}» into a protected field");
+            state.violation(line);
+        }
+        if state.selection().is_some() {
+            let line = format!("an abbreviation types «{text}» over a selection: «{}»", state.shown());
+            state.violation(line);
+        }
+        if count > state.caret {
+            let line = format!("an abbreviation erases {count} characters where the window has «{}»", state.shown());
+            state.violation(line);
+            state.release_held();
+            return Err(BackendError::Failed("more than the field holds".to_owned()));
+        }
+        let start = state.caret - count;
+        let erased: Vec<Cell> = state.cells[start..state.caret].to_vec();
+        let erased_text: String = erased.iter().map(|cell| cell.character).collect();
+        if erased_text != expected || erased.iter().any(|cell| cell.origin.is_none()) {
+            let line = format!("an abbreviation erases «{erased_text}» for «{expected}»; the window had «{}»", state.shown());
+            state.violation(line);
+        }
+        let pasted = state.clip_read;
+        if !state.texts.iter().any(|known| text.ends_with(known.as_str())) && !pasted.is_empty() && !text.ends_with(pasted) {
+            let line = format!("an abbreviation types «{text}», the text of none");
+            state.violation(line);
+        }
+        let group = state.group;
+        let mut cells: Vec<Cell> = text.chars().map(|character| Cell { character, origin: None }).collect();
+        cells.extend(boundary.iter().flat_map(|key| key.character.chars().map(|character| Cell { character, origin: Some(origin_of(key)) })));
+        cells.extend(late.iter().flat_map(|key| key.character_for(group).chars().map(|character| Cell { character, origin: Some(origin_of(key)) }).collect::<Vec<_>>()));
+        let (caret, added) = (state.caret, cells.len());
+        state.cells.splice(start..caret, cells);
+        state.caret = start + added;
+        state.expansions += 1;
+        let seconds = state.dice.seconds(0.01, 0.12);
+        state.clock.advance(seconds);
+        let line = format!("an abbreviation erases «{erased_text}» and types «{text}», {} late; the window shows «{}»", late.len(), state.shown());
+        state.note(line);
+        let before = state.dice.one_in(2);
+        if before {
+            state.rush();
+        }
+        let mut returning: Vec<KeyEvent> = Vec::new();
+        for stroke in late {
+            let character = stroke.character_for(group).to_owned();
+            let window = state.window_of_key(true);
+            let pressed = KeyEvent { pressed: true, key_name: character.clone(), character, group, timestamp: state.stamp(), window, ..stroke.clone() };
+            returning.extend([pressed.clone(), KeyEvent { pressed: false, ..pressed }]);
+        }
+        if let Some(listener) = state.listener.clone() {
+            for event in returning {
+                listener(event);
+            }
+        }
+        if !before {
+            state.rush();
+        }
+        Ok(state.release_held())
     }
 
     fn types_again(&self, stroke: &KeyEvent) -> bool {
@@ -675,8 +936,13 @@ impl InputBackend for Desk {
         let word = erased.unwrap_or(strokes.len());
         let count = word + trailing.len() + usize::from(boundary.is_some()) + late.len();
         let typed_text: String = typed.iter().map(|(character, _)| character.as_str()).collect();
-        if state.masked && state.read {
+        state.typed_in_excluded = state.excluded();
+        if state.masked && state.read && !state.excluded() {
             let text = format!("a correction types «{typed_text}» into a password field");
+            state.violation(text);
+        }
+        if state.selection().is_some() {
+            let text = format!("a correction types «{typed_text}» over a selection: «{}»", state.shown());
             state.violation(text);
         }
         if count > state.caret {
@@ -695,7 +961,9 @@ impl InputBackend for Desk {
         let changed = if erased.is_some() {
             TYPO_KEYS
         } else {
-            erased_cells.iter().zip(&typed).take(word).filter(|(cell, (_, origin))| cell.origin != Some(*origin)).count()
+            let capitals = typed.len() > 1 && erased_cells.iter().take(2).all(|cell| cell.origin.is_some_and(|own| own.shift)) && typed[0].1.shift && !typed[1].1.shift;
+            let same = |(place, (cell, (_, origin))): &(usize, (&Cell, &(String, Origin)))| cell.origin.is_some_and(|own| own.keycode == origin.keycode && (own.shift == origin.shift || capitals && *place == 1));
+            erased_cells.iter().zip(&typed).take(word).enumerate().filter(|pair| !same(pair)).count()
         };
         let allowed = if state.typos { TYPO_KEYS } else { 0 };
         if !tail_kept || !own_word || changed > allowed {
@@ -870,6 +1138,22 @@ impl Typist {
         self.set_shift(false);
     }
 
+    /// A key pressed and let go alone.
+    fn tap(&mut self, keycode: u32, name: &'static str) {
+        self.settle();
+        for pressed in [true, false] {
+            self.acts.push(Act::Key(Raw { pressed, keycode, name }));
+        }
+    }
+
+    /// A key pressed under a modifier.
+    fn with(&mut self, modifier: u32, modifier_name: &'static str, keycode: u32, name: &'static str) {
+        self.settle();
+        for (pressed, keycode, name) in [(true, modifier, modifier_name), (true, keycode, name), (false, keycode, name), (false, modifier, modifier_name)] {
+            self.acts.push(Act::Key(Raw { pressed, keycode, name }));
+        }
+    }
+
     fn named(&mut self, dice: &mut Dice, keycode: u32, name: &'static str) {
         self.settle();
         self.press(dice, keycode, name);
@@ -1030,6 +1314,9 @@ struct Outcome {
     deferred: usize,
     dropped: usize,
     rushed: usize,
+    /// Abbreviations replaced, and selections converted.
+    expansions: usize,
+    selections: usize,
     /// The lines the window took with Enter, and what it shows at the end.
     text: String,
 }
@@ -1043,12 +1330,14 @@ struct Walk {
     stalls: bool,
     /// The hook names no window for a key, as every hook did before 13.11.2026.
     unnamed: bool,
+    /// Abbreviations, keys tapped alone, Enter with modifiers, selections, other programs' input, Telegram.
+    wide: bool,
 }
 
 fn walk(bundle: &mut Bundle, seed: u64, mode: Walk, verbose: bool) -> Outcome {
     let mut dice = Dice(0x9e37_79b9_7f4a_7c15 ^ seed.wrapping_mul(0xd6e8_feb8_6659_fd93));
     let clock = FakeClock::new();
-    let acts = script(&mut dice);
+    let acts = if mode.wide { wide_script(&mut dice) } else { script(&mut dice) };
     let group = i32::try_from(dice.below(2)).expect("small");
     let desk = Desk::new(mode, group, acts, dice.next() | 1, &clock, verbose);
     let mut core = engine_over(bundle, &desk, mode, &clock);
@@ -1073,6 +1362,7 @@ fn walk(bundle: &mut Bundle, seed: u64, mode: Walk, verbose: bool) -> Outcome {
             Act::Click => {
                 let mut state = desk.lock();
                 state.caret = if dice.one_in(2) { dice.below(state.cells.len() + 1) } else { state.cells.len() };
+                state.anchor = None;
                 let (group, stamp) = (state.group, state.stamp());
                 let line = format!("a click, the window shows «{}»", state.shown());
                 state.note(line);
@@ -1108,6 +1398,46 @@ fn walk(bundle: &mut Bundle, seed: u64, mode: Walk, verbose: bool) -> Outcome {
                     desk.key(raw);
                 }
             }
+            Act::Program(name) => {
+                let mut state = desk.lock();
+                state.another_field(false);
+                state.application = name;
+                if mode.stalls {
+                    state.presses_behind = dice.below(3);
+                }
+                state.note(format!("another program: {name}"));
+            }
+            Act::Foreign(text) => {
+                let mut state = desk.lock();
+                if !state.holding {
+                    state.take_selection_out();
+                    let (group, stamp, window) = (state.group, state.stamp(), if state.names_window { state.window } else { 0 });
+                    // Characters sent as they are (remote control, an input method), or keys pressed by a macro.
+                    let packets = dice.one_in(2);
+                    let mut events = Vec::new();
+                    for wanted in text.chars() {
+                        let Some(origin) = key_for(wanted, 0).or_else(|| key_for(wanted, 1)) else { continue };
+                        let characters = characters_of(origin.keycode, origin.shift).expect("a key");
+                        let character = if packets { wanted } else { characters[usize::try_from(group).expect("a layout")] };
+                        let caret = state.caret;
+                        state.cells.insert(caret, Cell { character, origin: (!packets).then_some(origin) });
+                        state.caret += 1;
+                        events.push(if packets {
+                            KeyEvent { pressed: true, keycode: 231, key_name: "Packet".to_owned(), group, timestamp: stamp, window, foreign: true, ..KeyEvent::default() }
+                        } else {
+                            KeyEvent { pressed: true, keycode: origin.keycode, key_name: character.to_string(), character: character.to_string(), characters: characters.iter().map(char::to_string).collect(), group, timestamp: stamp, window, foreign: true, state: if origin.shift { SHIFT_MASK } else { 0 }, ..KeyEvent::default() }
+                        });
+                    }
+                    let line = format!("another program types ({}), the window shows «{}»", if packets { "characters" } else { "keys" }, state.shown());
+                    state.note(line);
+                    let listener = state.listener.clone().expect("started");
+                    drop(state);
+                    for press in events {
+                        listener(press.clone());
+                        listener(KeyEvent { pressed: false, ..press });
+                    }
+                }
+            }
             Act::Lag(behind) => desk.lock().reader_lag = behind,
             Act::Fail => desk.lock().failing = true,
         }
@@ -1124,8 +1454,15 @@ fn walk(bundle: &mut Bundle, seed: u64, mode: Walk, verbose: bool) -> Outcome {
         for plan in &plans[executed..] {
             let line = format!("    the plan was {} ({}): «{}» to «{}»", plan.mode, if plan.automatic { "the engine's own" } else { "asked for" }, plan.original, plan.replacement);
             state.note(line);
+            if state.typed_in_excluded && plan.automatic {
+                state.violation(format!("the engine's own correction ({}) in an excluded program", plan.mode));
+            }
         }
+        state.typed_in_excluded = false;
         executed = plans.len();
+        if let Some(text) = unknown_text(&core, &state) {
+            state.violation(text);
+        }
         if !state.violations.is_empty() {
             let found = std::mem::take(&mut state.violations);
             let journal: Vec<String> = state.journal.iter().cloned().collect();
@@ -1164,11 +1501,230 @@ fn walk(bundle: &mut Bundle, seed: u64, mode: Walk, verbose: bool) -> Outcome {
     finish(bundle, core, &desk, found)
 }
 
+/// What the engine takes for the text before the caret and the window does not show, when nothing is on its way.
+fn unknown_text(core: &EngineCore, state: &DeskState) -> Option<String> {
+    if core.shared.qsize() != 0 || core.pending.is_some() || core.field_wait.is_some() || core.deferred_action.is_some() || core.shared.waits_behind()
+        || state.holding || core.shared.focus_window() != Some(state.window) || (state.masked && !state.read) || core.untracked_token {
+        return None;
+    }
+    let before: Vec<char> = state.cells[..state.caret].iter().map(|cell| cell.character).collect();
+    // Key by key: what the window shows is one of the two characters of the key the engine holds there.
+    let stands = |keys: &[&Arc<KeyEvent>]| {
+        before.len() >= keys.len()
+            && before[before.len() - keys.len()..].iter().zip(keys).all(|(shown, key)| key.character.chars().eq([*shown]) || key.characters.iter().any(|character| character.chars().eq([*shown])))
+    };
+    let text = |keys: &[&Arc<KeyEvent>]| keys.iter().map(|key| key.character.as_str()).collect::<String>();
+    if !core.strokes.is_empty() {
+        let keys: Vec<_> = core.strokes.iter().collect();
+        return (!stands(&keys)).then(|| format!("the engine takes «{}» for the word before the caret, the window shows «{}»", text(&keys), state.shown()));
+    }
+    if !core.last_committed_stale && core.symbol_strokes.is_empty()
+        && let Some(last) = &core.last_committed
+        && last.replaced.is_empty()
+    {
+        let keys: Vec<_> = last.head.iter().chain(&last.strokes).chain(&last.trailing).chain(last.boundary.iter().filter(|boundary| !boundary.deferred)).collect();
+        return (!stands(&keys)).then(|| format!("the engine takes «{}» for the last word before the caret, the window shows «{}»", text(&keys), state.shown()));
+    }
+    None
+}
+
+/// A program of the default exclusions.
+const EXCLUDED_PROGRAM: &str = "KeePassXC";
+const PROGRAMS: &[&str] = &["editor", "Telegram Desktop", "Telegram Desktop", EXCLUDED_PROGRAM];
+const ABBREVIATIONS: &[(&str, &str)] = &[
+    (";sig", "С уважением,\nИван"), ("btw", "by the way"), ("addr", "Long Street 5"), ("т.е.", "то есть"), ("->", "→"), ("спс", "спасибо большое"), ("ps1", "PowerShell"), (";now", "{date}"), (";clip", "{clipboard}"), ("ок", "хорошо, договорились"),
+];
+
+/// The settings of a wide walk, drawn for it.
+fn widen(core: &mut EngineCore, desk: &Arc<Desk>) {
+    let mut dice = Dice(desk.lock().dice.0 ^ 0x9e37_79b9);
+    let store = Arc::new(SnippetStore::in_memory());
+    if !dice.one_in(4) {
+        for (trigger, text) in ABBREVIATIONS {
+            store.save(None, trigger, text).expect("a valid abbreviation");
+            if !text.contains('{') {
+                desk.lock().texts.push((*text).to_owned());
+            }
+        }
+    }
+    desk.lock().texts.push("2026".to_owned());
+    core.shared.set_snippets_active(store.active());
+    core.snippets = store;
+    let settings = core.settings.clone();
+    let set = |path: &str, value: serde_json::Value| settings.set(path, value, false).expect("in memory");
+    set("general.snippets_instant", dice.one_in(2).into());
+    set("general.snippets_ghost", dice.one_in(2).into());
+    let keys = ["Shift_L", "Shift_R", "Control_L", "Control_R"];
+    for path in ["detection.layout_switch_key", "detection.convert_last_key", "detection.english_key", "detection.russian_key"] {
+        set(path, "".into());
+    }
+    match dice.below(5) {
+        0 => set("detection.layout_switch_key", (*dice.of(&["Shift_L", "Shift_R", "Control_L", "Control_R", "Shift"])).into()),
+        1 => set("detection.convert_last_key", (*dice.of(&keys)).into()),
+        2 => {
+            set("detection.english_key", "Control_L".into());
+            set("detection.russian_key", "Control_R".into());
+        }
+        3 => {
+            set("detection.layout_switch_key", "Control_L".into());
+            set("detection.convert_last_key", "Shift_R".into());
+        }
+        _ => {}
+    }
+    set("detection.double_tap_converts", dice.one_in(2).into());
+    set("detection.both_shifts_toggle", dice.one_in(3).into());
+    for path in ["detection.correct_on_enter", "detection.correct_on_tab", "detection.correct_on_pause", "detection.early_switch", "detection.correct_on_punctuation", "detection.respect_manual_layout", "detection.hold_after_caret_move"] {
+        set(path, (!dice.one_in(7)).into());
+    }
+    set("detection.injected_input", dice.one_in(6).into());
+}
+
+/// A walk with what `script` leaves out.
+fn wide_script(dice: &mut Dice) -> Vec<Act> {
+    let mut typist = Typist { acts: Vec::new(), lingering: None, shift: false };
+    let mut language = dice.below(2);
+    if dice.one_in(2) {
+        typist.acts.push(Act::Program("Telegram Desktop"));
+    }
+    for _ in 0..4 + dice.below(5) {
+        let words = 1 + dice.below(5);
+        for position in 0..words {
+            if dice.one_in(4) {
+                language = 1 - language;
+            }
+            if dice.one_in(9) {
+                typist.text(dice, "\"", 1);
+                if dice.one_in(3) {
+                    typist.settle();
+                    typist.acts.push(Act::Paste(dice.of(PASTED)));
+                }
+            }
+            if dice.one_in(6) {
+                // Any key of the keyboard, also a sign no word has.
+                for _ in 0..1 + dice.below(2) {
+                    let key = &KEYS[dice.below(KEYS.len())];
+                    let any = key.characters[language].to_string();
+                    typist.text(dice, &any, language);
+                }
+            }
+            if dice.one_in(5) {
+                let (trigger, _) = *dice.of(ABBREVIATIONS);
+                let begun: String = trigger.chars().take(if dice.one_in(3) { 1 + dice.below(trigger.chars().count()) } else { 99 }).collect();
+                let layout = if dice.one_in(3) { language } else { usize::from(trigger.chars().any(|character| ('а'..='я').contains(&character))) };
+                typist.text(dice, &begun, layout);
+                if dice.one_in(3) {
+                    typist.named(dice, TAB_KEYCODE, "Tab");
+                }
+            } else {
+                let word = *dice.of(if language == 1 { RUSSIAN } else { ENGLISH });
+                let word = if position == 0 && dice.one_in(3) { capitalised(word) } else { word.to_owned() };
+                typist.text(dice, &word, language);
+            }
+            match dice.below(44) {
+                0..=2 => typist.acts.push(Act::Wait(dice.seconds(0.2, 3.0))),
+                3..=5 => typist.named(dice, PAUSE_KEYCODE, "Pause"),
+                6 => typist.chord(dice, 'z'),
+                7..=8 => {
+                    for _ in 0..1 + dice.below(4) {
+                        typist.named(dice, BACKSPACE_KEYCODE, "BackSpace");
+                    }
+                }
+                9 => typist.acts.push(Act::Click),
+                10 => typist.acts.push(Act::Layout),
+                11..=16 => {
+                    let (keycode, name) = *dice.of(&[(SHIFT_KEYCODE, "Shift_L"), (SHIFT_RIGHT_KEYCODE, "Shift_R"), (CONTROL_KEYCODE, "Control_L"), (CONTROL_RIGHT_KEYCODE, "Control_R")]);
+                    for _ in 0..1 + dice.below(2) {
+                        typist.tap(keycode, name);
+                    }
+                }
+                17 => {
+                    typist.settle();
+                    for (pressed, keycode, name) in [(true, SHIFT_KEYCODE, "Shift_L"), (true, SHIFT_RIGHT_KEYCODE, "Shift_R"), (false, SHIFT_KEYCODE, "Shift_L"), (false, SHIFT_RIGHT_KEYCODE, "Shift_R")] {
+                        typist.acts.push(Act::Key(Raw { pressed, keycode, name }));
+                    }
+                }
+                18..=23 => {
+                    // A selection, and what is done with it.
+                    if dice.one_in(3) {
+                        typist.with(CONTROL_KEYCODE, "Control_L", key_for('a', 0).expect("a key").keycode, "");
+                    } else {
+                        typist.set_shift(true);
+                        for _ in 0..1 + dice.below(5) {
+                            let (keycode, name) = if dice.one_in(6) { (HOME_KEYCODE, "Home") } else { (LEFT_KEYCODE, "Left") };
+                            typist.named(dice, keycode, name);
+                        }
+                        typist.set_shift(false);
+                    }
+                    match dice.below(6) {
+                        0..=1 => typist.named(dice, PAUSE_KEYCODE, "Pause"),
+                        2 => typist.with(SHIFT_KEYCODE, "Shift_L", PAUSE_KEYCODE, "Pause"),
+                        3 => typist.with(ALT_KEYCODE, "Alt_L", PAUSE_KEYCODE, "Pause"),
+                        4 => typist.named(dice, BACKSPACE_KEYCODE, "BackSpace"),
+                        _ => {}
+                    }
+                }
+                24..=25 => typist.with(SHIFT_KEYCODE, "Shift_L", RETURN_KEYCODE, "Return"),
+                26..=27 => typist.with(CONTROL_KEYCODE, "Control_L", RETURN_KEYCODE, "Return"),
+                28..=29 => {
+                    typist.settle();
+                    typist.acts.push(Act::Foreign(dice.of(&["remote", "привет ", "x"])));
+                }
+                30 => typist.chord(dice, 'p'),
+                31 => {
+                    typist.settle();
+                    typist.acts.push(Act::Paste(dice.of(PASTED)));
+                }
+                32 => typist.acts.push(Act::Lag(dice.below(4))),
+                33 => typist.acts.push(Act::Fail),
+                34 => typist.named(dice, TAB_KEYCODE, "Tab"),
+                35 => {
+                    typist.settle();
+                    typist.acts.push(Act::Program(dice.of(PROGRAMS)));
+                }
+                36 => typist.named(dice, LEFT_KEYCODE, "Left"),
+                _ => {}
+            }
+            if position + 1 < words {
+                let joint = *dice.of(JOINTS);
+                typist.text(dice, joint, language);
+            }
+        }
+        match dice.below(12) {
+            0..=4 => typist.named(dice, RETURN_KEYCODE, "Return"),
+            5 => typist.named(dice, TAB_KEYCODE, "Tab"),
+            6 => {
+                typist.settle();
+                typist.acts.push(Act::Password);
+            }
+            7 => {
+                typist.settle();
+                typist.acts.push(Act::Program(dice.of(PROGRAMS)));
+            }
+            _ => typist.text(dice, ". ", language),
+        }
+        if dice.one_in(3) {
+            typist.acts.push(Act::Wait(dice.seconds(0.5, 6.0)));
+        }
+    }
+    typist.settle();
+    typist.acts
+}
+
 /// The engine over a desk, with the settings the program ships with but those the walk names.
 fn engine_over(bundle: &mut Bundle, desk: &Arc<Desk>, mode: Walk, clock: &FakeClock) -> EngineCore {
+    if mode.wide {
+        let mut state = desk.lock();
+        let mut dice = Dice(state.dice.0 ^ 0x5bd1_e995);
+        state.swallows = state.holds && dice.one_in(3);
+        state.reports_selection = dice.one_in(2);
+        state.reselects = dice.one_in(2);
+    }
     let reader: Option<Arc<dyn FieldReader>> = mode.reads_field.then(|| -> Arc<dyn FieldReader> { Arc::new(DeskReader { desk: desk.clone() }) });
     let mut core = bundle.core_over(desk.clone(), reader, clock, mode.typos);
     core.settings.set("detection.context_read_field", mode.reads_field.into(), false).expect("in memory");
+    if mode.wide {
+        widen(&mut core, desk);
+    }
     core.apply_commands();
     desk.start(core.shared.key_listener()).expect("the model starts");
     desk.set_key_filter(Some(core.shared.key_filter()));
@@ -1176,7 +1732,14 @@ fn engine_over(bundle: &mut Bundle, desk: &Arc<Desk>, mode: Walk, clock: &FakeCl
 }
 
 fn finish(bundle: &mut Bundle, core: EngineCore, desk: &Desk, violations: Vec<String>) -> Outcome {
+    let stores = core.settings.path.parent().expect("a folder").to_path_buf();
     bundle.take_back(core);
+    // The settings, rules and words this walk stored are not the next walk's.
+    for entry in std::fs::read_dir(stores).into_iter().flatten().flatten() {
+        if entry.path().is_file() && !entry.path().to_string_lossy().contains(".log") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
     let state = desk.lock();
     Outcome {
         violations,
@@ -1186,18 +1749,29 @@ fn finish(bundle: &mut Bundle, core: EngineCore, desk: &Desk, violations: Vec<St
         deferred: state.deferred_actions,
         dropped: state.dropped_actions,
         rushed: state.rushed_keys,
+        expansions: state.expansions,
+        selections: state.selections,
         text: format!("{:?} {}", state.submitted, state.shown()),
     }
 }
 
 const WALKS: u64 = 600;
 
+/// The seeds of a run: 1 to `WALKS`, or what `KS_INTEGRITY_SEEDS=<first>:<count>` names, for a longer search by hand.
+fn seeds() -> (u64, u64) {
+    std::env::var("KS_INTEGRITY_SEEDS").map_or((1, WALKS), |asked| {
+        let (first, count) = asked.split_once(':').expect("<first seed>:<count>");
+        (first.parse().expect("a seed"), count.parse().expect("a count"))
+    })
+}
+
 fn walks(mode: Walk, name: &str) {
+    let (first, count) = seeds();
     let mut bundle = Bundle::load(None);
     let mut failures: BTreeMap<String, (u64, String, usize)> = BTreeMap::new();
     let mut total = Outcome::default();
     let mut dropped_at: Vec<u64> = Vec::new();
-    for seed in 1..=WALKS {
+    for seed in first..first + count {
         let outcome = walk(&mut bundle, seed, mode, false);
         total.injections += outcome.injections;
         total.typo_corrections += outcome.typo_corrections;
@@ -1205,6 +1779,8 @@ fn walks(mode: Walk, name: &str) {
         total.deferred += outcome.deferred;
         total.dropped += outcome.dropped;
         total.rushed += outcome.rushed;
+        total.expansions += outcome.expansions;
+        total.selections += outcome.selections;
         if outcome.dropped != 0 && dropped_at.len() < 12 {
             dropped_at.push(seed);
         }
@@ -1217,16 +1793,16 @@ fn walks(mode: Walk, name: &str) {
     }
     bundle.clean();
     println!(
-        "{name}: {WALKS} walks, {} corrections ({} of typos, {} undos across later words), {} Enters and Tabs kept back ({} not passed on), {} keys pressed while a correction was typed",
+        "{name}: {count} walks, {} corrections ({} of typos, {} undos across later words), {} Enters and Tabs kept back ({} not passed on), {} keys pressed while a correction was typed",
         total.injections, total.typo_corrections, total.undone_across, total.deferred, total.dropped, total.rushed
     );
-    println!("{name}: the first walks with an Enter or Tab not passed on: {dropped_at:?}");
+    println!("{name}: the first walks with an Enter or Tab not passed on: {dropped_at:?}; {} abbreviations, {} selections", total.expansions, total.selections);
     for (kind, (seed, example, count)) in &failures {
         println!("{name}: {count} walks: {kind}\n  first at seed {seed}:\n    {example}");
     }
     assert!(failures.is_empty(), "{name}: {} kinds of failure", failures.len());
     // A walk that corrects nothing checks nothing.
-    assert!(total.injections > usize::try_from(WALKS).expect("small"), "{name}: only {} corrections", total.injections);
+    assert!(total.injections > usize::try_from(count).expect("small"), "{name}: only {} corrections", total.injections);
 }
 
 /// `KS_INTEGRITY_WALK=<mode letters>:<seed>` walks one seed with every key in the journal and prints it; the letters are
@@ -1240,7 +1816,7 @@ fn one_walk_looked_at_closely() {
     };
     let asked = asked.to_string_lossy().into_owned();
     let (letters, seed) = asked.split_once(':').expect("<mode letters>:<seed>");
-    let mode = Walk { holds: letters.contains('h'), reads_field: letters.contains('f'), typos: letters.contains('t'), stalls: letters.contains('s'), unnamed: letters.contains('u') };
+    let mode = Walk { holds: letters.contains('h'), reads_field: letters.contains('f'), typos: letters.contains('t'), stalls: letters.contains('s'), unnamed: letters.contains('u'), wide: letters.contains('w') };
     let log = std::env::var_os("KS_INTEGRITY_LOG").map(std::path::PathBuf::from);
     let mut bundle = Bundle::load(log.as_deref());
     let outcome = walk(&mut bundle, seed.parse().expect("a seed"), mode, true);
@@ -1257,7 +1833,7 @@ fn one_walk_looked_at_closely() {
 #[test]
 fn naming_the_window_of_a_key_changes_nothing_while_the_engine_keeps_up() {
     let mut bundle = Bundle::load(None);
-    let named = Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false };
+    let named = Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false };
     for seed in 1..=NAMED_WALKS {
         let with = walk(&mut bundle, seed, named, false);
         let without = walk(&mut bundle, seed, Walk { unnamed: true, ..named }, false);
@@ -1271,27 +1847,52 @@ const NAMED_WALKS: u64 = 80;
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_only_watches() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false }, "watching hook");
+    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false }, "watching hook");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_only_watches_and_the_field_is_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false }, "watching hook, field read, typos");
+    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false }, "watching hook, field read, typos");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_keeps_keys_back() {
-    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false }, "holding hook");
+    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false }, "holding hook");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_keeps_keys_back_and_the_field_is_read() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false }, "holding hook, field read, typos");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false }, "holding hook, field read, typos");
+}
+
+#[test]
+fn wide_holding_hook() {
+    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true }, "wide, holding hook");
+}
+
+#[test]
+fn wide_holding_hook_field_read() {
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true }, "wide, holding hook, field read, typos");
+}
+
+#[test]
+fn wide_watching_hook() {
+    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true }, "wide, watching hook");
+}
+
+#[test]
+fn wide_watching_hook_field_read() {
+    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true }, "wide, watching hook, field read, typos");
+}
+
+#[test]
+fn wide_stalling() {
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, unnamed: false, wide: true }, "wide, holding hook, field read, a stalling engine");
 }
 
 #[test]
 fn the_text_stays_the_users_when_the_engine_stalls() {
-    walks(Walk { holds: true, reads_field: true, typos: false, stalls: true, unnamed: false }, "holding hook, field read, a stalling engine");
+    walks(Walk { holds: true, reads_field: true, typos: false, stalls: true, unnamed: false, wide: false }, "holding hook, field read, a stalling engine");
 }
 
 /// One desk and its engine for a scene typed by hand: every key finds the engine caught up, unless the scene says otherwise.
@@ -1304,7 +1905,7 @@ struct Scene {
 impl Scene {
     fn new(bundle: &mut Bundle, holds: bool, reads_field: bool) -> Scene {
         let clock = FakeClock::new();
-        let mode = Walk { holds, reads_field, typos: false, stalls: false, unnamed: false };
+        let mode = Walk { holds, reads_field, typos: false, stalls: false, unnamed: false, wide: false };
         let desk = Desk::new(mode, 0, Vec::new(), 1, &clock, true);
         let core = engine_over(bundle, &desk, mode, &clock);
         Scene { desk, core, clock }

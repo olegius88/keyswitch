@@ -406,6 +406,12 @@ impl EngineCore {
                     );
                 }
             }
+            // The letters the quote is written back with before a paste (`paste_after_mention`) are typed again and come back
+            // as keys just typed, and on X11 the keys typed since are in the window already: they stand before the pasted
+            // text, and are no start of the word or of the abbreviation typed after it (`owed_late_letter`).
+            let paste = self.deferred_action.as_ref().is_some_and(|action| !is_action_boundary_key(&action.key_name));
+            let queued = if paste { pystr::len(&self.typed_ahead(&self.strokes)) } else { 0 };
+            let rolled = plan.as_ref().filter(|_| paste).map_or(0, |plan| self.rolled_after(plan));
             let corrected = plan.is_some();
             let takes_action = plan.as_ref().is_some_and(|plan| plan.takes_action);
             let succeeded = match plan {
@@ -427,6 +433,11 @@ impl EngineCore {
             self.clear_word(None, "action_completed");
             self.contexts.clear();
             self.context_policy.stream.clear();
+            let before_paste = queued + if succeeded { rolled } else { 0 };
+            if before_paste != 0 {
+                self.late_letters_owed = before_paste;
+                self.late_letters_owed_until = self.monotonic() + LATE_KEYS_OWED_SECONDS;
+            }
             return Ok(());
         }
         if self.pending.is_none() {
@@ -696,6 +707,12 @@ impl EngineCore {
         if unsafe_input {
             // Nothing was typed: an Enter kept back for this correction is the user's to have.
             self.action_goes_on("unsafe_input_after_word");
+            if requested.mode == "mention_hidden" && requested.boundary.is_some() && self.mention_shown.is_some() {
+                // The quote is written back once the keys after it are taken: a sign typed next joins this correction
+                // (`sign_follows_quote`). Made anew at that sign, it forgot the space between, and `" "` typed at once
+                // was left as `@""`.
+                self.pending = Some(requested);
+            }
             return false;
         }
         let late = late.unwrap_or_default();

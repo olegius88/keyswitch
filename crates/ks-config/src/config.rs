@@ -12,6 +12,7 @@ use crate::settings_file::Subscriber;
 pub use crate::settings_file::{Key, SettingCallback, SettingsData, default_settings};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const LOGGER_NAME: &str = "keyswitch.config";
@@ -79,6 +80,31 @@ pub fn set_aside_unreadable(path: &Path) -> Option<PathBuf> {
     }
 }
 
+/// The file of a store that could not be read. Another program may hold it, and then it cannot be moved aside either: it
+/// stays where it is, and nothing is saved over it. The first change of a setting used to save the defaults over
+/// everything the user had set.
+#[derive(Default)]
+pub(crate) struct UnreadFile {
+    stays: AtomicBool,
+}
+
+impl UnreadFile {
+    /// `set_aside_unreadable`, remembering a file that could not be moved.
+    pub(crate) fn set_aside(&self, path: &Path) -> Option<PathBuf> {
+        let moved = set_aside_unreadable(path);
+        self.stays.store(moved.is_none(), Ordering::Relaxed);
+        moved
+    }
+
+    /// Asked before every save: a file that stayed is moved aside now, or the save is refused.
+    pub(crate) fn before_save(&self, path: &Path) -> io::Result<()> {
+        if self.stays.swap(false, Ordering::Relaxed) && path.exists() && self.set_aside(path).is_none() {
+            return Err(io::Error::other(format!("{} не удалось ни прочитать, ни отложить, поэтому файл не перезаписан", path.display())));
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
@@ -95,6 +121,7 @@ pub struct SettingsStore {
     pub path: PathBuf,
     pub(crate) defaults: SettingsData,
     pub(crate) state: Mutex<Data>,
+    pub(crate) unread: UnreadFile,
     pub(crate) callbacks: Callbacks,
     next_callback: Mutex<u64>,
 }
@@ -112,6 +139,7 @@ impl SettingsStore {
         let store = SettingsStore {
             path: path.unwrap_or_else(|| config_dir().join(SETTINGS_FILE_NAME)),
             state: Mutex::new(Data { data: defaults.clone(), unreadable: None }),
+            unread: UnreadFile::default(),
             defaults,
             callbacks: Arc::new(Mutex::new(Vec::new())),
             next_callback: Mutex::new(0),

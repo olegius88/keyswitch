@@ -206,9 +206,12 @@ pub const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 /// Python version (`Hotkey::matches`), and a keyboard with either has the key (`Hotkey::problem`).
 pub const HOTKEY_KEY_ALIASES: [(&str, &[&str]); 1] = [("pause", &["break"])];
 /// The modifier keys by the names every backend gives them, casefolded: none of them is the key of a hotkey
-/// (`Hotkey::problem`).
-pub const HOTKEY_MODIFIER_KEYS: [&str; 10] =
-    ["shift_l", "shift_r", "control_l", "control_r", "alt_l", "alt_r", "super_l", "super_r", "meta_l", "meta_r"];
+/// (`Hotkey::problem`). The engine lets each key of `MODIFIER_KEYS` go before it looks at the hotkeys, Caps Lock and the
+/// AltGr of X11 among them, so the two lists hold the same keys.
+pub const HOTKEY_MODIFIER_KEYS: [&str; 12] = [
+    "shift_l", "shift_r", "control_l", "control_r", "alt_l", "alt_r", "super_l", "super_r", "meta_l", "meta_r", "iso_level3_shift",
+    "caps_lock",
+];
 /// What the settings window says of a hotkey that can never fire (`HotkeyProblem::message`).
 pub const HOTKEY_NO_KEY_MESSAGE: &str =
     "Сочетанию нужна обычная клавиша: одни Ctrl, Alt, Shift и Super не срабатывают. Например, Ctrl+Alt+K";

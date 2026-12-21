@@ -444,7 +444,9 @@ impl EngineCore {
             self.foreign_input_active = true;
             technical_event!(
                 self.shared, "foreign_input_observed",
-                "key_name": event.key_name,
+                // Only a key with a name of its own: a password manager types its text so, and the first character of a
+                // password went into the log.
+                "key_name": if pystr::len(&event.key_name) == 1 { "character" } else { event.key_name.as_str() },
                 "application": self.backend.active_application(),
                 "word_length": self.strokes.len(),
                 "action_waiting": self.deferred_action.is_some(),
@@ -455,6 +457,9 @@ impl EngineCore {
             // injected key is held behind it and follows it. Nothing to undo.
             return;
         }
+        // Nor is it known what stands after the letters of an abbreviation: `addr`, an `x` of another program and a space
+        // had `ddrx ` erased for `addr `, and the text of the abbreviation typed after an `a`.
+        self.snippet_reset(false);
         self.clear_word(None, "foreign_input");
         self.untracked_token = false;
         self.last_committed_stale = true;

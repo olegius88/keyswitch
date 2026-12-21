@@ -4,13 +4,22 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::Condvar;
 
 use super::*;
+use crate::constants::EVENT_FLAG_ALTERNATE;
 use crate::macos_context::SelectionAfter;
-use ks_backend::constants::COMPLETED_ACTION_EVENT_COUNT;
+use ks_backend::constants::{ALT_MASK, COMPLETED_ACTION_EVENT_COUNT};
 
 const ABC: &str = "com.apple.keylayout.ABC";
 const RUSSIAN: &str = "com.apple.keylayout.Russian";
+const RUSSIAN_PC: &str = "com.apple.keylayout.RussianWin";
+const BRITISH: &str = "com.apple.keylayout.British";
+const UKRAINIAN: &str = "com.apple.keylayout.Ukrainian";
+const GERMAN: &str = "com.apple.keylayout.German";
 const KEY_Z: u32 = 0x06;
 const KEY_Q: u32 = 0x0C;
+/// и of the Russian layout and і of the Ukrainian one.
+const KEY_B: u32 = 0x0B;
+/// The key of ё in `Russian`, not in `RussianWin`.
+const KEY_BACKSLASH: u32 = 0x2A;
 
 #[derive(Default)]
 struct Board {
@@ -135,13 +144,17 @@ impl MacAPI for FakeMac {
         true
     }
     fn translate_key(&self, keycode: u32, state: u32, source: &str) -> String {
-        let russian = source == RUSSIAN;
-        let letter = match (keycode, russian) {
-            (KEY_Z, false) => "z",
-            (KEY_Z, true) => "я",
-            (KEY_Q, false) => "q",
-            (KEY_Q, true) => "й",
+        let letter = match (keycode, source) {
             (0x31, _) => " ",
+            (KEY_Z, ABC | BRITISH) => "z",
+            (KEY_Z, GERMAN) => "y",
+            (KEY_Q, ABC | BRITISH | GERMAN) => "q",
+            (KEY_B, ABC | BRITISH | GERMAN) => "b",
+            (KEY_Z, RUSSIAN | RUSSIAN_PC | UKRAINIAN) => "я",
+            (KEY_Q, RUSSIAN | RUSSIAN_PC | UKRAINIAN) => "й",
+            (KEY_B, RUSSIAN | RUSSIAN_PC) => "и",
+            (KEY_B, UKRAINIAN) => "і",
+            (KEY_BACKSLASH, RUSSIAN) => "ё",
             _ => return String::new(),
         };
         if state & (SHIFT_MASK | LOCK_MASK) != 0 { letter.to_uppercase() } else { letter.to_owned() }
@@ -242,6 +255,11 @@ fn native(pressed: bool, keycode: u32) -> NativeKeyEvent {
     NativeKeyEvent { pressed, keycode, timestamp: 5, ..NativeKeyEvent::default() }
 }
 
+/// A key as the tap sees it with modifiers held: each event carries them in its flags, a modifier's own press too.
+fn flagged(pressed: bool, keycode: u32, flags: u64) -> NativeKeyEvent {
+    NativeKeyEvent { flags, ..native(pressed, keycode) }
+}
+
 /// A stroke of the engine: the key, its characters in both layouts, and the layout it was typed in.
 fn stroke(keycode: u32, group: i32, state: u32) -> KeyEvent {
     let (english, russian) = match keycode {
@@ -304,6 +322,39 @@ fn the_layouts_are_chosen_by_what_a_key_types() {
     assert_eq!(select_source_pair(&mixed, &others), Ok(("us".to_owned(), "ru-win".to_owned())));
     let no_russian: Vec<String> = vec!["us".to_owned()];
     assert!(select_source_pair(&no_russian, &translate).is_err());
+    assert!(select_source_pair(&["ru-win".to_owned()], &translate).is_err());
+}
+
+/// Q types й in the Ukrainian layout and a Latin letter in the German one: listed first, they were taken for the pair, and
+/// `ghbdtn` was typed again with the Ukrainian letters. Neither is, where a layout with the letters in their places stands
+/// beside it; alone, it is still better than none.
+#[test]
+fn a_neighbour_of_the_english_and_the_russian_layout_is_not_taken_for_it() {
+    let api = FakeMac::new();
+    let translate = |keycode: u32, state: u32, source: &str| api.translate_key(keycode, state, source);
+    let named = |sources: &[&str]| select_source_pair(&sources.iter().map(|source| (*source).to_owned()).collect::<Vec<_>>(), &translate);
+    let pair = |english: &str, russian: &str| Ok((english.to_owned(), russian.to_owned()));
+    assert_eq!(named(&[ABC, UKRAINIAN, RUSSIAN]), pair(ABC, RUSSIAN));
+    assert_eq!(named(&[GERMAN, UKRAINIAN, RUSSIAN_PC, BRITISH]), pair(BRITISH, RUSSIAN_PC));
+    assert_eq!(named(&[GERMAN, UKRAINIAN]), pair(GERMAN, UKRAINIAN));
+}
+
+/// A third layout has no language model: the engine leaves its words as typed when it is told of none (-1). A second
+/// layout of English or of Russian types the same letters, and is that layout.
+#[test]
+fn a_layout_beside_the_pair_is_of_no_group_unless_it_types_the_same_letters() {
+    let mut api = FakeMac::new();
+    Arc::get_mut(&mut api).unwrap().sources = [ABC, RUSSIAN, BRITISH, RUSSIAN_PC, UKRAINIAN, GERMAN].map(str::to_owned).to_vec();
+    let backend = backend(&api);
+    let (listener, events) = collector();
+    backend.set_listener(Some(listener));
+    // Asked twice: the second answer is the one remembered.
+    for (source, group) in [(ABC, 0), (RUSSIAN, 1), (BRITISH, 0), (RUSSIAN_PC, 1), (UKRAINIAN, -1), (UKRAINIAN, -1), (GERMAN, -1), ("com.apple.inputmethod.SCIM", -1), ("", -1)] {
+        source.clone_into(&mut api.current.lock().unwrap());
+        assert_eq!(backend.current_group(), Ok(group), "{source}");
+        assert!(!backend.handle_native(native(true, KEY_B)));
+        assert_eq!(events.lock().unwrap().last().map(|event| event.group), Some(group), "{source}");
+    }
 }
 
 #[test]
@@ -341,8 +392,8 @@ fn a_key_reaches_the_engine_with_both_layouts_and_the_modifiers_held() {
     let backend = backend(&api);
     let (listener, events) = collector();
     backend.set_listener(Some(listener));
-    assert!(!backend.handle_native(native(true, MAC_VK_SHIFT)));
-    assert!(!backend.handle_native(native(true, KEY_Z)));
+    assert!(!backend.handle_native(flagged(true, MAC_VK_SHIFT, EVENT_FLAG_SHIFT)));
+    assert!(!backend.handle_native(flagged(true, KEY_Z, EVENT_FLAG_SHIFT)));
     let events = events.lock().unwrap();
     let key = &events[1];
     assert_eq!((key.key_name.as_str(), key.character.as_str(), key.group), ("z", "Z", 0));
@@ -357,20 +408,51 @@ fn a_name_does_not_follow_the_modifiers() {
     let backend = backend(&api);
     let (listener, events) = collector();
     backend.set_listener(Some(listener));
-    let _ = backend.handle_native(native(true, MAC_VK_CONTROL));
-    let _ = backend.handle_native(native(true, KEY_Z));
+    let _ = backend.handle_native(flagged(true, MAC_VK_CONTROL, EVENT_FLAG_CONTROL));
+    let _ = backend.handle_native(flagged(true, KEY_Z, EVENT_FLAG_CONTROL));
     assert_eq!(events.lock().unwrap()[1].key_name, "z");
 }
 
 #[test]
-fn the_state_carries_caps_lock_and_a_released_modifier_is_forgotten() {
+fn the_state_carries_caps_lock_and_the_modifiers_of_the_event() {
     let api = FakeMac::new();
     let backend = backend(&api);
+    let (listener, events) = collector();
+    backend.set_listener(Some(listener));
+    let state = |event| {
+        assert!(!backend.handle_native(event));
+        events.lock().unwrap().last().unwrap().state
+    };
     api.caps.store(true, Ordering::SeqCst);
-    let _ = backend.handle_native(native(true, MAC_VK_OPTION));
-    assert_eq!(backend.inner.normalized_state(), LOCK_MASK | ALT_MASK);
-    let _ = backend.handle_native(native(false, MAC_VK_OPTION));
-    assert_eq!(backend.inner.normalized_state(), LOCK_MASK);
+    assert_eq!(state(flagged(true, MAC_VK_OPTION, EVENT_FLAG_ALTERNATE)), LOCK_MASK | ALT_MASK);
+    assert_eq!(state(flagged(true, MAC_VK_RIGHT_COMMAND, EVENT_FLAG_ALTERNATE | EVENT_FLAG_COMMAND)), LOCK_MASK | ALT_MASK | SUPER_MASK);
+    assert_eq!(state(flagged(false, MAC_VK_OPTION, EVENT_FLAG_COMMAND)), LOCK_MASK | SUPER_MASK);
+    assert_eq!(state(native(false, MAC_VK_RIGHT_COMMAND)), LOCK_MASK);
+}
+
+/// macOS shows the tap no key while a password is typed, and a Command let go of there never came up by the count of the
+/// keys seen: every letter after it passed for a shortcut, until Command was pressed again.
+#[test]
+fn a_modifier_let_go_of_where_the_tap_does_not_see_is_not_held() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    let (listener, events) = collector();
+    backend.set_listener(Some(listener));
+    assert!(!backend.handle_native(flagged(true, MAC_VK_COMMAND, EVENT_FLAG_COMMAND)));
+    assert!(!backend.handle_native(native(true, KEY_Z)));
+    let events = events.lock().unwrap();
+    assert_eq!((events[1].state, events[1].character.as_str()), (0, "z"));
+}
+
+/// A clipboard manager pastes with V flagged with Command and no Command key: no letter of the word typed before it.
+#[test]
+fn a_shortcut_another_program_posts_is_known_by_its_flags() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    let (listener, events) = collector();
+    backend.set_listener(Some(listener));
+    assert!(!backend.handle_native(flagged(true, MAC_VK_ANSI_V, EVENT_FLAG_COMMAND)));
+    assert_eq!(events.lock().unwrap()[0].state, SUPER_MASK);
 }
 
 #[test]
@@ -404,9 +486,12 @@ fn a_scroll_is_reported_as_a_turn_and_moves_no_pointer_epoch() {
 fn a_tap_the_system_switched_off_is_switched_on_again() {
     let api = FakeMac::new();
     let backend = backend(&api);
+    assert!(backend.take_hook_gap().is_none());
     let swallowed = backend.handle_native(NativeKeyEvent { event_type: EVENT_TAP_DISABLED_BY_TIMEOUT, ..NativeKeyEvent::default() });
     assert!(!swallowed);
     assert_eq!((api.enabled.load(Ordering::SeqCst), backend.tap_revivals()), (1, 1));
+    // The keys typed until then passed it by, and the engine is told once.
+    assert!(backend.take_hook_gap().is_some() && backend.take_hook_gap().is_none());
 }
 
 #[test]
@@ -418,11 +503,37 @@ fn a_filtered_key_is_withheld_and_so_is_its_release() {
     backend.set_key_filter(Some(Arc::new(|event: &KeyEvent| if event.keycode == KEY_Z { KeyDisposition::Consume } else { KeyDisposition::Pass })));
     assert!(backend.handle_native(native(true, KEY_Z)));
     // The auto-repeat is withheld too, and the engine hears of it once.
-    assert!(backend.handle_native(native(true, KEY_Z)));
+    assert!(backend.handle_native(NativeKeyEvent { repeat: true, ..native(true, KEY_Z) }));
     assert!(backend.handle_native(native(false, KEY_Z)));
     assert!(!backend.handle_native(native(false, KEY_Z)));
     assert!(!backend.handle_native(native(true, KEY_Q)));
     assert_eq!(events.lock().unwrap().len(), 4);
+}
+
+/// The release of a withheld key goes unseen while the tap is switched off or a password is typed. The next press of the
+/// key is a press: taken for a repeat, it was lost, an Enter that did nothing.
+#[test]
+fn a_withheld_key_pressed_again_after_a_release_nobody_saw_is_a_new_press() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    let (listener, events) = collector();
+    backend.set_listener(Some(listener));
+    let answer = Arc::new(Mutex::new(KeyDisposition::Consume));
+    let said = answer.clone();
+    backend.set_key_filter(Some(Arc::new(move |_: &KeyEvent| *said.lock().unwrap())));
+    assert!(backend.handle_native(native(true, KEY_Z)));
+    let _ = backend.handle_native(NativeKeyEvent { event_type: EVENT_TAP_DISABLED_BY_TIMEOUT, ..NativeKeyEvent::default() });
+    *answer.lock().unwrap() = KeyDisposition::Pass;
+    assert!(!backend.handle_native(native(true, KEY_Z)));
+    assert!(!backend.handle_native(native(false, KEY_Z)));
+    assert_eq!(events.lock().unwrap().len(), 3);
+    // An Enter waiting for its correction: a repeat of it is part of it, a new press follows it.
+    *answer.lock().unwrap() = KeyDisposition::Defer;
+    assert!(backend.handle_native(native(true, MAC_VK_RETURN)));
+    assert!(backend.handle_native(NativeKeyEvent { repeat: true, ..native(true, MAC_VK_RETURN) }));
+    assert!(lock(&backend.inner.hold).held.is_empty());
+    assert!(backend.handle_native(native(true, MAC_VK_RETURN)));
+    assert_eq!(lock(&backend.inner.hold).held.len(), 1);
 }
 
 /// A press names the window in front as the tap answers it, as `focused_window` names it. A release, one of KeySwitch's
@@ -468,9 +579,44 @@ fn keys_typed_during_a_correction_are_held_and_posted_again_as_replays() {
     assert!(backend.handle_native(native(false, KEY_Q)));
     assert!(events.lock().unwrap().is_empty());
     assert_eq!(backend.release_input(), Ok(2));
-    assert_eq!(api.posted(), vec![NativeInput { replayed: true, ..NativeInput::new(true, KEY_Q) }, NativeInput { replayed: true, ..NativeInput::new(false, KEY_Q) }]);
+    assert_eq!(api.posted(), vec![again(true, KEY_Q, 0), again(false, KEY_Q, 0)]);
     // Released: the next key goes through.
     assert!(!backend.handle_native(native(true, KEY_Q)));
+}
+
+/// A key kept back, posted again with the flags it came with.
+fn again(pressed: bool, keycode: u32, flags: u64) -> NativeInput {
+    NativeInput { replayed: true, own_flags: Some(flags), ..NativeInput::new(pressed, keycode) }
+}
+
+/// A modifier posted on its own does not reach the keys after it, so a capital typed during a correction came out small,
+/// and Command+S typed `s` into the text. Each key goes out with its own flags, and with no others: not with those of a
+/// key posted before it.
+#[test]
+fn keys_typed_during_a_correction_go_out_with_the_modifiers_they_were_typed_with() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    backend.hold_input();
+    let command = EVENT_FLAG_COMMAND | EVENT_FLAG_DEVICE_LEFT_COMMAND;
+    let typed = [
+        flagged(true, MAC_VK_SHIFT, EVENT_FLAG_SHIFT),
+        flagged(true, KEY_Q, EVENT_FLAG_SHIFT),
+        flagged(false, KEY_Q, EVENT_FLAG_SHIFT),
+        native(false, MAC_VK_SHIFT),
+        flagged(true, MAC_VK_COMMAND, command),
+        flagged(true, KEY_Z, command),
+        NativeKeyEvent { repeat: true, ..flagged(true, KEY_Z, command) },
+        flagged(false, KEY_Z, command),
+        native(false, MAC_VK_COMMAND),
+    ];
+    for event in typed {
+        assert!(backend.handle_native(event));
+    }
+    assert_eq!(backend.release_input(), Ok(9));
+    let posted = api.posted();
+    let flags: Vec<u64> = posted.iter().map(|input| input.flags(EVENT_FLAG_SECONDARY_FN)).collect();
+    assert_eq!(flags, typed.map(|event| event.flags));
+    assert_eq!(posted.iter().map(|input| (input.keycode, input.pressed, input.repeat)).collect::<Vec<_>>(), typed.map(|event| (event.keycode, event.pressed, event.repeat)));
 }
 
 #[test]
@@ -510,7 +656,7 @@ fn a_withheld_enter_is_delivered_once_and_the_text_behind_it_follows() {
         vec![
             NativeInput::new(true, MAC_VK_RETURN),
             NativeInput::new(false, MAC_VK_RETURN),
-            NativeInput { replayed: true, ..NativeInput::new(true, KEY_Z) },
+            again(true, KEY_Z, 0),
         ]
     );
 }
@@ -526,10 +672,12 @@ fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
     let (listener, events) = collector();
     backend.set_listener(Some(listener));
     backend.set_key_filter(Some(Arc::new(|event: &KeyEvent| if event.keycode == MAC_VK_RETURN { KeyDisposition::Defer } else { KeyDisposition::Pass })));
-    for modifier in [MAC_VK_CONTROL, MAC_VK_SHIFT, MAC_VK_COMMAND] {
-        assert!(!backend.handle_native(native(true, modifier)));
+    let mut held = 0;
+    for (modifier, flag) in [(MAC_VK_CONTROL, EVENT_FLAG_CONTROL), (MAC_VK_SHIFT, EVENT_FLAG_SHIFT), (MAC_VK_COMMAND, EVENT_FLAG_COMMAND)] {
+        held |= flag;
+        assert!(!backend.handle_native(flagged(true, modifier, held)));
     }
-    assert!(backend.handle_native(native(true, MAC_VK_RETURN)));
+    assert!(backend.handle_native(flagged(true, MAC_VK_RETURN, held)));
     assert!(events.lock().unwrap().last().is_some_and(|event| event.deferred && event.state == CONTROL_MASK | SHIFT_MASK | SUPER_MASK));
     assert!(backend.handle_native(native(false, MAC_VK_RETURN)));
     // Control and Command come up before the word is corrected, Shift stays down.
@@ -549,7 +697,7 @@ fn a_withheld_enter_goes_with_the_modifiers_it_was_pressed_with() {
         ]
     );
     // Not delivered, it posts nothing at all.
-    assert!(backend.handle_native(native(true, MAC_VK_RETURN)));
+    assert!(backend.handle_native(flagged(true, MAC_VK_RETURN, EVENT_FLAG_SHIFT)));
     assert_eq!(backend.complete_action(false), Ok(0));
     assert_eq!(api.posted().len(), 6);
 }
@@ -562,19 +710,18 @@ fn keys_kept_back_under_the_shift_of_an_enter_are_posted_with_it() {
     let api = FakeMac::new();
     let backend = backend(&api);
     backend.set_key_filter(Some(Arc::new(|event: &KeyEvent| if event.keycode == MAC_VK_RETURN { KeyDisposition::Defer } else { KeyDisposition::Pass })));
-    assert!(!backend.handle_native(native(true, MAC_VK_SHIFT)));
-    assert!(backend.handle_native(native(true, MAC_VK_RETURN)));
-    assert!(backend.handle_native(native(false, MAC_VK_RETURN)));
-    assert!(backend.handle_native(native(true, KEY_Z)));
-    assert!(backend.handle_native(native(false, KEY_Z)));
+    assert!(!backend.handle_native(flagged(true, MAC_VK_SHIFT, EVENT_FLAG_SHIFT)));
+    assert!(backend.handle_native(flagged(true, MAC_VK_RETURN, EVENT_FLAG_SHIFT)));
+    assert!(backend.handle_native(flagged(false, MAC_VK_RETURN, EVENT_FLAG_SHIFT)));
+    assert!(backend.handle_native(flagged(true, KEY_Z, EVENT_FLAG_SHIFT)));
+    assert!(backend.handle_native(flagged(false, KEY_Z, EVENT_FLAG_SHIFT)));
     assert!(!backend.handle_native(native(false, MAC_VK_SHIFT)));
     assert!(backend.handle_native(native(true, KEY_Q)));
     assert_eq!(backend.complete_action(true), Ok(COMPLETED_ACTION_EVENT_COUNT + 2));
-    let shifted = |pressed, keycode| NativeInput { replayed: true, shift: true, ..NativeInput::new(pressed, keycode) };
     assert_eq!(
         // The Enter goes between the Shift posted down and up again (four events), then the keys kept back.
         api.posted()[4..],
-        [shifted(true, KEY_Z), shifted(false, KEY_Z), NativeInput { replayed: true, ..NativeInput::new(true, KEY_Q) }]
+        [again(true, KEY_Z, EVENT_FLAG_SHIFT), again(false, KEY_Z, EVENT_FLAG_SHIFT), again(true, KEY_Q, 0)]
     );
 }
 
@@ -586,8 +733,8 @@ fn a_withheld_paste_goes_with_its_command() {
     let backend = backend(&api);
     assert_eq!(backend.kept_paste_chords(), [(SUPER_MASK, "v"), (SUPER_MASK | SHIFT_MASK, "v")]);
     backend.set_key_filter(Some(Arc::new(|event: &KeyEvent| if event.keycode == MAC_VK_ANSI_V { KeyDisposition::Defer } else { KeyDisposition::Pass })));
-    assert!(!backend.handle_native(native(true, MAC_VK_COMMAND)));
-    assert!(backend.handle_native(native(true, MAC_VK_ANSI_V)));
+    assert!(!backend.handle_native(flagged(true, MAC_VK_COMMAND, EVENT_FLAG_COMMAND)));
+    assert!(backend.handle_native(flagged(true, MAC_VK_ANSI_V, EVENT_FLAG_COMMAND)));
     assert!(backend.handle_native(native(false, MAC_VK_ANSI_V)));
     assert!(!backend.handle_native(native(false, MAC_VK_COMMAND)));
     assert_eq!(backend.complete_action(true), Ok(COMPLETED_ACTION_EVENT_COUNT + 2));
@@ -751,7 +898,7 @@ fn the_group_follows_the_current_input_source() {
     backend.switch_group(1).unwrap();
     assert_eq!(backend.current_group(), Ok(1));
     *api.current.lock().unwrap() = "com.apple.keylayout.Other".to_owned();
-    assert_eq!(backend.current_group(), Ok(0));
+    assert_eq!(backend.current_group(), Ok(-1));
     assert!(backend.switch_group(2).is_err());
 }
 
@@ -1477,6 +1624,10 @@ fn nothing_is_erased_where_the_text_cannot_go_in() {
     *api.board.snapshot.lock().unwrap() = None;
     api.board.no_put.store(true, Ordering::SeqCst);
     assert_eq!(subject.inject_text_expansion(expansion(1, "x", None, &[])), not_put_in("macOS не положила текст в буфер обмена"));
+    // The pasteboard was emptied for the text it did not take: it is given back.
+    let refused = subject.inner.api.pasteboard().unwrap().read_pasteboard(0);
+    assert_eq!(*api.board.contents.lock().unwrap(), Some(refused));
+    *api.board.contents.lock().unwrap() = None;
     api.board.no_put.store(false, Ordering::SeqCst);
     subject.hold_input();
     api.window.store(77, Ordering::SeqCst);

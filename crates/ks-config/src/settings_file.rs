@@ -12,7 +12,7 @@
 #![expect(clippy::disallowed_types, clippy::disallowed_methods, reason = "the settings file keeps unknown keys and values of any type at every nesting level, read and written as the tree they are; the dotted-path calls of the crates not yet typed stay here until they move to Key<T>")]
 #![cfg_attr(test, expect(clippy::disallowed_macros, reason = "the tests build the trees a hand-edited file holds"))]
 
-use crate::config::{ChangeCallback, SettingsStore, lock, set_aside_unreadable};
+use crate::config::{ChangeCallback, SettingsStore, lock};
 use crate::constants::{
     DEFAULT_CONVERT_LAST_HOTKEY, DEFAULT_EARLY_SWITCH_MIN_LENGTH, DEFAULT_HISTORY_LIMIT, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_SETTINGS,
     EARLY_SWITCH_DEFAULT_SCHEMA_VERSION, EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, HOTKEY_CONVERT_LAST, LOGGED_SETTING_VALUE_MAX_CHARACTERS,
@@ -452,7 +452,7 @@ impl SettingsStore {
             // Keep safe defaults, and keep the user's file: the next change of any setting would otherwise save the
             // defaults over it.
             state.data.clone_from(&self.defaults);
-            state.unreadable = set_aside_unreadable(&self.path);
+            state.unreadable = self.unread.set_aside(&self.path);
             return;
         };
         state.data = deep_merge(&self.defaults, loaded_mapping);
@@ -507,6 +507,7 @@ impl SettingsStore {
     }
 
     pub(crate) fn save_locked(&self, data: &SettingsData) -> io::Result<()> {
+        self.unread.before_save(&self.path)?;
         create_parent(&self.path)?;
         let temporary = with_suffix(&self.path, ".json.tmp");
         let options = JsonOptions {
@@ -775,7 +776,7 @@ impl SettingChangeRecord {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::config::{ChangeCallback, Unsubscribe};
+    use crate::config::{ChangeCallback, UnreadFile, Unsubscribe};
     use crate::constants::{
         DETECTION_CONFIDENCE, DETECTION_EARLY_SWITCH, DETECTION_LAYOUT_SWITCH_KEY, DETECTION_MINIMUM_LENGTH, ENABLED,
         EXCLUSIONS_WORDS, HISTORY_LIMIT, HOTKEYS_CONVERT_LAST,
@@ -842,7 +843,14 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_moved_stays_and_the_macos_hotkeys_are_laid_over() {
-        assert_eq!(set_aside_unreadable(std::path::Path::new("/nonexistent-folder/settings.json")), None);
+        // Held by another program when it was read, let go by the time of the next save: it goes aside then.
+        let held = temporary("held").join("settings.json");
+        let unread = UnreadFile::default();
+        assert_eq!(unread.set_aside(&held), None);
+        std::fs::write(&held, "{broken").unwrap();
+        unread.before_save(&held).unwrap();
+        assert!(!held.exists());
+        assert_eq!(std::fs::read_dir(held.parent().unwrap()).unwrap().count(), 1);
         assert_ne!(default_settings(Some("darwin"))["hotkeys"], default_settings(Some("linux"))["hotkeys"]);
         let store = SettingsStore::new(Some(temporary("unknown").join("config.json")));
         store.set("unknown.key", json!(1), false).unwrap();
