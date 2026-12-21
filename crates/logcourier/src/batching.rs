@@ -88,7 +88,7 @@ pub fn compact_with(store: &Store, config: &Config, limit: usize, max_fragments:
 fn replace_fragments(store: &Store, selected: &[&Bundle], destination: &str, identifier: &str, meta: &Value, payload: &[u8]) -> Result<()> {
     let transaction = store.db.unchecked_transaction()?;
     let before: usize = selected.iter().map(|row| row.payload.as_ref().map_or(0, Vec::len)).sum();
-    if store.queue_bytes()? - before.to::<i64>() + payload.len().to::<i64>() > store.capacity {
+    if store.bytes_for(destination)? - before.to::<i64>() + payload.len().to::<i64>() > store.capacity {
         return Err(Error::QueueFull("Для упаковки не хватает места в очереди. Фрагменты сохранены.".to_owned()));
     }
     for row in selected {

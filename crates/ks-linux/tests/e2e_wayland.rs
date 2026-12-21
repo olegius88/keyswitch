@@ -38,6 +38,7 @@ use ks_ui::hints::{EngineInput, Hints, Moment, RUNNING_PLATFORM, subscribe};
 use serde_json::{Value, json};
 use support::{CONTEXT_RESOLUTION, ENTRY_MARGIN, IDLE_PAUSE, WINDOW_HEIGHT, WINDOW_WIDTH, Watcher, dbus_call, pump_until};
 
+const SWAYLOCK: &str = "/usr/bin/swaylock";
 const TARGET_ROLE: &str = "KS_E2E_WAYLAND_TARGET";
 const TARGET_APPLICATION_ID: &str = "io.github.olegius88.KeySwitchWaylandTarget";
 const KEYBOARD_NAME: &str = "USB HID Test Keyboard";
@@ -945,10 +946,15 @@ fn source(desktop: &str) -> Result<(), String> {
             }
         }
     };
+    // What the hints hear of. The typing cases come first and are not told: the first correction shows its hint, and the next
+    // one may come only ten minutes later (`HINT_QUIET_SECONDS`).
+    let hints_listen = std::cell::Cell::new(false);
     let drain_hints = || {
         loop {
             let Some(input) = hint_inputs.lock().expect("the queue").pop_front() else { break };
-            hint_driver.input(input);
+            if hints_listen.get() {
+                hint_driver.input(input);
+            }
         }
     };
     let wait = |limit: Duration, condition: &mut dyn FnMut() -> bool| -> bool {
@@ -1011,6 +1017,8 @@ fn source(desktop: &str) -> Result<(), String> {
             settle(INTER_CASE);
         }
         println!("TYPING_CASES_E2E_OK");
+        settle(INTER_CASE);
+        hints_listen.set(true);
         // A hint over the field. A desktop may give a new window the keyboard: it comes back to the field by itself, and the
         // keys, the correction and Enter are the field's. With KS_E2E_WAYLAND_NO_HINT the same keys with no hint at all, to
         // compare a failure against.
@@ -1276,7 +1284,33 @@ fn source(desktop: &str) -> Result<(), String> {
             }
             println!("SCREEN_LOCK_UNGRAB_REGRAB_E2E_OK");
         }
-        // 12. The program activated no document portal.
+        // 12. sway's own lock screen, which tells logind nothing: what is typed there is a password.
+        if desktop.eq_ignore_ascii_case("sway") && Path::new(SWAYLOCK).exists() {
+            switch(0)?;
+            clear(&target)?;
+            history.clear().map_err(|error| error.to_string())?;
+            settle(INTER_CASE);
+            let mut locker = Command::new(SWAYLOCK).args(["--color", "303030"]).spawn().map_err(|error| error.to_string())?;
+            settle(LOCK_SETTLE);
+            let typed = keyboard.type_keys("ghbdtn ghbdtn ");
+            settle(LOCK_SETTLE);
+            let taken = (group(), history.read(None).len());
+            // SIGUSR1 has swaylock unlock the session.
+            send_signal(locker.id(), libc::SIGUSR1);
+            let _ = locker.wait();
+            typed?;
+            if taken != (0, 0) {
+                return Err(format!("a password typed in swaylock went through the engine: layout, corrections kept = {taken:?}"));
+            }
+            settle(INTER_CASE);
+            clear(&target)?;
+            keyboard.type_keys("ghbdtn ")?;
+            if !wait(LATE, &mut || target.text() == "привет ") {
+                return Err(format!("no conversion after swaylock: {:?}", target.text()));
+            }
+            println!("SWAYLOCK_E2E_OK");
+        }
+        // 13. The program activated no document portal.
         if !portal_before && session_names()?.contains(DOCUMENT_PORTAL) {
             return Err("the document portal was activated".to_owned());
         }

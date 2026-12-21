@@ -601,13 +601,16 @@ fn string_items(value: &Value) -> Vec<String> {
     }
 }
 
+/// The folder of the ledger of accessed tests. A folder that is not there is a wrong path, as the default one is in a
+/// worktree, and no word that no test was read: a test read before would be frozen into a corpus, or read again.
+pub(crate) fn accessed_tests(ledger: &Path) -> Result<std::fs::ReadDir, String> {
+    std::fs::read_dir(ledger).map_err(|error| format!("the ledger of accessed tests {}: {error}", ledger.display()))
+}
+
 /// The ledger's records of accessed tests, in file order.
 fn ledger_memberships(ledger: &Path) -> Result<Vec<(PathBuf, Value)>, String> {
     let mut records = Vec::new();
-    if !ledger.is_dir() {
-        return Ok(records);
-    }
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(ledger).map_err(|error| error.to_string())?.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
+    let mut paths: Vec<PathBuf> = accessed_tests(ledger)?.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
     paths.retain(|path| path.to_string_lossy().ends_with(".access.json"));
     paths.sort();
     for path in paths {

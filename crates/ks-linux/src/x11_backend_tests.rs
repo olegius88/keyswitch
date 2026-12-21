@@ -1803,7 +1803,8 @@ fn lines_are_pasted_and_the_clipboard_gets_back_what_it_held() {
     assert_eq!(backend.inject_text_expansion(expansion(2, "a\nb", Some(&boundary), &late, false)), Ok(0));
     said.recv_timeout(Duration::from_secs(5)).unwrap();
     // The key typed after the abbreviation goes once the window has asked for the text.
-    assert_eq!(fake.calls(), grabbed(&[&backspaces(4), &ctrl_v(), &tap(A)]));
+    // The server has the paste before that wait: a request lies in the connection's buffer until something sends it.
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(4), &ctrl_v(), &[Call::Sync], &tap(A)]));
     assert_eq!(expected_len(&backend), 8 + 4);
     let mut calls = LENT.map(str::to_owned).to_vec();
     calls.extend(["wait", "answer UTF8_STRING", "wait", "wait", "stamp", "wait", "own 1000", "wait forever", "answer TARGETS", "wait forever"].map(str::to_owned));
@@ -2011,7 +2012,7 @@ fn a_clipboard_that_stops_answering_after_the_paste_is_only_logged() {
     let late = [stroke(false)];
     assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &late, false)), Ok(0));
     said.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(fake.calls(), grabbed(&[&backspaces(2), &ctrl_v(), &tap(A)]));
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(2), &ctrl_v(), &[Call::Sync], &tap(A)]));
     assert!(clipboard_calls(&server).ends_with(&["answer UTF8_STRING", "wait", "stamp", "wait", "own 1005"].map(str::to_owned)));
 }
 

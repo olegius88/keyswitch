@@ -265,3 +265,18 @@ fn a_word_converted_into_russian_stays_before_an_abbreviation_in_latin_capitals(
     }
     bundle.clean();
 }
+
+/// With no context model (its file damaged) nobody answers the second question, and the correction made stands.
+#[test]
+fn a_converted_word_stays_when_there_is_no_model_to_ask() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("app", 0, Vec::new());
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    let model = session.core.context_policy.model.take();
+    type_keys(&mut session, "ghbdtn ", ENGLISH);
+    type_keys(&mut session, "руддщ ", RUSSIAN);
+    assert_eq!(shown(&session), "привет hello ");
+    session.core.context_policy.model = model;
+    bundle.give_back(session);
+    bundle.clean();
+}

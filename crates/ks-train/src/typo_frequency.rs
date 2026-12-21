@@ -1,18 +1,19 @@
 //! The counted word lists the typo correction reads (`resources/typo-frequency-<locale>.bin`), from the frequency lists of
-//! `OpenSubtitles` 2018 and the technical vocabulary of the ru.stackoverflow training split (`build_typo_frequency`). The
-//! receipt records the digest of every decompressed section, so another deflate that compresses the same bytes otherwise
-//! still verifies.
+//! `OpenSubtitles` 2018, the technical vocabulary of the ru.stackoverflow training split and, for Russian, the forms of the
+//! Hunspell dictionary the repository keeps (`build_typo_frequency`). The receipt records the digest of every decompressed section, so another deflate that compresses
+//! the same bytes otherwise still verifies.
 use ks_cast::To as _;
 use crate::corpus::{checksum, read_json};
 use crate::physical::hex;
 use flate2::Compression;
 use flate2::read::{MultiGzDecoder, ZlibDecoder};
 use flate2::write::ZlibEncoder;
-use ks_context::typo_correction::occurrence_positions;
+use ks_context::constants::TYPO_RUSSIAN_LOCALE;
+use ks_context::typo_correction::{TypoPolicy, edits, keyboard_neighbours, locale_keys, occurrence_positions};
 use ks_text::{Indent, JsonOptions, json_dumps, pystr};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -35,6 +36,10 @@ const LICENSE: &str = "CC BY-SA 4.0 (content), MIT (code), per the repository RE
 const VOCABULARY_ATTRIBUTION: &str = "ru.stackoverflow.com posts and their code, training split, CC BY-SA 4.0";
 const MESSAGES_SHA256: &str = "b22ec01e8e62931f35b171814b68a2192014abb097ed0feffa4eb42d7109b9cd";
 const CODE_SHA256: &str = "8ae3f9d850fb712b78d00aaed1a04d22037a6dd8405909fed0bb4472ea587066";
+/// The dictionary whose words are left as typed though no list counts them: Russian alone, since English slips are
+/// corrected only on request.
+const DICTIONARY: &str = "model/intent_v1/sources/hunspell/ru_RU";
+const DICTIONARY_ATTRIBUTION: &str = "the Hunspell dictionary ru_RU, model/intent_v1/sources/COPYRIGHT.hunspell";
 const RECEIPT: &str = "resources/typo-frequency.receipt.json";
 const TOOL: &str = "crates/ks-train/src/typo_frequency.rs";
 
@@ -106,6 +111,66 @@ pub(crate) fn vocabulary_counts(messages: &str, code: &str) -> Result<BTreeMap<&
     Ok(counts)
 }
 
+/// One rule of a class of suffixes: what it takes off a word, what it puts there, and the letters the word must end with,
+/// each a set and whether the letter is to be in it.
+struct Suffix {
+    strip: String,
+    add: String,
+    ends: Vec<(String, bool)>,
+}
+
+impl Suffix {
+    /// `SFX <class> <strip> <add> <ends>`: a `0` is nothing, and the ends are letters, `[sets]`, `[^sets]` and `.` for any.
+    fn read(fields: &[&str]) -> Suffix {
+        let part = |field: &str| if field == "0" { String::new() } else { field.to_owned() };
+        let mut ends = Vec::new();
+        let mut rest = fields[4].chars();
+        while let Some(character) = rest.next() {
+            ends.push(match character {
+                '.' => (String::new(), false),
+                '[' => {
+                    let set: String = rest.by_ref().take_while(|letter| *letter != ']').collect();
+                    set.strip_prefix('^').map_or_else(|| (set.clone(), true), |others| (others.to_owned(), false))
+                }
+                letter => (letter.to_string(), true),
+            });
+        }
+        Suffix { strip: part(fields[2]), add: part(fields[3]), ends }
+    }
+
+    fn of(&self, word: &str) -> Option<String> {
+        let letters: Vec<char> = word.chars().collect();
+        let end = letters.len().checked_sub(self.ends.len()).map(|start| &letters[start..])?;
+        let fits = end.iter().zip(&self.ends).all(|(letter, (set, inside))| set.contains(*letter) == *inside);
+        word.strip_suffix(self.strip.as_str()).filter(|_| fits).map(|stem| format!("{stem}{}", self.add))
+    }
+}
+
+/// `inflected`: the forms of a Hunspell dictionary in lower case, those with `ё` written with `е` too. The affix file is
+/// one of suffixes alone, as the Russian one is: any other directive would change the forms, and is refused.
+fn inflected(affix: &str, dictionary: &str) -> Result<HashSet<String>, String> {
+    let mut classes: HashMap<char, Vec<Suffix>> = HashMap::new();
+    for line in affix.lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        match fields.as_slice() {
+            [] | ["SET" | "TRY", ..] | ["SFX", _, _, _] => {}
+            ["SFX", class, _, _, _] => classes.entry(class.chars().next().unwrap_or_default()).or_default().push(Suffix::read(&fields)),
+            _ => return Err(format!("an affix rule this reading does not know: {line}")),
+        }
+    }
+    let mut forms = HashSet::new();
+    for line in dictionary.lines().skip(1) {
+        let (word, flags) = line.split_once('/').unwrap_or((line, ""));
+        let made = flags.chars().filter_map(|flag| classes.get(&flag)).flatten().filter_map(|suffix| suffix.of(word));
+        for form in made.chain([word.to_owned()]) {
+            let lower = pystr::casefold(&form);
+            forms.insert(lower.replace('ё', "е"));
+            forms.insert(lower);
+        }
+    }
+    Ok(forms)
+}
+
 /// `bloom`: the filter's bits, its size in bits and its number of positions per form.
 fn bloom(forms: &[String]) -> (Vec<u8>, u64, u64) {
     // The optimal Bloom filter: ln(1 / p) / ln(2)^2 bits per form, ln(2) bits per form and position.
@@ -144,8 +209,34 @@ fn compact() -> JsonOptions {
     JsonOptions { ensure_ascii: false, sort_keys: true, separators: Some((",".to_owned(), ":".to_owned())), ..JsonOptions::default() }
 }
 
+/// A count as the table stores it.
+fn stored_weight(count: i64) -> i64 {
+    COUNT_MAX_STORED.min(ks_text::py_round(count.to::<f64>().ln() * COUNT_LOG_SCALE).to::<i64>())
+}
+
+/// `word` without one of its letters, each in turn.
+fn shortened(word: &str) -> impl Iterator<Item = String> + '_ {
+    (0..word.chars().count()).map(|dropped| word.chars().enumerate().filter(|(at, _)| *at != dropped).map(|(_, letter)| letter).collect())
+}
+
+/// The words of `dictionary` that no list counts and that a correction could take for a slip in a counted word: the others
+/// are left as typed in any case, and would only make the table larger.
+fn at_risk(dictionary: &HashSet<String>, counts: &HashMap<String, i64>, locale: &str) -> Result<BTreeSet<String>, String> {
+    let letters = alphabet(locale);
+    let neighbours = keyboard_neighbours(locale_keys(locale).unwrap_or_default()).map_err(|error| error.message)?;
+    let least = TypoPolicy::default().minimum_weight();
+    let taken: HashSet<&str> = counts.iter().filter(|(_, count)| stored_weight(**count) >= least).map(|(word, _)| word.as_str()).collect();
+    // A slip keeps all the letters but one, so two words a slip apart are the same word once a letter is taken off one of
+    // them or off both. That is quick to look at, and leaves few words to try every slip on.
+    let without_one: HashSet<String> = taken.iter().flat_map(|word| shortened(word)).collect();
+    let near = |form: &str| without_one.contains(form) || shortened(form).any(|short| taken.contains(short.as_str()) || without_one.contains(&short));
+    let uncounted = dictionary.iter().filter(|form| form.chars().count() >= MIN_LETTERS && !counts.contains_key(*form) && form.chars().all(|letter| letters.contains(letter)));
+    let one_slip = |form: &str| edits(form, letters, &neighbours).iter().any(|edit| taken.contains(edit.apply(form).as_str()));
+    Ok(uncounted.filter(|form| near(form) && one_slip(form)).cloned().collect())
+}
+
 /// `build`: the file of one locale.
-pub(crate) fn build(source: &Source, text: &str, vocabulary: &HashMap<String, i64>) -> Result<Built, String> {
+pub(crate) fn build(source: &Source, text: &str, vocabulary: &HashMap<String, i64>, dictionary: &HashSet<String>) -> Result<Built, String> {
     let letters = alphabet(source.locale);
     let (counts, total) = read_counts(text, letters);
     let codes: HashMap<char, u8> = letters.chars().enumerate().map(|(index, letter)| (letter, index.to::<u8>() + 1)).collect();
@@ -154,28 +245,36 @@ pub(crate) fn build(source: &Source, text: &str, vocabulary: &HashMap<String, i6
     let technical: BTreeSet<String> = vocabulary.iter().filter(|(form, count)| **count >= VOCABULARY_MIN_COUNT && counts.get(*form).copied().unwrap_or(0) < OCCURRENCE_MIN_COUNT).map(|(form, _)| form.clone()).collect();
     let mut rare: BTreeSet<String> = counts.iter().filter(|(form, count)| (OCCURRENCE_MIN_COUNT..STORED_MIN_COUNT).contains(*count) && form.chars().count() >= MIN_LETTERS).map(|(form, _)| form.clone()).collect();
     rare.extend(technical.iter().cloned());
+    let spelled = at_risk(dictionary, &counts, source.locale)?;
+    rare.extend(spelled.iter().cloned());
     let rare: Vec<String> = rare.into_iter().collect();
     let mut forms = Vec::new();
     for (form, _) in &stored {
         forms.extend_from_slice(form);
         forms.push(FORM_SEPARATOR);
     }
-    let weights: Vec<u8> = stored.iter().map(|(_, count)| (COUNT_MAX_STORED.min((ks_text::py_round((*count).to::<f64>().ln() * COUNT_LOG_SCALE)).to::<i64>())).to::<u8>()).collect();
+    let weights: Vec<u8> = stored.iter().map(|(_, count)| stored_weight(*count).to::<u8>()).collect();
     let (filter, bits, hashes) = bloom(&rare);
     let (packed_forms, packed_weights) = (deflate(&forms)?, deflate(&weights)?);
     let mut payload = packed_forms.clone();
     payload.extend_from_slice(&packed_weights);
     payload.extend_from_slice(&filter);
-    let selection = json!({"list_entries": total, "letter_forms": counts.len(), "stored": stored.len(), "seen_items": rare.len(), "vocabulary_forms": technical.len()});
+    let mut selection = json!({"list_entries": total, "letter_forms": counts.len(), "stored": stored.len(), "seen_items": rare.len(), "vocabulary_forms": technical.len()});
+    if !spelled.is_empty() {
+        selection["dictionary_forms"] = json!(spelled.len());
+    }
     let rate = (1.0 - (-hashes.to::<f64>() * rare.len().to::<f64>() / bits.to::<f64>()).exp()).powf(hashes.to::<f64>());
     let seen = json!({"bits": bits, "hashes": hashes, "items": rare.len(), "false_positive_rate": rate});
-    let header = json!({
+    let mut header = json!({
         "schema_version": SCHEMA_VERSION, "name": format!("opensubtitles-2018-{}-typo-frequency", source.locale), "locale": source.locale, "alphabet": letters, "count_log_scale": COUNT_LOG_SCALE_STORED,
         "stored_min_count": STORED_MIN_COUNT, "occurrence_min_count": OCCURRENCE_MIN_COUNT, "selection": selection, "seen": seen,
         "sections": {"forms": packed_forms.len(), "weights": packed_weights.len(), "seen": filter.len()}, "payload_sha256": digest(&payload),
         "source": {"attribution": ATTRIBUTION, "repository": REPOSITORY, "commit": COMMIT, "path": source.path_in_repository, "sha256": source.sha256, "license": LICENSE},
         "vocabulary": {"attribution": VOCABULARY_ATTRIBUTION, "min_count": VOCABULARY_MIN_COUNT, "messages_sha256": MESSAGES_SHA256, "code_sha256": CODE_SHA256},
     });
+    if !spelled.is_empty() {
+        header["dictionary"] = json!({"attribution": DICTIONARY_ATTRIBUTION, "path": DICTIONARY});
+    }
     let mut file = json_dumps(&header, &compact()).into_bytes();
     file.push(b'\n');
     file.extend_from_slice(&payload);
@@ -232,13 +331,17 @@ pub fn command(root: &Path, paths: &Paths, verify: bool) -> Result<bool, String>
     let messages = gz_text(&pinned_text(&paths.messages, &paths.pins[2])?)?;
     let code = gz_text(&pinned_text(&paths.code, &paths.pins[3])?)?;
     let vocabulary = vocabulary_counts(&messages, &code)?;
+    let (affix, words) = (root.join(format!("{DICTIONARY}.aff")), root.join(format!("{DICTIONARY}.dic")));
+    let read_text = |path: &Path| std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()));
+    let dictionary = inflected(&read_text(&affix)?, &read_text(&words)?)?;
     let mut entries = Map::new();
     let mut failures = Vec::new();
     for source in &SOURCES {
         let (path, pin) = if source.locale == "ru_RU" { (&paths.ru, &paths.pins[0]) } else { (&paths.en, &paths.pins[1]) };
         let raw = pinned_text(path, pin)?;
         let text = String::from_utf8(raw).map_err(|error| error.to_string())?;
-        let built = build(source, &text, &vocabulary[source.locale])?;
+        let of_the_locale = if source.locale == TYPO_RUSSIAN_LOCALE { &dictionary } else { &HashSet::new() };
+        let built = build(source, &text, &vocabulary[source.locale], of_the_locale)?;
         let target = root.join(file_of(source.locale));
         if verify {
             let shipped = std::fs::read(&target).map_err(|error| error.to_string())?;
@@ -277,9 +380,37 @@ pub fn command(root: &Path, paths: &Paths, verify: bool) -> Result<bool, String>
         "schema_version": SCHEMA_VERSION, "tool": TOOL,
         "parameters": {"stored_min_count": STORED_MIN_COUNT, "occurrence_min_count": OCCURRENCE_MIN_COUNT, "min_letters": MIN_LETTERS, "count_log_scale": COUNT_LOG_SCALE_STORED, "occurrence_false_positive_rate": FALSE_POSITIVE_RATE, "zlib_level": ZLIB_LEVEL, "vocabulary_min_count": VOCABULARY_MIN_COUNT},
         "vocabulary": {"attribution": VOCABULARY_ATTRIBUTION, "messages": {"file": "so-train.jsonl.gz", "sha256": MESSAGES_SHA256}, "code": {"file": "code-train.txt.gz", "sha256": CODE_SHA256}, "forms_counted": forms_counted},
+        "dictionary": {"attribution": DICTIONARY_ATTRIBUTION, "path": DICTIONARY, "affix_sha256": checksum(&affix)?, "words_sha256": checksum(&words)?},
         "locales": entries,
     });
     std::fs::write(&receipt_path, json_dumps(&receipt, &JsonOptions { ensure_ascii: false, indent: Some(Indent::Spaces(2)), ..JsonOptions::default() }) + "\n").map_err(|error| error.to_string())?;
     let _ = checksum(&receipt_path)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AFFIX: &str = "SET UTF-8\nTRY оаи\n\nSFX A Y 3\nSFX A   ть  л   [^с]ть\nSFX A   0   ся  [тл]\nSFX A   сти  ла  сти\nSFX B Y 1\nSFX B   0  а  .\n";
+
+    #[test]
+    fn a_dictionary_gives_every_form_its_rules_make() {
+        let forms = inflected(AFFIX, "5\nдуть/A\nместь/A\nНил/AB\nёж\nя/A\n").expect("read");
+        let mut read: Vec<&str> = forms.iter().map(String::as_str).collect();
+        read.sort_unstable();
+        // «месть» ends as the first rule refuses, «я» is shorter than what the rules ask for.
+        assert_eq!(read, ["дул", "дуть", "еж", "месть", "нил", "нила", "нился", "я", "ёж"]);
+        // A prefix or another directive makes forms this reading would miss.
+        assert!(inflected("PFX A Y 1", "1\nслово").expect_err("refused").contains("PFX A Y 1"));
+    }
+
+    #[test]
+    fn only_words_a_slip_from_a_counted_one_go_into_the_table() {
+        let counts: HashMap<String, i64> = [("помечены", 5000), ("окошки", 3000), ("редкое", 7)].map(|(word, count)| (word.to_owned(), count)).into();
+        let words = ["посечены", "окрошки", "помечены", "далекое", "редкие", "окот", "помеtены"].map(str::to_owned).into();
+        // A counted word is in the table already; «редкие» is a slip from a word too rare to be a correction; «окот» is short.
+        let found = at_risk(&words, &counts, TYPO_RUSSIAN_LOCALE).expect("found");
+        assert_eq!(found.iter().map(String::as_str).collect::<Vec<_>>(), ["окрошки", "посечены"]);
+    }
 }

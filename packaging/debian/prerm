@@ -1,0 +1,9 @@
+#!/bin/sh
+# The access to the keyboards of a Wayland session is given by an administrator with `keyswitch --enable-wayland-input`: a
+# udev rule by which every program of the user reads every key. The package does not own that rule, and the command that
+# takes it back goes with the package, so the access is taken back before the program is removed. An upgrade keeps it.
+set -e
+
+if [ "$1" = remove ] && [ -e /etc/udev/rules.d/60-keyswitch.rules ]; then
+    keyswitch --disable-wayland-input || printf 'keyswitch --disable-wayland-input failed\n' >&2
+fi

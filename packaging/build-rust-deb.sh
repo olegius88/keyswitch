@@ -30,6 +30,7 @@ install -d "$package_root/DEBIAN" "$package_root$(dirname "$apt_sources_path")" 
 sed -e "s/@VERSION@/$version/g" -e "s/@ARCHITECTURE@/$architecture/g" \
     "$project_dir/packaging/debian/control.in" > "$package_root/DEBIAN/control"
 printf '%s\n' "$apt_sources_path" "$apt_keyring_path" > "$package_root/DEBIAN/conffiles"
+install -m 0755 "$project_dir/packaging/debian/prerm" "$package_root/DEBIAN/prerm"
 install -m 0644 "$apt_sources" "$package_root$apt_sources_path"
 install -m 0644 "$apt_keyring" "$package_root$apt_keyring_path"
 

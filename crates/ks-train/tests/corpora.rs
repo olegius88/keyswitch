@@ -274,6 +274,8 @@ static CHAIN: LazyLock<Chain> = LazyLock::new(|| {
         let syllables = if name.contains("Russian") { &RUSSIAN } else { &ENGLISH };
         pinned_treebank(&holdout_sources, name, commit, syllables, 5000 + 700 * index, 12);
     }
+    // No test was read before these corpora.
+    std::fs::create_dir_all(folder.join("no-ledger")).expect("a folder");
     Chain { folder, base: corpus, reconciled, technical, merged, prefix, holdout_sources }
 });
 

@@ -10,6 +10,9 @@ pub const EV_MSC: u32 = 0x04;
 pub const EV_LED: u32 = 0x11;
 pub const EV_REP: u32 = 0x14;
 pub const SYN_REPORT: u32 = 0;
+/// The kernel's queue of a device overflowed and lost events (Documentation/input/event-codes.rst, "`SYN_DROPPED`"): what
+/// follows up to the next `SYN_REPORT` is a part of a packet, and the keys down are to be asked for.
+pub const SYN_DROPPED: u32 = 3;
 pub const KEY_VALUE_RELEASE: i32 = 0;
 pub const KEY_VALUE_PRESS: i32 = 1;
 pub const KEY_VALUE_REPEAT: i32 = 2;
@@ -26,7 +29,12 @@ pub const RUSTDESK_KEYBOARD_NAME: &str = "rustdesk uinput keyboard";
 pub const RUSTDESK_KEYBOARD_VENDOR_ID: u32 = 0x1234;
 pub const RUSTDESK_KEYBOARD_PRODUCT_ID: u32 = 0x5678;
 pub const WAYLAND_UINPUT_VERSION: u32 = 1;
+/// The last of the keys KeySwitch types with: letters, signs and the keys around them.
 pub const WAYLAND_UINPUT_MAX_KEYCODE: u32 = 248;
+/// The keys the virtual keyboard passes on, the `KEY_*` of the kernel's `input-event-codes.h`: the first block and the two
+/// between the buttons (`BTN_*`). The kernel ignores a code the device did not name (`input_get_disposition`), so a key of a
+/// grabbed keyboard that is not here does nothing while KeySwitch runs: the emoji, dictation and layout keys, `Fn`.
+pub const WAYLAND_UINPUT_KEYS: [std::ops::RangeInclusive<u32>; 3] = [1..=WAYLAND_UINPUT_MAX_KEYCODE, 0x160..=0x21f, 0x230..=0x2bf];
 pub const UI_SET_EVBIT: libc::c_ulong = 0x4004_5564;
 pub const UI_SET_KEYBIT: libc::c_ulong = 0x4004_5565;
 pub const UI_SET_RELBIT: libc::c_ulong = 0x4004_5566;
@@ -129,6 +137,9 @@ pub const HELPER_SOCKET_CHUNK_BYTES: u32 = 4096;
 // EVDEV_BUF_PACKETS 8); one more and the kernel drops all it holds for SYN_DROPPED. A transition is two events (the
 // key and SYN_REPORT): a burst of 8 fills a quarter of it. A correction written whole (72 events) vanished in GNOME 50.
 pub const WAYLAND_UINPUT_BURST_TRANSITIONS: u32 = 8;
+/// Key transitions asked of the helper at once. It answers when the last of them is written, and that must be well within
+/// `WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS`: 64 bursts take a fifth of a second. A longer text goes in several requests.
+pub const WAYLAND_UINPUT_BATCH_TRANSITIONS: u32 = 512;
 pub const TRANSITION_EVENTS: u32 = 2;
 pub const HELPER_MSG_READY: u32 = 1;
 pub const HELPER_MSG_ERROR: u32 = 2;
@@ -161,6 +172,7 @@ pub const SWAY_IPC_RUN_COMMAND: u32 = 0;
 pub const SWAY_IPC_SUBSCRIBE: u32 = 2;
 pub const SWAY_IPC_GET_TREE: u32 = 4;
 pub const SWAY_IPC_GET_INPUTS: u32 = 100;
+pub const SWAY_IPC_GET_SEATS: u32 = 101;
 pub const SWAY_IPC_EVENT_WINDOW: u32 = 0x8000_0003;
 pub const SWAY_IPC_EVENT_INPUT: u32 = 0x8000_0015;
 pub const KDE_WINDOW_ID_CACHE_LIMIT: u32 = 512;
@@ -200,6 +212,8 @@ pub const WAYLAND_HELPER_VERDICT_TIMEOUT_MS: u32 = 250;
 pub const WAYLAND_HELPER_POLL_TIMEOUT_MS: i32 = 200;
 /// Pause before an input helper that died is started again (`WAYLAND_HELPER_RESTARTS`).
 pub const WAYLAND_HELPER_RESTART_DELAY_SECONDS: f64 = 1.0;
+/// A helper that worked this long had come up: its end is the first of a new row (`WAYLAND_HELPER_RESTARTS`).
+pub const WAYLAND_HELPER_STEADY_SECONDS: f64 = 60.0;
 pub const WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS: f64 = 1.0;
 pub const WAYLAND_UINPUT_SETTLE_SECONDS: f64 = 0.2;
 /// Pause between bursts of a long injection (`WAYLAND_UINPUT_BURST_TRANSITIONS`).

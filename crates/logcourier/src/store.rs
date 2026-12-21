@@ -122,6 +122,12 @@ impl Store {
         Ok(self.db.query_row("SELECT COALESCE(SUM(length(payload)), 0) FROM bundles", [], |row| row.get(0))?)
     }
 
+    /// The payloads kept for one bot and group: the capacity is theirs. Those of a former group never leave on their own,
+    /// and counted together they would stop the collection for the present one for good.
+    pub fn bytes_for(&self, destination: &str) -> Result<i64> {
+        self.count("SELECT COALESCE(SUM(length(payload)), 0) FROM bundles WHERE destination=?", destination)
+    }
+
     pub fn queue(&self, destination: &str) -> Result<Vec<Bundle>> {
         let mut statement = self.db.prepare("SELECT * FROM bundles WHERE destination=? AND indexed=0 ORDER BY created,id")?;
         let rows = statement.query_map([destination], Bundle::from_row)?;
@@ -144,7 +150,7 @@ impl Store {
     }
 
     fn insert_bundle(&self, destination: &str, metadata: &Value, payload: &[u8], name: &str) -> Result<()> {
-        if self.queue_bytes()? + payload.len().to::<i64>() > self.capacity {
+        if self.bytes_for(destination)? + payload.len().to::<i64>() > self.capacity {
             return Err(Error::QueueFull("Очередь заполнена. Сбор приостановлен; исходные файлы не удаляются.".to_owned()));
         }
         self.db.execute(

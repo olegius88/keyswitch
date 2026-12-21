@@ -37,8 +37,11 @@ pub struct NodeRef {
 pub enum AtspiError {
     /// The bus could not be reached: libatspi's `init()` failing (the Python's `RuntimeError`).
     Unavailable(String),
-    /// A call failed or ran out of time (the Python's `GLib.Error`).
+    /// A call failed (the Python's `GLib.Error`).
     Call(String),
+    /// The program has not answered in time (`ATSPI_CALL_TIMEOUT_MS`). The call waits in its queue and will still be done,
+    /// before any call made after it.
+    Late,
 }
 
 impl AtspiError {
@@ -47,7 +50,7 @@ impl AtspiError {
     pub fn failure(&self) -> ReaderFailure {
         match self {
             AtspiError::Unavailable(_) => ReaderFailure { failure_type: "runtime_error", failure_name: "RuntimeError", failure_code: None, permanent: false },
-            AtspiError::Call(_) => ReaderFailure { failure_type: "provider_error", failure_name: "GError", failure_code: None, permanent: false },
+            AtspiError::Call(_) | AtspiError::Late => ReaderFailure { failure_type: "provider_error", failure_name: "GError", failure_code: None, permanent: false },
         }
     }
 }
@@ -119,7 +122,7 @@ fn call_failed(error: AtspiError) -> SelectionError {
     // Provider text may carry what the user typed: only the class goes to the message.
     SelectionError::Failed(BackendError::Failed(match error {
         AtspiError::Unavailable(_) => "AT-SPI недоступен".to_owned(),
-        AtspiError::Call(_) => "Вызов AT-SPI не удался".to_owned(),
+        AtspiError::Call(_) | AtspiError::Late => "Вызов AT-SPI не удался".to_owned(),
     }))
 }
 
@@ -290,12 +293,18 @@ impl AtspiFieldReader {
             return Err(refused(RefusalReason::FocusChanged));
         }
         *self.read.borrow_mut() = None;
-        if !api.delete_text(&read.node, read.start, read.end).map_err(call_failed)? {
-            return Err(refused(RefusalReason::NotSettable));
+        // A call without an answer yet waits in the program's queue and is done all the same. After a deletion that waits, the
+        // new text must follow, or the selected one would be gone with nothing in its place; and an insertion that waits must
+        // not be joined by the selected text put back.
+        match api.delete_text(&read.node, read.start, read.end) {
+            Ok(true) | Err(AtspiError::Late) => {}
+            Ok(false) => return Err(refused(RefusalReason::NotSettable)),
+            Err(error) => return Err(call_failed(error)),
         }
-        if !api.insert_text(&read.node, read.start, replacement, replacement.len().low::<i32>()).map_err(call_failed)? {
+        let insert = |text: &str| matches!(api.insert_text(&read.node, read.start, text, text.len().low::<i32>()), Ok(true) | Err(AtspiError::Late));
+        if !insert(replacement) {
             // The selection is gone and nothing came in its place: the selected text is put back.
-            let restored = api.insert_text(&read.node, read.start, &read.selected, read.selected.len().low::<i32>()).unwrap_or(false);
+            let restored = insert(&read.selected);
             return Err(SelectionError::Failed(BackendError::Failed(format!(
                 "AT-SPI не вставил новый текст; выделенный текст {}",
                 if restored { "возвращён" } else { "не вернулся" }

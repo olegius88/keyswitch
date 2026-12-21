@@ -634,7 +634,8 @@ impl EngineCore {
     /// `signs` are the keys split off the next word's end, which converted without them: `сщвуб` is `code,`. They go
     /// back with the pair, `мы сщвуб` becoming `vs code,`; the model is asked about the word itself, as without them.
     pub fn revert_with_next_word(&mut self, provisional: Option<&ProvisionalWord>, next: &CorrectionPlan, signs: &[Stroke]) -> EngineResult<Option<PlanRef>> {
-        let Some(provisional) = provisional.filter(|_| self.context_assists()) else {
+        // With no context model to ask (a damaged installation) the question has no answer, and none is no reason to take back.
+        let Some(provisional) = provisional.filter(|_| self.context_assists() && self.context_policy.model.is_some()) else {
             return Ok(None);
         };
         let applied = provisional.plan.clone();

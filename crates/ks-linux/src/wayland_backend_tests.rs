@@ -1,6 +1,7 @@
 //! The Python's `test_wayland_backend.py` on a fake of the compositor and the helper.
 
-use crate::wayland_constants::{EVDEV_KEY_A, EVDEV_KEY_Z};
+use crate::wayland_constants::{EVDEV_KEY_A, EVDEV_KEY_Z, WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS, WAYLAND_UINPUT_BURST_PAUSE_SECONDS, WAYLAND_UINPUT_BURST_TRANSITIONS};
+use ks_config::constants::SNIPPET_MAX_CHARACTERS;
 use super::*;
 use ks_backend::constants::COMPLETED_ACTION_EVENT_COUNT;
 use std::collections::HashMap;
@@ -126,7 +127,8 @@ impl WaylandApi for FakeApi {
             return String::new();
         }
         let Some((english, russian, _)) = qwerty(keycode) else { return String::new() };
-        let pair = if layout_index == RU { russian } else { english };
+        let named = usize::try_from(layout_index).ok().and_then(|index| self.st().names.get(index).cloned());
+        let pair = if named.as_deref() == Some("ru") { russian } else { english };
         let mut shifted = state & SHIFT_MASK != 0;
         if pystr::isalpha(pair.0) && state & LOCK_MASK != 0 {
             shifted = !shifted;
@@ -790,6 +792,24 @@ fn what_the_compositor_knows_is_asked_through() {
 }
 
 #[test]
+fn layouts_put_in_another_order_while_the_program_runs_are_found_again() {
+    let (api, backend, _events) = make();
+    let named = |names: &[&str], active: i64| {
+        let mut state = api.st();
+        (state.names, state.current_index) = (names.iter().map(|name| (*name).to_owned()).collect(), active);
+    };
+    assert_eq!((backend.layouts(), backend.current_group()), (Ok((0, 1)), Ok(0)));
+    // The desktop's settings: Russian moved above English, then a third layout put above both.
+    named(&["ru", "us"], 0);
+    assert_eq!((backend.layouts(), backend.current_group()), (Ok((1, 0)), Ok(1)));
+    named(&["us", "de", "ru"], 2);
+    assert_eq!((backend.layouts(), backend.current_group()), (Ok((0, 2)), Ok(1)));
+    // One of the two taken away: the pair known stands until there is another.
+    named(&["us", "de"], 0);
+    assert_eq!((backend.layouts(), backend.current_group()), (Ok((0, 2)), Ok(0)));
+}
+
+#[test]
 fn layouts_of_other_alphabets_are_passed_over() {
     let found = select_layout_indices(5, &|_, _, index| ["1", "\u{3b1}", "q", "w", "й"][usize::try_from(index).unwrap()].to_owned());
     assert_eq!(found.unwrap(), (2, 4));
@@ -1121,6 +1141,19 @@ fn expansion<'a>(erase: usize, text: &'a str, boundary: Option<&'a KeyEvent>, la
 
 fn taps(code: u32, count: usize) -> Vec<(bool, u32)> {
     (0..count).flat_map(|_| [(true, code), (false, code)]).collect()
+}
+
+#[test]
+fn a_long_text_goes_in_parts_the_helper_answers_in_time() {
+    let (api, backend, _events) = make();
+    let long = "q".repeat(SNIPPET_MAX_CHARACTERS);
+    assert_eq!(backend.inject_text_expansion(expansion(1, &long, None, &[], false)), Ok(0));
+    let posted = api.st().posted.clone();
+    assert_eq!(posted.concat(), [taps(EVDEV_KEY_BACKSPACE, 1), taps(EVDEV_KEY_Q, SNIPPET_MAX_CHARACTERS)].concat());
+    // The helper answers once it has written the whole part, with a pause between its bursts (`write_paced`).
+    let bursts = posted.iter().map(Vec::len).max().unwrap().div_ceil(WAYLAND_UINPUT_BURST_TRANSITIONS.to::<usize>());
+    let answered_in = f64::from(u32::try_from(bursts).unwrap()) * WAYLAND_UINPUT_BURST_PAUSE_SECONDS;
+    assert!(answered_in < WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS / 2.0, "the helper would answer in {answered_in} s");
 }
 
 #[test]

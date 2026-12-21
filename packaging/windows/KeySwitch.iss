@@ -66,15 +66,16 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 
 ; The Rust program is one executable and its resources folder, and it carries no library of its own. What a Python release
 ; (up to 0.66.2) left in the install folder is removed on an update over it, whichever release that was: its runtime and
-; libraries by their kind, its own folders by name. The settings and data live in %APPDATA% and are not touched.
+; libraries by their kind, its own folders by name. Any other folder the person picks keeps its files: they are not ours.
+; The settings and data live in %APPDATA% and are not touched.
 [InstallDelete]
-Type: filesandordirs; Name: "{app}\keyswitch"
-Type: filesandordirs; Name: "{app}\PIL"
-Type: filesandordirs; Name: "{app}\licenses"
-Type: files; Name: "{app}\*.dll"
-Type: files; Name: "{app}\*.pyd"
-Type: files; Name: "{app}\*.zip"
-Type: files; Name: "{app}\*.md"
+Type: filesandordirs; Name: "{app}\keyswitch"; Check: HoldsPythonRelease
+Type: filesandordirs; Name: "{app}\PIL"; Check: HoldsPythonRelease
+Type: filesandordirs; Name: "{app}\licenses"; Check: HoldsPythonRelease
+Type: files; Name: "{app}\*.dll"; Check: HoldsPythonRelease
+Type: files; Name: "{app}\*.pyd"; Check: HoldsPythonRelease
+Type: files; Name: "{app}\*.zip"; Check: HoldsPythonRelease
+Type: files; Name: "{app}\*.md"; Check: HoldsPythonRelease
 
 [Files]
 Source: "{#SourceDir}\KeySwitch.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -101,6 +102,24 @@ const
   ExeReleaseTries = 40;
   ExeReleasePollMilliseconds = 250;
   PollMilliseconds = 100;
+
+var
+  // Whether the install folder holds a Python release: looked up once, before the first file of it is deleted.
+  PythonReleaseFound: Boolean;
+
+function HoldsPythonRelease: Boolean;
+begin
+  Result := PythonReleaseFound;
+end;
+
+function FindPythonRelease: Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := FileExists(ExpandConstant('{app}\KeySwitch.exe')) and FindFirst(ExpandConstant('{app}\python3*.dll'), Found);
+  if Result then
+    FindClose(Found);
+end;
 
 function IsKeySwitchAutoUpdate: Boolean;
 begin
@@ -146,6 +165,7 @@ begin
     StopKeySwitch(UpdateExitGraceMilliseconds)
   else
     StopKeySwitch(0);
+  PythonReleaseFound := FindPythonRelease;
   Result := '';
 end;
 

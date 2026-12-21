@@ -16,6 +16,8 @@ const FIRST_ATOM: u32 = 100;
 /// The window of the program that holds the clipboard, and of one that asks for it.
 const OWNER: u32 = 7;
 const REQUESTOR: u32 = 9;
+/// A window of another program, which reads whatever is copied.
+const MANAGER: u32 = 0xE0_0001;
 const PROPERTY: u32 = 55;
 /// The server's time when the clipboard is taken.
 pub(crate) const NOW: u32 = 1000;
@@ -179,6 +181,9 @@ impl SelectionLink for Link {
 
     fn max_value_bytes(&self) -> usize {
         self.server.lock().unwrap().max_value
+    }
+    fn same_client(&self, _window: u32, requestor: u32) -> bool {
+        requestor != MANAGER
     }
 }
 
@@ -457,6 +462,24 @@ fn serving_ends_soon_after_the_text_is_taken() {
     assert!(waits[0] > Some(Duration::from_secs(1)));
     assert_eq!(waits[1..], [Some(Duration::ZERO), Some(Duration::ZERO)]);
     assert_eq!(answered(&server).len(), 2);
+}
+
+#[test]
+fn a_clipboard_manager_that_takes_the_text_first_does_not_end_the_wait_for_the_window() {
+    let serving = |window: Option<u32>| {
+        let (server, mut clipboard) = opened(Server::new());
+        clipboard.wait_for(window);
+        assert_eq!(clipboard.lend("x", soon()), Ok(()));
+        server.lock().unwrap().waits.clear();
+        let manager = SelectionRequest { requestor: MANAGER, ..request("UTF8_STRING", 0) };
+        queue(&server, &[SelectionEvent::Requested(manager), SelectionEvent::Requested(request("UTF8_STRING", 0))]);
+        assert_eq!(clipboard.serve(soon(), Some(Duration::ZERO)), Ok(()));
+        assert_eq!(answered(&server).len(), 2, "a manager gets the text all the same");
+        let waits = server.lock().unwrap().waits.clone();
+        waits.iter().take_while(|wait| **wait > Some(Duration::from_secs(1))).count()
+    };
+    assert_eq!(serving(Some(1 << 21)), 2, "the wait goes on past the manager, up to the window's request");
+    assert_eq!(serving(None), 1, "with no window known, whoever asks counts");
 }
 
 #[test]

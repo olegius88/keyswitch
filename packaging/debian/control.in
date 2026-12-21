@@ -4,7 +4,7 @@ Section: utils
 Priority: optional
 Architecture: @ARCHITECTURE@
 Maintainer: Oleg Shevchuk <sh.oleg@list.ru>
-Depends: at-spi2-core, curl, libadwaita-1-0, libc6, libgcc-s1, libgtk-4-1, libxkbcommon0, libhunspell-1.7-0, hunspell-en-us, hunspell-ru
+Depends: at-spi2-core, curl, libadwaita-1-0 (>= 1.5), libc6 (>= 2.39), libgcc-s1, libgtk-4-1 (>= 4.10), libxkbcommon0, libhunspell-1.7-0, hunspell-en-us, hunspell-ru
 Homepage: https://github.com/olegius88/keyswitch
 Description: automatic EN/RU keyboard layout correction for Ubuntu (X11 and Wayland)
  KeySwitch detects words entered using the wrong English or Russian keyboard
@@ -13,8 +13,9 @@ Description: automatic EN/RU keyboard layout correction for Ubuntu (X11 and Wayl
  precision-first hybrid detector combines hard safety guards, frequency
  lexicons, Hunspell morphology, character n-grams, a checksum-validated bundled
  local linear classifier and explicit local rules. A separate local contextual
- classifier can keep, convert, wait or suggest using recent text. Optional
- AT-SPI field reading is disabled by default; no text is sent to a service.
+ classifier can keep, convert, wait or suggest using recent text and, unless
+ turned off, the text beside the caret read through AT-SPI; no text is sent to
+ a service.
  .
  It includes a GTK 4 and Libadwaita settings interface, global hotkeys,
  application and word exclusions, correction history, autostart integration

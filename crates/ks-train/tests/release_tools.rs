@@ -478,6 +478,22 @@ fn the_release_command() {
     // Published, and the tree has moved on.
     std::fs::write(tree.root.join("new"), b"").unwrap();
     refused(&tree.release(&["--version", "1.3.0", "--skip-checks", "--skip-ci"]), "already published");
+    // The branch has moved on at the remote: neither it nor the tag goes there, and the tag of that attempt does not stand
+    // for the commit made since.
+    let tree = project("release-behind");
+    let other = tree.root.parent().unwrap().join("other");
+    in_git(tree.root.parent().unwrap(), &["clone", "-q", "remote.git", "other"]);
+    in_git(&other, &["-c", "user.email=test@example.org", "-c", "user.name=Test", "commit", "-q", "--allow-empty", "-m", "another's"]);
+    in_git(&other, &["push", "-q", "origin", "main"]);
+    let push = ["--version", "1.3.0", "--skip-checks", "--skip-ci"];
+    refused(&tree.release(&push), "git");
+    assert_eq!(in_git(&tree.root, &["ls-remote", "--tags", "origin"]), "", "the tag stays here");
+    in_git(&tree.root, &["pull", "-q", "--rebase", "origin", "main"]);
+    refused(&tree.release(&push), "v1.3.0 is on another commit than the one checked");
+    in_git(&tree.root, &["tag", "-d", "v1.3.0"]);
+    let done = tree.release(&push);
+    assert!(done.status.success(), "{}", said(&done));
+    assert_eq!(in_git(&tree.root, &["rev-parse", "origin/main"]), in_git(&tree.root, &["rev-parse", "v1.3.0^{commit}"]));
     // A message of its own, a candidate's own tag.
     let tree = project("release-message");
     let message = tree.root.parent().unwrap().join("message.txt");

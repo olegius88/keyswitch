@@ -413,8 +413,12 @@ fn commit_tag_push(root: &Path, options: &Options) -> Result<String, String> {
     if output(root, "git", &["tag", "--list", &tag])?.is_empty() {
         output(root, "git", &["tag", "-a", &tag, "-m", &format!("KeySwitch {}", options.version)])?;
         println!("    created {tag}");
+    } else if output(root, "git", &["rev-parse", &format!("{tag}^{{commit}}")])? != output(root, "git", &["rev-parse", "HEAD"])? {
+        // Left by a push that failed before this commit was made: what was checked now is not what it would release.
+        return Err(format!("{tag} is on another commit than the one checked; if it was never pushed, take it off with «git tag -d {tag}»"));
     }
-    output(root, "git", &["push", &options.remote, &options.branch, "--follow-tags"])?;
+    // Both or none: a tag taken while the branch is refused would release a commit that is not on the branch.
+    output(root, "git", &["push", "--atomic", &options.remote, &options.branch, "--follow-tags"])?;
     println!("    pushed {} and {tag} to {}", options.branch, options.remote);
     Ok(tag)
 }

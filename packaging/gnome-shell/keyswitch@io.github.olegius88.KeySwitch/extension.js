@@ -97,6 +97,8 @@ export default class KeySwitchExtension extends Extension {
                 this._emitState();
             });
         }
+        // The Shell takes the extension away while the screen is locked: the layout and the window may be others by now.
+        this._emitState();
     }
 
     disable() {

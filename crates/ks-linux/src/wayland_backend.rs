@@ -26,7 +26,7 @@ use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS};
-use crate::wayland_constants::{EVDEV_KEY_BACKSPACE, EVDEV_KEY_TAB, EVDEV_KEY_ENTER, EVDEV_KEY_KPENTER, EVDEV_KEY_ESC, EVDEV_KEY_SPACE, EVDEV_KEY_PAUSE, EVDEV_KEY_CAPSLOCK, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIFT, EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL, EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT, EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA, EVDEV_KEY_HOME, EVDEV_KEY_END, EVDEV_KEY_PAGEUP, EVDEV_KEY_PAGEDOWN, EVDEV_KEY_LEFT, EVDEV_KEY_RIGHT, EVDEV_KEY_UP, EVDEV_KEY_DOWN, EVDEV_KEY_INSERT, EVDEV_KEY_DELETE, EVDEV_KEY_SEMICOLON, EVDEV_KEY_EQUAL, EVDEV_KEY_COMMA, EVDEV_KEY_MINUS, EVDEV_KEY_DOT, EVDEV_KEY_SLASH, EVDEV_KEY_GRAVE, EVDEV_KEY_LEFTBRACE, EVDEV_KEY_BACKSLASH, EVDEV_KEY_RIGHTBRACE, EVDEV_KEY_APOSTROPHE, EVDEV_KEY_Q, EVDEV_MODIFIER_KEYS, UINT32_MODULO_MASK, MODIFIER_RECHECK_GAP_MS, EVDEV_SHIFT_KEYS, EVDEV_CONTROL_KEYS, EVDEV_ALT_KEYS, EVDEV_SUPER_KEYS, KEPT_ENTER_CHORD_KEYS, LAYOUT_SWITCH_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, WAYLAND_TYPED_INPUT_SETTLE_SECONDS, WAYLAND_UINPUT_MAX_KEYCODE};
+use crate::wayland_constants::{WAYLAND_UINPUT_BATCH_TRANSITIONS, EVDEV_KEY_BACKSPACE, EVDEV_KEY_TAB, EVDEV_KEY_ENTER, EVDEV_KEY_KPENTER, EVDEV_KEY_ESC, EVDEV_KEY_SPACE, EVDEV_KEY_PAUSE, EVDEV_KEY_CAPSLOCK, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIFT, EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL, EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT, EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA, EVDEV_KEY_HOME, EVDEV_KEY_END, EVDEV_KEY_PAGEUP, EVDEV_KEY_PAGEDOWN, EVDEV_KEY_LEFT, EVDEV_KEY_RIGHT, EVDEV_KEY_UP, EVDEV_KEY_DOWN, EVDEV_KEY_INSERT, EVDEV_KEY_DELETE, EVDEV_KEY_SEMICOLON, EVDEV_KEY_EQUAL, EVDEV_KEY_COMMA, EVDEV_KEY_MINUS, EVDEV_KEY_DOT, EVDEV_KEY_SLASH, EVDEV_KEY_GRAVE, EVDEV_KEY_LEFTBRACE, EVDEV_KEY_BACKSLASH, EVDEV_KEY_RIGHTBRACE, EVDEV_KEY_APOSTROPHE, EVDEV_KEY_Q, EVDEV_MODIFIER_KEYS, UINT32_MODULO_MASK, MODIFIER_RECHECK_GAP_MS, EVDEV_SHIFT_KEYS, EVDEV_CONTROL_KEYS, EVDEV_ALT_KEYS, EVDEV_SUPER_KEYS, KEPT_ENTER_CHORD_KEYS, LAYOUT_SWITCH_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, WAYLAND_TYPED_INPUT_SETTLE_SECONDS, WAYLAND_UINPUT_MAX_KEYCODE};
 use crate::wayland_helper::{Flag, seconds};
 
 const LOGGER: &str = "keyswitch.wayland_backend";
@@ -184,13 +184,17 @@ pub fn is_cyrillic(text: &str) -> bool {
     text.chars().next().is_some_and(|first| (0x0400..=0x04FF).contains(&first.to::<u32>()))
 }
 
+fn is_english_letter(text: &str) -> bool {
+    pystr::isascii(text) && pystr::isalpha(text)
+}
+
 /// Identify the English and Russian compositor layout indices by probing `KEY_Q`.
 pub fn select_layout_indices(layout_count: usize, translate: &dyn Fn(u32, u32, i64) -> String) -> Result<(i64, i64), BackendError> {
     let mut english: Option<i64> = None;
     let mut russian: Option<i64> = None;
     for index in 0..layout_count.to::<i64>() {
         let sample = translate(EVDEV_KEY_Q, 0, index);
-        if english.is_none() && pystr::isascii(&sample) && pystr::isalpha(&sample) {
+        if english.is_none() && is_english_letter(&sample) {
             english = Some(index);
         } else if russian.is_none() && is_cyrillic(&sample) {
             russian = Some(index);
@@ -386,15 +390,24 @@ impl Drop for WaylandBackend {
 }
 
 impl Inner {
+    /// The places of the English and the Russian layout in the desktop's list. Asked at every key: the pair known is looked
+    /// at again only by the letters it gives, and looked for anew once the user has put the layouts in another order.
     fn layouts(&self) -> Result<(i64, i64), BackendError> {
-        let mut cached = lock(&self.layouts);
-        if let Some(layouts) = *cached {
-            return Ok(layouts);
+        let mut known = lock(&self.layouts);
+        let letter = |keycode, state, index| self.api.translate_key(keycode, state, index);
+        if let Some((english, russian)) = *known
+            && is_english_letter(&letter(EVDEV_KEY_Q, 0, english))
+            && is_cyrillic(&letter(EVDEV_KEY_Q, 0, russian))
+        {
+            return Ok((english, russian));
         }
-        let names = self.api.layout_names();
-        let layouts = select_layout_indices(names.len(), &|keycode, state, index| self.api.translate_key(keycode, state, index))?;
-        *cached = Some(layouts);
-        Ok(layouts)
+        match select_layout_indices(self.api.layout_names().len(), &letter) {
+            Ok(found) => {
+                *known = Some(found);
+                Ok(found)
+            }
+            Err(error) => known.ok_or(error),
+        }
     }
 
     fn layout_list(&self) -> Result<[i64; 2], BackendError> {
@@ -847,7 +860,7 @@ impl Inner {
             let current = inputs[index];
             if current.synthetic && !current.replayed {
                 let mut end = index + 1;
-                while end < inputs.len() && inputs[end].synthetic && !inputs[end].replayed {
+                while end < inputs.len() && end - index < WAYLAND_UINPUT_BATCH_TRANSITIONS.to::<usize>() && inputs[end].synthetic && !inputs[end].replayed {
                     end += 1;
                 }
                 let batch = &inputs[index..end];

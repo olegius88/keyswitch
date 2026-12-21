@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "tool": "tools/build_typo_frequency.py",
+  "tool": "crates/ks-train/src/typo_frequency.rs",
   "parameters": {
     "stored_min_count": 5,
     "occurrence_min_count": 1,
@@ -25,6 +25,12 @@
       "ru_RU": 326082
     }
   },
+  "dictionary": {
+    "attribution": "the Hunspell dictionary ru_RU, model/intent_v1/sources/COPYRIGHT.hunspell",
+    "path": "model/intent_v1/sources/hunspell/ru_RU",
+    "affix_sha256": "38ce7d4af78e211e9bafe4bf7e3d6a2c420591136cb738ec6648f8fdf6524cd7",
+    "words_sha256": "f6047416a0204adbecf3a451b874ec8a97ee37e2cbc714466ef04d8dbcc0d6fc"
+  },
   "locales": {
     "ru_RU": {
       "source": {
@@ -39,24 +45,25 @@
         "list_entries": 1423050,
         "letter_forms": 1050622,
         "stored": 342104,
-        "seen_items": 688682,
-        "vocabulary_forms": 5358
+        "seen_items": 711179,
+        "vocabulary_forms": 5358,
+        "dictionary_forms": 22621
       },
       "seen": {
-        "bits": 6601058,
+        "bits": 6816693,
         "hashes": 7,
-        "items": 688682,
-        "false_positive_rate": 0.010039211684401767
+        "items": 711179,
+        "false_positive_rate": 0.010039212281527052
       },
       "sections_sha256": {
         "forms": "18084119f3144c29f66f9a1c52faa648981f0169a9e9222761f8d6dc801f7c8e",
-        "weights": "a14ceae385f4feb753b1db79b9729e9de67ef8d3ba1020e03a778878679cb4fa",
-        "seen": "a5073ccd8bae6d07e45bf74667135b4868bd87ef527158c1ee1c22d713f705b6"
+        "seen": "a5ad5f52ae989e55f8e539bffaaa3b4149e023e62a1dffdf910b0e60974e20ee",
+        "weights": "a14ceae385f4feb753b1db79b9729e9de67ef8d3ba1020e03a778878679cb4fa"
       },
       "file": {
-        "path": "src/keyswitch/resources/typo-frequency-ru_RU.bin",
-        "bytes": 1952819,
-        "sha256": "dc67444c75604e459d92fc3c2fcc81d8533906269303f1b75820e22790e0cfc5"
+        "path": "resources/typo-frequency-ru_RU.bin",
+        "bytes": 1984503,
+        "sha256": "f54249acb4ff21ebc47b6ac26ffccf02e25d5f78f77b258329ab30d455ed4e56"
       }
     },
     "en_US": {
@@ -83,11 +90,11 @@
       },
       "sections_sha256": {
         "forms": "19eec6bf73c45fd3b582175d3a6e83a89acfaf79f81df4380f2e5da39a39da93",
-        "weights": "73a800c809abff5374ba20fdd857c69d23972988af3b06f18a9dcb2a94783ffa",
-        "seen": "db62f6a282f51b8e66e09750cfe9874bd09c687ca4f452c52216ad86314bdc8d"
+        "seen": "db62f6a282f51b8e66e09750cfe9874bd09c687ca4f452c52216ad86314bdc8d",
+        "weights": "73a800c809abff5374ba20fdd857c69d23972988af3b06f18a9dcb2a94783ffa"
       },
       "file": {
-        "path": "src/keyswitch/resources/typo-frequency-en_US.bin",
+        "path": "resources/typo-frequency-en_US.bin",
         "bytes": 1858281,
         "sha256": "b7ed4014cfaca0d32fa8b0901e63100a98750825d845b73d8af224c276816e9b"
       }

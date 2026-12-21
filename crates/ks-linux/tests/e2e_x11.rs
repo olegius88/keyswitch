@@ -477,6 +477,15 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
             return Err(format!("{{clipboard}}: text={:?} {:?}", entry.text().as_str(), engine.snapshot().last_error));
         }
         copied_kept("{clipboard}")?;
+        // The next key goes down before the space comes up: it stands after the text, and the text is the abbreviation's own.
+        prepare(0, ";clip")?;
+        settle(SETTLE);
+        typer.roll(' ', 'z')?;
+        settle(SETTLE);
+        if entry.text() != format!("<{COPIED}> z") {
+            return Err(format!("a key typed over the end of {{clipboard}}: text={:?} {:?}", entry.text().as_str(), engine.snapshot().last_error));
+        }
+        copied_kept("a key typed over the end of {clipboard}")?;
         // Lines in a field of several lines, typed in either layout: Ctrl+V goes in the layout the window has.
         let view = gtk::TextView::new();
         window.set_child(Some(&view));

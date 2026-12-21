@@ -1848,6 +1848,8 @@ impl Shared {
         let mut clipboard = self.clipboard()?;
         let saved = clipboard.snapshot(deadline).map_err(refused)?;
         let pasted = format!("{text}{}", boundary.map_or("", |stroke| stroke.character.as_str()));
+        // None or PointerRoot: nobody has the focus.
+        clipboard.wait_for(api.input_focus().filter(|window| *window > 1));
         clipboard.lend(&pasted, deadline).map_err(refused)?;
         let shortcut = [(true, control_keycode), (true, v_keycode), (false, v_keycode), (false, control_keycode)];
         let _inject_inner = lock(&self.inject_lock);
@@ -1873,6 +1875,9 @@ impl Shared {
         if !pasted_out {
             outcome = self.type_after(api, outcome, erased, around);
         } else if !around.late.is_empty() {
+            // The keys sent lie in the connection's buffer until something flushes it: the window waited for them as long as
+            // this waits for the window, and had the late keys first and the user's clipboard in place of the text.
+            api.sync();
             Self::serve_clipboard(&mut clipboard, settled, Some(Duration::from_secs_f64(TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS)));
             outcome = self.fake(api, &around.late);
         }

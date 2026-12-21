@@ -20,7 +20,7 @@ use ks_lang::identifier_lexicon::IdentifierLexicon;
 use ks_lang::tables::WordTable;
 use ks_text::pystr;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -586,7 +586,7 @@ fn vocabulary_floor(directory: &Path, inputs: &VocabularyInputs, out: &Path) -> 
     for source in &crate::typo_frequency::SOURCES {
         let path = if source.locale == "ru_RU" { &inputs.ru } else { &inputs.en };
         let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        let built = crate::typo_frequency::build(source, &text, &HashMap::new())?;
+        let built = crate::typo_frequency::build(source, &text, &HashMap::new(), &HashSet::new())?;
         let target = out.join(format!(".vocabulary-{}.bin", source.locale));
         std::fs::write(&target, &built.file).map_err(|error| error.to_string())?;
         let lexicon = TypoLexicon::load(&target, source.locale).map_err(|error| error.name.to_string())?;
