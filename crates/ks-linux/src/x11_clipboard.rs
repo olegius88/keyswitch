@@ -88,6 +88,8 @@ pub trait SelectionLink: Send {
     fn next_event(&self, timeout: Option<Duration>) -> Result<Option<SelectionEvent>, String>;
     /// The most bytes the value of one answer can carry.
     fn max_value_bytes(&self) -> usize;
+    /// Whether two windows are of one connection to the server, which gives each connection ids of a range of its own.
+    fn same_client(&self, window: u32, other: u32) -> bool;
 }
 
 /// Opens a connection for the clipboard.
@@ -130,8 +132,10 @@ pub struct X11Clipboard {
     owned_since: u32,
     /// Another program took the clipboard.
     lost: bool,
-    /// A program took the text: one of its targets was answered since `lend`.
+    /// The window the text is lent for took it: one of its targets was answered since `lend`.
     asked: bool,
+    /// That window (`wait_for`); None while whoever takes the text counts.
+    taker: Option<u32>,
 }
 
 /// A failure of the server's connection, as the user reads it.
@@ -176,7 +180,7 @@ impl X11Clipboard {
             string: atom(STRING_TARGET)?,
             service: CLIPBOARD_SERVICE_TARGETS.iter().map(|name| atom(name)).collect::<Result<_, _>>()?,
         };
-        Ok(X11Clipboard { link, atoms, serving: None, owned_since: 0, lost: false, asked: false })
+        Ok(X11Clipboard { link, atoms, serving: None, owned_since: 0, lost: false, asked: false, taker: None })
     }
 
     /// The text on the clipboard, `limit` characters at most: UTF-8 if its owner gives it so, ISO Latin-1 otherwise, and an
@@ -248,8 +252,14 @@ impl X11Clipboard {
         if self.take(items, deadline)? { Ok(()) } else { Err("Буфер обмена не удалось занять, поэтому текст не вставлен".to_owned()) }
     }
 
+    /// The window the text is lent for. A clipboard manager reads whatever is copied within milliseconds, and its request
+    /// says nothing of the window that has the shortcut.
+    pub fn wait_for(&mut self, window: Option<u32>) {
+        self.taker = window;
+    }
+
     /// Answers for the clipboard until `until`, or until another program takes it. With `after_asked`, only until that
-    /// long after a program first took the text, if that comes sooner.
+    /// long after the window (`wait_for`) first took the text, if that comes sooner.
     pub fn serve(&mut self, until: Instant, after_asked: Option<Duration>) -> Result<(), String> {
         let mut asked_at: Option<Instant> = None;
         while !self.lost {
@@ -380,7 +390,7 @@ impl X11Clipboard {
             return Some(words(self.atoms.integer, &[self.owned_since]));
         }
         let value = items.iter().find(|(target, _)| *target == request.target).map(|(_, value)| value.clone());
-        self.asked |= value.is_some();
+        self.asked |= value.is_some() && self.taker.is_none_or(|window| self.link.same_client(window, request.requestor));
         value
     }
 }

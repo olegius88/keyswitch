@@ -60,6 +60,8 @@ struct OsState {
     broken_read_only: HashSet<String>,
     /// Keys that come up after so many looks.
     keys_up_after: usize,
+    /// Devices another program holds: a grab of one is refused as the kernel refuses it (`EBUSY`).
+    held_elsewhere: HashSet<String>,
 }
 
 #[derive(Clone)]
@@ -142,7 +144,11 @@ impl HelperOs for FakeOs {
         Ok(())
     }
     fn grab_device(&mut self, fd: i32) -> io::Result<()> {
-        self.st().grabbed.insert(fd);
+        let mut state = self.st();
+        if state.open.get(&fd).is_some_and(|path| state.held_elsewhere.contains(path)) {
+            return Err(io::Error::from_raw_os_error(libc::EBUSY));
+        }
+        state.grabbed.insert(fd);
         Ok(())
     }
     fn ungrab_device(&mut self, fd: i32) -> io::Result<()> {
@@ -1513,4 +1519,143 @@ fn hybrid_device_falls_back_to_passive_pointer_when_virtual_pointer_fails() {
     assert!(rig.os.st().grabbed.is_empty());
     helper.cleanup();
     assert!(!rig.os.st().pointer_destroyed);
+}
+
+/// What the kernel queues when a device's events did not fit: the mark, the rest of a torn packet, and its end.
+fn overflow(rig: &Rig, fd: i32, torn: RawInputEvent) {
+    let mark = |code| RawInputEvent { sec: 5, usec: 2500, ev_type: EV_SYN, code, value: 0 };
+    rig.os.st().events.entry(fd).or_default().extend([mark(SYN_DROPPED), torn, mark(SYN_REPORT)]);
+}
+
+#[test]
+fn keys_the_kernel_dropped_the_events_of_are_made_up_from_the_keys_down_now() {
+    let rig = Rig::new(vec![keyboard_info("/dev/input/event0")]);
+    let mut helper = rig.helper();
+    helper.start_up().unwrap();
+    rig.channel.sent();
+    let keyboard = rig.os.fd_of("/dev/input/event0");
+    rig.os.press(keyboard, EVDEV_KEY_A, KEY_VALUE_PRESS);
+    helper.read_keyboard(keyboard).unwrap();
+    let seq = key_frame(&rig.channel.sent(), 0).0;
+    verdict(&mut helper, seq, false);
+    // A went up and Z went down in the part the kernel dropped; Q belongs to the packet torn by it.
+    overflow(&rig, keyboard, RawInputEvent { sec: 5, usec: 2500, ev_type: EV_KEY, code: EVDEV_KEY_Q, value: KEY_VALUE_PRESS });
+    rig.os.st().keys_down.insert(keyboard, HashSet::from([EVDEV_KEY_Z]));
+    helper.read_keyboard(keyboard).unwrap();
+    for _ in 0..2 {
+        let seq = key_frame(&rig.channel.sent(), 0).0;
+        verdict(&mut helper, seq, false);
+    }
+    assert!(rig.channel.sent().is_empty());
+    assert_eq!(rig.os.typed(), vec![(EVDEV_KEY_A, KEY_VALUE_PRESS), (EVDEV_KEY_A, KEY_VALUE_RELEASE), (EVDEV_KEY_Z, KEY_VALUE_PRESS)]);
+    // The key that is down goes up as any other, and a keyboard that no longer answers is closed with nothing left down.
+    rig.os.press(keyboard, EVDEV_KEY_Z, KEY_VALUE_RELEASE);
+    helper.read_keyboard(keyboard).unwrap();
+    let seq = key_frame(&rig.channel.sent(), 0).0;
+    verdict(&mut helper, seq, false);
+    assert!(helper.passed_keys.is_empty());
+    overflow(&rig, keyboard, RawInputEvent { sec: 5, usec: 2500, ev_type: EV_KEY, code: EVDEV_KEY_Q, value: KEY_VALUE_PRESS });
+    rig.os.st().failing_queries.insert(keyboard);
+    helper.read_keyboard(keyboard).unwrap();
+    assert!(!rig.os.st().open.contains_key(&keyboard));
+}
+
+#[test]
+fn a_button_released_in_the_part_the_kernel_dropped_goes_up() {
+    let rig = Rig::new(vec![mx_keys_info("/dev/input/event7")]);
+    let mut helper = rig.helper();
+    helper.start_up().unwrap();
+    let device = rig.os.fd_of("/dev/input/event7");
+    rig.os.press(device, EVDEV_BTN_MOUSE, KEY_VALUE_PRESS);
+    helper.read_keyboard(device).unwrap();
+    rig.os.st().pointer_writes.clear();
+    overflow(&rig, device, RawInputEvent { sec: 5, usec: 2500, ev_type: EV_REL, code: EVDEV_REL_X, value: 4 });
+    helper.read_keyboard(device).unwrap();
+    assert_eq!(rig.os.st().pointer_writes, vec![(EV_KEY, EVDEV_BTN_MOUSE, KEY_VALUE_RELEASE), (EV_SYN, SYN_REPORT, 0)]);
+    assert!(rig.os.typed().is_empty(), "a button is no key");
+}
+
+#[test]
+fn a_keyboard_another_program_holds_is_taken_once_it_lets_go() {
+    // Held as the grab comes back: the session before this one has not let go of it yet.
+    let path = "/dev/input/event0";
+    let rig = Rig::new(vec![keyboard_info(path)]);
+    let mut helper = rig.helper();
+    helper.start_up().unwrap();
+    let keyboard = rig.os.fd_of(path);
+    helper.set_grab_enabled(false).unwrap();
+    rig.os.st().held_elsewhere.insert(path.to_owned());
+    helper.set_grab_enabled(true).unwrap();
+    helper.step().unwrap();
+    assert!(rig.os.st().grabbed.is_empty());
+    rig.os.st().held_elsewhere.clear();
+    // A key still down belongs to the other program: the grab waits for it, and the other keyboards do not wait.
+    rig.os.st().keys_down.insert(keyboard, HashSet::from([EVDEV_KEY_A]));
+    let slept = rig.os.st().sleeps.len();
+    helper.step().unwrap();
+    assert!(rig.os.st().grabbed.is_empty());
+    assert_eq!(rig.os.st().sleeps.len(), slept);
+    rig.os.st().keys_down.clear();
+    helper.step().unwrap();
+    assert!(rig.os.st().grabbed.contains(&keyboard));
+
+    // Held as the helper starts: the keyboard is not given up on.
+    let rig = Rig::new(vec![keyboard_info(path)]);
+    rig.os.st().held_elsewhere.insert(path.to_owned());
+    let mut helper = rig.helper();
+    helper.start_up().unwrap();
+    rig.os.st().held_elsewhere.clear();
+    helper.step().unwrap();
+    assert_eq!(rig.os.st().grabbed.len(), 1);
+    // A keyboard that no longer answers is closed.
+    helper.grabbed_fds.clear();
+    let keyboard = rig.os.fd_of(path);
+    rig.os.st().failing_queries.insert(keyboard);
+    helper.step().unwrap();
+    assert!(!rig.os.st().open.contains_key(&keyboard));
+}
+
+#[test]
+fn a_keyboard_plugged_in_again_while_the_helper_was_busy_is_opened_anew() {
+    // The kernel gave the keyboard its old path back before the helper looked: the old descriptor is dead.
+    let rig = Rig::new(vec![keyboard_info("/dev/input/event1"), pointer_info("/dev/input/event2")]);
+    let mut helper = rig.helper();
+    helper.start_up().unwrap();
+    let dead = [rig.os.fd_of("/dev/input/event1"), rig.os.fd_of("/dev/input/event2")];
+    rig.os.st().inotify = vec!["event1".to_owned(), "event2".to_owned()];
+    rig.os.st().polls.push_back(vec![(INOTIFY_FD, libc::POLLIN), (dead[0], libc::POLLHUP), (dead[1], libc::POLLHUP)]);
+    helper.step().unwrap();
+    assert!(dead.iter().all(|fd| !rig.os.st().open.contains_key(fd)));
+    assert!(rig.os.st().open.values().any(|path| path == "/dev/input/event2"));
+    let keyboard = rig.os.fd_of("/dev/input/event1");
+    assert!(rig.os.st().grabbed.contains(&keyboard));
+}
+
+#[test]
+fn the_keys_waiting_as_the_parent_dies_or_the_session_locks_are_typed() {
+    for end in [|helper: &mut WaylandInputHelper<'_>| helper.cleanup(), |helper: &mut WaylandInputHelper<'_>| helper.set_grab_enabled(false).unwrap()] {
+        let rig = Rig::new(vec![keyboard_info("/dev/input/event0")]);
+        let mut helper = rig.helper();
+        helper.start_up().unwrap();
+        let keyboard = rig.os.fd_of("/dev/input/event0");
+        for (code, value) in [(EVDEV_KEY_A, KEY_VALUE_PRESS), (EVDEV_KEY_A, KEY_VALUE_RELEASE), (EVDEV_KEY_Q, KEY_VALUE_PRESS)] {
+            rig.os.press(keyboard, code, value);
+        }
+        helper.read_keyboard(keyboard).unwrap();
+        assert!(rig.os.typed().is_empty());
+        end(&mut helper);
+        let expected = vec![(EVDEV_KEY_A, KEY_VALUE_PRESS), (EVDEV_KEY_A, KEY_VALUE_RELEASE), (EVDEV_KEY_Q, KEY_VALUE_PRESS), (EVDEV_KEY_Q, KEY_VALUE_RELEASE)];
+        assert_eq!(rig.os.typed(), expected);
+    }
+}
+
+#[test]
+fn the_virtual_keyboard_has_every_key_of_a_real_one_and_no_button() {
+    // The kernel's buttons: BTN_MISC up to the first key after them, the gamepad's cross and BTN_TRIGGER_HAPPY.
+    let button = |code: u32| (0x100..0x160).contains(&code) || (0x220..0x230).contains(&code) || code >= 0x2c0;
+    let passed: HashSet<u32> = crate::wayland_constants::WAYLAND_UINPUT_KEYS.into_iter().flatten().collect();
+    let mut dead: Vec<u32> = mx_keys_info("/dev/input/event7").key_bits.into_iter().filter(|code| !button(*code) && !passed.contains(code)).collect();
+    dead.sort_unstable();
+    assert_eq!(dead, Vec::<u32>::new(), "grabbed, but never passed on");
+    assert!(!passed.iter().any(|code| button(*code)), "with a button the device would be more than a keyboard");
 }

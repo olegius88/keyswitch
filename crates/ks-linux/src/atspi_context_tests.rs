@@ -40,6 +40,9 @@ struct Tree {
     selection_span: Queue<(i32, i32)>,
     delete_ok: bool,
     insert_results: Queue<bool>,
+    /// The program does what the call asks, but answers it too late, or answers it with an error.
+    delete_error: Option<AtspiError>,
+    insert_error: Option<AtspiError>,
     calls: Vec<String>,
     fail: bool,
     texts_asked: Vec<(i32, i32)>,
@@ -75,6 +78,8 @@ impl Fake {
             selection_span: Queue::of(&[(3, 9)]),
             delete_ok: true,
             insert_results: Queue::of(&[true]),
+            delete_error: None,
+            insert_error: None,
             calls: Vec::new(),
             fail: false,
             texts_asked: Vec::new(),
@@ -185,14 +190,14 @@ impl AtspiApi for Shared {
     fn delete_text(&self, _node: &NodeRef, start: i32, end: i32) -> AtspiResult<bool> {
         self.0.with(|tree| {
             tree.calls.push(format!("delete {start} {end}"));
-            Ok(tree.delete_ok)
+            tree.delete_error.take().map_or(Ok(tree.delete_ok), Err)
         })
     }
     fn insert_text(&self, _node: &NodeRef, position: i32, text: &str, length: i32) -> AtspiResult<bool> {
         self.0.with(|tree| {
             tree.calls.push(format!("insert {position} {length}"));
             tree.inserted.push(text.to_owned());
-            Ok(tree.insert_results.next())
+            tree.insert_error.take().map_or_else(|| Ok(tree.insert_results.next()), Err)
         })
     }
 }
@@ -437,6 +442,29 @@ fn a_field_that_refuses_the_delete_or_the_insert_is_left_as_it_was() {
         other => panic!("{other:?}"),
     }
     assert_eq!(fake.with(|tree| tree.inserted.clone()), ["y", "ghbdtn"], "the selected text is put back");
+}
+
+#[test]
+fn a_program_that_answers_late_still_writes_and_the_selected_text_is_never_lost() {
+    let written = |delete: Option<AtspiError>, insert: Option<AtspiError>| {
+        let fake = Fake::new();
+        let reader = fake.reader(None);
+        let selected = select(&fake, &reader, "ghbdtn").expect("selected");
+        fake.with(|tree| (tree.delete_error, tree.insert_error) = (delete, insert));
+        let outcome = reader.write_selection(&selected, "привет");
+        (outcome, fake.with(|tree| tree.inserted.clone()))
+    };
+    // The deletion waits in the program's queue and will be done: without the new text the selected one would be gone.
+    assert_eq!(written(Some(AtspiError::Late), None), (Ok(Some(true)), vec!["привет".to_owned()]));
+    // The new text is on its way: the old one put back beside it would double it.
+    assert_eq!(written(None, Some(AtspiError::Late)), (Ok(Some(true)), vec!["привет".to_owned()]));
+    // An error in answer to the insertion: nothing was inserted, and the selected text goes back.
+    let (outcome, inserted) = written(None, Some(AtspiError::Call("the field refused".to_owned())));
+    assert!(matches!(outcome, Err(SelectionError::Failed(error)) if error.to_string().ends_with("возвращён")));
+    assert_eq!(inserted, ["привет", "ghbdtn"]);
+    // An error in answer to the deletion: nothing was deleted.
+    let (outcome, inserted) = written(Some(AtspiError::Call("the field refused".to_owned())), None);
+    assert!(matches!(outcome, Err(SelectionError::Failed(_))) && inserted.is_empty());
 }
 
 #[test]

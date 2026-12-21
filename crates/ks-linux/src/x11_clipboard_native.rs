@@ -172,4 +172,9 @@ impl SelectionLink for XcbSelection {
     fn max_value_bytes(&self) -> usize {
         self.connection.maximum_request_bytes().saturating_sub(CHANGE_PROPERTY_HEADER_BYTES)
     }
+
+    fn same_client(&self, window: u32, other: u32) -> bool {
+        // The setup's mask covers the part of an id its connection chooses; the rest is the connection's own.
+        (window ^ other) & !self.connection.setup().resource_id_mask == 0
+    }
 }

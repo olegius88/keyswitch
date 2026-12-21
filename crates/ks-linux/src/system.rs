@@ -77,6 +77,16 @@ impl AutostartManager {
         field("hidden", "false") != "true" && field("x-gnome-autostart-enabled", "true") != "false"
     }
 
+    /// The entry as the settings have it, written at every start and after a change of them. The settings must not fight a
+    /// choice the user made in the desktop's own list of the programs it starts: an entry switched off there stays off until
+    /// `KeySwitch`'s own switch, which shows it as off, is used (`set_enabled`).
+    pub fn follow_settings(&self, enabled: bool, start_hidden: bool) -> io::Result<()> {
+        if enabled && self.path.is_file() && !self.enabled() {
+            return Ok(());
+        }
+        self.set_enabled(enabled, start_hidden)
+    }
+
     pub fn set_enabled(&self, enabled: bool, start_hidden: bool) -> io::Result<()> {
         self.set_enabled_with(enabled, start_hidden, &launcher_command())
     }
@@ -177,6 +187,26 @@ mod tests {
         assert_eq!(shell_quote("/usr/bin/keyswitch"), "/usr/bin/keyswitch");
         assert_eq!(shell_quote("/a b/it's"), "'/a b/it'\"'\"'s'");
         assert_eq!(shell_quote(""), "''");
+    }
+
+    #[test]
+    fn an_entry_switched_off_in_the_desktop_stays_off_at_the_next_start() {
+        let directory = temporary("autostart-off");
+        let manager = AutostartManager::new(Some(directory.join("x.desktop")));
+        manager.follow_settings(true, true).expect("write");
+        assert!(manager.enabled(), "the first start writes the entry");
+        let text = std::fs::read_to_string(&manager.path).expect("read");
+        for (on, off) in [("Hidden=false", "Hidden=true"), ("enabled=true", "enabled=false")] {
+            std::fs::write(&manager.path, text.replace(on, off)).expect("edit");
+            manager.follow_settings(true, true).expect("follow");
+            assert!(!manager.enabled(), "{off}: the desktop's choice was undone");
+        }
+        // The program's own switch turns it on again, and the settings turn it off.
+        manager.set_enabled(true, true).expect("write");
+        assert!(manager.enabled());
+        manager.follow_settings(false, true).expect("remove");
+        assert!(!manager.path.exists());
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]

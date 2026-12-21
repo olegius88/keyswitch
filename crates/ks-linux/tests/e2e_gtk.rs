@@ -265,7 +265,7 @@ fn walk_everything() -> Result<(), String> {
     for widget in &everything {
         focus_in_and_out(widget);
     }
-    // The word lists save a moment after the last key: a change taken over by the next, one left to save, one the window's end cancels.
+    // The word lists save a moment after the last key: a change taken over by the next, one left to save, one saved by the window's end.
     for view in everything.iter().filter_map(|widget| widget.downcast_ref::<gtk::TextView>()) {
         view.buffer().set_text("ghbdtn\n\n  привет  ");
         view.buffer().set_text("ghbdtn");
@@ -339,6 +339,53 @@ fn late_news() -> Result<(), String> {
         gtk_app::with_window(|window| window.apply_setting_update("enabled", &json!(before[0])));
     });
     outcome
+}
+
+/// A window closed right after a word was typed into the list of ignored words keeps that word.
+fn words_typed_before_closing() -> Result<(), String> {
+    let mut outcome = Err("no application".to_owned());
+    gtk_app::with_app(|app| {
+        let settings = &app.services.settings;
+        settings.set("exclusions.words", json!(["prvt"]), false).unwrap();
+        app.drop_window();
+        app.show_window();
+        let mut found = Vec::new();
+        every_widget(&gtk_app::with_app_window().unwrap(), &mut found);
+        let buffer = |view: &gtk::TextView| view.buffer();
+        let shown = |buffer: &gtk::TextBuffer| buffer.text(&buffer.start_iter(), &buffer.end_iter(), true) == "prvt";
+        let words = found.iter().filter_map(|widget| widget.downcast_ref()).map(buffer).find(shown).unwrap();
+        words.set_text("prvt\n  ghbdtn  ");
+        app.drop_window();
+        let stored = settings.get("exclusions.words");
+        outcome = if stored == Some(json!(["prvt", "ghbdtn"])) { Ok(()) } else { Err(format!("the word typed before the window was closed is not stored: {stored:?}")) };
+        settings.set("exclusions.words", json!([]), false).unwrap();
+        app.show_window();
+    });
+    outcome
+}
+
+/// A word typed in the wrong layout holds `<`, `>` and `&` where the letters «Б» and «Ю» and the question mark are: the
+/// window shows it as it is.
+fn signs_of_markup_are_shown() -> Result<(), String> {
+    let root = gtk_app::with_app_window().ok_or("the window did not open")?;
+    let mut shown = Vec::new();
+    gtk_app::with_app(|app| {
+        app.services.history.append(&HistoryEntry::create("<fkrjy&", "Балкон?", "a <b> & c", 0.9)).unwrap();
+        gtk_app::with_window(MainWindow::refresh_history);
+        gtk_app::with_window(|window| window.toast("Rock & <Roll>"));
+        pump(100);
+        let mut found = Vec::new();
+        every_widget(&root, &mut found);
+        shown = found.iter().filter_map(|widget| widget.downcast_ref::<gtk::Label>()).map(|label| label.text().to_string()).collect();
+    });
+    let title = shown.iter().filter(|text| *text == "<fkrjy&  →  Балкон?").count();
+    let subtitle = shown.iter().filter(|text| text.contains(" · a <b> & c · ")).count();
+    let toast = shown.iter().filter(|text| *text == "Rock & <Roll>").count();
+    if (title, subtitle, toast) == (2, 1, 1) {
+        Ok(())
+    } else {
+        Err(format!("signs of markup are not shown: {title} titles of 2, {subtitle} subtitles of 1, {toast} toasts of 1"))
+    }
 }
 
 fn window_calls() {
@@ -1474,6 +1521,12 @@ fn main() {
     let failure = failed.clone();
     glib::timeout_add_local_once(Duration::from_millis(500), move || {
         pump(200);
+        // First, before other toasts: one waits until those before it have gone.
+        note("signs_of_markup_are_shown();");
+        if let Err(error) = signs_of_markup_are_shown() {
+            println!("E2E_FAILED: {error}");
+            failure.set(true);
+        }
         note("late_news();");
         if let Err(error) = late_news() {
             println!("E2E_FAILED: {error}");
@@ -1504,6 +1557,12 @@ fn main() {
         app_calls();
         note("application_calls();");
         application_calls();
+        // Last: it opens the window anew, and the steps under a window manager want the one that has been there.
+        note("words_typed_before_closing();");
+        if let Err(error) = words_typed_before_closing() {
+            println!("E2E_FAILED: {error}");
+            failure.set(true);
+        }
         if let Some(application) = gtk::gio::Application::default() {
             application.quit();
         }

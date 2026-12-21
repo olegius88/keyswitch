@@ -212,6 +212,16 @@ fn store(settings: &SettingsStore, path: &str, value: Value) {
     let _ = settings.set(path, value, true);
 }
 
+/// The text editors with a change not stored yet, by the setting they fill: the timer that will store it, and the text.
+type PendingSaves = Rc<RefCell<HashMap<String, (glib::SourceId, gtk::TextBuffer)>>>;
+
+/// Stores a text as a list of its lines, without the blank ones.
+fn store_lines(settings: &SettingsStore, path: &str, buffer: &gtk::TextBuffer) {
+    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
+    let values: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+    store(settings, path, json!(values));
+}
+
 fn thousands(count: usize) -> String {
     let digits = count.to_string();
     let mut grouped = String::new();
@@ -242,8 +252,15 @@ fn image(name: &str) -> gtk::Image {
     gtk::Image::from_icon_name(name)
 }
 
+/// A row that shows its texts as they are. libadwaita takes them for Pango markup by default, and a history entry, a program's
+/// name or a file's path with `<`, `>` or `&` in it, as «Б», «Ю» and the question mark are in the wrong layout, was a blank row.
 fn action_row(title: &str, subtitle: &str) -> adw::ActionRow {
-    adw::ActionRow::builder().title(title).subtitle(subtitle).build()
+    let row = adw::ActionRow::new();
+    // Before the texts: a row being built announces its title first, and GTK tries to read it as markup.
+    row.set_use_markup(false);
+    row.set_title(title);
+    row.set_subtitle(subtitle);
+    row
 }
 
 /// A setting's row says the first sentence of its description under the title; the whole of it is the row's tooltip
@@ -363,7 +380,7 @@ pub struct MainWindow {
     nav_list: gtk::ListBox,
     live: Live,
     controls: RefCell<HashMap<String, Control>>,
-    save_sources: Rc<RefCell<HashMap<String, glib::SourceId>>>,
+    save_sources: PendingSaves,
     rule_rows: RefCell<Vec<adw::ActionRow>>,
     snippet_rows: RefCell<Vec<adw::ActionRow>>,
     /// What the editor of abbreviations works on: one picked from the list, which saving changes in place, or a new one.
@@ -637,7 +654,8 @@ impl MainWindow {
     }
 
     pub fn toast(&self, message: &str) {
-        self.toast_overlay.add_toast(adw::Toast::new(message));
+        // The message may name the user's own word or file: its text, not Pango markup.
+        self.toast_overlay.add_toast(adw::Toast::builder().use_markup(false).title(message).build());
     }
 
     /// The name of the page shown now.
@@ -779,8 +797,6 @@ impl MainWindow {
                     other_layout_text(&rule.pattern, rule.source_group)
                 ),
             );
-            // The letters are the user's own text, not Pango markup.
-            row.set_use_markup(false);
             let delete = centered(gtk::Button::from_icon_name("user-trash-symbolic"));
             delete.set_tooltip_text(Some("Удалить правило"));
             delete.add_css_class("flat");
@@ -809,7 +825,6 @@ impl MainWindow {
         self.show_snippet_editor();
         for snippet in snippets {
             let row = action_row(&snippet.trigger, &snippet_preview(&snippet.replacement));
-            row.set_use_markup(false);
             let delete = centered(gtk::Button::from_icon_name("user-trash-symbolic"));
             delete.set_tooltip_text(Some("Удалить сокращение"));
             delete.add_css_class("flat");
@@ -1182,10 +1197,11 @@ impl MainWindow {
         }
     }
 
-    /// Cancels the debounced saves of the text editors: the window is going away.
+    /// Makes the debounced saves of the text editors now: the window is going away, and its timers with it.
     pub fn flush_pending_saves(&self) {
-        for (_, source) in self.save_sources.borrow_mut().drain() {
+        for (path, (source, buffer)) in self.save_sources.borrow_mut().drain() {
             source.remove();
+            store_lines(&self.services.settings, &path, &buffer);
         }
     }
 }
@@ -1270,7 +1286,7 @@ struct HistoryPage {
 struct Builder<'a> {
     services: Rc<Services>,
     controls: &'a RefCell<HashMap<String, Control>>,
-    save_sources: Rc<RefCell<HashMap<String, glib::SourceId>>>,
+    save_sources: PendingSaves,
     probe: &'a BackendProbe,
     /// A Wayland session: the hook keeps Enter and Tab back, and nothing can be pasted.
     wayland: bool,
@@ -1361,20 +1377,17 @@ impl Builder<'_> {
         let settings = self.settings();
         let key = path.to_owned();
         buffer.connect_changed(move |buffer| {
-            if let Some(old) = sources.borrow_mut().remove(&key) {
+            if let Some((old, _)) = sources.borrow_mut().remove(&key) {
                 old.remove();
             }
-            let weak = buffer.downgrade();
             let (settings, sources_again, key_again) = (settings.clone(), sources.clone(), key.clone());
             let source = glib::timeout_add_local_once(std::time::Duration::from_millis(u64::from(TEXT_SAVE_DEBOUNCE_MS)), move || {
-                sources_again.borrow_mut().remove(&key_again);
-                with_live(&weak, |buffer| {
-                    let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
-                    let values: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
-                    store(&settings, &key_again, json!(values));
-                });
+                let pending = sources_again.borrow_mut().remove(&key_again);
+                if let Some((_, buffer)) = pending {
+                    store_lines(&settings, &key_again, &buffer);
+                }
             });
-            sources.borrow_mut().insert(key.clone(), source);
+            sources.borrow_mut().insert(key.clone(), (source, buffer.clone()));
         });
         view
     }

@@ -772,7 +772,7 @@ impl App {
 
     pub fn sync_autostart(&self) {
         let (enabled, hidden) = (self.flag("general.autostart", true), self.flag("general.start_hidden", true));
-        if let Err(error) = self.autostart.set_enabled(enabled, hidden) {
+        if let Err(error) = self.autostart.follow_settings(enabled, hidden) {
             logsetup::warning(LOGGER, &format!("Не удалось синхронизировать XDG Autostart: {error}"));
         }
     }

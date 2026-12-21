@@ -39,7 +39,7 @@ use zbus::{MatchRule, Message};
 use crate::wayland_access::access_hint;
 use crate::wayland_backend::{NativeKeyEvent, NativeListener, ReadyCallback, WaylandApi, join_within};
 use crate::constants::BITS_PER_BYTE;
-use crate::wayland_constants::{EVDEV_READ_BATCH_EVENTS, EVIOCGID, EVDEV_NAME_BUFFER_BYTES, EVIOCGNAME_256, EVIOCGPHYS_256, EVIOCGBIT_EV_8, EVDEV_SMALL_BITMAP_BYTES, EVIOCGBIT_KEY_96, EVDEV_KEY_BITMAP_BYTES, EVIOCGBIT_REL_8, EVIOCGBIT_ABS_8, UI_SET_EVBIT, EV_SYN, EV_KEY, EV_REL, WAYLAND_UINPUT_MAX_KEYCODE, UI_SET_KEYBIT, UI_SET_RELBIT, EV_LED, WAYLAND_FORWARDED_LEDS, WAYLAND_POINTER_REL_AXES, EVDEV_BTN_MOUSE, EVDEV_BTN_TASK, UI_SET_LEDBIT, BUS_I8042, WAYLAND_UINPUT_VENDOR_ID, WAYLAND_UINPUT_PRODUCT_ID, WAYLAND_UINPUT_VERSION, UINPUT_MAX_NAME_BYTES, UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY, EVIOCSCLOCKID, EVIOCGRAB, EVIOCGKEY_96, EVIOCGLED_8, LED_CAPSL, IN_NONBLOCK, IN_CLOEXEC, IN_CREATE, IN_ATTRIB, IN_DELETE, INOTIFY_READ_BUFFER_BYTES, INOTIFY_EVENT_HEADER_BYTES, WAYLAND_REPEAT_DEFAULT_DELAY_MS, UINT32_MODULO_MASK, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, WAYLAND_KEYMAP_WAIT_SECONDS, WAYLAND_XKB_KEYCODE_OFFSET, XKB_KEYSYM_NAME_BUFFER_BYTES, WAYLAND_IPC_TIMEOUT_SECONDS, WAYLAND_SEAT_INTERFACE_MAX_VERSION, WL_SEAT_CAPABILITY_KEYBOARD, WAYLAND_KEYMAP_ROUNDTRIPS, WAYLAND_DBUS_CALL_TIMEOUT_MS, LAYOUT_SWITCH_POLL_SECONDS, SWAY_IPC_HEADER_BYTES, SWAY_IPC_GET_INPUTS, SWAY_IPC_GET_TREE, SWAY_IPC_RUN_COMMAND, SWAY_IPC_SUBSCRIBE, SWAY_IPC_EVENT_INPUT, SWAY_IPC_EVENT_WINDOW, WAYLAND_HELPER_RESTARTS, WAYLAND_HELPER_RESTART_DELAY_SECONDS};
+use crate::wayland_constants::{EVDEV_READ_BATCH_EVENTS, EVIOCGID, EVDEV_NAME_BUFFER_BYTES, EVIOCGNAME_256, EVIOCGPHYS_256, EVIOCGBIT_EV_8, EVDEV_SMALL_BITMAP_BYTES, EVIOCGBIT_KEY_96, EVDEV_KEY_BITMAP_BYTES, EVIOCGBIT_REL_8, EVIOCGBIT_ABS_8, UI_SET_EVBIT, EV_SYN, EV_KEY, EV_REL, WAYLAND_UINPUT_KEYS, UI_SET_KEYBIT, UI_SET_RELBIT, EV_LED, WAYLAND_FORWARDED_LEDS, WAYLAND_POINTER_REL_AXES, EVDEV_BTN_MOUSE, EVDEV_BTN_TASK, UI_SET_LEDBIT, BUS_I8042, WAYLAND_UINPUT_VENDOR_ID, WAYLAND_UINPUT_PRODUCT_ID, WAYLAND_UINPUT_VERSION, UINPUT_MAX_NAME_BYTES, UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY, EVIOCSCLOCKID, EVIOCGRAB, EVIOCGKEY_96, EVIOCGLED_8, LED_CAPSL, IN_NONBLOCK, IN_CLOEXEC, IN_CREATE, IN_ATTRIB, IN_DELETE, INOTIFY_READ_BUFFER_BYTES, INOTIFY_EVENT_HEADER_BYTES, WAYLAND_REPEAT_DEFAULT_DELAY_MS, UINT32_MODULO_MASK, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, WAYLAND_KEYMAP_WAIT_SECONDS, WAYLAND_XKB_KEYCODE_OFFSET, XKB_KEYSYM_NAME_BUFFER_BYTES, WAYLAND_IPC_TIMEOUT_SECONDS, WAYLAND_SEAT_INTERFACE_MAX_VERSION, WL_SEAT_CAPABILITY_KEYBOARD, WAYLAND_KEYMAP_ROUNDTRIPS, WAYLAND_DBUS_CALL_TIMEOUT_MS, LAYOUT_SWITCH_POLL_SECONDS, SWAY_IPC_HEADER_BYTES, SWAY_IPC_GET_INPUTS, SWAY_IPC_GET_SEATS, EVDEV_MODIFIER_KEYS, SWAY_IPC_GET_TREE, SWAY_IPC_RUN_COMMAND, SWAY_IPC_SUBSCRIBE, SWAY_IPC_EVENT_INPUT, SWAY_IPC_EVENT_WINDOW, WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS, WAYLAND_HELPER_RESTARTS, WAYLAND_HELPER_STEADY_SECONDS, WAYLAND_HELPER_RESTART_DELAY_SECONDS};
 use crate::wayland_desktop::{DesktopWindowInfo, DesktopSnapshot, parse_gnome_state, GNOME_DBUS_NAME, GNOME_DBUS_PATH, GNOME_DBUS_INTERFACE, GNOME_EXTENSIONS_BUS_NAME, GNOME_EXTENSIONS_PATH, GNOME_EXTENSIONS_INTERFACE, GNOME_EXTENSION_UUID, parse_kwin_report, KdeWindowIdMap, KDE_KEYBOARD_BUS_NAME, KDE_KEYBOARD_PATH, KDE_KEYBOARD_INTERFACE, parse_kde_layouts, KWIN_BUS_NAME, KWIN_SCRIPTING_PATH, KWIN_SCRIPTING_INTERFACE, KWIN_SCRIPT_INTERFACE, build_kwin_watcher_script, KwinAction, build_kwin_action_script, encode_sway_ipc, decode_sway_ipc_header, parse_sway_inputs, parse_sway_focused_window, sway_switch_layout_command, find_sway_window_by_pid, sway_popup_move_command, sway_focus_command, detect_desktop_kind, DesktopKind};
 use crate::wayland_helper::{RawInputEvent, InputDeviceInfo, HelperOs, seconds, WaylandInputHelper, Flag, HelperClient, HelperKey, HelperCallbacks, classify_input_device};
 
@@ -48,6 +48,8 @@ const LOGGER: &str = "keyswitch.wayland_native";
 pub const DEV_INPUT_DIR: &str = "/dev/input";
 pub const SYS_INPUT_DIR: &str = "/sys/class/input";
 pub const UINPUT_PATH: &str = "/dev/uinput";
+/// The link the kernel keeps to the program that runs, whatever became of its name.
+const OWN_PROGRAM: &str = "/proc/self/exe";
 pub const VIRTUAL_KEYBOARD_NAME: &[u8] = b"KeySwitch Virtual Keyboard";
 pub const VIRTUAL_POINTER_NAME: &[u8] = b"KeySwitch Virtual Pointer";
 
@@ -282,7 +284,7 @@ impl HelperOs for LinuxHelperOs {
         let setup = (|| -> io::Result<()> {
             ioctl_value(fd, UI_SET_EVBIT, libc::c_ulong::from(EV_SYN))?;
             ioctl_value(fd, UI_SET_EVBIT, libc::c_ulong::from(EV_KEY))?;
-            for code in 1..=WAYLAND_UINPUT_MAX_KEYCODE {
+            for code in WAYLAND_UINPUT_KEYS.into_iter().flatten() {
                 ioctl_value(fd, UI_SET_KEYBIT, libc::c_ulong::from(code))?;
             }
             ioctl_value(fd, UI_SET_EVBIT, libc::c_ulong::from(EV_LED))?;
@@ -469,6 +471,17 @@ extern "C" fn request_stop(_signal: c_int) {
     HELPER_STOP.store(true, Ordering::SeqCst);
 }
 
+/// The helper's end of the socket to its parent. A write into it ends as an error once the parent, stopped or frozen whole,
+/// has read nothing for `WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS`: the helper then lets the keyboards go and leaves, where
+/// a write that waits would hold every key of them. The program starts another helper once it runs again.
+fn parent_channel(socket_fd: RawFd) -> UnixStream {
+    // SAFETY: the parent passed this descriptor to the process and nothing else owns it.
+    let channel = unsafe { UnixStream::from_raw_fd(socket_fd) };
+    // Refused only for a timeout of zero (`UnixStream::set_write_timeout`).
+    let _ = channel.set_write_timeout(Some(seconds(WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS)));
+    channel
+}
+
 /// Entry point for `keyswitch --wayland-input-helper <fd>`.
 #[must_use]
 pub fn run_wayland_input_helper(socket_fd: i32) -> i32 {
@@ -477,8 +490,7 @@ pub fn run_wayland_input_helper(socket_fd: i32) -> i32 {
         eprintln!("keyswitch: no input helper socket at descriptor {socket_fd}");
         return 2;
     }
-    // SAFETY: the parent passed this descriptor to the process and nothing else owns it.
-    let channel = unsafe { UnixStream::from_raw_fd(socket_fd) };
+    let channel = parent_channel(socket_fd);
     // The handler only stores into an atomic, which is async-signal-safe. No SA_RESTART: a signal ends the wait in poll.
     for signal in [libc::SIGINT, libc::SIGTERM] {
         // SAFETY: `action` is fully initialised, and the handler is an `extern "C" fn(c_int)`.
@@ -1151,6 +1163,11 @@ pub trait DesktopAdapter: Send + Sync {
     fn activate_window(&self, window: i64) -> bool;
     fn isolated_layout(&self) -> bool;
     fn locked(&self) -> bool;
+    /// Whether the keyboard is with something of the desktop's own and with no window, where the desktop does not announce
+    /// it: asked as a key is pressed.
+    fn keyboard_left_the_windows(&self) -> bool {
+        false
+    }
     fn close(&self);
 }
 
@@ -1656,6 +1673,20 @@ struct SwayShared {
 }
 
 impl SwayShared {
+    /// Whether a seat has the keyboard on a window. Its lock screen (`ext-session-lock`: swaylock and the like) takes the
+    /// keyboard from the window with no event and no word to logind, and the window before it would be taken for the one
+    /// a password is typed in; the seats say so when asked. None from a sway that does not answer.
+    fn window_has_keyboard(&self) -> Option<bool> {
+        let seats = self.roundtrip(SWAY_IPC_GET_SEATS, "").ok()?;
+        let known = lock(&self.data).window.as_ref().map(|window| window.window_id);
+        let with_known = seats.as_array()?.iter().any(|seat| known.is_some() && seat.get("focus").and_then(Value::as_i64) == known);
+        if with_known {
+            return Some(true);
+        }
+        self.refresh_tree().ok()?;
+        Some(lock(&self.data).window.is_some())
+    }
+
     fn open_socket(&self) -> io::Result<UnixStream> {
         let socket = UnixStream::connect(&self.socket_path)?;
         socket.set_read_timeout(Some(seconds(WAYLAND_IPC_TIMEOUT_SECONDS)))?;
@@ -1850,6 +1881,10 @@ impl DesktopAdapter for SwayIpcAdapter {
         false
     }
 
+    fn keyboard_left_the_windows(&self) -> bool {
+        self.shared.window_has_keyboard() == Some(false)
+    }
+
     fn close(&self) {
         self.shared.stop.store(true, Ordering::SeqCst);
         if let Some(socket) = lock(&self.subscription).take() {
@@ -2020,11 +2055,14 @@ impl LogindLockMonitor {
 // --- NativeWaylandApi ---
 
 /// The command that starts the input helper: this executable with the descriptor of its end of the socket.
-pub fn helper_command(child_fd: RawFd) -> io::Result<Command> {
-    let binary = std::fs::canonicalize("/proc/self/exe").or_else(|_| std::env::current_exe())?;
+#[must_use]
+pub fn helper_command(child_fd: RawFd) -> Command {
+    // An update of the package takes the name from the file that runs. The link the kernel keeps to it still starts it, and
+    // a helper of the same version is the one this program understands.
+    let binary = std::fs::canonicalize(OWN_PROGRAM).unwrap_or_else(|_| PathBuf::from(OWN_PROGRAM));
     let mut command = Command::new(binary);
     command.arg("--wayland-input-helper").arg(child_fd.to_string());
-    Ok(command)
+    command
 }
 
 /// What the session is made of: the keymap monitor, the desktop adapter and the lock monitor.
@@ -2040,6 +2078,9 @@ struct ApiShared {
     process: Mutex<Option<Child>>,
     stop_listener: Flag,
     caps_lock: AtomicBool,
+    /// Held from the look at the lock to the helper's answer: the desktop, logind and the compositor report on threads of
+    /// their own, and an answer found before another thread's must not reach the helper after it.
+    grab_turn: Mutex<()>,
 }
 
 impl ApiShared {
@@ -2053,17 +2094,19 @@ impl ApiShared {
         !(logind_blocked || components.adapter.locked())
     }
 
-    fn set_grab(&self, enabled: bool, repeat_delay_ms: u32) {
+    /// Has the helper hold the keyboards or let them go, as the lock and the session stand now.
+    fn sync_grab(&self, repeat_delay_ms: u32) {
+        let _turn = lock(&self.grab_turn);
         let client = lock(&self.client).clone();
         if let Some(client) = client {
             // A helper that does not answer is dealt with by the loop that watches it.
-            let _ = client.set_grab(enabled, repeat_delay_ms);
+            let _ = client.set_grab(self.should_grab(), repeat_delay_ms);
         }
     }
 
     fn sync_grab_state(&self) {
         let delay = self.components().map_or(WAYLAND_REPEAT_DEFAULT_DELAY_MS, |components| components.xkb.repeat_delay_ms());
-        self.set_grab(self.should_grab(), delay);
+        self.sync_grab(delay);
     }
 }
 
@@ -2077,7 +2120,7 @@ fn open_components(shared: &Arc<ApiShared>) -> Result<Arc<Components>, String> {
     let repeat_weak = weak.clone();
     let xkb = Arc::new(WaylandXkbMonitor::new(Some(Box::new(move |delay| {
         if let Some(shared) = repeat_weak.upgrade() {
-            shared.set_grab(shared.should_grab(), delay);
+            shared.sync_grab(delay);
         }
     })))?);
     xkb.start();
@@ -2144,6 +2187,7 @@ impl NativeWaylandApi {
             process: Mutex::new(None),
             stop_listener: Flag::default(),
             caps_lock: AtomicBool::new(false),
+            grab_turn: Mutex::new(()),
         });
         open_components(&shared)?;
         Ok(NativeWaylandApi { shared })
@@ -2161,7 +2205,7 @@ impl NativeWaylandApi {
         let components = self.components()?;
         let (parent_socket, child_socket) = UnixStream::pair().map_err(|error| error.to_string())?;
         let child_fd = child_socket.as_raw_fd();
-        let mut command = helper_command(child_fd).map_err(|error| error.to_string())?;
+        let mut command = helper_command(child_fd);
         command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         // SAFETY: the closure runs in the forked child before `exec` and only calls `fcntl`, which is async-signal-safe; it
         // clears close-on-exec on the child's end of the socket so the helper inherits it.
@@ -2176,8 +2220,11 @@ impl NativeWaylandApi {
         *lock(&self.shared.process) = Some(child);
 
         let on_key = {
-            let listener = listener.clone();
+            let (listener, windows, apart) = (listener.clone(), components.adapter.clone(), KeysApart::default());
             move |key: HelperKey| {
+                if apart.keeps(&key, &*windows, &listener) {
+                    return false;
+                }
                 listener(NativeKeyEvent {
                     seq: key.seq,
                     delivered: !key.needs_verdict() && !key.forced(),
@@ -2223,10 +2270,13 @@ impl NativeWaylandApi {
             self.shared.caps_lock.store(caps, Ordering::SeqCst);
             *lock(&self.shared.client) = Some(client.clone());
             let delay = components.xkb.repeat_delay_ms();
-            if !self.shared.should_grab() {
-                client.set_grab(false, delay)?;
-            } else if delay != WAYLAND_REPEAT_DEFAULT_DELAY_MS {
-                client.set_grab(true, delay)?;
+            {
+                let _turn = lock(&self.shared.grab_turn);
+                if !self.shared.should_grab() {
+                    client.set_grab(false, delay)?;
+                } else if delay != WAYLAND_REPEAT_DEFAULT_DELAY_MS {
+                    client.set_grab(true, delay)?;
+                }
             }
             if let Some(ready) = ready {
                 ready();
@@ -2256,6 +2306,63 @@ impl NativeWaylandApi {
             }
         }
         outcome
+    }
+}
+
+/// The keys that went to no window, down now: a password in sway's lock screen, a name in its menu of programs. The engine
+/// is told that something was clicked, which ends the word it follows, and nothing of the key itself. The modifiers it
+/// hears of as before: one held as a window opens belongs to the keys typed there.
+#[derive(Default)]
+struct KeysApart(Mutex<HashSet<u32>>);
+
+impl KeysApart {
+    fn keeps(&self, key: &HelperKey, windows: &dyn DesktopAdapter, listener: &NativeListener) -> bool {
+        if !key.pressed {
+            return lock(&self.0).remove(&key.keycode);
+        }
+        if EVDEV_MODIFIER_KEYS.contains(&key.keycode) || !windows.keyboard_left_the_windows() {
+            return false;
+        }
+        lock(&self.0).insert(key.keycode);
+        listener(NativeKeyEvent { pointer: true, ..NativeKeyEvent::new(true, 0, key.timestamp_ms) });
+        true
+    }
+}
+
+/// Runs the helper with `run` until `stop` is set, and again, after a `pause`, each time it exits by itself; `run` is told
+/// whether this is the first start and says whether the helper exited by itself. A first start that fails is the caller's
+/// error; a later one is one more helper that died. The helpers that die in a row are counted: one that worked for `steady`
+/// starts the count anew, or a program that runs for months would stop at the sixth helper lost since its start.
+fn run_until_stopped(stop: &Flag, (pause, steady): (Duration, Duration), listener: &NativeListener, mut run: impl FnMut(bool) -> Result<bool, String>) -> Result<(), String> {
+    let mut restarts = 0;
+    let mut first = true;
+    loop {
+        let started = Instant::now();
+        let outcome = run(first);
+        if started.elapsed() >= steady {
+            restarts = 0;
+        }
+        let exited = match outcome {
+            Err(error) if !first => {
+                logsetup::warning(LOGGER, &format!("Процесс перехвата клавиатуры Wayland не запустился заново: {error}"));
+                true
+            }
+            outcome => outcome?,
+        };
+        if !exited || stop.is_set() {
+            return Ok(());
+        }
+        if restarts >= WAYLAND_HELPER_RESTARTS {
+            logsetup::error(LOGGER, &format!("Процесс перехвата клавиатуры Wayland завершился {} раз подряд; перехват остановлен", restarts + 1));
+            return Ok(());
+        }
+        restarts += 1;
+        first = false;
+        logsetup::warning(LOGGER, &format!("Процесс перехвата клавиатуры Wayland завершился; запуск заново ({restarts})"));
+        listener(NativeKeyEvent { input_reset: true, ..NativeKeyEvent::new(true, 0, monotonic_ms()) });
+        if stop.wait(pause) {
+            return Ok(());
+        }
     }
 }
 
@@ -2394,23 +2501,8 @@ impl WaylandApi for NativeWaylandApi {
     fn run_input_listener(&self, listener: NativeListener, ready: ReadyCallback) -> Result<(), String> {
         self.components()?;
         self.shared.stop_listener.clear();
-        let mut restarts = 0;
-        loop {
-            let exited = self.run_helper_once(&listener, if restarts == 0 { Some(&ready) } else { None })?;
-            if !exited || self.shared.stop_listener.is_set() {
-                return Ok(());
-            }
-            if restarts >= WAYLAND_HELPER_RESTARTS {
-                logsetup::error(LOGGER, &format!("Процесс перехвата клавиатуры Wayland завершился {} раз подряд; перехват остановлен", restarts + 1));
-                return Ok(());
-            }
-            restarts += 1;
-            logsetup::warning(LOGGER, &format!("Процесс перехвата клавиатуры Wayland завершился; запуск заново ({restarts})"));
-            listener(NativeKeyEvent { input_reset: true, ..NativeKeyEvent::new(true, 0, monotonic_ms()) });
-            if self.shared.stop_listener.wait(seconds(WAYLAND_HELPER_RESTART_DELAY_SECONDS)) {
-                return Ok(());
-            }
-        }
+        let times = (seconds(WAYLAND_HELPER_RESTART_DELAY_SECONDS), seconds(WAYLAND_HELPER_STEADY_SECONDS));
+        run_until_stopped(&self.shared.stop_listener, times, &listener, |first| self.run_helper_once(&listener, first.then_some(&ready)))
     }
 
     fn stop_input_listener(&self) {

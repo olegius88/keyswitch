@@ -223,20 +223,20 @@ Review the current log and relevant backups for private text before sharing.
 correction_applied confirms event submission, not final application text;
 text_verified=false indicates that the result was not read back.
 .TP
-.I /usr/lib/keyswitch/keyswitch/resources/models/context_policy_v1.json
+.I /usr/lib/keyswitch/resources/models/context_policy_v1.json
 Bundled local four-action contextual classifier. This is separate from KSLM;
 the rejected context-v2 research candidate is not installed as the active model.
 .TP
-.I /usr/lib/keyswitch/keyswitch/resources/models/layout_intent_v1.ksm
+.I /usr/lib/keyswitch/resources/models/layout_intent_v1.ksm
 Bundled, checksum-validated KSLM schema 4 linear intent model, bounded to
 14 MiB in total, with a 1 MiB embedded-manifest cap, a 12 MiB payload cap and
 at most 2^20 exact membership fingerprints. The v1 filename identifies the
 classifier generation.
 .TP
-.I /usr/lib/keyswitch/keyswitch/resources/models/en_US.lm
+.I /usr/lib/keyswitch/resources/models/en_US.lm
 Frozen English lexical and character n-gram source used by the runtime scorer.
 .TP
-.I /usr/lib/keyswitch/keyswitch/resources/models/ru_RU.lm
+.I /usr/lib/keyswitch/resources/models/ru_RU.lm
 Frozen Russian lexical and character n-gram source used by the runtime scorer.
 .SH ENVIRONMENT
 .TP

@@ -2,8 +2,12 @@
 //! against a scripted compositor, libxkbcommon where it is installed, and the sway adapter against a scripted sway.
 
 #![expect(unsafe_code, reason = "calls into the Linux kernel and system libraries")]
-use crate::wayland_constants::{EVDEV_KEY_ENTER, EVDEV_KEY_Q, SYN_REPORT};
+use crate::wayland_constants::{EVDEV_KEY_ENTER, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_Q, HELPER_CMD_SET_GRAB, HELPER_MSG_EMIT_ACK, HELPER_MSG_READY, SYN_REPORT};
+use crate::wayland_helper::{ByteChannel as _, FrameReader, HelperKey, pack_frame};
 use super::*;
+use std::os::fd::IntoRawFd as _;
+use std::sync::atomic::AtomicI64;
+use std::sync::mpsc;
 
 fn temporary_path(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("keyswitch-native-{name}-{}", std::process::id()))
@@ -189,8 +193,9 @@ fn the_fallback_keymap_comes_from_the_layout_names_the_desktop_gives() {
     monitor.close();
 }
 
-/// A sway that answers `GET_INPUTS`, `GET_TREE`, `RUN_COMMAND` and `SUBSCRIBE`, and pushes an input event when told.
-fn scripted_sway(path: &Path, commands: Arc<Mutex<Vec<String>>>, push_event: Arc<Flag>) -> JoinHandle<()> {
+/// A sway that answers `GET_INPUTS`, `GET_TREE`, `GET_SEATS`, `RUN_COMMAND` and `SUBSCRIBE`, and pushes a window event when
+/// told. Its window has the keyboard while `focus` is the window's id: 0 is the lock screen's, another id a workspace's.
+fn scripted_sway(path: &Path, commands: Arc<Mutex<Vec<String>>>, focus: Arc<AtomicI64>, push_event: Arc<Flag>) -> JoinHandle<()> {
     let listener = std::os::unix::net::UnixListener::bind(path).unwrap();
     thread::spawn(move || {
         let mut layout = 0;
@@ -209,13 +214,14 @@ fn scripted_sway(path: &Path, commands: Arc<Mutex<Vec<String>>>, push_event: Arc
                 subscription = Some(connection);
                 continue;
             }
-            let commands = commands.clone();
+            let (commands, focus) = (commands.clone(), focus.clone());
             workers.push(thread::spawn(move || {
                 let mut message = (message_type, String::from_utf8(body).unwrap());
                 loop {
                     let reply = match message.0 {
                         SWAY_IPC_GET_INPUTS => serde_json::json!([{"type": "keyboard", "xkb_layout_names": ["English (US)", "Russian"], "xkb_active_layout_index": 0}]),
-                        SWAY_IPC_GET_TREE => serde_json::json!({"id": 1, "nodes": [{"id": 9, "pid": 4242, "focused": true, "app_id": "foot", "rect": {"x": 10, "y": 20, "width": 300, "height": 200}}]}),
+                        SWAY_IPC_GET_TREE => serde_json::json!({"id": 1, "nodes": [{"id": 9, "pid": 4242, "focused": focus.load(Ordering::SeqCst) == 9, "app_id": "foot", "rect": {"x": 10, "y": 20, "width": 300, "height": 200}}]}),
+                        SWAY_IPC_GET_SEATS => serde_json::json!([{"name": "seat0", "focus": focus.load(Ordering::SeqCst), "devices": []}]),
                         _ => {
                             lock(&commands).push(message.1.clone());
                             serde_json::json!([{"success": true}])
@@ -253,7 +259,7 @@ fn the_sway_adapter_reads_layouts_and_the_focused_window_and_sends_commands() {
     let _ = std::fs::remove_file(&path);
     let commands = Arc::new(Mutex::new(Vec::new()));
     let release = Arc::new(Flag::default());
-    let server = scripted_sway(&path, commands.clone(), release.clone());
+    let server = scripted_sway(&path, commands.clone(), Arc::new(AtomicI64::new(9)), release.clone());
     let adapter = SwayIpcAdapter::new(path.to_str().unwrap());
     assert_eq!(adapter.setup_error(), "");
     assert_eq!(adapter.label(), "sway");
@@ -277,7 +283,44 @@ fn the_sway_adapter_reads_layouts_and_the_focused_window_and_sends_commands() {
     assert!(missing.setup_error().contains("sway IPC"));
     assert!(missing.layout_names().is_empty());
     assert!(!missing.select_layout_index(0));
+    assert!(!missing.keyboard_left_the_windows(), "nothing is known of its lock screen");
     missing.close();
+}
+
+#[test]
+fn keys_typed_in_sways_lock_screen_are_told_from_those_of_the_window_before_it() {
+    let path = temporary_path("sway-lock");
+    let _ = std::fs::remove_file(&path);
+    let (focus, release) = (Arc::new(AtomicI64::new(9)), Arc::new(Flag::default()));
+    let server = scripted_sway(&path, Arc::default(), focus.clone(), release.clone());
+    let adapter = SwayIpcAdapter::new(path.to_str().unwrap());
+    let heard: Arc<Mutex<Vec<(bool, bool, u32)>>> = Arc::default();
+    let listener: NativeListener = {
+        let heard = heard.clone();
+        Arc::new(move |event| {
+            lock(&heard).push((event.pointer, event.pressed, event.keycode));
+            false
+        })
+    };
+    let apart = KeysApart::default();
+    let kept = |pressed: bool, keycode: u32| apart.keeps(&HelperKey { seq: 1, pressed, keycode, timestamp_ms: 5, flags: 0 }, &adapter, &listener);
+    assert!(!kept(true, EVDEV_KEY_Q) && !kept(false, EVDEV_KEY_Q), "a window has the keyboard");
+    // A lock screen over a window, then over an empty workspace: sway announces neither.
+    for elsewhere in [0, 3] {
+        focus.store(elsewhere, Ordering::SeqCst);
+        assert!(kept(true, EVDEV_KEY_Q) && kept(false, EVDEV_KEY_Q), "the keyboard is with {elsewhere}");
+        assert!(!kept(true, EVDEV_KEY_LEFTSHIFT) && !kept(false, EVDEV_KEY_LEFTSHIFT), "a modifier is the engine's to know of");
+        assert_eq!(adapter.active_window(), None);
+    }
+    assert_eq!(*lock(&heard), vec![(true, true, 0); 2], "of a key typed there the engine hears of a click alone");
+    // Unlocked: the window has the keyboard again.
+    focus.store(9, Ordering::SeqCst);
+    assert!(!kept(true, EVDEV_KEY_Q));
+    assert_eq!(adapter.active_window().unwrap().window_id, 9);
+    release.set();
+    adapter.close();
+    server.join().unwrap();
+    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
@@ -296,9 +339,194 @@ fn the_kde_script_file_is_private_and_never_reused() {
 
 #[test]
 fn the_helper_command_names_this_executable_and_the_descriptor() {
-    let command = helper_command(9).unwrap();
+    let command = helper_command(9);
     let arguments: Vec<String> = command.get_args().map(|argument| argument.to_string_lossy().into_owned()).collect();
     assert_eq!(arguments, vec!["--wayland-input-helper".to_owned(), "9".to_owned()]);
     assert!(Path::new(command.get_program()).is_absolute());
     assert!(monotonic_ms() > 0 || clock_monotonic() >= 0.0);
+}
+
+#[test]
+fn the_helper_starts_after_an_update_replaced_the_programs_file() {
+    // The package puts a new file in the place of the one that runs, which has no name any more.
+    const CHILD: &str = "KS_HELPER_COMMAND_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        std::fs::remove_file(std::env::current_exe().unwrap()).unwrap();
+        let started = helper_command(9).env_remove(CHILD).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        assert!(started.is_ok(), "{started:?}");
+        return;
+    }
+    // A second name of this file, which nothing holds open for writing while other tests start programs.
+    let program = std::env::current_exe().unwrap();
+    let copy = program.with_file_name(format!("replaced-program-{}", std::process::id()));
+    std::fs::hard_link(&program, &copy).unwrap();
+    let child = Command::new(&copy)
+        .args(["--exact", "wayland_native::tests::the_helper_starts_after_an_update_replaced_the_programs_file"])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_file(copy);
+    assert!(child.status.success(), "{}", String::from_utf8_lossy(&child.stdout));
+}
+
+#[test]
+fn a_parent_that_reads_nothing_does_not_hold_the_helper() {
+    // Stopped whole, the parent leaves the socket full: the helper must come back from the write to let the keyboards go.
+    let (parent, child) = UnixStream::pair().unwrap();
+    let channel = parent_channel(child.into_raw_fd());
+    let (sender, ended) = mpsc::channel();
+    thread::spawn(move || {
+        let frame = pack_frame(0, &[0; 12]).unwrap();
+        let mut sent = 0;
+        let error = loop {
+            match channel.send_all(&frame) {
+                Ok(()) => sent += 1,
+                Err(error) => break error,
+            }
+        };
+        let _ = sender.send((sent, error.kind()));
+    });
+    let (sent, error) = ended.recv_timeout(Duration::from_secs(5)).expect("the write ends");
+    assert!(sent > 0);
+    assert_eq!(error, io::ErrorKind::WouldBlock);
+    drop(parent);
+}
+
+/// A desktop that is unlocked while it is being asked: the first who asks hears that it is locked, and only once those who
+/// ask after it had the time to act on the truth.
+#[derive(Default)]
+struct UnlockedMeanwhile {
+    asked: AtomicBool,
+    asking: Flag,
+    acted: Flag,
+}
+
+impl DesktopAdapter for UnlockedMeanwhile {
+    fn label(&self) -> &'static str {
+        "test"
+    }
+    fn setup_error(&self) -> String {
+        String::new()
+    }
+    fn layout_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn current_layout_index(&self) -> i64 {
+        0
+    }
+    fn select_layout_index(&self, _index: i64) -> bool {
+        false
+    }
+    fn active_window(&self) -> Option<DesktopWindowInfo> {
+        None
+    }
+    fn window_by_id(&self, _window_id: i64) -> Option<DesktopWindowInfo> {
+        None
+    }
+    fn input_anchor(&self) -> Option<ScreenAnchor> {
+        None
+    }
+    fn position_window(&self, _title: &str, _window: i64, _x: i64, _y: i64) -> bool {
+        false
+    }
+    fn activate_window(&self, _window: i64) -> bool {
+        false
+    }
+    fn isolated_layout(&self) -> bool {
+        false
+    }
+    fn locked(&self) -> bool {
+        if self.asked.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        self.asking.set();
+        self.acted.wait(Duration::from_millis(500));
+        true
+    }
+    fn close(&self) {}
+}
+
+/// A helper's side of the socket that acknowledges every request and hands over what each `SET_GRAB` asked.
+fn acknowledging_helper(mut stream: UnixStream) -> mpsc::Receiver<bool> {
+    let (asked, grabs) = mpsc::channel();
+    stream.write_all(&pack_frame(HELPER_MSG_READY, &[0]).unwrap()).unwrap();
+    thread::spawn(move || {
+        let mut reader = FrameReader::new();
+        let mut chunk = [0u8; 256];
+        while let Ok(count @ 1..) = stream.read(&mut chunk) {
+            for (kind, payload) in reader.feed(&chunk[..count]).unwrap() {
+                if kind == HELPER_CMD_SET_GRAB {
+                    let _ = asked.send(payload[4] != 0);
+                    let mut ack = payload[..4].to_vec();
+                    ack.extend(u32::from(payload[4]).to_be_bytes());
+                    stream.write_all(&pack_frame(HELPER_MSG_EMIT_ACK, &ack).unwrap()).unwrap();
+                }
+            }
+        }
+    });
+    grabs
+}
+
+#[test]
+fn the_grab_follows_the_last_state_of_the_lock_whoever_reports_it() {
+    let Ok(xkb) = WaylandXkbMonitor::new(None) else { return eprintln!("libxkbcommon is not available, the test is skipped") };
+    let (parent, helper_side) = UnixStream::pair().unwrap();
+    let grabs = acknowledging_helper(helper_side);
+    let callbacks = HelperCallbacks {
+        on_key: Box::new(|_| false),
+        on_pointer: Box::new(|_| {}),
+        on_wheel: Box::new(|_| {}),
+        on_repeat_reset: Box::new(|_| {}),
+        on_caps_lock: Box::new(|_| {}),
+        on_input_reset: Box::new(|| {}),
+    };
+    let client = Arc::new(HelperClient::new(Arc::new(parent), callbacks));
+    client.start_default().unwrap();
+    let desktop = Arc::new(UnlockedMeanwhile::default());
+    let shared = Arc::new(ApiShared {
+        components: Mutex::new(Some(Arc::new(Components { xkb: Arc::new(xkb), adapter: desktop.clone(), logind: Mutex::new(None) }))),
+        client: Mutex::new(Some(client.clone())),
+        process: Mutex::new(None),
+        stop_listener: Flag::default(),
+        caps_lock: AtomicBool::new(false),
+        grab_turn: Mutex::new(()),
+    });
+    // The signals of the desktop and of logind come on two threads.
+    let first = thread::spawn({
+        let shared = shared.clone();
+        move || shared.sync_grab_state()
+    });
+    assert!(desktop.asking.wait(Duration::from_secs(5)));
+    shared.sync_grab_state();
+    desktop.acted.set();
+    first.join().unwrap();
+    client.close();
+    let asked: Vec<bool> = grabs.iter().collect();
+    assert_eq!(asked.last(), Some(&true), "{asked:?}: the screen is unlocked, and the keyboards must be KeySwitch's again");
+}
+
+#[test]
+fn a_helper_that_does_not_come_up_again_at_once_is_tried_again() {
+    let listener: NativeListener = Arc::new(|_| false);
+    let run_steady = |steady: Duration, answers: &[Result<bool, String>]| {
+        let (stop, mut left, mut firsts) = (Flag::default(), answers.iter().cloned(), Vec::new());
+        let outcome = run_until_stopped(&stop, (Duration::ZERO, steady), &listener, |first| {
+            firsts.push(first);
+            left.next().unwrap_or(Ok(false))
+        });
+        (outcome, firsts)
+    };
+    let run = |answers: &[Result<bool, String>]| run_steady(Duration::MAX, answers);
+    let failed = || Err("Помощник ввода Wayland не ответил".to_owned());
+    // The first start is the caller's to report.
+    assert_eq!(run(&[failed()]), (failed().map(|_: bool| ()), vec![true]));
+    // One that died and did not start at the first try would leave KeySwitch deaf until it is started by hand.
+    assert_eq!(run(&[Ok(true), failed(), Ok(true)]), (Ok(()), vec![true, false, false, false]));
+    // The tries have an end.
+    let ended = vec![failed(); 20];
+    let (outcome, firsts) = run(&[&[Ok(true)][..], &ended].concat());
+    assert_eq!((outcome, firsts.len()), (Ok(()), 1 + WAYLAND_HELPER_RESTARTS.to::<usize>()));
+    // Those that worked for a while before they died are not in a row: every one of them is followed by another.
+    let (outcome, firsts) = run_steady(Duration::ZERO, &vec![Ok(true); 20]);
+    assert_eq!((outcome, firsts.len()), (Ok(()), 21));
 }

@@ -120,6 +120,15 @@ impl Typer {
         self.sync()
     }
 
+    /// Two keys as a quick typist strikes them: the second goes down before the first comes up.
+    pub(crate) fn roll(&self, first: char, second: char) -> Result<(), String> {
+        let (first, second) = (self.keycode(first.to::<u32>())?, self.keycode(second.to::<u32>())?);
+        for (kind, keycode) in [(KEY_PRESS_EVENT, first), (KEY_PRESS_EVENT, second), (KEY_RELEASE_EVENT, first), (KEY_RELEASE_EVENT, second)] {
+            self.event(kind, keycode, KEY_RELEASE_DELAY_MS)?;
+        }
+        self.sync()
+    }
+
     /// Through real Ctrl+A and Backspace, so that the observer sees the edit too.
     pub(crate) fn clear_field(&self) -> Result<(), String> {
         let (control, letter) = (self.keycode(CONTROL_L_KEYSYM)?, self.keycode(('a').to::<u32>())?);

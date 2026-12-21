@@ -26,6 +26,12 @@ fn call_error(error: impl std::fmt::Display) -> AtspiError {
     AtspiError::Call(error.to_string())
 }
 
+/// Why a call that was sent brought no reply: its time ran out (zbus' `Builder::method_timeout`), or the program answered with
+/// an error.
+fn no_reply(error: &zbus::Error) -> AtspiError {
+    if matches!(error, zbus::Error::InputOutput(error) if error.kind() == std::io::ErrorKind::TimedOut) { AtspiError::Late } else { call_error(error) }
+}
+
 fn unavailable(error: impl std::fmt::Display) -> AtspiError {
     AtspiError::Unavailable(error.to_string())
 }
@@ -75,7 +81,7 @@ impl ZbusAtspi {
         let message = self
             .connection
             .call_method(Some(node.bus_name.as_str()), node.path.as_str(), Some(interface), method, body)
-            .map_err(call_error)?;
+            .map_err(|error| no_reply(&error))?;
         message.body().deserialize::<R>().map_err(call_error)
     }
 
@@ -84,7 +90,7 @@ impl ZbusAtspi {
         let message = self
             .connection
             .call_method(Some(destination), path, Some(INTERFACE_PROPERTIES), "Get", &(interface, name))
-            .map_err(call_error)?;
+            .map_err(|error| no_reply(&error))?;
         let value = message.body().deserialize::<OwnedValue>().map_err(call_error)?;
         R::try_from(value).map_err(|_| AtspiError::Call(format!("property {name} has another type")))
     }
@@ -175,5 +181,50 @@ impl AtspiApi for ZbusAtspi {
     fn character_extents(&self, node: &NodeRef, offset: i32) -> AtspiResult<(i32, i32, i32, i32)> {
         // `ATSPI_COORD_TYPE_SCREEN` is 0.
         self.call(node, INTERFACE_TEXT, "GetCharacterExtents", &(offset, 0_u32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    const TEXT_PATH: &str = "/field";
+
+    /// A program whose field is busy when the first call comes: it answers after the reader stopped waiting.
+    struct BusyField {
+        done: mpsc::Sender<String>,
+        busy: bool,
+    }
+
+    #[zbus::interface(name = "org.a11y.atspi.EditableText")]
+    impl BusyField {
+        fn delete_text(&mut self, start: i32, end: i32) -> bool {
+            if std::mem::take(&mut self.busy) {
+                std::thread::sleep(Duration::from_millis(4 * ATSPI_CALL_TIMEOUT_MS));
+            }
+            self.done.send(format!("delete {start} {end}")).is_ok()
+        }
+        fn insert_text(&mut self, position: i32, text: String, length: i32) -> bool {
+            self.done.send(format!("insert {position} {text} {length}")).is_ok()
+        }
+    }
+
+    #[test]
+    fn a_call_answered_late_is_told_apart_and_is_done_before_the_next_one() {
+        let (done, calls) = mpsc::channel();
+        let Ok(field) = Builder::session().and_then(|builder| builder.serve_at(TEXT_PATH, BusyField { done, busy: true })).and_then(Builder::build) else {
+            return eprintln!("no session bus, the test is skipped");
+        };
+        let connection = Builder::session().unwrap().method_timeout(Duration::from_millis(ATSPI_CALL_TIMEOUT_MS)).build().unwrap();
+        let api = ZbusAtspi { connection };
+        let node = NodeRef { bus_name: field.unique_name().unwrap().to_string(), path: TEXT_PATH.to_owned() };
+        assert_eq!(api.delete_text(&node, 3, 9), Err(AtspiError::Late));
+        let _ = api.insert_text(&node, 3, "привет", 12);
+        let next = || calls.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((next(), next()), ("delete 3 9".to_owned(), "insert 3 привет 12".to_owned()));
+        // An error the program answers with is not a late one.
+        let nowhere = NodeRef { path: "/nowhere".to_owned(), ..node };
+        assert!(matches!(api.delete_text(&nowhere, 3, 9), Err(AtspiError::Call(_))));
     }
 }

@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use crate::constants::{KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS};
 use crate::wayland_access::access_hint;
-use crate::wayland_constants::{HELPER_MAX_FRAME_BYTES, HELPER_FRAME_HEADER_BYTES, MICROSECONDS_PER_MILLISECOND, UINT32_MODULO_MASK, EV_KEY, WAYLAND_UINPUT_VENDOR_ID, WAYLAND_UINPUT_PRODUCT_ID, RUSTDESK_KEYBOARD_NAME, RUSTDESK_KEYBOARD_VENDOR_ID, RUSTDESK_KEYBOARD_PRODUCT_ID, EVDEV_BTN_STYLUS, EVDEV_BTN_GAMEPAD, EV_ABS, EVDEV_ABS_MT_POSITION_X, EV_REL, EVDEV_REL_X, EVDEV_REL_Y, EVDEV_BTN_MOUSE, EVDEV_BTN_TOUCH, EVDEV_WHEEL_CODES, EVDEV_REQUIRED_KEYBOARD_KEYS, HELPER_MSG_ERROR, WAYLAND_UINPUT_SETTLE_SECONDS, HELPER_MSG_READY, WAYLAND_HELPER_POLL_TIMEOUT_MS, HELPER_SOCKET_CHUNK_BYTES, HELPER_CMD_STOP, HELPER_CMD_VERDICT, HELPER_CMD_EMIT_BATCH, HELPER_MSG_EMIT_ACK, HELPER_EMIT_ACTION, HELPER_EMIT_ITEM_BYTES, KEY_VALUE_RELEASE, EV_SYN, SYN_REPORT, KEY_VALUE_PRESS, HELPER_CMD_SEQ_ACK, HELPER_CMD_QUERY_KEY_DOWN, HELPER_MSG_KEY_DOWN, HELPER_CMD_SET_GRAB, HELPER_EMIT_TEXT, WAYLAND_UINPUT_BURST_TRANSITIONS, TRANSITION_EVENTS, WAYLAND_UINPUT_BURST_PAUSE_SECONDS, HELPER_KEY_FORCED, WAYLAND_HELPER_VERDICT_TIMEOUT_MS, HELPER_KEY_NEEDS_VERDICT, HELPER_MSG_KEY, KEY_VALUE_REPEAT, EVDEV_MODIFIER_KEYS, EVDEV_KEY_CAPSLOCK, HELPER_MSG_REPEAT_RESET, EVDEV_BTN_TASK, HELPER_MSG_POINTER, HELPER_MSG_WHEEL, LED_CAPSL, HELPER_MSG_CAPS_LOCK, HELPER_MSG_INPUT_RESET, WAYLAND_GRAB_WAIT_TIMEOUT_SECONDS, WAYLAND_GRAB_POLL_SECONDS, WAYLAND_GRAB_RELEASE_SETTLE_SECONDS, HELPER_EMIT_UNCHECKED, WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS, HELPER_VERDICT_SWALLOW, HELPER_VERDICT_PASS};
+use crate::wayland_constants::{HELPER_MAX_FRAME_BYTES, HELPER_FRAME_HEADER_BYTES, MICROSECONDS_PER_MILLISECOND, UINT32_MODULO_MASK, EV_KEY, WAYLAND_UINPUT_VENDOR_ID, WAYLAND_UINPUT_PRODUCT_ID, RUSTDESK_KEYBOARD_NAME, RUSTDESK_KEYBOARD_VENDOR_ID, RUSTDESK_KEYBOARD_PRODUCT_ID, EVDEV_BTN_STYLUS, EVDEV_BTN_GAMEPAD, EV_ABS, EVDEV_ABS_MT_POSITION_X, EV_REL, EVDEV_REL_X, EVDEV_REL_Y, EVDEV_BTN_MOUSE, EVDEV_BTN_TOUCH, EVDEV_WHEEL_CODES, EVDEV_REQUIRED_KEYBOARD_KEYS, HELPER_MSG_ERROR, WAYLAND_UINPUT_SETTLE_SECONDS, HELPER_MSG_READY, WAYLAND_HELPER_POLL_TIMEOUT_MS, HELPER_SOCKET_CHUNK_BYTES, HELPER_CMD_STOP, HELPER_CMD_VERDICT, HELPER_CMD_EMIT_BATCH, HELPER_MSG_EMIT_ACK, HELPER_EMIT_ACTION, HELPER_EMIT_ITEM_BYTES, KEY_VALUE_RELEASE, EV_SYN, SYN_DROPPED, SYN_REPORT, KEY_VALUE_PRESS, HELPER_CMD_SEQ_ACK, HELPER_CMD_QUERY_KEY_DOWN, HELPER_MSG_KEY_DOWN, HELPER_CMD_SET_GRAB, HELPER_EMIT_TEXT, WAYLAND_UINPUT_BURST_TRANSITIONS, TRANSITION_EVENTS, WAYLAND_UINPUT_BURST_PAUSE_SECONDS, HELPER_KEY_FORCED, WAYLAND_HELPER_VERDICT_TIMEOUT_MS, HELPER_KEY_NEEDS_VERDICT, HELPER_MSG_KEY, KEY_VALUE_REPEAT, EVDEV_MODIFIER_KEYS, EVDEV_KEY_CAPSLOCK, HELPER_MSG_REPEAT_RESET, EVDEV_BTN_TASK, HELPER_MSG_POINTER, HELPER_MSG_WHEEL, LED_CAPSL, HELPER_MSG_CAPS_LOCK, HELPER_MSG_INPUT_RESET, WAYLAND_GRAB_WAIT_TIMEOUT_SECONDS, WAYLAND_GRAB_POLL_SECONDS, WAYLAND_GRAB_RELEASE_SETTLE_SECONDS, HELPER_EMIT_UNCHECKED, WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS, HELPER_VERDICT_SWALLOW, HELPER_VERDICT_PASS};
 
 /// seq, pressed, keycode, time, flags (`HELPER_KEY_*`): `!IBHIB`.
 const MSG_KEY_SIZE: usize = 12;
@@ -394,7 +394,8 @@ impl<'a> WaylandInputHelper<'a> {
             let remaining = (((pending.deadline - self.os.monotonic()) * 1000.0).round_ties_even().max(0.0)).to::<i32>();
             timeout_ms = timeout_ms.min(remaining);
         }
-        let events: HashMap<i32, i16> = self.os.poll(&fds, timeout_ms).into_iter().collect();
+        let mut events: HashMap<i32, i16> = self.os.poll(&fds, timeout_ms).into_iter().collect();
+        self.close_devices_gone(&mut events)?;
 
         if let Some(&mask) = events.get(&chan_fd)
             && !self.read_channel(mask)?
@@ -415,24 +416,58 @@ impl<'a> WaylandInputHelper<'a> {
                 self.rescan_devices(false)?;
             }
         }
+        self.grab_keyboards_let_go()?;
 
         let keyboards: Vec<i32> = self.keyboards.iter().map(|(fd, _)| *fd).collect();
         for fd in keyboards {
-            let mask = events.get(&fd).copied().unwrap_or(0);
-            if mask & POLL_ERROR_MASK != 0 {
-                self.close_keyboard(fd)?;
-            } else if mask & libc::POLLIN != 0 {
+            if events.get(&fd).is_some_and(|mask| mask & libc::POLLIN != 0) {
                 self.read_keyboard(fd)?;
             }
         }
 
         let pointers: Vec<i32> = self.pointers.iter().map(|(fd, _)| *fd).collect();
         for fd in pointers {
-            let mask = events.get(&fd).copied().unwrap_or(0);
-            if mask & POLL_ERROR_MASK != 0 {
-                self.close_pointer(fd);
-            } else if mask & libc::POLLIN != 0 {
+            if events.get(&fd).is_some_and(|mask| mask & libc::POLLIN != 0) {
                 self.read_pointer(fd)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Closes the devices `events` report gone, and takes them out of `events`. Done before anything is opened: a device
+    /// plugged in again may have the path of the one that went, and its descriptor the number of the one closed.
+    fn close_devices_gone(&mut self, events: &mut HashMap<i32, i16>) -> io::Result<()> {
+        let gone = |events: &mut HashMap<i32, i16>, fd: i32| events.get(&fd).is_some_and(|mask| mask & POLL_ERROR_MASK != 0) && events.remove(&fd).is_some();
+        let keyboards: Vec<i32> = self.keyboards.iter().map(|(fd, _)| *fd).collect();
+        for fd in keyboards {
+            if gone(events, fd) {
+                self.close_keyboard(fd)?;
+            }
+        }
+        let pointers: Vec<i32> = self.pointers.iter().map(|(fd, _)| *fd).collect();
+        for fd in pointers {
+            if gone(events, fd) {
+                self.close_pointer(fd);
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes the keyboards another program held when they were asked for (`EBUSY`): the KeySwitch of the session before
+    /// this one, or a remapper being closed. Nothing says that it let go, so each step asks again. A keyboard with a key
+    /// down is left for a later step, so that the others never wait for it.
+    fn grab_keyboards_let_go(&mut self) -> io::Result<()> {
+        if !self.grab_enabled {
+            return Ok(());
+        }
+        let waiting: Vec<i32> = self.keyboards.iter().map(|(fd, _)| *fd).filter(|fd| !self.grabbed_fds.contains(fd)).collect();
+        for fd in waiting {
+            match self.os.query_keys_down(fd) {
+                Ok(down) if down.is_empty() => {
+                    self.grab_keyboard_safely(fd);
+                }
+                Ok(_) => {}
+                Err(_) => self.close_keyboard(fd)?,
             }
         }
         Ok(())
@@ -668,6 +703,40 @@ impl<'a> WaylandInputHelper<'a> {
         self.os.write_uinput(pointer_fd, &batch)
     }
 
+    /// `events` of the keyboard `fd`, with what the kernel dropped made up for. Its queue ran over while the helper was busy
+    /// (`SYN_DROPPED`): the rest of the torn packet is passed over, and the keys and buttons down now, against those known
+    /// to be down, tell which went up and which went down in the lost part. A key whose release was lost would stay down for
+    /// every program. The kernel takes the key events out of its queue as it answers (`evdev_handle_get_val`), so nothing
+    /// read later contradicts the answer.
+    fn with_dropped_made_up(&mut self, fd: i32, events: Vec<RawInputEvent>) -> io::Result<Vec<RawInputEvent>> {
+        let marks = |event: &RawInputEvent, code: u32| event.ev_type == EV_SYN && event.code == code;
+        let Some(last) = events.last().copied().filter(|_| events.iter().any(|event| marks(event, SYN_DROPPED))) else { return Ok(events) };
+        let mut known: HashSet<u32> = [&self.device_keys_down, &self.device_buttons_down].into_iter().filter_map(|held| held.get(&fd)).flatten().copied().collect();
+        let mut torn = false;
+        let mut whole = Vec::with_capacity(events.len());
+        for event in events {
+            if marks(&event, SYN_DROPPED) {
+                torn = true;
+            } else if torn {
+                torn = !marks(&event, SYN_REPORT);
+            } else {
+                if event.ev_type == EV_KEY && event.value == KEY_VALUE_PRESS {
+                    known.insert(event.code);
+                } else if event.ev_type == EV_KEY && event.value == KEY_VALUE_RELEASE {
+                    known.remove(&event.code);
+                }
+                whole.push(event);
+            }
+        }
+        let down = self.os.query_keys_down(fd)?;
+        for (from, to, value) in [(&known, &down, KEY_VALUE_RELEASE), (&down, &known, KEY_VALUE_PRESS)] {
+            let mut codes: Vec<u32> = from.difference(to).copied().collect();
+            codes.sort_unstable();
+            whole.extend(codes.into_iter().map(|code| RawInputEvent { ev_type: EV_KEY, code, value, ..last }));
+        }
+        Ok(whole)
+    }
+
     fn read_keyboard(&mut self, fd: i32) -> io::Result<()> {
         let events = match self.os.read_events(fd) {
             Ok(events) => events,
@@ -676,6 +745,7 @@ impl<'a> WaylandInputHelper<'a> {
         if !self.grab_enabled || !self.grabbed_fds.contains(&fd) {
             return Ok(());
         }
+        let Ok(events) = self.with_dropped_made_up(fd, events) else { return self.close_keyboard(fd) };
         let now = self.os.monotonic();
         self.device_keys_down.entry(fd).or_default();
         let pointer_fd = if self.hybrid_fds.contains(&fd) { self.pointer_uinput_fd } else { None };
@@ -818,9 +888,8 @@ impl<'a> WaylandInputHelper<'a> {
         // The keys down so far went through the grab: the parent forgets them either way.
         self.send(HELPER_MSG_INPUT_RESET, &[])?;
         if !enabled {
-            self.pending = None;
+            self.type_keys_waiting();
             self.forced_seq = None;
-            self.key_queue.clear();
             self.press_started.clear();
             self.repeat_notified.clear();
             self.release_all_passed_keys();
@@ -884,7 +953,8 @@ impl<'a> WaylandInputHelper<'a> {
                     self.hybrid_fds.insert(fd);
                     self.device_buttons_down.insert(fd, HashSet::new());
                 }
-                if self.grab_enabled && !self.grab_keyboard_safely(fd) {
+                // One that does not answer is let go; one another program holds is asked for again (`grab_keyboards_let_go`).
+                if self.grab_enabled && !self.grab_keyboard_safely(fd) && self.os.query_keys_down(fd).is_err() {
                     self.close_keyboard(fd)?;
                 }
             } else if role == DeviceRole::Pointer
@@ -998,7 +1068,18 @@ impl<'a> WaylandInputHelper<'a> {
         let _ = self.os.write_uinput(fd, &events);
     }
 
+    /// Types the keys that wait for the parent's answer: it answers no more, or its answers no longer matter, and what the
+    /// user typed is not to be lost with them.
+    fn type_keys_waiting(&mut self) {
+        let asked = self.pending.take().map(|pending| (pending.pressed, pending.code));
+        let queued = std::mem::take(&mut self.key_queue).into_iter().map(|item| (item.pressed, item.code));
+        for (pressed, code) in asked.into_iter().chain(queued) {
+            let _ = self.emit_physical_key(pressed, code);
+        }
+    }
+
     fn cleanup(&mut self) {
+        self.type_keys_waiting();
         self.release_all_passed_keys();
         self.release_all_passed_buttons();
         let keyboards: Vec<i32> = self.keyboards.iter().map(|(fd, _)| *fd).collect();

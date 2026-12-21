@@ -439,7 +439,9 @@ rule and the access to the devices at once. Removing the package
 (`./run.sh`), the command is the same with the path of the built program:
 `sudo target/release/keyswitch --enable-wayland-input`. KeySwitch lets the
 keyboards go on the lock screen and when another session takes the seat
-(`LockedHint` and `Active` of systemd-logind).
+(`LockedHint` and `Active` of systemd-logind). sway does not announce its lock
+screen, so there KeySwitch does not look at the keys while no window has the focus:
+on the lock screen (swaylock and others) and in a menu of programs.
 
 If the main KeySwitch process hangs, the input process waits at most 0.25
 seconds for its answer, then lets keys through on its own and reports them so
