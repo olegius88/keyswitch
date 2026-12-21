@@ -102,6 +102,8 @@ pub const LOG_STRUCTURE_KEYS: [&str; 10] = [
 pub const LOG_STRUCTURE_KEY_SUFFIXES: [&str; 5] = ["version", "sha256", "checksum", "_id", "path"];
 /// The record's own word and its readings, masked when the word before it was one of `LOG_SECRET_MARKERS`.
 pub const LOG_WORD_KEYS: [&str; 5] = ["original", "replacement", "literal_head", "alternatives", "word"];
+/// The record of a finished word: after one that was a marker every record is of the password, until the next such record.
+pub const LOG_WORD_EVALUATION_EVENT: &str = "word_evaluation";
 
 // ---- constants/text.py
 /// The engine backs up simple single-key text edits; anything above the Basic Multilingual Plane is

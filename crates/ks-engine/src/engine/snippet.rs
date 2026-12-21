@@ -427,6 +427,9 @@ impl EngineCore {
         self.late_stroke_dirty_from = None;
         self.reset_pause_correction();
         self.snippet_reset(false);
+        // The abbreviation stands after the word before it: Pause pressed before the keys come up reaches that word no
+        // more. Converted, it had the letters of `btw ->` erased from its end, `w ->` in place of `btw `.
+        self.last_committed_stale = true;
         self.shared.update(Update { current_word: Some(String::new()), ..Update::default() });
         Ok(true)
     }

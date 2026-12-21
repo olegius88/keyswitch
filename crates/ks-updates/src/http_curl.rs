@@ -47,8 +47,12 @@ fn arguments(request: &UpdateRequest, timeout: Duration) -> Vec<String> {
     .iter()
     .map(|argument| (*argument).to_owned())
     .collect();
-    arguments.push("--max-time".to_owned());
-    arguments.push(timeout.as_secs().max(1).to_string());
+    // The limit is of the connection and of a silence, as it is of each wait on Windows, and not of the whole transfer
+    // (`--max-time`): that one cut the macOS archive, 17 MB, short on every line slower than 7 Mbit/s.
+    let seconds = timeout.as_secs().max(1).to_string();
+    for (name, value) in [("--connect-timeout", seconds.as_str()), ("--speed-limit", "1"), ("--speed-time", seconds.as_str())] {
+        arguments.extend([name.to_owned(), value.to_owned()]);
+    }
     for (name, value) in &request.headers {
         arguments.push("--header".to_owned());
         arguments.push(format!("{name}: {value}"));
@@ -225,14 +229,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_request_is_https_only_bounded_and_shows_its_headers() {
+    fn the_request_is_https_only_bounded_by_a_silence_and_shows_its_headers() {
         let request = UpdateRequest { url: "https://api.github.com/x".to_owned(), headers: vec![("Accept".to_owned(), "a/b".to_owned())] };
         let arguments = arguments(&request, Duration::from_secs(15));
         let joined = arguments.join(" ");
         assert!(
-            joined.contains("--proto =https --proto-redir =https --max-redirs 10 --dump-header - --suppress-connect-headers --max-time 15 --header Accept: a/b -- https://api.github.com/x"),
+            joined.contains("--proto =https --proto-redir =https --max-redirs 10 --dump-header - --suppress-connect-headers --connect-timeout 15 --speed-limit 1 --speed-time 15 --header Accept: a/b -- https://api.github.com/x"),
             "{joined}"
         );
+        // A download of any length goes on while bytes come.
+        assert!(!joined.contains("--max-time"), "{joined}");
     }
 
     /// A reader that always fails, on a program that ends by itself.

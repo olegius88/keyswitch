@@ -152,6 +152,8 @@ pub const EVENT_FLAG_DEVICE_RIGHT_CONTROL: u64 = 0x0000_2000;
 pub const SESSION_EVENT_TAP: u32 = 1;
 pub const HEAD_INSERT_EVENT_TAP: u32 = 0;
 pub const EVENT_TAP_OPTION_DEFAULT: u32 = 0;
+/// `kCGKeyboardEventAutorepeat`: not zero for a repeat of a key held down.
+pub const KEYBOARD_EVENT_AUTOREPEAT_FIELD: u32 = 8;
 pub const KEYBOARD_EVENT_KEYCODE_FIELD: u32 = 9;
 pub const EVENT_SOURCE_USER_DATA_FIELD: u32 = 42;
 
@@ -249,8 +251,19 @@ pub const MAC_MODIFIER_SHARED_FLAGS: [(u32, u64); 8] = [
     (MAC_VK_COMMAND, EVENT_FLAG_COMMAND),
     (MAC_VK_RIGHT_COMMAND, EVENT_FLAG_COMMAND),
 ];
+/// The shared bit of each modifier and the engine's mask for it (`KeyEvent::state`).
+pub const MAC_MODIFIER_STATES: [(u64, u32); 4] = [
+    (EVENT_FLAG_SHIFT, ks_backend::constants::SHIFT_MASK),
+    (EVENT_FLAG_CONTROL, ks_backend::constants::CONTROL_MASK),
+    (EVENT_FLAG_ALTERNATE, ks_backend::constants::ALT_MASK),
+    (EVENT_FLAG_COMMAND, ks_backend::constants::SUPER_MASK),
+];
 /// The key whose translation tells which script a layout types.
 pub const MAC_SCRIPT_PROBE_KEYCODE: u32 = MAC_VK_ANSI_Q;
+/// The keys that type text have the codes from 0 (A) up to Tab's.
+pub const MAC_TYPING_KEYCODES_END: u32 = MAC_VK_TAB;
+/// The letter that `Russian` and `RussianWin` have on different keys.
+pub const MOVING_RUSSIAN_LETTER: &str = "ё";
 
 // ------------------------------------------------------------------------------------ the field reader and the system
 

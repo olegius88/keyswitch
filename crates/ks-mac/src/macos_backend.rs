@@ -13,7 +13,7 @@
 //! ignores that message keeps a dead tap and stops seeing the keyboard without any error, so the message is handled like
 //! any other event and the tap is switched back on.
 
-use ks_cast::To as _;
+use ks_cast::To;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
@@ -21,14 +21,15 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use ks_backend::constants::{
-    ALT_MASK, CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK,
+    CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK,
 };
 use ks_backend::{
-    BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyDisposition, KeyEvent, KeyFilter, KeyListener, RefusalReason,
+    BackendError, BackendProbe, FocusInfo, HookGap, InputBackend, Injection, KeyDisposition, KeyEvent, KeyFilter, KeyListener, RefusalReason,
     ReportedSelection, ScreenAnchor, SelectedText, SelectionError, SelectionRefused, TextExpansion,
 };
 use ks_config::constants::SELECTION_COMMAND_MAX_CHARACTERS;
 use ks_config::selection_commands::{SOURCE_CLIPBOARD, caret_steps};
+use ks_text::layouts::LayoutPair;
 use ks_text::pystr;
 
 use crate::constants::{
@@ -37,13 +38,13 @@ use crate::constants::{
     EVENT_FLAG_NUMERIC_PAD, EVENT_FLAG_SECONDARY_FN, EVENT_FLAG_SHIFT,
     EVENT_SCROLL_WHEEL, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, FILE_URL_TYPE, KEPT_ENTER_CHORD_KEYS,
     KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS,
-    LAYOUT_SWITCH_TIMEOUT_SECONDS, MAC_ALT_KEYS, MAC_CONTROL_KEYS, MAC_DEVICE_FLAGS_MASK, MAC_MODIFIER_DEVICE_FLAGS,
-    MAC_MODIFIER_SHARED_FLAGS, MAC_PASTE_CHORDS, MAC_SCRIPT_PROBE_KEYCODE, MAC_SHIFT_KEYS, MAC_SUPER_KEYS, MAC_VK_ANSI_C, MAC_VK_ANSI_V, MAC_VK_BACKSPACE,
+    LAYOUT_SWITCH_TIMEOUT_SECONDS, MAC_DEVICE_FLAGS_MASK, MAC_MODIFIER_DEVICE_FLAGS, MAC_MODIFIER_SHARED_FLAGS, MAC_MODIFIER_STATES,
+    MAC_PASTE_CHORDS, MAC_SCRIPT_PROBE_KEYCODE, MAC_TYPING_KEYCODES_END, MAC_VK_ANSI_C, MAC_VK_ANSI_V, MAC_VK_BACKSPACE,
     MAC_VK_CAPS_LOCK, MAC_VK_COMMAND, MAC_VK_CONTROL, MAC_VK_DOWN_ARROW, MAC_VK_END, MAC_VK_ESCAPE, MAC_VK_FORWARD_DELETE,
     MAC_VK_FUNCTION, MAC_VK_HELP, MAC_VK_HOME, MAC_VK_KEYPAD_ENTER, MAC_VK_LEFT_ARROW, MAC_VK_OPTION, MAC_VK_PAGE_DOWN,
     MAC_VK_PAGE_UP, MAC_VK_RETURN, MAC_VK_RIGHT_ARROW, MAC_VK_RIGHT_COMMAND, MAC_VK_RIGHT_CONTROL, MAC_VK_RIGHT_OPTION,
     MAC_VK_RIGHT_SHIFT, MAC_VK_SHIFT, MAC_VK_SPACE, MAC_VK_TAB, MAC_VK_UP_ARROW, MACOS_PASTE_RESTORE_DELAY_SECONDS,
-    MAC_TERMINAL_APPLICATIONS, SELECTION_CLIPBOARD_POLL_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS,
+    MAC_TERMINAL_APPLICATIONS, MOVING_RUSSIAN_LETTER, SELECTION_CLIPBOARD_POLL_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS,
     SELECTION_WRITE_CONFIRM_SECONDS,
 };
 use crate::constants::{
@@ -69,7 +70,7 @@ fn refused(reason: RefusalReason) -> SelectionError {
     SelectionRefused::new(reason).into()
 }
 
-/// Whether the window of `application` (its `localizedName`) is a terminal's (`MAC_TERMINAL_APPLICATIONS`).
+/// Whether the window of `application` (`macos_system::application_name`) is a terminal's (`MAC_TERMINAL_APPLICATIONS`).
 fn terminal_application(application: &str) -> bool {
     let application = pystr::casefold(application);
     MAC_TERMINAL_APPLICATIONS.iter().any(|name| application.contains(name))
@@ -165,6 +166,10 @@ pub struct NativeKeyEvent {
     pub replayed: bool,
     pub event_type: u32,
     pub pointer: bool,
+    /// The modifiers and locks the event carries (`CGEventGetFlags`), which are what its window reads.
+    pub flags: u64,
+    /// The system repeats a key held down (`KEYBOARD_EVENT_AUTOREPEAT_FIELD`): no press of its own.
+    pub repeat: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -179,12 +184,23 @@ pub struct NativeInput {
     pub command: bool,
     /// The same for Control: a withheld Control+Enter delivered after Control came up.
     pub control: bool,
+    /// The flags of the user's own event posted again (`release_input`): it goes out with these and no others, a letter
+    /// with its Shift, Command+S as Command+S.
+    pub own_flags: Option<u64>,
+    /// That event was a repeat of a key held down (`NativeKeyEvent::repeat`), and is one again.
+    pub repeat: bool,
 }
 
 impl NativeInput {
     #[must_use]
     pub const fn new(pressed: bool, keycode: u32) -> Self {
-        NativeInput { pressed, keycode, replayed: false, shift: false, command: false, control: false }
+        NativeInput { pressed, keycode, replayed: false, shift: false, command: false, control: false, own_flags: None, repeat: false }
+    }
+
+    /// A key of the user's kept back during a correction, as it was typed.
+    #[must_use]
+    pub const fn again(held: NativeKeyEvent) -> Self {
+        NativeInput { replayed: true, own_flags: Some(held.flags), repeat: held.repeat, ..NativeInput::new(held.pressed, held.keycode) }
     }
 
     /// The flags the key goes out with, `made` those the system gave its event.
@@ -194,6 +210,9 @@ impl NativeInput {
     /// 120 results selected back with Shift and the arrow, 7 left Fn held; with the release posted without it, none.
     #[must_use]
     pub fn flags(self, made: u64) -> u64 {
+        if let Some(own) = self.own_flags {
+            return own;
+        }
         let mut flags = made;
         if self.shift {
             flags |= EVENT_FLAG_SHIFT | EVENT_FLAG_DEVICE_LEFT_SHIFT;
@@ -297,26 +316,37 @@ pub fn is_cyrillic(text: &str) -> bool {
 /// The choice is made from what a key actually produces rather than from the identifier, because a layout's name is not a
 /// promise about its script: `ABC`, `US` and `British` are all English, and a Russian layout may be `Russian`, `RussianWin`
 /// or a third-party one.
+///
+/// Q types й in the Ukrainian, the Belarusian and the Kazakh layout too, and a Latin letter in the German one: the first
+/// two layouts whose letters and digits stand as in the English and the Russian one (`LayoutPair`) are the pair, whatever
+/// is listed before them. Where no two stand so, as with a phonetic layout, the first of each script are.
 pub fn select_source_pair(sources: &[String], translate: &dyn Fn(u32, u32, &str) -> String) -> Result<(String, String), MacBackendError> {
-    let mut english = String::new();
-    let mut russian = String::new();
-    let mut seen: Vec<&String> = Vec::new();
-    for source in sources {
-        if seen.contains(&source) {
-            continue;
-        }
-        seen.push(source);
-        let character = translate(MAC_SCRIPT_PROBE_KEYCODE, 0, source);
-        if english.is_empty() && pystr::isascii(&character) && pystr::isalpha(&character) {
-            english.clone_from(source);
-        } else if russian.is_empty() && is_cyrillic(&character) {
-            russian.clone_from(source);
-        }
-    }
-    if english.is_empty() || russian.is_empty() {
-        return Err(failed("В macOS должны быть включены английская и русская раскладки"));
-    }
-    Ok((english, russian))
+    let of_script = |fits: &dyn Fn(&str) -> bool| -> Vec<&String> { sources.iter().filter(|source| fits(&translate(MAC_SCRIPT_PROBE_KEYCODE, 0, source))).collect() };
+    let english = of_script(&|character| pystr::isascii(character) && pystr::isalpha(character));
+    let russian = of_script(&is_cyrillic);
+    let keys = LayoutPair::default();
+    let stand_together = |first: &str, second: &str| {
+        (0..MAC_TYPING_KEYCODES_END).all(|keycode| {
+            let letter = translate(keycode, 0, first);
+            !pystr::isalnum(&letter) || keys.translate(&letter, "us", "ru").is_ok_and(|expected| expected == translate(keycode, 0, second))
+        })
+    };
+    english
+        .iter()
+        .flat_map(|first| russian.iter().map(move |second| (*first, *second)))
+        .find(|(first, second)| stand_together(first, second))
+        .or_else(|| Some((*english.first()?, *russian.first()?)))
+        .map(|(first, second)| (first.clone(), second.clone()))
+        .ok_or_else(|| failed("В macOS должны быть включены английская и русская раскладки"))
+}
+
+/// Whether `source` types the letters and digits of `member` on the same keys: `British` beside `ABC`, `RussianWin` beside
+/// `Russian`. Their words are words of one layout; a layout with one letter elsewhere is a third one.
+fn same_letters(api: &dyn MacAPI, member: &str, source: &str) -> bool {
+    (0..MAC_TYPING_KEYCODES_END).all(|keycode| {
+        let letter = api.translate_key(keycode, 0, member);
+        !pystr::isalnum(&letter) || letter == MOVING_RUSSIAN_LETTER || api.translate_key(keycode, 0, source) == letter
+    })
 }
 
 /// Name a key by its position, falling back to the letter it types.
@@ -452,10 +482,6 @@ struct HoldState {
     /// The modifiers held as `deferred_action` was pressed (`KeyEvent::state`): it is delivered with them.
     action_state: u32,
     action_prior_keys: Vec<u32>,
-    /// How many of the first keys in `held` were typed under a Shift held since before the Enter and let go of before
-    /// they were posted again: they are posted with the Shift flag, as a Shift posted on its own does not reach them.
-    /// Posted without it, the capital of the line after Shift+Enter came out small.
-    shifted: usize,
 }
 
 struct TapThread {
@@ -468,6 +494,8 @@ struct Inner {
     api: Arc<dyn MacAPI>,
     clock: Arc<dyn Clock>,
     sources: Mutex<Option<(String, String)>>,
+    /// The group of each layout seen that is not of the pair (`group_for_source`).
+    other_groups: Mutex<Vec<(String, i32)>>,
     listener: Mutex<Option<KeyListener>>,
     key_filter: Mutex<Option<KeyFilter>>,
     thread: Mutex<Option<TapThread>>,
@@ -481,6 +509,8 @@ struct Inner {
     /// Held by the engine's thread across posts and layout waits. The tap's thread never takes it.
     inject_lock: Mutex<()>,
     tap_revivals: AtomicU64,
+    /// The tap was switched off since the engine last asked (`take_hook_gap`).
+    tap_gap: AtomicBool,
     /// The accessibility side of the selection hotkeys, made on first use (`read_selection`).
     selection_access: Mutex<Option<Arc<dyn SelectionAccess>>>,
     selection_access_factory: SelectionAccessFactory,
@@ -521,6 +551,7 @@ impl MacBackend {
                 api,
                 clock: parts.clock,
                 sources: Mutex::new(None),
+                other_groups: Mutex::new(Vec::new()),
                 listener: Mutex::new(None),
                 key_filter: Mutex::new(None),
                 thread: Mutex::new(None),
@@ -532,6 +563,7 @@ impl MacBackend {
                 pointer_epoch: AtomicU64::new(0),
                 inject_lock: Mutex::new(()),
                 tap_revivals: AtomicU64::new(0),
+                tap_gap: AtomicBool::new(false),
                 selection_access: Mutex::new(None),
                 selection_access_factory: parts.selection_access_factory,
             }),
@@ -611,6 +643,13 @@ impl InputBackend for MacBackend {
 
     fn complete_action(&self, deliver: bool) -> Result<i32, BackendError> {
         self.inner.complete_action(deliver)
+    }
+
+    /// A tap switched off sees no key until it is on again, and the window has them all: a word the engine was counting
+    /// is not the one on screen, and correcting it erases the wrong letters. macOS says neither for how long nor why, so
+    /// the times are zeros.
+    fn take_hook_gap(&self) -> Option<HookGap> {
+        self.inner.tap_gap.swap(false, Ordering::AcqRel).then_some(HookGap { late_ms: 0, callback_ms: 0 })
     }
 
     fn stop(&self) {
@@ -720,9 +759,30 @@ impl Inner {
         Ok(pair)
     }
 
+    /// The group of a layout: 0 for the English one of the pair, 1 for the Russian one, and for another layout that of the
+    /// one it types as (`same_letters`), or -1. A word of a third layout has no language model to judge it, and the
+    /// engine leaves it as typed; taken for English, `сіль` of a Ukrainian layout was judged by the letters its keys type
+    /// in English.
     fn group_for_source(&self, source: &str) -> Result<i32, MacBackendError> {
         let (english, russian) = self.sources()?;
-        Ok(i32::from(source != english && source == russian))
+        if source == english {
+            return Ok(0);
+        }
+        if source == russian {
+            return Ok(1);
+        }
+        if source.is_empty() {
+            // The system has not named the layout yet.
+            return Ok(-1);
+        }
+        let known = lock(&self.other_groups).iter().find(|(name, _)| name == source).map(|(_, group)| *group);
+        if let Some(group) = known {
+            return Ok(group);
+        }
+        // Read without the lock: a layout added since the start is looked up on the main thread.
+        let group = [&english, &russian].iter().position(|member| same_letters(&*self.api, member, source)).map_or(-1, To::to::<i32>);
+        lock(&self.other_groups).push((source.to_owned(), group));
+        Ok(group)
     }
 
     fn current_group(&self) -> Result<i32, MacBackendError> {
@@ -853,6 +913,10 @@ impl Inner {
     ///
     /// A reposted event carries its own mark: it reaches the engine but must never enter this buffer again. The lock is
     /// never held across a post, which calls the tap back on another thread.
+    ///
+    /// Each goes out with the flags it came with (`NativeInput::again`): a modifier posted on its own does not reach the
+    /// keys after it, and one let go of meanwhile is not there to reach them, so a capital typed during a correction came
+    /// out small and Command+S as `s`.
     fn release_input(&self) -> Result<i32, MacBackendError> {
         if lock(&self.hold).deferred_action.is_some() {
             return Ok(0);
@@ -860,7 +924,7 @@ impl Inner {
         let mut count = 0;
         let mut outcome = Ok(());
         loop {
-            let (item, shift) = {
+            let item = {
                 let mut hold = lock(&self.hold);
                 let index = if hold.deferred_action.is_some() {
                     // A reposted second Enter starts the next transaction. Let its preceding key-ups reach the worker,
@@ -871,19 +935,13 @@ impl Inner {
                     }
                 } else if hold.held.is_empty() {
                     hold.holding = false;
-                    hold.shifted = 0;
                     break;
                 } else {
                     0
                 };
-                let shift = index < hold.shifted;
-                if shift {
-                    hold.shifted -= 1;
-                }
-                (hold.held.remove(index).expect("found above"), shift)
+                hold.held.remove(index).expect("found above")
             };
-            let input = NativeInput { replayed: true, shift, ..NativeInput::new(item.pressed, item.keycode) };
-            if let Err(error) = self.post_exact(&[input]) {
+            if let Err(error) = self.post_exact(&[NativeInput::again(item)]) {
                 outcome = Err(error);
                 break;
             }
@@ -961,6 +1019,8 @@ impl Inner {
             // The system switches off a tap it considers unresponsive. Reviving it here is the difference between a brief
             // stall and a program that has silently stopped seeing the keyboard.
             self.tap_revivals.fetch_add(1, Ordering::Relaxed);
+            // The keys typed until then went to the window without the tap (`take_hook_gap`).
+            self.tap_gap.store(true, Ordering::Release);
             self.api.enable_event_tap();
             return false;
         }
@@ -991,7 +1051,8 @@ impl Inner {
             let tap = lock(&self.tap);
             let mut hold = lock(&self.hold);
             let prior_release = !native.pressed && hold.action_prior_keys.contains(&native.keycode);
-            let action_key = hold.deferred_action.is_some() && tap.consumed_keys.contains(&native.keycode);
+            let action_key =
+                hold.deferred_action.is_some() && tap.consumed_keys.contains(&native.keycode) && (native.repeat || !native.pressed);
             if hold.holding && !prior_release && !action_key {
                 hold.held.push_back(native);
                 return true;
@@ -1011,9 +1072,6 @@ impl Inner {
                 {
                     // An auto-repeat after Enter belongs to the held next input. Its key-up also has to follow that repost.
                     hold.held.push_back(NativeKeyEvent { replayed: false, ..native });
-                } else if hold.action_prior_keys.contains(&native.keycode) && MAC_SHIFT_KEYS.contains(&native.keycode) {
-                    // Every key kept back so far was typed under this Shift, which has just gone up for the window.
-                    hold.shifted = hold.held.len();
                 }
                 hold.action_prior_keys.retain(|key| *key != native.keycode);
             }
@@ -1021,7 +1079,7 @@ impl Inner {
         let Ok((english, russian)) = self.sources() else {
             return false;
         };
-        let state = self.normalized_state();
+        let state = self.normalized_state(native.flags);
         let characters: Vec<String> = [&english, &russian].iter().map(|source| self.api.translate_key(native.keycode, state, source)).collect();
         let group = self.current_group().unwrap_or(0);
         let character = usize::try_from(group).ok().and_then(|index| characters.get(index)).cloned().unwrap_or_default();
@@ -1046,6 +1104,11 @@ impl Inner {
             // pressed: a release types nothing, and KeySwitch's own keys are not the engine's to place.
             window: if native.pressed && !native.injected { self.api.focused_window() } else { 0 },
         };
+        if native.pressed && !native.repeat && !event.synthetic {
+            // A key kept from its window goes down anew: its release was one the tap did not see (it was switched off, or
+            // a password was being typed). Taken for a repeat, the first press after that was lost.
+            lock(&self.tap).consumed_keys.retain(|key| *key != native.keycode);
+        }
         let repeated_answer = !event.synthetic && event.pressed && lock(&self.tap).consumed_keys.contains(&event.keycode);
         let consumed = self.consumes(&event);
         if consumed == KeyDisposition::Defer {
@@ -1093,23 +1156,15 @@ impl Inner {
         decision
     }
 
-    fn normalized_state(&self) -> u32 {
-        let mut state = if self.api.caps_lock_enabled() { LOCK_MASK } else { 0 };
-        let tap = lock(&self.tap);
-        let down = |keys: &[u32]| keys.iter().any(|key| tap.pressed.contains(key));
-        if down(&MAC_SHIFT_KEYS) {
-            state |= SHIFT_MASK;
-        }
-        if down(&MAC_CONTROL_KEYS) {
-            state |= CONTROL_MASK;
-        }
-        if down(&MAC_ALT_KEYS) {
-            state |= ALT_MASK;
-        }
-        if down(&MAC_SUPER_KEYS) {
-            state |= SUPER_MASK;
-        }
-        state
+    /// The modifiers of an event as its own flags name them, which is how its window reads them.
+    ///
+    /// Not as the keys seen go down and up name them. macOS shows the tap no key while a password is typed (Secure Event
+    /// Input), and a tap switched off sees none either: a Command let go of there stayed held by that count, and every
+    /// letter after it passed for a shortcut until the key was pressed again. And a program that pastes for the user, as a
+    /// clipboard manager does, posts V flagged with Command and no Command key: it passed for a letter of the word.
+    fn normalized_state(&self, flags: u64) -> u32 {
+        let lock = if self.api.caps_lock_enabled() { LOCK_MASK } else { 0 };
+        MAC_MODIFIER_STATES.iter().filter(|(flag, _)| flags & flag != 0).fold(lock, |state, (_, mask)| state | mask)
     }
 
     /// Replace the word and return how many held keys were typed again.
@@ -1196,6 +1251,8 @@ impl Inner {
             return Err(not_expanded("Место ввода изменилось до вставки"));
         }
         let Some(ours) = board.put_text(text) else {
+            // Emptied for the text it did not take, as `pasted` gives it back.
+            board.write_pasteboard(&saved);
             return Err(not_expanded("macOS не положила текст в буфер обмена"));
         };
         *borrowed = Some((board, saved, ours));

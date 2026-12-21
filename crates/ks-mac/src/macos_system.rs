@@ -154,8 +154,21 @@ impl MacApplicationCatalog {
     }
 }
 
-/// Name a program by its bundle: the identifier is the bundle's name folded, because that is what the engine is told the
-/// frontmost program is called.
+/// What the engine is told the program in front is called: its `localizedName`, and after it the name of its bundle where
+/// that is another one, «Терминал (Terminal)».
+///
+/// The list of installed programs knows a program by its bundle alone (`from_executable`), and an exclusion is a part of
+/// the name in front: with the localized name by itself, Terminal picked there was excluded on an English Mac only.
+#[must_use]
+pub fn application_name(localized: &str, bundle: &str) -> String {
+    match from_executable(bundle) {
+        Some(program) if !pystr::casefold(localized).contains(&program.identifier) => format!("{localized} ({})", program.name),
+        _ => localized.to_owned(),
+    }
+}
+
+/// Name a program by its bundle: the identifier is the bundle's name folded, which is a part of what the engine is told
+/// the frontmost program is called (`application_name`).
 #[must_use]
 pub fn from_executable(executable: &str) -> Option<Application> {
     let path = executable.trim();
@@ -195,6 +208,23 @@ mod tests {
         assert!(launch_agent_path(None).ends_with(format!("{AUTOSTART_LABEL}.plist")));
         assert!(launch_agent_path(Some(Path::new("/base"))).starts_with("/base"));
         assert!(!MacApplicationCatalog::default().directories.is_empty());
+    }
+
+    /// An exclusion holds where the name in front contains it, case ignored (`Shared::application_listed`).
+    #[test]
+    fn a_program_picked_from_the_list_is_known_in_front_whatever_the_system_calls_it() {
+        for (localized, bundle, name) in [
+            ("Терминал", "/System/Applications/Utilities/Terminal.app", "Терминал (Terminal)"),
+            ("Code", "/Applications/Visual Studio Code.app", "Code (Visual Studio Code)"),
+            ("TextEdit", "/System/Applications/TextEdit.app", "TextEdit"),
+            ("safari", "/Applications/Safari.app/", "safari"),
+        ] {
+            let front = application_name(localized, bundle);
+            assert_eq!(front, name);
+            assert!(pystr::casefold(&front).contains(&from_executable(bundle).unwrap().identifier));
+        }
+        // A program started without a bundle.
+        assert_eq!(application_name("python", ""), "python");
     }
 
     #[test]

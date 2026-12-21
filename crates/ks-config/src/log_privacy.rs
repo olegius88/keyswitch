@@ -10,7 +10,7 @@
 
 use crate::constants::{
     LOG_SECRET_MARKERS, LOG_SECRET_MIN_CHARACTERS, LOG_SECRET_REMEMBERED_WORDS, LOG_STRUCTURE_KEYS,
-    LOG_STRUCTURE_KEY_SUFFIXES, LOG_WORD_KEYS,
+    LOG_STRUCTURE_KEY_SUFFIXES, LOG_WORD_EVALUATION_EVENT, LOG_WORD_KEYS,
 };
 use ks_text::layouts::LayoutPair;
 use ks_text::pystr::{casefold, strip_chars};
@@ -73,6 +73,10 @@ pub fn secret_token(token: &str) -> bool {
     core.chars().count() >= LOG_SECRET_MIN_CHARACTERS && core.chars().any(isalpha) && core.chars().any(isdigit)
 }
 
+fn signs_alone(word: &str) -> bool {
+    !word.chars().any(|c| isalpha(c) || isdigit(c))
+}
+
 /// `text` with each secret word as stars: a long token of letters and digits, the word right after a password marker,
 /// and each word of `secrets` (casefolded, edge signs aside).
 #[must_use]
@@ -91,7 +95,8 @@ pub fn masked_text<S: ::std::hash::BuildHasher>(text: &str, secrets: &HashSet<St
             out.push_str(token);
         }
         last = end;
-        after_marker = markers().contains(&word);
+        // A dash between them (`пароль - секрет`) is not the password: the word after it is.
+        after_marker = markers().contains(&word) || after_marker && signs_alone(&word);
     }
     out.push_str(text.get(last..).unwrap_or_default());
     out
@@ -145,6 +150,10 @@ fn texts(value: &Value, out: &mut Vec<String>) {
 #[derive(Default)]
 pub struct LogRedactor {
     secrets: VecDeque<String>,
+    /// The last word evaluated was a marker. The records of the word being typed after it (the early switch, its correction)
+    /// come before its own evaluation and say nothing of the words around it: the first letters of a password went into the
+    /// log with them.
+    after_marker: bool,
 }
 
 impl LogRedactor {
@@ -159,11 +168,11 @@ impl LogRedactor {
             Some(map) => map
                 .values()
                 .filter_map(Value::as_str)
-                .filter_map(|text| ks_text::pystr::split(text).last().map(|word| core(word)))
+                .filter_map(|text| ks_text::pystr::split(text).iter().rev().map(|word| core(word)).find(|word| !signs_alone(word)))
                 .collect(),
             None => Vec::new(),
         };
-        if previous.iter().any(|word| markers().contains(word)) {
+        if self.after_marker || previous.iter().any(|word| markers().contains(word)) {
             let mut found = Vec::new();
             words(&Value::Object(payload.clone()), &mut found);
             for word in found {
@@ -175,6 +184,11 @@ impl LogRedactor {
                     }
                 }
             }
+        }
+        if payload.get("event").and_then(Value::as_str) == Some(LOG_WORD_EVALUATION_EVENT)
+            && let Some(word) = payload.get("original").and_then(Value::as_str).map(core).filter(|word| !signs_alone(word))
+        {
+            self.after_marker = markers().contains(&word);
         }
         let secrets: HashSet<String> = self.secrets.iter().cloned().collect();
         masked(&Value::Object(payload.clone()), &secrets).as_object().cloned().unwrap_or_default()
@@ -247,6 +261,32 @@ mod tests {
         assert_ne!(again.get("text"), Some(&json!(last)));
         let first = redactor.record(&object(&json!({"text": "word0x"})));
         assert_eq!(first.get("text"), Some(&json!("word0x")));
+    }
+
+    /// The records of a word being typed come before its own evaluation and hold no words around it: the letters the early
+    /// switch saw, the correction it made.
+    #[test]
+    fn the_letters_of_a_password_being_typed_are_masked_after_the_marker_was_evaluated() {
+        let mut redactor = LogRedactor::new();
+        let evaluated = |redactor: &mut LogRedactor, word: &str| redactor.record(&object(&json!({"event": "word_evaluation", "original": word})));
+        let typed = |redactor: &mut LogRedactor| redactor.record(&object(&json!({"event": "early_switch_evaluation", "original": "ыгта", "replacement": "sunf"})));
+        assert_eq!(typed(&mut redactor)["original"], "ыгта");
+        assert_eq!(evaluated(&mut redactor, "gfhjkm:")["original"], "gfhjkm:");
+        // A dash is no word: the password is still to come.
+        let _ = evaluated(&mut redactor, "-");
+        let out = typed(&mut redactor);
+        assert_eq!((out["original"].as_str(), out["replacement"].as_str()), (Some("****"), Some("****")));
+        assert_eq!(evaluated(&mut redactor, "ыгтадщцук")["original"], "*********");
+        // The word after the password is one like any other.
+        assert_eq!(evaluated(&mut redactor, "дальше")["original"], "дальше");
+    }
+
+    #[test]
+    fn a_dash_between_the_marker_and_the_password_does_not_open_it() {
+        assert_eq!(masked_text("пароль - секрет тут", &HashSet::new()), "пароль * ****** тут");
+        let mut redactor = LogRedactor::new();
+        let out = redactor.record(&object(&json!({"context": {"words": {"0": "мой пароль -", "1": "--"}}, "original": "секрет"})));
+        assert_eq!(out["original"], "******");
     }
 
     #[test]

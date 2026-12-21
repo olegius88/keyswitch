@@ -11,6 +11,7 @@ use objc2::{class, msg_send};
 
 use crate::constants::MODAL_RESPONSE_OK;
 use crate::macos_native::run_on_main_after;
+use crate::macos_system::application_name;
 
 pub type Id = *mut AnyObject;
 
@@ -34,8 +35,8 @@ pub fn text_of(reference: Id) -> String {
     }
 }
 
-/// The process the user is working in, and its name. `NSWorkspace` answers directly; the accessibility tree answers
-/// only once its connection is established, which it is not when a program has just started.
+/// The process the user is working in, and its name (`application_name`). `NSWorkspace` answers directly; the
+/// accessibility tree answers only once its connection is established, which it is not when a program has just started.
 #[must_use]
 pub fn frontmost_application() -> (i32, String) {
     objc2::rc::autoreleasepool(|_| {
@@ -48,7 +49,10 @@ pub fn frontmost_application() -> (i32, String) {
             }
             let process: i32 = msg_send![application, processIdentifier];
             let name: Id = msg_send![application, localizedName];
-            (process, text_of(name))
+            // Null for a program with no bundle.
+            let bundle: Id = msg_send![application, bundleURL];
+            let path: Id = if bundle.is_null() { bundle } else { msg_send![bundle, path] };
+            (process, application_name(&text_of(name), &text_of(path)))
         }
     })
 }

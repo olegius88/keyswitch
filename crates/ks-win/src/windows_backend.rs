@@ -1884,10 +1884,14 @@ impl Inner {
         if !native.injected {
             hook.lifted_scan_codes.remove(native.scan_code);
         }
+        // Windows tells Caps Lock as it was before this key, and the press of Caps Lock turns it over. Asked at every key
+        // and not counted by its presses: one the hook does not see, on the lock screen, in the window of a program run as
+        // administrator, or kept by a hook behind this one, left the letters read in the wrong case until the next start
+        // (Windows 10, a probe of 22.12.2026: the hook's thread is told right whether the hook saw the press or not, and
+        // for a key sent in one batch with Caps Lock too).
+        let turned = native.pressed && native.virtual_key == VK_CAPITAL && !hook.pressed.contains(native.virtual_key);
+        self.caps_lock.store(self.api.caps_lock_enabled() != turned, Ordering::Relaxed);
         if native.pressed {
-            if native.virtual_key == VK_CAPITAL && !hook.pressed.contains(native.virtual_key) {
-                self.caps_lock.fetch_xor(true, Ordering::Relaxed);
-            }
             hook.pressed.insert(native.virtual_key);
             hook.pressed_scan_codes.insert(native.scan_code);
             return;

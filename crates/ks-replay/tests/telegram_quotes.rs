@@ -23,6 +23,10 @@ const RUSSIAN: i32 = 1;
 enum Step {
     /// The keys that type this text in the US layout, pressed in whatever layout is on: `@` is the quote key.
     Keys(&'static str),
+    /// The keys of `Keys` in one go, each pressed before the one before it comes up; `ERASE` among them is Backspace.
+    Rolled(&'static str),
+    /// `Rolled`, and Ctrl+V with this text on the clipboard: Ctrl goes down before the last of the keys comes up.
+    RolledPaste(&'static str, &'static str),
     /// This many presses of the left arrow.
     Left(usize),
     /// This many presses of the right arrow.
@@ -60,7 +64,14 @@ enum Step {
     /// The layout on now is this one.
     Layout(i32),
 }
-use Step::{Click, Delete, Down, End, Erase, Home, Idle, Keys, Layout, Left, Paste, PasteAtOnce, PasteHeld, PasteUnread, Pause, Pick, Right, ShiftInsert, Shows, Up};
+use Step::{
+    Click, Delete, Down, End, Erase, Home, Idle, Keys, Layout, Left, Paste, PasteAtOnce, PasteHeld, PasteUnread, Pause, Pick, Right, Rolled, RolledPaste,
+    ShiftInsert, Shows, Up,
+};
+
+/// Backspace among the keys of `Rolled`.
+const ERASE: char = '\u{8}';
+const BACKSPACE_KEYCODE: u32 = 22;
 
 /// A scene: its name, the text in the field before it, its steps and the text it ends with.
 type Scene = (&'static str, &'static str, Vec<Step>, &'static str);
@@ -110,12 +121,14 @@ enum Pasting {
 
 /// A paste with `modifier` held and `key` pressed, `text` on the clipboard (None for one that cannot be read): the hook
 /// is asked as it is in the program, and the text lands as the key goes down, before the engine hears of the key, unless
-/// the hook keeps the key back; the backend pastes that one once the engine lets it go.
-fn paste_with(session: &mut Session, (modifier, mask): (&str, u32), key: KeyEvent, text: Option<&str>, pasting: Pasting) {
+/// the hook keeps the key back; the backend pastes that one once the engine lets it go. `still_down`, a key typed before,
+/// comes up once the modifier is down.
+fn paste_with(session: &mut Session, (modifier, mask): (&str, u32), key: KeyEvent, text: Option<&str>, pasting: Pasting, still_down: Option<KeyEvent>) {
     session.backend.set_clipboard(text);
     let held = |session: &Session, pressed: bool| KeyEvent { pressed, ..named(session, modifier, mask) };
     let down = held(session, true);
     session.handle(down);
+    let_up(session, still_down);
     let kept = pasting != Pasting::AtOnce && session.core.shared.consumes_key(&key) == KeyDisposition::Defer;
     if kept {
         session.backend.watch_enter(key.clone());
@@ -133,10 +146,30 @@ fn paste_with(session: &mut Session, (modifier, mask): (&str, u32), key: KeyEven
     session.backend.stop_watching_enter();
 }
 
+/// `keys` pressed in one go, each before the one before it comes up; the last stays down and is returned.
+fn roll(session: &mut Session, keys: &str) -> Option<KeyEvent> {
+    let mut down: Option<KeyEvent> = None;
+    for character in keys.chars() {
+        let event = if character == ERASE { KeyEvent { keycode: BACKSPACE_KEYCODE, ..named(session, "BackSpace", 0) } } else { key_event(session, character, 0) };
+        session.advance(0.04);
+        session.backend.type_key(&event);
+        session.handle(event.clone());
+        let_up(session, down.replace(event));
+    }
+    down
+}
+
+fn let_up(session: &mut Session, key: Option<KeyEvent>) {
+    if let Some(key) = key {
+        session.advance(0.02);
+        session.handle(KeyEvent { pressed: false, ..key });
+    }
+}
+
 /// Ctrl+V.
 fn paste(session: &mut Session, text: Option<&str>, pasting: Pasting) {
     let v = key_event(session, 'v', CONTROL_MASK);
-    paste_with(session, ("Control_L", CONTROL_MASK), v, text, pasting);
+    paste_with(session, ("Control_L", CONTROL_MASK), v, text, pasting, None);
 }
 
 /// The steps played; what a `Shows` step found otherwise.
@@ -150,6 +183,16 @@ fn play(session: &mut Session, steps: &[Step]) -> Vec<String> {
                     session.tap(event);
                     session.idle(if character == ' ' { 0.3 } else { 0.1 });
                 }
+            }
+            Rolled(keys) => {
+                let last = roll(session, keys);
+                let_up(session, last);
+                session.idle(0.3);
+            }
+            RolledPaste(keys, text) => {
+                let last = roll(session, keys);
+                let v = key_event(session, 'v', CONTROL_MASK);
+                paste_with(session, ("Control_L", CONTROL_MASK), v, Some(text), Pasting::Hooked, last);
             }
             Left(count) => {
                 for _ in 0..count {
@@ -181,7 +224,7 @@ fn play(session: &mut Session, steps: &[Step]) -> Vec<String> {
             PasteUnread => paste(session, None, Pasting::Hooked),
             ShiftInsert(text) => {
                 let insert = named(session, "Insert", SHIFT_MASK);
-                paste_with(session, ("Shift_L", SHIFT_MASK), insert, Some(text), Pasting::Hooked);
+                paste_with(session, ("Shift_L", SHIFT_MASK), insert, Some(text), Pasting::Hooked, None);
             }
             Pick(group) => session.select_layout(group),
             Pause => {
@@ -456,6 +499,47 @@ fn quotes_around_a_paste() {
     ];
     failed.extend(failures(&mut bundle, true, &scenes));
     failed.extend(failures(&mut bundle, false, &scenes));
+    bundle.clean();
+    assert_none(&failed);
+}
+
+/// Keys typed so fast that each is pressed before the one before it comes up: the quote waits to be written back with all
+/// of them, wherever they end.
+#[test]
+fn a_quote_and_what_is_typed_after_it_in_one_go() {
+    let mut bundle = Bundle::load(None);
+    let scenes: Vec<Scene> = vec![
+        ("a space and a quote", "", vec![Keys("@"), Shows('@'), Rolled(" @")], "\" \""),
+        ("a space, a letter and a full stop", "", vec![Keys("@"), Rolled(" n/ ")], "\" т. "),
+        ("a comma, a space and a word", "", vec![Keys("@"), Rolled("? nfr ")], "\", так "),
+        ("a sign of the digits' row and a word", "", vec![Keys("@"), Rolled("#nfr/ ")], "\"№так. "),
+        ("a space, a word and an Enter's worth of nothing", "", vec![Keys("@"), Rolled(" nfr")], "\" так"),
+        // Backspace takes back the last key, and the quote stands before the rest.
+        ("a letter erased after a space", "", vec![Keys("@"), Rolled(" nj\u{8} ")], "\" т "),
+        ("the only letter erased after a space", "", vec![Keys("@"), Rolled(" n\u{8}"), Keys("nfr ")], "\" так "),
+        ("the space erased", "", vec![Keys("@"), Rolled(" \u{8}"), Shows('@'), Keys("nfr ")], "\"так "),
+        ("the sign after the space erased", "", vec![Keys("@"), Rolled(" ?\u{8}"), Keys("nfr ")], "\" так "),
+        ("the space and the @ erased", "ну да ", vec![Keys("@"), Rolled(" \u{8}\u{8}"), Keys("nfr ")], "ну да так "),
+        // A paste right after them: the quote stands before what was typed, and what was typed before the paste.
+        ("a letter and a paste", "", vec![Keys("@"), RolledPaste("n", "екст"), Keys(" hello ")], "\"текст hello "),
+        ("a space and a paste", "", vec![Keys("@"), RolledPaste(" ", "john"), Keys(" hello ")], "\" john hello "),
+        ("a comma and a paste", "", vec![Keys("@"), RolledPaste("?", " так"), Keys(" hello ")], "\", так hello "),
+        ("a letter and a paste, then a word typed right after it", "", vec![Keys("@"), RolledPaste("n", "екст "), Keys("hello ")], "\"текст hello "),
+    ];
+    let mut failed = failures(&mut bundle, true, &scenes);
+    failed.extend(failures(&mut bundle, false, &scenes));
+    bundle.clean();
+    assert_none(&failed);
+}
+
+/// A quote before a word whose part after a hyphen converts alone: the quote stands before the first part, and stays.
+#[test]
+fn a_quote_before_a_word_that_converts_after_its_hyphen() {
+    let mut bundle = Bundle::load(None);
+    let failed = failures(&mut bundle, true, &[
+        ("at a space", "", vec![Keys("@"), Keys("gj;fkeqcnf-server ")], "\"пожалуйста-server "),
+        ("at a pause", "", vec![Keys("@"), Keys("gj;fkeqcnf-server"), Idle(2.0)], "\"пожалуйста-server"),
+    ]);
     bundle.clean();
     assert_none(&failed);
 }

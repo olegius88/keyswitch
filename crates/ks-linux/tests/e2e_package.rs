@@ -100,9 +100,9 @@ fn stop(child: &mut Child) -> i32 {
     child.wait().ok().and_then(|status| status.code()).unwrap_or(-1)
 }
 
-fn history_of(root: &Path) -> Result<Vec<(String, String)>, String> {
+fn history_of(root: &Path) -> Vec<(String, String)> {
     let history = HistoryStore::new(Some(root.join("data/history.jsonl")), 200);
-    Ok(history.read(None).map_err(|error| error.to_string())?.into_iter().map(|item| (item.original, item.replacement)).collect())
+    history.read(None).into_iter().map(|item| (item.original, item.replacement)).collect()
 }
 
 fn wanted(extra: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -142,7 +142,7 @@ fn scenario(root: &Path, child: &mut Child, watcher: &Watcher, entry: &gtk::Entr
     // keeps the next word as typed until a word ends in it, so a word ended in it takes that pick first.
     let mut warmup = 0;
     for attempt in 1..=WARMUP_ATTEMPTS {
-        warmup = history_of(root)?.len();
+        warmup = history_of(root).len();
         type_case(&CASES[0])?;
         match judge(entry, &group, &CASES[0], WARMUP_DEADLINE) {
             Ok(()) => break,
@@ -162,7 +162,7 @@ fn scenario(root: &Path, child: &mut Child, watcher: &Watcher, entry: &gtk::Entr
         judge(entry, &group, case, GRACE)?;
         pump(INTER_CASE);
     }
-    let actual: Vec<(String, String)> = history_of(root)?.split_off(warmup);
+    let actual: Vec<(String, String)> = history_of(root).split_off(warmup);
     if actual != wanted(&[]) {
         return Err(format!("wrong correction history: {actual:?}"));
     }
@@ -215,7 +215,7 @@ fn scenario(root: &Path, child: &mut Child, watcher: &Watcher, entry: &gtk::Entr
     if entry.text() != "руддщ " || group() != 1 {
         return Err(format!("packaged learned rule did not run: text={:?} group={}", entry.text().as_str(), group()));
     }
-    let actual: Vec<(String, String)> = history_of(root)?.split_off(warmup);
+    let actual: Vec<(String, String)> = history_of(root).split_off(warmup);
     if actual != wanted(&[("hello", "руддщ")]) {
         return Err(format!("wrong learned correction history: {actual:?}"));
     }

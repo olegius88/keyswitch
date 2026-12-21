@@ -100,8 +100,8 @@ fn clipboard_text(clipboard: &gtk::gdk::Clipboard) -> Result<String, String> {
     read.take().unwrap_or_else(|| Err("the clipboard did not answer".to_owned()))
 }
 
-fn history_of(history: &HistoryStore) -> Result<Vec<(String, String)>, String> {
-    Ok(history.read(None).map_err(|error| error.to_string())?.into_iter().map(|item| (item.original, item.replacement)).collect())
+fn history_of(history: &HistoryStore) -> Vec<(String, String)> {
+    history.read(None).into_iter().map(|item| (item.original, item.replacement)).collect()
 }
 
 fn run() -> Result<(), String> {
@@ -265,7 +265,7 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
         if entry.text() != "руддщ " || group() != 1 {
             return Err(format!("learned rule: text={:?} group={}", entry.text().as_str(), group()));
         }
-        let actual = history_of(&history)?;
+        let actual = history_of(&history);
         let wanted: Vec<(String, String)> = EXPECTED_HISTORY.iter().map(|(a, b)| ((*a).to_owned(), (*b).to_owned())).collect();
         if actual != wanted {
             return Err(format!("history: {actual:?}"));
@@ -299,7 +299,7 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
             settle(SLOW_CHARACTER);
         }
         settle(SETTLE);
-        let entries = history_of(&history)?;
+        let entries = history_of(&history);
         let last = entries.last().cloned();
         println!("early_switch text={:?} group={} modes={:?} last={last:?}", entry.text().as_str(), group(), modes.lock().expect("the modes"));
         if entry.text() != "hello привет " || group() != 1 || !modes.lock().expect("the modes").iter().any(|mode| mode == "early") || last != Some(("ghbdtn".to_owned(), "привет".to_owned())) || entries.len() != EXPECTED_HISTORY.len() + 1 {

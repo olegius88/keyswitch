@@ -6,7 +6,7 @@
 //! drawn once per installation and kept in the same file), so the file lists which hashes are the user's words and how
 //! often each word not yet theirs was left as typed. Both lists are bounded; the oldest entry goes first.
 
-use crate::config::set_aside_unreadable;
+use crate::config::UnreadFile;
 use crate::constants::{
     PERSONAL_WORDS_MAX, PERSONAL_WORDS_SCHEMA_VERSION, PERSONAL_WORD_COUNTS_MAX, PERSONAL_WORD_HASH_HEX_CHARACTERS,
     PERSONAL_WORDS_FILE_NAME, PERSONAL_WORD_MIN_COUNT, PERSONAL_WORD_SALT_BYTES, USER_DATA_JSON_INDENT,
@@ -169,6 +169,7 @@ pub struct PersonalWords {
     /// Draws the salt (`secrets.token_hex(PERSONAL_WORD_SALT_BYTES)`); a test supplies a fixed one.
     salt_source: Box<dyn Fn() -> String + Send + Sync>,
     state: Mutex<State>,
+    unread: UnreadFile,
 }
 
 impl PersonalWords {
@@ -189,6 +190,7 @@ impl PersonalWords {
             persist,
             salt_source,
             state: Mutex::new(State { salt: String::new(), personal: Ordered::new(), counts: Ordered::new(), unreadable: None }),
+            unread: UnreadFile::default(),
         };
         words.load();
         words
@@ -221,7 +223,7 @@ impl PersonalWords {
             .filter(|file| file.schema_version.equals(PERSONAL_WORDS_SCHEMA_VERSION));
         let Some(payload) = payload else {
             // The next word would save over the file: keep the user's words aside.
-            state.unreadable = set_aside_unreadable(&self.path);
+            state.unreadable = self.unread.set_aside(&self.path);
             return;
         };
         state.salt = payload.salt;
@@ -328,6 +330,7 @@ impl PersonalWords {
         let mut text = dumps(&saved, &options);
         text.push('\n');
         let result: std::io::Result<()> = (|| {
+            self.unread.before_save(&self.path)?;
             create_parent(&self.path)?;
             let temporary = with_suffix(&self.path, ".json.tmp");
             write_text(&temporary, &text)?;

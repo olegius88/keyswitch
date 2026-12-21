@@ -226,7 +226,7 @@ struct App {
     updates: Arc<dyn UpdateController>,
     enable_updates: bool,
     autostart: Option<WindowsAutostartManager>,
-    tray: RefCell<Option<Tray>>,
+    tray: RefCell<Option<Rc<Tray>>>,
     closing: Cell<bool>,
     /// The offer waiting for its short delay before it is shown.
     pending_prompt: RefCell<Option<(LearningPrompt, Option<ScreenAnchor>)>>,
@@ -430,6 +430,12 @@ impl App {
 
     fn sync_autostart(&self, user_request: bool) {
         let Some(manager) = self.autostart.as_ref() else { return };
+        // The value is one for every copy. A portable copy started once, from a stick or for a try, took it from the
+        // installed one, which then started with Windows no more once the portable folder was gone. It takes the value from
+        // a copy that is there only when the user asks for it here.
+        if !user_request && crate::portable::updated_by_hand() && manager.starts_another_copy().unwrap_or(false) {
+            return;
+        }
         let requested = setting_bool(&self.settings, "general.autostart", true);
         let result = manager
             .set_enabled(requested, setting_bool(&self.settings, "general.start_hidden", true), user_request)
@@ -475,10 +481,10 @@ impl App {
         let requested = setting_bool(&self.settings, "appearance.show_indicator", true);
         let exists = self.tray.borrow().is_some();
         if requested && !exists {
-            *self.tray.borrow_mut() = Some(Tray::new(self.window, WM_TRAY));
+            *self.tray.borrow_mut() = Some(Rc::new(Tray::new(self.window, WM_TRAY)));
             self.sync_tray_state();
         } else if !requested && exists {
-            if let Some(tray) = self.tray.borrow_mut().take() {
+            if let Some(tray) = self.tray.take() {
                 tray.close();
             }
             // Without the icon the window is the only way back in.
@@ -538,11 +544,10 @@ impl App {
     }
 
     fn show_menu(&self) {
-        let action = {
-            let tray = self.tray.borrow();
-            tray.as_ref().and_then(Tray::popup_menu)
-        };
-        if let Some(action) = action {
+        // Not under a borrow: the menu runs its own message loop, which answers what other threads posted meanwhile, and an
+        // update downloaded while the menu is open closes the program from there and takes the icon away (`shutdown`).
+        let tray = self.tray.borrow().clone();
+        if let Some(action) = tray.and_then(|tray| tray.popup_menu()) {
             self.tray_action(action);
         }
     }
@@ -650,7 +655,7 @@ impl App {
         if stopper.is_err() || finished.recv_timeout(Duration::from_secs_f64(ENGINE_STOP_WAIT_SECONDS)).is_err() {
             logsetup::error(LOGGER, "Ошибка остановки клавиатурного слоя: движок не остановился вовремя");
         }
-        if let Some(tray) = self.tray.borrow_mut().take() {
+        if let Some(tray) = self.tray.take() {
             tray.close();
         }
         // SAFETY: the window is ours and this is its thread.
@@ -864,7 +869,7 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
     ) {
         // A portable copy is offered the release page instead: the installer would put the program into the profile and
         // leave the portable folder, with its settings, behind.
-        Ok(manager) if crate::portable::is_portable() => Arc::new(manager.offering_only()),
+        Ok(manager) if crate::portable::updated_by_hand() => Arc::new(manager.offering_only()),
         Ok(manager) => Arc::new(manager.with_install_request(Arc::new(|path: &std::path::Path| {
             let path = path.to_path_buf();
             request_install(Box::new(move || {

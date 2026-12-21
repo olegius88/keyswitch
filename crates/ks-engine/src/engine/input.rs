@@ -106,10 +106,11 @@ impl EngineCore {
                 self.log_input_edit(&event, &self.backend.active_application());
                 self.note_click();
             }
-            self.shared.set_sensitive_context_window(None);
             self.convert_press_at = 0.0;
             self.snippet_reset(false);
             self.clear_word(None, "pointer_activity");
+            // After the word is dropped: its letters are those of a password field until then, and are logged as such.
+            self.shared.set_sensitive_context_window(None);
             self.untracked_token = false;
             // A click often lands in an empty field, which is exactly where the first
             // word must still be corrected, so it is not treated as a caret move.
@@ -139,13 +140,18 @@ impl EngineCore {
             self.foreign_input_active = false;
         }
         self.shared.expire_learning_prompt(None);
+        let prompt_key = self.shared.prompt_key_taken(&event);
         let prompt = self.shared.learning_prompt();
         if let Some(prompt) = prompt
             && event.pressed
             && !is_modifier_key(&event.key_name)
         {
             let unmodified = !(event.control() || event.alt() || event.super_key() || event.shift());
-            if unmodified && (event.key_name == "Return" || event.key_name == "KP_Enter") {
+            // A hook that can keep a key back let this one go to the window: it was pressed before the prompt was shown.
+            let let_through = self.backend.filters_keys() && !event.deferred && !prompt_key;
+            if let_through && PROMPT_KEYS.contains(&event.key_name.as_str()) {
+                self.shared.dismiss_learning_prompt(Some(&prompt), "other_key");
+            } else if unmodified && (event.key_name == "Return" || event.key_name == "KP_Enter") {
                 self.shared.confirm_learning_prompt(Some(&prompt));
                 if event.deferred {
                     // The prompt may have appeared after the hook deferred
@@ -155,7 +161,7 @@ impl EngineCore {
                     self.backend.complete_action(false)?;
                     return Ok(());
                 }
-                if self.backend.filters_keys() {
+                if prompt_key {
                     return Ok(());
                 }
                 // A hook that only watches (X11) could not keep this Enter from the window: the window has had it as it
@@ -184,11 +190,15 @@ impl EngineCore {
         // A key typed into another window says nothing of the program in front, of its field or of its layout.
         if event.pressed && !elsewhere {
             let application = self.front_application();
+            if self.strokes.is_empty() && self.symbol_strokes.is_empty() {
+                self.word_application.clone_from(&application);
+            }
+            // Asked with the automatic switching off as well: Pause converts a word then too, and a password it converted
+            // was typed again in the open and kept in the history.
             if !event.character.is_empty()
                 && self.strokes.is_empty()
                 && self.shared.sensitive_context_window().is_none()
                 && !self.application_excluded(&application)
-                && self.flag("enabled", true)
                 && self.flag("detection.context_read_field", false)
                 && self.context_policy.reader.is_some()
             {
@@ -345,6 +355,7 @@ impl EngineCore {
             }
             let reopenable = self.reopenable_committed_word();
             self.last_committed_stale = true;
+            let quote = self.quote_waits();
             self.log_pending_dropped("backspace");
             self.pending = None;
             self.learning_prompt_after = None;
@@ -391,6 +402,14 @@ impl EngineCore {
                     }
                 }
                 self.shared.update(Update { current_word: Some(text_for_group(&self.strokes, self.source_group)), ..Update::default() });
+                if let Some((_, waits)) = quote {
+                    // The letter erased stood after what the quote is written back with.
+                    self.pending = Some(waits);
+                    self.pending_trigger_keycode = i64::from(event.keycode);
+                    return Ok(());
+                }
+            } else if let Some((shown, waits)) = quote {
+                self.erase_after_quote(shown, &waits, i64::from(event.keycode));
             } else if !self.symbol_strokes.is_empty() {
                 self.symbol_strokes.pop();
                 if self.symbol_strokes.is_empty() {
@@ -494,15 +513,22 @@ impl EngineCore {
             self.forget_caret_right();
             return Ok(());
         }
-        if self.snippet_key(&event)? {
+        // Asked before the abbreviations: the letter is no start of one either.
+        let owed = self.owed_late_letter();
+        if !owed && self.snippet_key(&event)? {
             // An abbreviation ended here: it is replaced once the key comes up, and the key is no boundary of a word. The
-            // text goes in where the abbreviation stood, and the key after it, so the end of the text is that key.
+            // text goes in where the abbreviation stood, and the key after it, so the end of the text is that key. The key
+            // stands in the window whether the text goes in or not: left out where the window refused the text, it had an
+            // undo of the word before erase one character too few.
+            self.note_text_key(&event);
             self.note_caret_text(&event);
             return Ok(());
         }
-        if self.owed_late_letter() {
+        if owed {
             // Typed by a correction before an Enter that has gone on since: taken for the start of the line after that
-            // Enter, it made a word of characters that are not there, and a correction of that word deleted others.
+            // Enter, it made a word of characters that are not there, and a correction of that word deleted others. On X11
+            // it may be a letter typed before a paste kept for the quote before it (`maybe_execute_pending`).
+            self.snippet_reset(false);
             self.clear_word(None, "late_key_after_its_action");
             self.forget_caret_right();
             self.untracked_token = !Self::is_boundary(&event);
@@ -585,7 +611,8 @@ impl EngineCore {
                 self.commit_word(&event)?;
                 return Ok(());
             }
-            if self.space_follows_pending_sign(&event) {
+            let after_quote = self.sign_follows_quote(&event);
+            if after_quote || self.space_follows_pending_sign(&event) {
                 // The correction made at a sign waits until its keys come up, and a space pressed meanwhile stands
                 // after the sign on screen: the correction deletes and types it as its boundary. Taken for a second
                 // boundary, it dropped the correction: `bcntr?` and a space 37 ms later, the `?` key still down,
@@ -609,7 +636,9 @@ impl EngineCore {
             // Pause (extend_last_committed); anything else ends its reach.
             if WORD_BOUNDARY_KEYS.contains(&event.key_name.as_str()) || pystr::isspace(&event.character) {
                 self.symbol_strokes = Vec::new();
-            } else if Self::layout_dependent(&event) {
+            } else if Self::layout_dependent(&event) || !self.symbol_strokes.is_empty() {
+                // A sign typed the same in every layout after one that is not stands between that one and the word:
+                // left out, `@/!c` was the word `@/c`, and its correction erased a character too few.
                 self.symbol_strokes.push(event.clone());
             }
             if let Some(mut pending) = self.pending_boundary_sign.take()
@@ -627,7 +656,9 @@ impl EngineCore {
             } else {
                 self.last_committed_stale = true;
             }
-            if self.mention_shown.is_some() {
+            if after_quote {
+                // The quote is written back with this key as well: see above.
+            } else if self.mention_shown.is_some() {
                 self.after_mention_head(&event, Some(&event));
             } else if self.symbol_strokes.len() == 1 && Arc::ptr_eq(&self.symbol_strokes[0], &event) {
                 self.show_mention_head(&event);
@@ -661,7 +692,11 @@ impl EngineCore {
                 self.shared.update(Update { current_word: Some(text_for_group(&self.strokes, self.source_group)), ..Update::default() });
                 return Ok(());
             }
-            if Self::layout_dependent(&event) {
+            // While a correction waits for its keys to come up, the sign begins a word, as `_` does: `collect_late_input` then
+            // takes it as typed after the correction's text. Kept as a symbol, it was not counted: `ghbdtn` and `/` pressed
+            // before the space came up became `gпривет `, with the slash gone. So does a sign after the `@` shown for a
+            // quote: the quote is written back with it (`after_mention_head`).
+            if Self::layout_dependent(&event) && self.pending.is_none() && self.mention_shown.is_none() {
                 // "@" typed in the US layout but meant as the RU quote, or the
                 // other way round: what it is depends on the word that follows,
                 // so it waits here until that word is decided (mention_head).

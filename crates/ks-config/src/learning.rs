@@ -5,7 +5,7 @@
 //! by itself and typed it again as first typed, which makes a "keep" rule of it (`detection.remember_retyped`): a manual
 //! conversion, an undo or a cancelled correction teaches nothing on its own.
 
-use crate::config::set_aside_unreadable;
+use crate::config::UnreadFile;
 use crate::constants::{
     LEARNING_FILE_NAME, LEARNING_STORE_BACKUP_SUFFIX, LEARNING_STORE_SCHEMA_VERSION, LEGACY_RULE_CONFIRMATIONS_REQUIRED, MAX_WORD_STROKES,
     USER_DATA_JSON_INDENT,
@@ -344,6 +344,7 @@ pub struct LearningStore {
     pub path: PathBuf,
     legacy_confirmations: i64,
     state: Mutex<State>,
+    unread: UnreadFile,
 }
 
 impl LearningStore {
@@ -353,6 +354,7 @@ impl LearningStore {
             path: path.unwrap_or_else(|| data_dir().join(LEARNING_FILE_NAME)),
             legacy_confirmations: legacy_confirmations.unwrap_or(LEGACY_RULE_CONFIRMATIONS_REQUIRED),
             state: Mutex::new(State { rules: Vec::new(), migrated: 0, unreadable: None }),
+            unread: UnreadFile::default(),
         };
         store.load()?;
         Ok(store)
@@ -394,7 +396,7 @@ impl LearningStore {
         }
         let Some(payload) = payload.filter(LearningFile::is_legacy) else {
             // The next rule would save over the file: keep the user's rules aside.
-            state.unreadable = set_aside_unreadable(&self.path);
+            state.unreadable = self.unread.set_aside(&self.path);
             return Ok(());
         };
         for rule in migrate_legacy(&payload, self.legacy_confirmations)? {
@@ -414,6 +416,7 @@ impl LearningStore {
     }
 
     fn save_locked(&self, rules: &[LearnedRule]) -> io::Result<()> {
+        self.unread.before_save(&self.path)?;
         create_parent(&self.path)?;
         let temporary = with_suffix(&self.path, ".json.tmp");
         let options =

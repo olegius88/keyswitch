@@ -12,6 +12,7 @@ use ks_config::logsetup::{LOG_FILE_NAME, Level, LogRecord, RotatingFileHandler, 
 use ks_config::personal_words::PersonalWords;
 use ks_config::pycompat::encoded_text;
 use ks_config::settings_diagnostics::{LoggedValue, Operation, change_record};
+use ks_config::snippets::SnippetStore;
 use ks_text::json::{ObjectOf, loads_lenient};
 
 fn folder(name: &str) -> PathBuf {
@@ -109,14 +110,50 @@ fn history_skips_what_is_not_an_entry() {
     let mut text = std::fs::read_to_string(&path).expect("the file");
     text.push_str("[1]\n7\nnot json\n{\"a\": 1}\n");
     std::fs::write(&path, text).expect("the file");
-    assert_eq!(store.read(None).expect("read").len(), 3);
-    assert_eq!(store.read(Some(0)).expect("read").len(), 3);
-    assert_eq!(store.read(Some(2)).expect("read").len(), 2);
-    assert_eq!(store.read(Some(5)).expect("read").len(), 3);
+    assert_eq!(store.read(None).len(), 3);
+    assert_eq!(store.read(Some(0)).len(), 3);
+    assert_eq!(store.read(Some(2)).len(), 2);
+    assert_eq!(store.read(Some(5)).len(), 3);
     store.set_limit(2);
     assert_eq!(store.limit(), 2);
-    std::fs::write(&path, b"\xff\xfe\xff").expect("the file");
-    assert!(store.read(None).is_err());
+    // A line that is not UTF-8 (cut short in the middle of a character) is no entry; the lines around it are.
+    let kept = std::fs::read(&path).expect("the file");
+    std::fs::write(&path, [b"{\"timestamp\": \"\xd0\n", kept.as_slice(), b"\xff\xfe\xff"].concat()).expect("the file");
+    assert_eq!(store.read(None).len(), 3);
+    std::fs::write(&path, [b"\xd0\n", kept.as_slice()].concat()).expect("the file");
+    store.append(&HistoryEntry::create("after", "r", "app", 0.5)).expect("appended");
+    assert_eq!(store.read(None).last().expect("an entry").original, "after");
+}
+
+/// Another program holds the file at the start: it can be neither read nor moved aside. The first change was saved over it
+/// with the defaults, and everything the user had set was gone. A name too long to take the suffix of a file set aside
+/// stands for the hold on every system.
+#[test]
+fn a_file_neither_read_nor_moved_aside_is_never_saved_over() {
+    let directory = folder("held");
+    let path = directory.join(format!("{}.json", "x".repeat(240)));
+    let held = "{broken";
+    let stays = |what: &str| assert_eq!(std::fs::read_to_string(&path).expect("the file"), held, "{what}");
+    std::fs::write(&path, held).expect("the file");
+
+    let settings = SettingsStore::new(Some(path.clone()));
+    assert!(settings.write(DETECTION_EARLY_SWITCH, false, true).is_err());
+    assert!(settings.save().is_err());
+    stays("settings");
+    let rules = LearningStore::new(Some(path.clone()), None).expect("the store");
+    assert!(rules.add_rule(rule("слово", 1, 0)).is_err());
+    stays("rules");
+    let words = PersonalWords::always_persisting(Some(path.clone()));
+    words.add("слово");
+    stays("words");
+    let snippets = SnippetStore::open(path.clone());
+    assert!(snippets.save(None, "addr", "address").is_err());
+    stays("abbreviations");
+
+    // The program that held the file let it go: the next save goes through.
+    std::fs::remove_file(&path).expect("the file goes");
+    settings.save().expect("saved");
+    assert_eq!(SettingsStore::new(Some(path)).read(DETECTION_EARLY_SWITCH), Some(false));
 }
 
 // ---------------------------------------------------------------- rules

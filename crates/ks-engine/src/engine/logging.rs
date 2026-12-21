@@ -240,12 +240,13 @@ impl EngineCore {
         if self.strokes.is_empty() && self.symbol_strokes.is_empty() {
             return;
         }
-        // Read the setting first: the application probe is a system call.
         if !self.shared.technical_logging() {
             return;
         }
-        let application = self.backend.active_application();
-        let excluded = self.application_excluded(&application);
+        // The program the word was typed in, not the one in front: a word dropped because another window came to the
+        // front was judged by that window, and what had been typed in a password manager went into the log as it was.
+        let application = self.word_application.as_str();
+        let excluded = self.shared.application_listed(application) || self.shared.sensitive_context_window().is_some();
         let original = format!(
             "{}{}",
             text_for_group(&self.symbol_strokes, self.source_group),

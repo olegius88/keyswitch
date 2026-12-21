@@ -438,7 +438,8 @@ impl EngineCore {
             }
         }
         let plan = if let Some((plan, _)) = joint { plan } else {
-            let mention = self.mention_head(&application);
+            // As at a boundary (`commit_word`): with a part of the token left before the word, the sign is not next to it.
+            let mention = if head == 0 { self.mention_head(&application) } else { Vec::new() };
             let base = self.plan_from_decision(&strokes, None, &application, &decision, "pause");
             let base = base.replaced_with(|plan| {
                 plan.trailing.clone_from(&trailing);
@@ -462,6 +463,9 @@ impl EngineCore {
         };
         let plan = self.attach_boundary_sign(pending_sign.as_ref(), &plan);
         self.strokes = Vec::new();
+        // The signs before the word went with it, as at a boundary (`commit_word`): kept, they stood right before the next
+        // sign, and Pause after `"привет"` took the two quotes for two signs side by side.
+        self.symbol_strokes = Vec::new();
         self.insertion = None;
         self.source_group = -1;
         self.early_switch_undone = false;

@@ -55,6 +55,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::constants::{SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
 use crate::hint_layout::settings_page;
+use crate::portable::Placement;
 use crate::win32_controls::{self as w32, Brushes, Fonts, MessageKind, Themed, scaled};
 use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
@@ -899,6 +900,7 @@ impl Ui {
         if !self.built.get() {
             return;
         }
+        self.save_typed();
         self.built.set(false);
         if self.test_focused.replace(false) {
             self.services.engine.set_test_field_focused(false);
@@ -921,6 +923,19 @@ impl Ui {
             resources.fonts.destroy();
             resources.brushes.destroy();
             w32::delete_object(resources.key);
+        }
+    }
+
+    /// Saves the field that has the keyboard, before it is destroyed. A field saves what was typed into it when it lets the
+    /// keyboard go, and one destroyed first never did: the window is told that it is about to be hidden while the field
+    /// still has the keyboard, so a value typed just before the window was closed was lost without a word.
+    fn save_typed(&self) {
+        // SAFETY: a plain query.
+        let focus = unsafe { GetFocus() };
+        let typed = |kind| matches!(kind, ControlKind::Int | ControlKind::Float | ControlKind::Text);
+        let index = self.settings_controls.borrow().iter().position(|setting| setting.control == focus && typed(setting.spec.kind));
+        if let Some(index) = index {
+            self.save_control(index);
         }
     }
 
@@ -1859,7 +1874,7 @@ impl Ui {
         w32::set_text(controls.update_status, &view.status);
         w32::set_text(controls.update_progress, &view.progress);
         // A portable copy is updated by hand (`portable`): it has nothing to install.
-        let install_enabled = view.install_enabled && !crate::portable::is_portable();
+        let install_enabled = view.install_enabled && !crate::portable::updated_by_hand();
         for (button, enabled) in [(controls.update_check, view.check_enabled), (controls.update_install, install_enabled), (controls.update_release, view.release_enabled)] {
             // SAFETY: the button is ours.
             unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow(button, i32::from(enabled)) };
@@ -2078,10 +2093,7 @@ impl Ui {
         if list.is_null() {
             return;
         }
-        let rows: Vec<Vec<String>> = match self.services.history.read(None) {
-            Ok(entries) => entries.iter().rev().map(|entry| history_row(entry).to_vec()).collect(),
-            Err(_) => Vec::new(),
-        };
+        let rows: Vec<Vec<String>> = self.services.history.read(None).iter().rev().map(|entry| history_row(entry).to_vec()).collect();
         w32::list_view_set_rows(list, &rows);
     }
 
@@ -2975,10 +2987,16 @@ impl Builder<'_> {
         let (release, release_button) = self.button_cell("Открыть выпуск", Button::OpenRelease, gap);
         let row = flow_row(vec![check, install, release, self.spacer()], 0);
         let note = self.label(
-            if crate::portable::is_portable() {
-                "Это портативная копия: настройки и данные лежат в папках config и data рядом с KeySwitch.exe. Обновляется она вручную: откройте выпуск, скачайте архив для своей системы, закройте KeySwitch и распакуйте архив поверх этой папки. Настройки и данные при этом сохранятся."
-            } else {
-                "Автоустановка работает для Setup EXE текущего пользователя и не требует прав администратора. При обновлении окно закроется и KeySwitch запустится снова."
+            match crate::portable::placement() {
+                Some(Placement::Portable { .. }) => {
+                    "Это портативная копия: настройки и данные лежат в папках config и data рядом с KeySwitch.exe. Обновляется она вручную: откройте выпуск, скачайте архив для своей системы, закройте KeySwitch и распакуйте архив поверх этой папки. Настройки и данные при этом сохранятся."
+                }
+                Some(Placement::Unwritable { .. }) => {
+                    "Это портативная копия, но в её папку нельзя записывать: настройки и данные хранятся в профиле пользователя. Обновляется она вручную: откройте выпуск, скачайте архив для своей системы, закройте KeySwitch и распакуйте архив поверх папки программы."
+                }
+                Some(Placement::Profile) | None => {
+                    "Автоустановка работает для Setup EXE текущего пользователя и не требует прав администратора. При обновлении окно закроется и KeySwitch запустится снова."
+                }
             },
             LabelStyle::Muted,
             0,

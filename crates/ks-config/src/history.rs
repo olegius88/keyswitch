@@ -167,7 +167,7 @@ impl HistoryStore {
     }
 
     /// Adds the entry; once the history is over its limit the oldest entries go. An error is returned where Python
-    /// raises: the write, the rewrite, or a history file that is not UTF-8 (`UnicodeDecodeError`).
+    /// raises: the write or the rewrite.
     pub fn append(&self, entry: &HistoryEntry) -> io::Result<()> {
         let callbacks;
         {
@@ -177,7 +177,7 @@ impl HistoryStore {
             handle.write_all(&encoded_text(&entry.as_row().line()))?;
             drop(handle);
             let limit = self.limit();
-            let rows = self.read_rows(Some(limit.saturating_add(1)))?;
+            let rows = self.read_rows(Some(limit.saturating_add(1)));
             if rows.len().to::<i64>() > limit {
                 self.rewrite(&rows[rows.len() - limit.to::<usize>()..])?;
             }
@@ -189,17 +189,13 @@ impl HistoryStore {
         Ok(())
     }
 
-    fn read_rows(&self, limit: Option<i64>) -> io::Result<Vec<Row>> {
-        if !self.path.exists() {
-            return Ok(Vec::new());
-        }
-        let bytes = match std::fs::read(&self.path) {
-            Ok(bytes) => bytes,
-            Err(_) => return Ok(Vec::new()),
+    fn read_rows(&self, limit: Option<i64>) -> Vec<Row> {
+        let Ok(bytes) = std::fs::read(&self.path) else {
+            return Vec::new();
         };
-        let Some(text) = decode_text(&bytes, false) else {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "the history file is not valid UTF-8"));
-        };
+        // A line cut short in the middle of a character (the power gone while it was written) is no entry, as a line of
+        // broken JSON is none. Taken for a fault of the whole file, it left the history unreadable for good.
+        let text: String = bytes.split_inclusive(|byte| *byte == b'\n').filter_map(|line| decode_text(line, false)).collect();
         let mut rows: Vec<Row> = ks_text::pystr::splitlines(&text, false).into_iter().filter_map(Row::from_line).collect();
         if let Some(limit) = limit {
             // result[-limit:]: a limit of zero is "-0", the whole list.
@@ -207,15 +203,15 @@ impl HistoryStore {
                 rows.drain(..rows.len() - limit.to::<usize>());
             }
         }
-        Ok(rows)
+        rows
     }
 
     /// The entries, oldest first, at most the last `limit` of them (`None` and `Some(0)` give all, as `result[-0:]`
     /// does). Rows whose fields do not have the types the program writes are not in the typed list (Python hands them
     /// out as they are); they stay in the file and in the count.
-    pub fn read(&self, limit: Option<i64>) -> io::Result<Vec<HistoryEntry>> {
+    pub fn read(&self, limit: Option<i64>) -> Vec<HistoryEntry> {
         let _guard = lock(&self.lock);
-        Ok(self.read_rows(limit)?.iter().filter_map(Row::entry).collect())
+        self.read_rows(limit).iter().filter_map(Row::entry).collect()
     }
 
     fn rewrite(&self, rows: &[Row]) -> io::Result<()> {
@@ -259,7 +255,7 @@ mod tests {
         assert_eq!((entry.original.as_str(), entry.replacement.as_str()), ("a", "b"));
         let folder = std::env::temp_dir().join(format!("ks-history-folder-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        assert!(HistoryStore::new(Some(folder), 10).read(None).unwrap().is_empty());
+        assert!(HistoryStore::new(Some(folder), 10).read(None).is_empty());
     }
 
     fn directory(name: &str) -> PathBuf {
@@ -295,10 +291,10 @@ mod tests {
             );
             store.append(&entry).unwrap();
         }
-        let read = store.read(None).unwrap();
+        let read = store.read(None);
         assert_eq!(read.iter().map(|e| e.original.as_str()).collect::<Vec<_>>(), ["bad-1", "bad-2"]);
         // 2.125 is exactly between 2.12 and 2.13 in binary: round() takes the even one.
-        assert_eq!(store.read(Some(1)).unwrap()[0].confidence, 2.12);
+        assert_eq!(store.read(Some(1))[0].confidence, 2.12);
         assert_eq!(*calls.lock().unwrap(), 3);
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(
@@ -306,9 +302,9 @@ mod tests {
             r#"{"timestamp": "2026-11-04T12:00:00+00:00", "original": "bad-1", "replacement": "good-1", "application": "editor", "confidence": 1.12}"#
         );
         std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"not json\n{\"unexpected\": true}\n").unwrap();
-        assert_eq!(store.read(None).unwrap().len(), 2);
+        assert_eq!(store.read(None).len(), 2);
         store.clear().unwrap();
-        assert!(store.read(None).unwrap().is_empty());
+        assert!(store.read(None).is_empty());
         store.clear().unwrap();
         std::fs::remove_file(&path).unwrap();
         store.clear().unwrap();
@@ -320,7 +316,7 @@ mod tests {
         let path = directory("raw").join("history.jsonl");
         std::fs::write(&path, "{\"confidence\": 1, \"timestamp\": 5, \"original\": \"a\", \"replacement\": \"b\", \"application\": null}\n").unwrap();
         let store = HistoryStore::new(Some(path.clone()), 1);
-        assert!(store.read(None).unwrap().is_empty());
+        assert!(store.read(None).is_empty());
         store.append(&HistoryEntry::with_timestamp("t".into(), "x", "y", "z", 0.5)).unwrap();
         let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
         assert_eq!(text, "{\"timestamp\": \"t\", \"original\": \"x\", \"replacement\": \"y\", \"application\": \"z\", \"confidence\": 0.5}\n");
@@ -353,7 +349,7 @@ mod tests {
     fn at_least_one_entry_is_kept() {
         let store = HistoryStore::new(Some(directory("min").join("missing.jsonl")), 0);
         assert_eq!(store.limit(), 1);
-        assert!(store.read(None).unwrap().is_empty());
+        assert!(store.read(None).is_empty());
     }
 
     #[test]

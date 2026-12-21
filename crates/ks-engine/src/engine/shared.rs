@@ -198,6 +198,8 @@ pub struct Shared {
     paste_kept: AtomicBool,
     // Read from the keyboard hook without a lock: see `consumes_key`.
     prompt_key_deadline: AtomicU64,
+    /// The time stamp of the last key the hook kept from its window as an answer to the learning prompt.
+    prompt_key_timestamp: AtomicI64,
     input_suspended: AtomicBool,
     test_field_focused: AtomicBool,
     // Input other programs inject (remote control, macros) counts as typing
@@ -253,6 +255,7 @@ impl Shared {
             kept_paste_chords,
             paste_kept: AtomicBool::new(false),
             prompt_key_deadline: AtomicU64::new(0f64.to_bits()),
+            prompt_key_timestamp: AtomicI64::new(i64::MIN),
             input_suspended: AtomicBool::new(false),
             test_field_focused: AtomicBool::new(false),
             injected_input: AtomicBool::new(false),
@@ -384,6 +387,14 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         self.prompt_key_deadline.store(deadline.to_bits(), Ordering::Relaxed);
     }
 
+    /// Whether the hook kept `event` from its window as the answer to the learning prompt (`consumes_key`). An Enter
+    /// pressed right after the correction that shows the prompt reaches the engine once the prompt is shown, and it is in
+    /// the window all the same: taken for an answer, it opened the rule window, and the word before it was kept for a line
+    /// that had none, so that the next correction erased what was not there.
+    pub fn prompt_key_taken(&self, event: &KeyEvent) -> bool {
+        event.pressed && PROMPT_KEYS.contains(&event.key_name.as_str()) && self.prompt_key_timestamp.load(Ordering::Relaxed) == event.timestamp
+    }
+
     pub fn sensitive_context_window(&self) -> Option<i64> {
         let window = self.sensitive_context_window.load(Ordering::Relaxed);
         (window != NO_WINDOW).then_some(window)
@@ -480,6 +491,7 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         // The learning prompt is answered by Enter and Escape alone.
         let chord = event.state & CHORD_MODIFIERS_MASK;
         if chord == 0 && (self.clock)() < self.prompt_key_deadline() && PROMPT_KEYS.contains(&event.key_name.as_str()) {
+            self.prompt_key_timestamp.store(event.timestamp, Ordering::Relaxed);
             return KeyDisposition::Consume;
         }
         self.set_prompt_key_deadline(0.0);
