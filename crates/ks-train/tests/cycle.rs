@@ -1212,6 +1212,7 @@ fn a_test_that_does_not_pass_installs_nothing() {
     let run = promotion("read", &accepted_report(&SEALED));
     std::fs::remove_file(&run.report).expect("the report goes");
     std::fs::remove_dir_all(&run.ledger).expect("the ledger goes");
+    std::fs::create_dir_all(&run.ledger).expect("a ledger of no test");
     let (held, said) = told(&mut promote(&run));
     assert!(!held && said.contains("sealed test"), "{said}");
     assert!(run.report.is_file());

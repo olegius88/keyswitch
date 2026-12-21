@@ -2606,11 +2606,11 @@ fn a_correction_stuck_inside_the_backend_has_the_keyboards_let_go_all_the_same()
     let (backend, _seen) = held(&fake);
     *lock(&backend.shared.hold_watchdog) = Duration::from_millis(20);
     *lock(&backend.shared.hold_watchdog_hard) = Duration::from_millis(200);
+    let started = Instant::now();
     assert_eq!(backend.try_hold_input(), Ok(()));
     fake.with(|state| state.user(true, A, false));
     // A wait nothing bounds, inside the backend: the lock stays taken.
     let inside = lock(&backend.shared.inject_lock);
-    let started = Instant::now();
     until(|| fake.calls().contains(&Call::LetKeyboardsGo));
     assert!(started.elapsed() >= Duration::from_millis(150), "not before the hard limit: {:?}", started.elapsed());
     assert!(fake.calls().contains(&Call::Fake(true, A)), "the held key is typed");

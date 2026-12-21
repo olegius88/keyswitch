@@ -105,3 +105,18 @@ fn a_converted_word_the_model_still_converts_stays_and_its_neighbour_keeps_its_s
     assert_eq!(typed(&mut bundle, "vs ", "сщвуб", ContextAction::Convert), "мы code,");
     bundle.clean();
 }
+
+/// With no context model (its file damaged) nobody answers the second question, and the correction made stands.
+#[test]
+fn a_converted_word_stays_when_there_is_no_model_to_ask() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("app", 0, Vec::new());
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    let model = session.core.context_policy.model.take();
+    type_keys(&mut session, "ghbdtn ", ENGLISH);
+    type_keys(&mut session, "руддщ ", RUSSIAN);
+    assert_eq!(shown(&session), "привет hello ");
+    session.core.context_policy.model = model;
+    bundle.give_back(session);
+    bundle.clean();
+}

@@ -439,10 +439,11 @@ fn get_text(range: &ComPtr, maximum: i32) -> Result<Option<String>, ReaderFailur
     Ok(take_bstr(value))
 }
 
-/// The text of a range, with the placeholder of an embedded object removed: `GetText(n).replace(...)`.
+/// The text of a range as the engine reads it: without the placeholder of an embedded object, its lines broken by `\n`
+/// alone. A rich text field breaks them with a lone `\r`, and the word after one was not taken for the first of its line.
 fn text_without_placeholder(range: &ComPtr, maximum: i32) -> Result<String, ReaderFailure> {
     let text = get_text(range, maximum)?.ok_or_else(attribute_error)?;
-    Ok(text.replace(UIA_EMBEDDED_OBJECT_CHARACTER, ""))
+    Ok(text.replace(UIA_EMBEDDED_OBJECT_CHARACTER, "").replace("\r\n", "\n").replace('\r', "\n"))
 }
 
 /// Whether the selection says it is read-only: `VT_BOOL` comes back as a bool. A selection partly read-only answers with the

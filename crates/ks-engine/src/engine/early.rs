@@ -607,7 +607,15 @@ impl EngineCore {
         let reading_refs: Vec<(&str, &str)> = readings.iter().map(|(locale, text)| (locale.as_str(), text.as_str())).collect();
         // The observed text says where a sentence begins; with the context off nothing does, and a capital is left.
         let observed = self.flag("detection.context_aware", true) && self.text_setting("detection.context_policy", "assist") != "off";
-        let before_word = self.context_policy.stream.before_word(&base.original);
+        let mut before_word = self.context_policy.stream.before_word(&base.original);
+        if before_word.is_empty()
+            && let Some(result) = self.context_result.as_ref().filter(|result| result.decision.original == base.original)
+            && let Some(field) = &result.field
+        {
+            // Nothing is remembered after a click, in another window and after a long pause: the line the field shows
+            // before the word says then whether a sentence goes on.
+            field.before.rsplit(['\n', '\r']).next().unwrap_or_default().clone_into(&mut before_word);
+        }
         let before = pystr::rstrip(&before_word);
         let excluded: HashSet<String> = self.words_setting("exclusions.words").iter().map(|item| LanguageDetector::token_key(item)).collect();
         let lexicons: Vec<&ks_lang::WordTable> = self.models.iter().map(|model| &*model.frequencies).collect();

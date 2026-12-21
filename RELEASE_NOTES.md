@@ -2,7 +2,7 @@
 
 ## Русский
 
-Переносимая версия для Windows хранит настройки рядом с собой, окна KeySwitch растут вместе с размером текста Windows, и исправлено полтора десятка ошибок набора, журнала и версии для Mac.
+Переносимая версия для Windows хранит настройки рядом с собой, окна KeySwitch растут вместе с размером текста Windows, и исправлены ошибки набора, журнала, версий для Mac и Linux.
 
 ### Файлы выпуска
 
@@ -29,6 +29,7 @@
 - Быстрый набор: знак, нажатый сразу после пробела, больше не пропадает. Раньше `ghbdtn` и `/`, набранные без паузы, давали `gпривет ` без знака, либо слово не исправлялось. Верно считаются и знаки перед словом, которое исправляется на паузе.
 - Telegram: кавычка, пробел и следующий знак, набранные подряд, остаются на месте. Раньше из `" "` получалось `@""`.
 - Сокращения: `Pause` и отмена сразу после сокращения считают его клавиши верно (раньше `btw` и `Pause` давали `btиец `), а клавиша другой программы сокращение прерывает.
+- Исправление опечаток: имя в середине предложения остаётся как набрано и после щелчка мышью или паузы.
 - Enter, нажатый за мгновение до вопроса о новом правиле, больше не считается ответом на него.
 - Поле пароля распознаётся и при выключенном автоматическом переключении: раньше `Pause` в нём переводила пароль.
 - Технический журнал (по умолчанию выключен) не хранит набранное в исключённой программе или в поле пароля, если посреди слова сменилось окно. Слово после «пароль» закрыто звёздочками во всех записях, в том числе после тире.
@@ -39,6 +40,10 @@
 - Mac: слова в третьей раскладке (украинской, немецкой и других) остаются как набраны.
 - Mac: обновление скачивается и на медленной линии; исключение, выбранное из списка, действует, даже если macOS называет программу на другом языке; «Сбросить настройки» сначала спрашивает; исправленные слова не попадают в обычный журнал.
 - Linux: удаление пакета отзывает доступ к клавиатурам, выданный командой `sudo keyswitch --enable-wayland-input`. Раньше он оставался открытым всем программам.
+- Linux, sway: пароль, набранный на экране блокировки, больше не попадает в KeySwitch. sway не сообщает программам о блокировке, и набранное считалось текстом прежнего окна. Теперь KeySwitch не смотрит на клавиши, пока ни одно окно не в фокусе, поэтому и в меню запуска программ sway он ничего не исправляет.
+- Linux, Wayland: длинное сокращение не обрывается; клавиша не залипает; перехват возвращается после разблокировки, обновления пакета и переподключения клавиатуры; работают клавиши эмодзи, диктовки и смены раскладки.
+- Linux, X11: буквы, набранные сразу после сокращения, больше не встают перед его текстом.
+- Linux: выделенный текст не пропадает в программах, которые долго отвечают; автозапуск, выключенный в настройках рабочего стола, больше не включается сам; слова, вписанные перед закрытием окна настроек, сохраняются.
 - Windows: установщик больше не удаляет ваши `*.zip`, `*.md` и `*.dll`, если KeySwitch поставлен в папку с другими файлами.
 
 ### Спасибо
@@ -57,7 +62,7 @@
 
 ## English
 
-The portable version for Windows keeps its settings next to itself, the windows of KeySwitch grow with the text size of Windows, and some fifteen faults of typing, the log and the Mac version are fixed.
+The portable version for Windows keeps its settings next to itself, the windows of KeySwitch grow with the text size of Windows, and faults of typing, the log and the versions for the Mac and Linux are fixed.
 
 ### Release files
 
@@ -84,6 +89,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Fast typing: a sign pressed right after a space no longer disappears. Before, `ghbdtn` and `/` typed without a pause gave `gпривет ` with the sign gone, or the word stayed uncorrected. Signs in front of a word corrected at a pause are counted right as well.
 - Telegram: a quote, a space and the next sign typed in a row stay in place. Before, `" "` came out as `@""`.
 - Abbreviations: `Pause` and undo right after an abbreviation count its keys right (`btw` and `Pause` gave `btиец `), and a key of another program ends an abbreviation.
+- The correction of typos leaves a name in the middle of a sentence as typed after a click or a pause as well.
 - An Enter pressed a moment before the question about a new rule is no longer taken for its answer.
 - A password field is recognised with the automatic switching off as well: `Pause` converted the password in one.
 - The technical log (off by default) does not hold what was typed in an excluded program or a password field when the window changes in the middle of a word. The word after «пароль» (password) is hidden behind asterisks in every line, after a dash too.
@@ -94,6 +100,10 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Mac: words in a third layout (Ukrainian, German and others) stay as typed.
 - Mac: an update downloads on a slow line; an exclusion picked from the list works where macOS names the program in another language; «Сбросить настройки» (reset the settings) asks first; corrected words do not go into the ordinary log.
 - Linux: removing the package takes back the access to the keyboards given by `sudo keyswitch --enable-wayland-input`. It stayed open to every program before.
+- Linux, sway: a password typed in the lock screen no longer reaches KeySwitch. sway does not tell programs that it is locked, and what was typed there counted as text of the window before it. KeySwitch now does not look at the keys while no window has the focus, so it corrects nothing in sway's menu of programs either.
+- Linux, Wayland: a long abbreviation is not cut off; keys do not stay down; the keys are taken again after an unlock, an update of the package and a keyboard plugged in anew; the emoji, dictation and layout keys work.
+- Linux, X11: letters typed right after an abbreviation no longer come before its text.
+- Linux: selected text is not lost in programs that are slow to answer; a start with the system switched off in the desktop's settings no longer comes back by itself; words typed just before the settings window closes are saved.
 - Windows: the installer no longer deletes your `*.zip`, `*.md` and `*.dll` when KeySwitch is installed into a folder with other files.
 
 ### Thanks

@@ -907,3 +907,40 @@ fn boundary_sign_short_typo_and_shifted_space_guards_one_at_a_time() {
     bundle.give_back(session);
     bundle.clean();
 }
+
+/// A capital in the middle of a sentence is a name, and what was typed before it is forgotten at a click and after a long
+/// pause: the field read for the word says then where its sentence began. A town was taken for a misspelt word (`Тосно`
+/// became `Точно`).
+#[test]
+fn a_name_in_the_middle_of_a_sentence_stays_after_a_click_and_a_pause() {
+    let mut bundle = Bundle::load(None);
+    let nothing: fn(&mut Session) = |_| {};
+    let click: fn(&mut Session) = |session| session.tap_named("Pointer");
+    let pause: fn(&mut Session) = |session| session.idle(60.0);
+    let line: fn(&mut Session) = |session| {
+        session.backend.insert_at_caret("\n");
+        session.tap_named("Pointer");
+    };
+    for (before, meanwhile, typed, expected) in [
+        ("сейчас в городе ", nothing, "Тосно ", "он сейчас в городе Тосно "),
+        ("сейчас в городе ", click, "Тосно ", "он сейчас в городе Тосно "),
+        ("сейчас в городе ", pause, "Тосно ", "он сейчас в городе Тосно "),
+        // A slip at the start of a sentence and of a line is corrected as before.
+        ("уже дома. ", nothing, "Мржно ", "он уже дома. Можно "),
+        ("уже дома. ", click, "Мржно ", "он уже дома. Можно "),
+        ("уже дома", line, "Мржно ", "он уже дома\nМожно "),
+    ] {
+        let mut session = russian(&mut bundle);
+        for character in before.chars() {
+            press_as_laid_out(&mut session, character);
+        }
+        session.idle(1.0);
+        meanwhile(&mut session);
+        session.idle(0.5);
+        type_text(&mut session, typed);
+        session.idle(1.0);
+        assert_eq!(shown(&session), expected);
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}

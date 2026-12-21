@@ -615,7 +615,8 @@ impl EngineCore {
         let Some(provisional) = provisional else {
             return Ok(None);
         };
-        if !decision.should_convert || !self.context_assists() {
+        // With no context model to ask (a damaged installation) the question has no answer, and none is no reason to take back.
+        if !decision.should_convert || !self.context_assists() || self.context_policy.model.is_none() {
             return Ok(None);
         }
         let applied = provisional.plan.clone();

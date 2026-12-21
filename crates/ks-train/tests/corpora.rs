@@ -702,7 +702,7 @@ fn a_test_read_before_takes_its_rows_out_of_a_new_one() {
     none.arg("fitting").arg("--tree").arg(tree()).arg("--base").arg(&over).arg("--ud-origin").arg(&chain.reconciled).arg("--technical-origin").arg(&chain.technical).arg("--prefix-inventory").arg(&chain.prefix).args(["--namespace", "n"]);
     refused(&run(&mut none), "needs an output");
     let mut no_exports = trainer();
-    no_exports.arg("fitting").arg("--tree").arg(tree()).arg("--base").arg(&over).arg("--ud-origin").arg(&chain.reconciled).arg("--technical-origin").arg(&chain.technical).arg("--prefix-inventory").arg(&chain.prefix).args(["--namespace", "n"]).arg("--output").arg(chain.folder.join("fit-none"));
+    no_exports.arg("fitting").arg("--tree").arg(tree()).arg("--base").arg(&over).arg("--ud-origin").arg(&chain.reconciled).arg("--technical-origin").arg(&chain.technical).arg("--prefix-inventory").arg(&chain.prefix).args(["--namespace", "n"]).arg("--ledger").arg(&whole).arg("--output").arg(chain.folder.join("fit-none"));
     refused(&run(&mut no_exports), "needs the Tatoeba exports");
 }
 
