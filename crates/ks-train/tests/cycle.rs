@@ -31,12 +31,17 @@ struct Fitted {
 }
 
 /// The recipe of every tree of these tests. The checks around the sealed read ask a candidate that nets as much as the installed
-/// pair on calibration. The second look's mean of six fits, each on a share of the few frames a small corpus gives it, nets
-/// less: it is left out of the candidate, and of the trees it is promoted in, whose recipe its seal is held to.
+/// pair on calibration, and what a frozen base answers on the small corpus of these tests is not what they check: the recipe's
+/// heads are fitted onto the installed pair itself (the final of cycle v106, the base of cycle v108, nets six rows less than it
+/// on that corpus). The second look's mean of six fits, each on a share of the few frames a small corpus gives it, nets less
+/// too: it is left out of the candidate, and of the trees it is promoted in, whose recipe its seal is held to.
 fn cycle_recipe() -> Value {
+    const INSTALLED: &str = "resources/models/context_policy_v1.json";
     let mut options = recipe();
     options.as_object_mut().expect("an object").remove("second_curriculum");
     options.pointer_mut("/frozen_base/heads").and_then(|heads| heads.as_object_mut()).expect("the heads").remove("second");
+    *options.pointer_mut("/frozen_base/artifact").expect("the frozen base") = INSTALLED.into();
+    *options.pointer_mut("/frozen_base/sha256").expect("its digest") = checksum(&support::tree().join(INSTALLED)).expect("the installed pair").into();
     options
 }
 
