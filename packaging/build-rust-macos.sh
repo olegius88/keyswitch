@@ -34,7 +34,7 @@ cargo build --release --locked -p ks-mac --manifest-path "$project_dir/Cargo.tom
 
 rm -rf "$native_output"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources/resources"
-cp "$project_dir/target/release/$app_name" "$bundle/Contents/MacOS/$app_name"
+cp "${CARGO_TARGET_DIR:-$project_dir/target}/release/$app_name" "$bundle/Contents/MacOS/$app_name"
 strip -x "$bundle/Contents/MacOS/$app_name"
 # The login item an earlier version wrote names this file: replacing the app must not end the start at login.
 ln -s "$app_name" "$bundle/Contents/MacOS/keyswitch-bin"

@@ -325,6 +325,8 @@ fn the_test_is_read_once_with_seals_and_shares_nothing_with_one_read_before() {
     let output = fitted.folder.join("test.json");
     let ledger = fitted.folder.join("test-ledger");
     // Nobody else may be reading it.
+    // A ledger that is not there says nothing of the tests read before.
+    refused(&evaluation(fitted, "test", &output, &ledger).output().expect("the trainer starts"), "the ledger of accessed tests");
     std::fs::create_dir_all(&ledger).expect("a folder");
     std::fs::write(ledger.join(".access-lock"), b"").expect("a lock");
     refused(&evaluation(fitted, "test", &output, &ledger).output().expect("the trainer starts"), "locked");
@@ -390,6 +392,7 @@ struct Sealed {
 static SEALED: LazyLock<Sealed> = LazyLock::new(|| {
     let fitted = &*FITTED;
     let (report, ledger) = (fitted.folder.join("sealed.json"), fitted.folder.join("sealed-ledger"));
+    std::fs::create_dir_all(&ledger).expect("a folder");
     let answer = evaluation(fitted, "test", &report, &ledger).output().expect("the trainer starts");
     assert!(report.is_file(), "{}", String::from_utf8_lossy(&answer.stderr));
     let resources = fitted.tree.join("resources");
@@ -1289,6 +1292,7 @@ fn a_sealed_test_that_cannot_be_replayed_keeps_the_record_of_its_failure() {
     std::fs::write(&baseline, b"{}").expect("a file");
     let folder = scratch("broken-prefix-baseline-test");
     let (output, ledger) = (folder.join("report.json"), folder.join("ledger"));
+    std::fs::create_dir_all(&ledger).expect("a folder");
     let mut command = trainer();
     command.arg("evaluate").arg("--tree").arg(&tree);
     command

@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 use crate::config::private_new_file;
-use crate::constants::{REQUEST_TIMEOUT_SECONDS, ERROR_BODY_MAX_BYTES, ERROR_DESCRIPTION_MAX_CHARACTERS, TELEGRAM_GET_UPDATES_LIMIT, TELEGRAM_RESPONSE_MAX_BYTES, MAX_DOWNLOAD, TELEGRAM_MAX_CAPTION_CHARACTERS};
+use crate::constants::{REQUEST_TIMEOUT_SECONDS, STALLED_TRANSFER_SPEED, ERROR_BODY_MAX_BYTES, ERROR_DESCRIPTION_MAX_CHARACTERS, TELEGRAM_GET_UPDATES_LIMIT, TELEGRAM_RESPONSE_MAX_BYTES, MAX_DOWNLOAD, TELEGRAM_MAX_CAPTION_CHARACTERS};
 use crate::error::{Error, Result};
 use crate::secrets::token_bot_id;
 use crate::store::dumps;
@@ -78,17 +78,28 @@ impl Curl {
         Ok((status, body))
     }
 
-    fn common(url: &str) -> String {
-        format!(
-            "silent\nmax-redirs = 0\nmax-time = {REQUEST_TIMEOUT_SECONDS}\noutput = \"-\"\nwrite-out = \"\\n%{{http_code}}\"\nurl = {}\n",
-            quoted(url)
+    fn common(url: &str, limits: &str) -> String {
+        format!("silent\nmax-redirs = 0\n{limits}output = \"-\"\nwrite-out = \"\\n%{{http_code}}\"\nurl = {}\n", quoted(url))
+    }
+
+    /// A question and its answer are short: the whole request has one limit.
+    fn question(url: &str) -> String {
+        Curl::common(url, &format!("max-time = {REQUEST_TIMEOUT_SECONDS}\n"))
+    }
+
+    /// An archive takes as long as the connection needs for its size: what ends the request is a connection that is not
+    /// made or bytes that stopped. A limit on the whole transfer cut the same archive at every retry.
+    fn transfer(url: &str) -> String {
+        Curl::common(
+            url,
+            &format!("connect-timeout = {REQUEST_TIMEOUT_SECONDS}\nspeed-time = {REQUEST_TIMEOUT_SECONDS}\nspeed-limit = {STALLED_TRANSFER_SPEED}\n"),
         )
     }
 }
 
 impl Transport for Curl {
     fn post_json(&self, url: &str, body: &str) -> Result<Answer> {
-        let config = format!("{}header = \"Content-Type: application/json\"\ndata-binary = {}\n", Curl::common(url), quoted(body));
+        let config = format!("{}header = \"Content-Type: application/json\"\ndata-binary = {}\n", Curl::question(url), quoted(body));
         self.run(&config, None)
     }
 
@@ -100,7 +111,7 @@ impl Transport for Curl {
             let mut file = private_new_file(&path, false)?;
             file.write_all(data)?;
             drop(file);
-            let mut config = Curl::common(url);
+            let mut config = Curl::transfer(url);
             for (name, value) in fields {
                 config.push_str(&format!("form-string = {}\n", quoted(&format!("{name}={value}"))));
             }
@@ -112,7 +123,7 @@ impl Transport for Curl {
     }
 
     fn get(&self, url: &str) -> Result<Answer> {
-        self.run(&Curl::common(url), None)
+        self.run(&Curl::transfer(url), None)
     }
 }
 
@@ -463,6 +474,16 @@ Error::Runtime(_) | Error::Other(_)) => panic!("{other:?}"),
         assert_eq!(result.unwrap().0, 302);
         assert!(seen.contains("multipart/form-data") && seen.contains("name=\"chat_id\"") && seen.contains("-100"), "{seen}");
         assert!(seen.contains("filename=\"a.zip\"") && seen.contains("PAYLOAD") && seen.contains("строка \"в кавычках\"\nвторая"), "{seen}");
+    }
+
+    #[test]
+    fn an_archive_is_limited_by_a_stopped_connection_and_not_by_its_size() {
+        let transfer = Curl::transfer("http://127.0.0.1/x");
+        assert!(!transfer.contains("max-time"), "{transfer}");
+        for limit in ["connect-timeout = 30\n", "speed-time = 30\n", "speed-limit = 1000\n"] {
+            assert!(transfer.contains(limit), "{transfer}");
+        }
+        assert!(Curl::question("http://127.0.0.1/x").contains("max-time = 30\n"));
     }
 
     #[test]

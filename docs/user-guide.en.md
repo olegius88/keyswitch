@@ -434,7 +434,8 @@ to `/dev/uinput`, keyboards, mice and touchpads (the `uaccess` tag), with no
 word being typed. **This means any program of that user can read every key,
 passwords included, and type keys of its own** — as any program can on X11 and
 Windows. To take it back: `sudo keyswitch --disable-wayland-input` removes the
-rule and the access to the devices at once. When KeySwitch runs from source
+rule and the access to the devices at once. Removing the package
+(`sudo apt remove keyswitch`) does the same. When KeySwitch runs from source
 (`./run.sh`), the command is the same with the path of the built program:
 `sudo target/release/keyswitch --enable-wayland-input`. KeySwitch lets the
 keyboards go on the lock screen and when another session takes the seat

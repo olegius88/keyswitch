@@ -56,3 +56,5 @@ pub const DB_CONNECT_TIMEOUT_SECONDS: u64 = 10;
 pub const RETENTION_DAYS: f64 = 30.0;
 pub const SECONDS_PER_DAY: f64 = 86400.0;
 pub const REQUEST_TIMEOUT_SECONDS: u64 = 30;
+/// An archive's transfer slower than this, in bytes a second, is taken for a lost connection.
+pub const STALLED_TRANSFER_SPEED: u64 = 1000;

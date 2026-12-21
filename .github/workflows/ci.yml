@@ -855,8 +855,9 @@ jobs:
           esac
           for attempt in 1 2 3 4 5; do
             if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              # A creation cut off in the middle leaves a draft that nobody sees: --draft=false publishes it.
               if gh release upload "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --clobber \
-                && gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "KeySwitch ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md "${flags[@]}"; then
+                && gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "KeySwitch ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md --draft=false "${flags[@]}"; then
                 exit 0
               fi
             elif gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "KeySwitch ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md "${flags[@]}"; then

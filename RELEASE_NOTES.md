@@ -38,6 +38,8 @@
 - Mac: буквы, набранные во время исправления слова, сохраняют Shift и Cmd; Cmd, отпущенный в поле пароля, не считается нажатым; Enter не теряется. Если macOS на мгновение отключила перехват клавиш, слово остаётся как набрано: раньше стирались не те буквы.
 - Mac: слова в третьей раскладке (украинской, немецкой и других) остаются как набраны.
 - Mac: обновление скачивается и на медленной линии; исключение, выбранное из списка, действует, даже если macOS называет программу на другом языке; «Сбросить настройки» сначала спрашивает; исправленные слова не попадают в обычный журнал.
+- Linux: удаление пакета отзывает доступ к клавиатурам, выданный командой `sudo keyswitch --enable-wayland-input`. Раньше он оставался открытым всем программам.
+- Windows: установщик больше не удаляет ваши `*.zip`, `*.md` и `*.dll`, если KeySwitch поставлен в папку с другими файлами.
 
 ### Спасибо
 
@@ -91,6 +93,8 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Mac: letters typed while a word is being corrected keep their Shift and Cmd; a Cmd let go of in a password field is not taken for one still held; an Enter is not lost. If macOS switched the keyboard tap off for a moment, the word stays as typed: the wrong letters were erased before.
 - Mac: words in a third layout (Ukrainian, German and others) stay as typed.
 - Mac: an update downloads on a slow line; an exclusion picked from the list works where macOS names the program in another language; «Сбросить настройки» (reset the settings) asks first; corrected words do not go into the ordinary log.
+- Linux: removing the package takes back the access to the keyboards given by `sudo keyswitch --enable-wayland-input`. It stayed open to every program before.
+- Windows: the installer no longer deletes your `*.zip`, `*.md` and `*.dll` when KeySwitch is installed into a folder with other files.
 
 ### Thanks
 

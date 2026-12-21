@@ -890,13 +890,13 @@ fn immutable_record<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<(),
 
 /// `claim_test_access`: a test is read once, and never when it shares anything with a test read before.
 fn claim_test_access(ledger: &Path, identity: &Identity) -> Result<(), String> {
-    std::fs::create_dir_all(ledger).map_err(|error| error.to_string())?;
+    crate::freeze::accessed_tests(ledger)?;
     let lock = ledger.join(".access-lock");
     std::fs::OpenOptions::new().write(true).create_new(true).open(&lock).map_err(|_| "test access ledger is locked; no test was read".to_owned())?;
     let claimed = (|| -> Result<(), String> {
         let membership = &identity.value["test_membership"];
         let mine = format!("{}.access.json", identity.key);
-        let mut paths: Vec<PathBuf> = std::fs::read_dir(ledger).map_err(|error| error.to_string())?.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
+        let mut paths: Vec<PathBuf> = crate::freeze::accessed_tests(ledger)?.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
         paths.sort();
         for path in paths {
             let name = path.file_name().map_or_default(|name| name.to_string_lossy().into_owned());

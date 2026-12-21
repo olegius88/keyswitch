@@ -860,6 +860,23 @@ fn a_queue_with_no_room_stops_the_collection_and_keeps_the_file() {
 }
 
 #[test]
+fn a_full_queue_of_a_former_group_does_not_stop_the_present_one() {
+    use logcourier::batching::compact_with;
+    let dir = Dir::new();
+    let log = dir.0.join("app.log");
+    let mut config = config(&log);
+    config.sources[0].include_existing = true;
+    append(&log, "2026-11-04 12:00:00,000 0.66.1 INFO keyswitch: a\n");
+    let store = Store::with_capacity(&dir.0.join("data"), 4_000).unwrap();
+    fragments(&store, &config, 4, Some("0.66.1"), 1_000);
+    assert!(matches!(Collector::new(&store).scan(&config), Err(Error::QueueFull(_))), "the group's own queue is full");
+    config.chat_id = "-1009".to_owned();
+    assert_eq!(Collector::new(&store).scan(&config).unwrap().0, 1);
+    fragments(&store, &config, 2, Some("0.66.1"), 10);
+    assert!(compact_with(&store, &config, 100_000, 10).unwrap() >= 2);
+}
+
+#[test]
 fn a_catalog_written_by_another_during_delivery_stops_it() {
     let dir = Dir::new();
     let (group, config, store) = delivered_group(&dir);
