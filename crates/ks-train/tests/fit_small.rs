@@ -108,17 +108,23 @@ fn carried_without(run: &Run, heads: &[&str]) -> PathBuf {
     output
 }
 
+/// The recipe with `heads` fitted onto the model `carried`, the labels and the carried heads of its base as they are.
+fn recipe_onto(carried: &Path, heads: &str) -> Value {
+    let mut options = recipe();
+    let base = &mut options["frozen_base"];
+    let (labels, alone) = (base["labels"].clone(), base["carried"].clone());
+    *base = base_of(carried);
+    base["labels"] = labels;
+    base["carried"] = alone;
+    base["heads"] = heads.parse().expect("the heads");
+    options
+}
+
 #[test]
 fn heads_are_fitted_onto_a_base_that_lacks_them() {
     let run = prepared("heads");
     let carried = carried_without(&run, &["abbreviation", "term"]);
-    let mut options = recipe();
-    let base = &mut options["frozen_base"];
-    let (labels, alone) = (base["labels"].clone(), base["carried"].clone());
-    *base = base_of(&carried);
-    base["labels"] = labels;
-    base["carried"] = alone;
-    base["heads"] = json!({"abbreviation": {"maximum_features": 300}, "term": {"maximum_features": 300}});
+    let mut options = recipe_onto(&carried, r#"{"abbreviation": {"maximum_features": 300}, "term": {"maximum_features": 300}}"#);
     options["term_curriculum"]["item_modulus"] = json!(1);
     let answer = fitted(&run, "heads", &options);
     let text = said(&answer);
@@ -145,13 +151,8 @@ fn heads_are_fitted_onto_a_base_that_lacks_them() {
 fn a_head_is_the_mean_of_several_fits_onto_a_base_that_lacks_it() {
     let run = prepared("mean");
     let carried = carried_without(&run, &["abbreviation", "second"]);
-    let mut options = recipe();
-    let base = &mut options["frozen_base"];
-    let (labels, alone) = (base["labels"].clone(), base["carried"].clone());
-    *base = base_of(&carried);
-    base["labels"] = labels;
-    base["carried"] = alone;
-    base["heads"] = json!({"abbreviation": {"maximum_features": 300}, "second": {"maximum_features": 300, "mean_of": {"fits": 2, "share": 0.7, "ranking_epochs": 1, "epochs": 4, "learning_rate": 0.5}}});
+    let mean = r#"{"fits": 2, "share": 0.7, "ranking_epochs": 1, "epochs": 4, "learning_rate": 0.5}"#;
+    let options = recipe_onto(&carried, &format!(r#"{{"abbreviation": {{"maximum_features": 300}}, "second": {{"maximum_features": 300, "mean_of": {mean}}}}}"#));
     let text = said(&fitted(&run, "mean", &options));
     assert!(text.contains("second: the mean of 2 fits"), "{text}");
 }
