@@ -41,6 +41,13 @@ const TATOEBA_MAX_TOKENS: usize = 12;
 const LEIPZIG_WORDS_COLUMNS: usize = 3;
 const SHORT_HEAD_LETTERS: [usize; 2] = [2, 3];
 const TERM_FREQUENCY_LEAST: i64 = 5;
+/// What the share of Latin words after a Russian one (`Following::shares`) is told of: a word seen so often with a word after
+/// it, whose odds of a Latin one are so many times more or less than after any word (one and a half binary orders); the words
+/// added to each count, and how many the share is of.
+const FOLLOWS_LEAST_SEEN: i64 = 100;
+const FOLLOWS_LEAST_ODDS: f64 = 2.0 * std::f64::consts::SQRT_2;
+const FOLLOWS_ADDED: f64 = 2.0;
+const FOLLOWS_OF: f64 = 1_000.0;
 const TERM_EDGE_SIGNS: &str = ".,!?:;\"'()[]{}<>«»-";
 /// The line a capture types above a message of the class `common-opening` (`opens_with_common`), as the class sees it: a
 /// letter before the token, which any line of text gives.
@@ -725,11 +732,13 @@ fn leipzig_files(leipzig: &Path, suffix: &str, nested: bool) -> Result<Vec<PathB
 /// of two or three Russian letters (`cyrillic`, the short-token head's counts), and how often each token of two or three
 /// letters, Cyrillic or Latin, comes right after a word of Cyrillic letters on a line of Russian technical text
 /// (`after_cyrillic`, the common-reading head's counts: `ру` 291 times, `he` 16); and how often the first of these texts writes
-/// the token in small letters (`small_cyrillic`) and with a capital at its start (`title_cyrillic`), the clipped-word head's.
+/// the token in small letters (`small_cyrillic`) and with a capital at its start (`title_cyrillic`), and of a thousand words
+/// right after a Russian one how many the technical text writes in Latin letters (`latin_follows`), the clipped-word head's.
 #[derive(Serialize, Debug)]
 pub struct ShortTable {
     pub after_cyrillic: BTreeMap<String, i64>,
     pub cyrillic: BTreeMap<String, i64>,
+    pub latin_follows: BTreeMap<String, i64>,
     pub small_cyrillic: BTreeMap<String, i64>,
     pub title_cyrillic: BTreeMap<String, i64>,
 }
@@ -744,12 +753,46 @@ fn russian_letter(character: char) -> bool {
     ('а'..='я').contains(&character) || character == 'ё'
 }
 
+/// The words right after a Russian one, by that word: how many are Russian and how many Latin.
+#[derive(Default)]
+struct Following(BTreeMap<String, [i64; 2]>);
+
+impl Following {
+    fn add(&mut self, word: &str, latin: bool) {
+        if let Some(counts) = self.0.get_mut(word) {
+            counts[usize::from(latin)] += 1;
+        } else {
+            self.0.insert(word.to_owned(), [i64::from(!latin), i64::from(latin)]);
+        }
+    }
+
+    /// Of a thousand words after each, how many are Latin ones (at least 1), of the words seen with one after them
+    /// `FOLLOWS_LEAST_SEEN` times whose odds of a Latin word are `FOLLOWS_LEAST_ODDS` times those after any word, or so
+    /// many times less. Two words shared as after any word are counted to each, so that a word that never had a Latin one
+    /// after it has a share all the same.
+    fn shares(self) -> BTreeMap<String, i64> {
+        let [russian, latin] = self.0.values().fold([0, 0], |[russian, latin], counts| [russian + counts[0], latin + counts[1]]).map(|count: i64| count.to::<f64>());
+        let any = latin / (russian + latin);
+        let share = |[russian, latin]: [i64; 2]| (latin.to::<f64>() + FOLLOWS_ADDED * any) / ((russian + latin).to::<f64>() + FOLLOWS_ADDED);
+        let times = |share: f64| (share / (1.0 - share)) / (any / (1.0 - any));
+        self.0
+            .into_iter()
+            .filter(|(_, counts)| counts[0] + counts[1] >= FOLLOWS_LEAST_SEEN)
+            .map(|(word, counts)| (word, share(counts)))
+            .filter(|(_, share)| times(*share) >= FOLLOWS_LEAST_ODDS || times(*share) <= FOLLOWS_LEAST_ODDS.recip())
+            .map(|(word, share)| (word, (share * FOLLOWS_OF).round().to::<i64>().max(1)))
+            .collect()
+    }
+}
+
 /// `build_short`: tokens of two or three Russian letters in the Leipzig word lists unpacked under the directory, and the
 /// words of two or three letters that come right after a word of Cyrillic letters on a line of the ru.stackoverflow
 /// training messages, every developer-chat question left out (`members`). The words of a line are its runs of letters
 /// (`words_of`), digits and signs between them aside, as the head reads the last word of the line before a token (`купил 5
-/// шт`); a count under `TERM_FREQUENCY_LEAST` is cut, as in the other tables.
-pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf]) -> Result<ShortTable, String> {
+/// шт`); a count under `TERM_FREQUENCY_LEAST` is cut, as in the other tables. What comes after each Russian word is counted
+/// on the same lines without the questions of `later` too: the batches of the developer chat made since the heads that read
+/// `after_cyrillic` were fitted, whose counts stand as they were.
+pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf], later: &[PathBuf]) -> Result<ShortTable, String> {
     let paths = leipzig_files(leipzig, "-words.txt", true)?;
     let [mut counts, mut small, mut title]: [BTreeMap<String, i64>; 3] = Default::default();
     for path in paths {
@@ -771,26 +814,35 @@ pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf]) -> Resu
             }
         }
     }
-    let left_out = excluded_questions(members)?;
+    let (left_out, left_out_later) = (excluded_questions(members)?, excluded_questions(later)?);
     let mut after: BTreeMap<String, i64> = BTreeMap::new();
+    let mut following = Following::default();
     for line in gz_text(&messages.join("so-train.jsonl.gz"))?.lines() {
         let row: QuestionText = ks_text::json::loads(line).map_err(|error| error.to_string())?;
         if left_out.contains(&row.qid) {
             continue;
         }
+        let counted = !left_out_later.contains(&row.qid);
         for text_line in row.text.split('\n') {
-            let mut after_cyrillic = false;
+            let mut previous: Option<String> = None;
             for word in words_of(text_line) {
                 let word = pystr::casefold(word);
-                if after_cyrillic && short_token(&word) {
-                    *after.entry(word.clone()).or_insert(0) += 1;
+                let russian = word.chars().all(russian_letter);
+                if let Some(previous) = &previous {
+                    if short_token(&word) {
+                        *after.entry(word.clone()).or_insert(0) += 1;
+                    }
+                    let latin = word.chars().all(|character| character.is_ascii_lowercase());
+                    if counted && (russian || latin) {
+                        following.add(previous, latin);
+                    }
                 }
-                after_cyrillic = word.chars().all(russian_letter);
+                previous = russian.then_some(word);
             }
         }
     }
     let [cyrillic, small_cyrillic, title_cyrillic] = [counts, small, title].map(|counts| at_least(counts, TERM_FREQUENCY_LEAST));
-    Ok(ShortTable { after_cyrillic: at_least(after, TERM_FREQUENCY_LEAST), cyrillic, small_cyrillic, title_cyrillic })
+    Ok(ShortTable { after_cyrillic: at_least(after, TERM_FREQUENCY_LEAST), cyrillic, latin_follows: following.shares(), small_cyrillic, title_cyrillic })
 }
 
 /// A token the upper-case head may be asked about, spelled as written: `UPPER_HEAD_MIN_LETTERS` to `UPPER_HEAD_MAX_LETTERS`
@@ -2302,9 +2354,9 @@ pub fn command(arguments: &[String], root: &Path, resources: &std::sync::Arc<Res
             Ok(json!(table.iter().map(|(name, counts)| (*name, counts.len())).collect::<BTreeMap<&str, usize>>()))
         }
         Some("short") => {
-            let table = build_short(&required("--leipzig")?, &required("--messages")?, &repeated("--members"))?;
+            let table = build_short(&required("--leipzig")?, &required("--messages")?, &repeated("--members"), &repeated("--later-members"))?;
             std::fs::write(required("--out")?, ks_text::json::dumps(&table, &indented) + "\n").map_err(|error| error.to_string())?;
-            Ok(json!({"after_cyrillic": table.after_cyrillic.len(), "cyrillic": table.cyrillic.len(), "small_cyrillic": table.small_cyrillic.len(), "title_cyrillic": table.title_cyrillic.len()}))
+            Ok(json!({"after_cyrillic": table.after_cyrillic.len(), "cyrillic": table.cyrillic.len(), "latin_follows": table.latin_follows.len(), "small_cyrillic": table.small_cyrillic.len(), "title_cyrillic": table.title_cyrillic.len()}))
         }
         Some("capitals") => {
             let minimum: i64 = required("--minimum-count")?.to_string_lossy().parse().map_err(|_| "--minimum-count is a number")?;

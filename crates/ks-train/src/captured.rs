@@ -8,7 +8,7 @@ use crate::rows::{ActionRow, APPLICATIONS, cyrillic_letter, field_of, has_word, 
 use crate::tools::{Options, Tools};
 use ks_backend::FieldRole;
 use ks_context::context_action_features as features;
-use ks_context::context_model::{ACTIONS, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence};
+use ks_context::context_model::{ACTIONS, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, SHORT_AFTER_CYRILLIC, SHORT_SMALL, SHORT_TITLE};
 use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
 use ks_text::pystr;
 use serde_json::{Value, json};
@@ -307,6 +307,66 @@ const fn one_f64() -> f64 {
 pub fn captured_head_curriculum(tools: &Tools, split: &str, options: &Value, question: &dyn Fn(&ContextEvidence) -> bool, category: &str) -> Result<Curriculum, String> {
     let parsed = <CapturedOptions as serde::Deserialize>::deserialize(options).map_err(|error| error.to_string())?;
     captured_head_frames(tools, split, &parsed, question, category, &|_, label| matches!(label, Keep | Convert).then_some((label, 1.0)))
+}
+
+/// What the head of clipped words is fitted on beside the options of every captured curriculum.
+#[derive(serde::Deserialize)]
+pub struct ClippedOptions {
+    #[serde(flatten)]
+    captured: CapturedOptions,
+    /// Whether the two answers of a token weigh as texts write them (`natural_weights`).
+    #[serde(default)]
+    natural_shares: bool,
+}
+
+/// How many million words the two texts of the short-token table have: the technical one, right after a Russian word, and the
+/// general one. A count is told by the million, and `NATURAL_ADDED` added to it, so that what no text writes has a share too.
+const TECHNICAL_MILLIONS: f64 = 40.5;
+const GENERAL_MILLIONS: f64 = 136.5;
+const NATURAL_ADDED: f64 = 0.5;
+/// The least and the most a frame is weighed by the share of its answer.
+const NATURAL_BOUNDS: (f64, f64) = (0.1, 10.0);
+
+/// The frames of the head of clipped words: the questions about tokens of its class, and where the recipe says so, each answer
+/// of a token weighed as often as texts mean it.
+pub fn clipped_curriculum(tools: &Tools, split: &str, options: &ClippedOptions, question: &dyn Fn(&ContextEvidence) -> bool, category: &str) -> Result<Curriculum, String> {
+    let (mut rows, report) = captured_head_frames(tools, split, &options.captured, question, category, &|_, label| matches!(label, Keep | Convert).then_some((label, 1.0)))?;
+    if options.natural_shares {
+        natural_weights(tools, &mut rows)?;
+    }
+    Ok((rows, report))
+}
+
+/// How often the word typed on the keys of a clipped token is the Latin one after a Russian word, of the two readings: by the
+/// counts of the short-token table, those of technical and of general text alike. General text is counted for the token alone,
+/// spelled as it is typed.
+fn natural_share(tools: &Tools, original: &str, group: i64) -> Result<f64, String> {
+    let table = tools.tables.short().map_err(|error| error.message)?;
+    let (typed, read) = (pystr::casefold(original), pystr::casefold(&crate::physical::translated(original, group)?));
+    let part = |count: u64, millions: f64| (count.to::<f64>() + NATURAL_ADDED) / millions;
+    let after = |word: &str| part(table.alphabet(SHORT_AFTER_CYRILLIC).count(word), TECHNICAL_MILLIONS);
+    let title = if pystr::isupper(pystr::slice(original, None, Some(1))) { table.alphabet(SHORT_TITLE).count(&typed) } else { 0 };
+    let (latin, russian) = (after(&read), after(&typed) + part(table.alphabet(SHORT_SMALL).count(&typed) + title, GENERAL_MILLIONS));
+    Ok(latin / (latin + russian))
+}
+
+/// Weighs each frame by how often texts mean its answer: the captured messages were picked by token, of each as many with the
+/// Latin word (`ин` for `by`) as with the token itself, and a head that takes both for equally likely keeps the Latin words of
+/// the commonest tokens. A frame weighs the square root of the share of its answer in texts (`natural_share`) over that among
+/// the frames of its token; the whole ratio leaves the rarer answer nothing to teach (cycle v111).
+fn natural_weights(tools: &Tools, rows: &mut [ActionRow]) -> Result<(), String> {
+    let mut frames: BTreeMap<String, [f64; 2]> = BTreeMap::new();
+    for row in rows.iter() {
+        frames.entry(pystr::casefold(&row.original)).or_default()[usize::from(row.action == Convert)] += 1.0;
+    }
+    for row in rows {
+        let latin = natural_share(tools, &row.original, row.group)?;
+        let answers = frames[&pystr::casefold(&row.original)];
+        let (converted, wanted) = (usize::from(row.action == Convert), if row.action == Convert { latin } else { 1.0 - latin });
+        let framed = answers[converted] / (answers[0] + answers[1]);
+        row.sample_weight *= (wanted / framed).sqrt().clamp(NATURAL_BOUNDS.0, NATURAL_BOUNDS.1);
+    }
+    Ok(())
 }
 
 /// Whether a word of one letter with no sign after it waits for the next word, whatever was meant. At its space or on a

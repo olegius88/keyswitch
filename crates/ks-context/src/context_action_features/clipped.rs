@@ -11,9 +11,9 @@ use super::{
     punctuation_boundary, script,
 };
 use crate::constants::{
-    ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS, CLIPPED_FEATURE_PREFIX, CLIPPED_MAX_PROSE, CLIPPED_MIN_NAMED, CLIPPED_MIN_WRITTEN, CLIPPED_RUSSIAN_PER_LATIN, OWN_CLASS_DELTA_BAND_WIDTH, OWN_CLASS_DELTA_BANDS, SHORT_HEAD_LETTERS, UPPER_COARSE_BANDS, UPPER_COARSE_WIDTH, UPPER_MAGNITUDE_MAX,
+    ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS, CLIPPED_FEATURE_PREFIX, CLIPPED_MAX_PROSE, CLIPPED_MIN_NAMED, CLIPPED_MIN_WRITTEN, CLIPPED_ORDINARY_MAX, CLIPPED_ORDINARY_WIDTH, CLIPPED_RUSSIAN_PER_LATIN, NUMERAL_WORDS, OWN_CLASS_DELTA_BAND_WIDTH, OWN_CLASS_DELTA_BANDS, SHORT_HEAD_LETTERS, UPPER_COARSE_BANDS, UPPER_COARSE_WIDTH, UPPER_MAGNITUDE_MAX,
 };
-use crate::context_model::{SHORT_AFTER_CYRILLIC, SHORT_SMALL, SHORT_TITLE, TERM_EDGE_SIGNS};
+use crate::context_model::{SHORT_AFTER_CYRILLIC, SHORT_LATIN_FOLLOWS, SHORT_SMALL, SHORT_TITLE, TERM_EDGE_SIGNS};
 use crate::flat_table::CountTables;
 use ks_text::pystr;
 
@@ -70,12 +70,17 @@ pub fn clipped_question(original: &str, alternative: &str, before: &str, tables:
     Ok(clipped_shape(original, alternative, tables)? && russian_text(before))
 }
 
-/// What stands right before a token: a number, a Russian word with a capital at its start, which may be a name with the token
-/// (`Фэн Шуй`), any other word of either script, and a sign after one.
-fn neighbour(before: &str) -> String {
+/// The last word of the text before a token, as written and without the signs at its ends.
+fn word_before(before: &str) -> (&str, &str) {
     let word = pystr::split(before).last().copied().unwrap_or_default();
-    let bare = pystr::strip_chars(word, TERM_EDGE_SIGNS);
-    let kind = if word.chars().any(|c| c.is_ascii_digit()) && !has_alpha(word) {
+    (word, pystr::strip_chars(word, TERM_EDGE_SIGNS))
+}
+
+/// What stands right before a token: a number, in digits or in words (`NUMERAL_WORDS`), a Russian word with a capital at its
+/// start, which may be a name with the token (`Фэн Шуй`), any other word of either script, and a sign after one.
+fn neighbour(before: &str) -> String {
+    let (word, bare) = word_before(before);
+    let kind = if (word.chars().any(|c| c.is_ascii_digit()) && !has_alpha(word)) || NUMERAL_WORDS.contains(&pystr::casefold(bare).as_str()) {
         "number"
     } else if all_cyrillic(bare) && title_case(bare) {
         "name"
@@ -86,12 +91,34 @@ fn neighbour(before: &str) -> String {
     format!("previous:{kind}:{sign}")
 }
 
+/// What a Russian word right before a token tells by itself: how often Russian text writes it (`ordinary`), which a piece of a
+/// name or of a word hardly is (`Чжэ Ин`), and whether a Latin word comes after it far more or far less often than after any
+/// other (`follows`, `SHORT_LATIN_FOLLOWS`: `запусти сс` and `пять шт`), by steps and in one band; None for no Russian word, and
+/// for one the table does not name. The first band is read with how much oftener the Latin word is written (`orders`) and with
+/// the token's case, and each with what stands around (`around`).
+fn before_evidence(before: &str, tables: &TermTables, orders: &[&String], around: &[&String], previous: &String) -> Checked<Vec<String>> {
+    let word = Some(word_before(before).1).filter(|bare| all_cyrillic(bare)).map(pystr::casefold);
+    let ordinary = word.as_ref().map(|word| magnitude(tables.term("russian").count(word).max(tables.term("cyrillic").count(word)), CLIPPED_ORDINARY_MAX));
+    let follows = match &word {
+        Some(word) => Some(magnitude(short(tables)?.alphabet(SHORT_LATIN_FOLLOWS).count(word), UPPER_MAGNITUDE_MAX)).filter(|share| *share > 0),
+        None => None,
+    };
+    let band = |name: &str, value: Option<i64>| format!("{name}:{}", value.map_or_else(|| "none".to_owned(), |value| value.to_string()));
+    let wide = band("ordinary", ordinary.map(|value| value.div_euclid(CLIPPED_ORDINARY_WIDTH)));
+    let share = band("follows", follows);
+    let mut names: Vec<String> = steps("ordinary", 1, ordinary.unwrap_or(0)).chain(steps("follows", 1, follows.unwrap_or(0))).collect();
+    names.extend(orders.iter().chain(around).copied().chain([previous]).map(|other| format!("{wide}:{other}")));
+    names.extend(around.iter().map(|other| format!("{share}:{other}")));
+    names.extend([wide, share]);
+    Ok(names)
+}
+
 /// All the head reads: how often general Russian text, Russian technical text and Russian prose write the token, the first in
 /// small letters and with a capital at the start apart, and how often technical and English text write the word of its keys,
 /// by steps of an order of magnitude, and by how many orders one outnumbers the other, spelled as the token is (`typed`) and in
 /// any spelling (`ratio`): text writes `ЗК`, the keys of `pr`, 119 times and `зк` 5; whether the lexicons and the index of identifiers know each reading; the letters, the case and
 /// whether each reading has a vowel, without which a token is an abbreviation; what stands right before it (`5 шт`,
-/// `в Уфе`), the boundary after it (`утв.`) and the script of the next word; how many words of Latin letters stand before it,
+/// `в Уфе`) and what the word there tells by itself (`before_evidence`), the boundary after it (`утв.`) and the script of the next word; how many words of Latin letters stand before it,
 /// and whether either reading does already; by how much the letters read better in one layout; and how far the rest of the
 /// model leans to the other reading (`lean`), which alone knows the words around.
 pub(super) fn clipped_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
@@ -122,7 +149,8 @@ pub(super) fn clipped_evidence(item: &ContextEvidence, tables: &TermTables, lean
     let delta = format!("delta:{}", band(item.score_delta, OWN_CLASS_DELTA_BAND_WIDTH, OWN_CLASS_DELTA_BANDS));
 
     let leaning = lean_evidence(CLIPPED_FEATURE_PREFIX, "", lean, &[&wide_typed, &wide_ratio, &wide_caseless, &seen, &known, &after, &among, &case, &previous])?;
-    let mut names = vec!["bias".to_owned()];
+    let mut names = before_evidence(&item.field.before, tables, &[&wide_typed, &wide_ratio, &wide_caseless, &case], &[&after, &known], &previous)?;
+    names.push("bias".to_owned());
     for (name, value) in [("general:cyrillic", general), ("small:cyrillic", small), ("title:cyrillic", capital), ("technical:cyrillic", technical), ("prose:cyrillic", prose), ("technical:latin", latin), ("prose:latin", english)] {
         names.extend(steps(name, 1, value));
     }

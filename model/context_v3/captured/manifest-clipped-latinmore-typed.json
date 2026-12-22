@@ -1,0 +1,63 @@
+{
+ "schema_version": 3,
+ "columns": [
+  "count",
+  "original",
+  "alternative",
+  "source_group",
+  "trigger",
+  "baseline_convert",
+  "source_known",
+  "target_known",
+  "score_delta",
+  "literal_tail",
+  "boundary_text",
+  "after_origin",
+  "before_origin",
+  "source_typo",
+  "target_typo",
+  "source_opening",
+  "target_opening",
+  "inside",
+  "revisit",
+  "before",
+  "after",
+  "role",
+  "label"
+ ],
+ "sources": [
+  {
+   "file": "so-typed-clipped-latinmore-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "up to 30000 messages, each with a Latin word of two or three letters after a Russian word (`в pr`) (ks-train select --class clipped-latin; ks-train spread --most 64: those with a token met in fewer than so many messages before, a rare abbreviation as present as a common one); typed as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, and by a person who forgets both; also as meant with the manual-layout protection off; half of the messages sent with Return; in a third of them the first question about such a token waits, so that the engine asks again beside the next word, and a third are typed with a pause after each such token; kept are the questions of the head alone",
+   "recipe": {
+    "messages": "so-clipped-latin-most64-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 30000,
+    "russian_share": 1.0,
+    "seed": "capture-v111-so-latin-train",
+    "questions": "clipped",
+    "modes": [
+     "correct",
+     "forget_en",
+     "forget_ru",
+     "start_wrong",
+     "unprotected",
+     "believe_ru"
+    ],
+    "enter_share": 0.5,
+    "hold_share": 0.34,
+    "pause_share": 0.34
+   },
+   "sha256": "37f3b0616d6e6bf36ef35eb31cb062177b46e0cb94ee0877f9bbe270bd607073",
+   "rows": 14100,
+   "unique": 6841
+  }
+ ]
+}

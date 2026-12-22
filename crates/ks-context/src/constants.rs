@@ -703,6 +703,21 @@ pub const CLIPPED_MIN_NAMED: u64 = 50;
 
 pub const CLIPPED_RUSSIAN_PER_LATIN: usize = 2;
 
+// The words that count what comes after them, which the head of clipped words reads as it reads a number: `купил пять шт` is
+// `купил 5 шт`, and hardly a phrase of its training has a unit after such a word.
+pub const NUMERAL_WORDS: [&str; 60] = [
+    "два", "две", "двух", "три", "трёх", "трех", "четыре", "четырёх", "четырех", "пять", "пяти", "шесть", "шести", "семь", "семи", "восемь", "восьми", "девять", "девяти", "десять",
+    "десяти", "одиннадцать", "двенадцать", "тринадцать", "четырнадцать", "пятнадцать", "шестнадцать", "семнадцать", "восемнадцать", "девятнадцать", "двадцать", "двадцати", "тридцать", "тридцати", "сорок", "сорока", "пятьдесят", "шестьдесят", "семьдесят", "восемьдесят",
+    "девяносто", "сто", "ста", "двести", "триста", "четыреста", "пятьсот", "шестьсот", "семьсот", "восемьсот", "девятьсот", "тысяча", "тысячи", "тысяч", "полтора", "полторы", "несколько", "много", "сколько", "пару",
+];
+
+// The word before such a token is told by how often Russian text writes it, up to CLIPPED_ORDINARY_MAX binary orders and by
+// bands of CLIPPED_ORDINARY_WIDTH: `Чжэ` before `Ин` is a piece of a name, `сортировку` before the keys of `by` is not. A word
+// text writes 128 times is as ordinary as any: `запусти`, seldom written and often typed, was told from `страны` by more.
+pub const CLIPPED_ORDINARY_MAX: i64 = 8;
+
+pub const CLIPPED_ORDINARY_WIDTH: i64 = 4;
+
 // The keys of a Russian word typed with the English layout on after Russian text with a sign of the US layout among them whose
 // Russian key is a letter (`,b` for `би`, `.y` for `юн`, `im.` for `шью`), which the rest of the model leaves as typed or only
 // suggests, have a head of their own under this prefix (context_action_features::sign_key). The rehearsals of cycle v108 left

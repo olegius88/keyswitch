@@ -302,6 +302,31 @@ fn cut_captured_questions(recipe: &mut Value) {
     }
 }
 
+/// The second look as the recipe of cycle v106 fitted it, on six files of the ninety: the recipe names no curriculum of a head
+/// its frozen base carries, and a fit of that head is tested all the same.
+const SECOND_CURRICULUM: &str = r#"{
+    "captured": {
+        "train": [
+            ["model/context_v3/captured/manifest-second.json", "sentences-second-en-hard-train.jsonl.xz"],
+            ["model/context_v3/captured/manifest-second.json", "sentences-second-ru-hard-train.jsonl.xz"],
+            ["model/context_v3/captured/manifest-second.json", "so-second-chat-train.jsonl.xz"]
+        ],
+        "development": [
+            ["model/context_v3/captured/manifest-second.json", "sentences-second-en-hard-dev.jsonl.xz"],
+            ["model/context_v3/captured/manifest-second.json", "sentences-second-ru-hard-dev.jsonl.xz"],
+            ["model/context_v3/captured/manifest-second.json", "so-second-chat-dev.jsonl.xz"]
+        ]
+    },
+    "settled_share": 0.15,
+    "settled_convert_share": 0.5,
+    "settled_weight": 3.0,
+    "sample_weight": 0.25,
+    "convert_weight": 16.0,
+    "development_convert_weight": 4.0,
+    "wait_weight": 4.0,
+    "token_cap": 64
+}"#;
+
 /// The recipe of the shipped model with its curricula cut down to a few frames each.
 pub(crate) fn recipe() -> Value {
     static SMALL: LazyLock<Value> = LazyLock::new(small_recipe);
@@ -310,6 +335,7 @@ pub(crate) fn recipe() -> Value {
 
 fn small_recipe() -> Value {
     let mut recipe: Value = serde_json::from_slice(&std::fs::read(tree().join("model/context_v3/recipe.json")).expect("the recipe")).expect("json");
+    recipe.as_object_mut().expect("an object").entry("second_curriculum").or_insert_with(|| SECOND_CURRICULUM.parse().expect("the options"));
     recipe["epochs"] = json!(2);
     recipe["maximum_source_rows"] = json!({"train": 400, "development": 150, "calibration": 150});
     recipe["maximum_features"] = json!(2000);

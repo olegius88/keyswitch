@@ -35,7 +35,7 @@ fn head(item: &ContextEvidence, tables: &TermTables) -> BTreeSet<String> {
 
 #[test]
 fn the_table_counts_what_follows_a_cyrillic_word() {
-    assert_eq!(SHORT_ALPHABETS, ["after_cyrillic", "cyrillic", "small_cyrillic", "title_cyrillic"]);
+    assert_eq!(SHORT_ALPHABETS, ["after_cyrillic", "cyrillic", "latin_follows", "small_cyrillic", "title_cyrillic"]);
     let tables = tables();
     let short = tables.short().expect("the short-token table");
     let after = short.alphabet("after_cyrillic");

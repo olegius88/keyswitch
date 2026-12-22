@@ -89,6 +89,33 @@ fn the_head_reads_how_often_texts_write_each_reading_and_what_stands_beside_it()
 }
 
 #[test]
+fn the_head_reads_what_the_word_before_the_token_tells_by_itself() {
+    let tables = tables();
+    let told = |token: (&str, &str), before: &str| head(&asked(token.0, token.1, before), &tables);
+    let holds = |features: &BTreeSet<String>, names: &[&str]| names.iter().for_each(|name| assert!(features.contains(*name), "{name}: {features:?}"));
+    // Of a thousand words after `запусти` 231 are Latin ones, of those after `пять` 16, of those after any word 65; an ordinary
+    // word whose share is near that has none of its own.
+    let run = told(("сс", "cc"), "запусти ");
+    holds(&run, &["follows:8", "follows:from:8", "follows:8:after:none:none", "follows:8:known:0:0:0", "ordinary:from:8", "ordinary:2:case:small"]);
+    assert!(!run.contains("follows:from:9") && !run.contains("ordinary:from:9"), "{run:?}");
+    holds(&told(("ин", "by"), "проверь сортировку "), &["follows:none", "follows:none:after:none:none", "ordinary:2:previous:ru:"]);
+    // A numeral is a number, in any case of letters and with a sign after it; what comes after it has a share all the same.
+    for before in ["купил пять ", "Пять ", "купил 5 "] {
+        holds(&told(("шт", "in"), before), &["previous:number:", "case:small:previous:number:"]);
+    }
+    holds(&told(("шт", "in"), "нас было пять, "), &["previous:number:,", "follows:5"]);
+    // A piece of a name texts hardly write, a Latin word and a number in digits.
+    let name = told(("Ин", "By"), "президент Мун Чжэ ");
+    holds(&name, &["ordinary:0", "ordinary:0:case:title"]);
+    assert!(!name.contains("ordinary:from:1"), "{name:?}");
+    for before in ["роутер был tplink ", "купил ещё 5 "] {
+        let other = told(("шт", "in"), before);
+        holds(&other, &["ordinary:none", "follows:none", "ordinary:none:case:small"]);
+        assert!(!other.contains("ordinary:from:1") && !other.contains("follows:from:1"), "{other:?}");
+    }
+}
+
+#[test]
 fn the_head_takes_a_leaning_to_the_other_layout_back_and_gives_none() {
     let tables = tables();
     // The rest of the model, which knows the letters of both readings, leans by `lean`, and the head answers `head`.

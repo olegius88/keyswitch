@@ -146,7 +146,11 @@ pub const SHORT_AFTER_CYRILLIC: &str = "after_cyrillic";
 /// which text writes in capitals alone. The head of clipped words reads them.
 pub const SHORT_SMALL: &str = "small_cyrillic";
 pub const SHORT_TITLE: &str = "title_cyrillic";
-pub const SHORT_ALPHABETS: [&str; 4] = [SHORT_AFTER_CYRILLIC, "cyrillic", SHORT_SMALL, SHORT_TITLE];
+/// The section that says of a Russian word how many of a thousand words right after it are Latin ones in Russian technical
+/// text, where they are far more or far fewer than after any word (65): 231 after `запусти`, 16 after `пять`. The head of
+/// clipped words reads it.
+pub const SHORT_LATIN_FOLLOWS: &str = "latin_follows";
+pub const SHORT_ALPHABETS: [&str; 5] = [SHORT_AFTER_CYRILLIC, "cyrillic", SHORT_LATIN_FOLLOWS, SHORT_SMALL, SHORT_TITLE];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContextEvidence {

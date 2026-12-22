@@ -381,6 +381,40 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     assert_eq!(onto(vec![("bias", [0.0, 30.0, 0.0, 0.0]), ("serial|bias", [1.0, 0.0, 0.0, 0.0]), ("source:char:0:2:im", [0.0; 4]), ("target:char:0:2:шь", [0.0; 4])]), 0);
 }
 
+#[test]
+fn the_head_of_clipped_words_weighs_each_answer_as_often_as_texts_mean_it() {
+    // `зк` is `pr` after a Russian word far more often than itself, `шт` a unit; of each one frame has either answer. A model
+    // that leans to convert is under the head, and one question it cannot read is none: a planned next word with a space in it.
+    let asked = |original: &str, alternative: &str, before: &str, label: &str| question(1, original, alternative, 1, &[("before", before.into()), ("label", label.into())]);
+    let rows = [
+        asked("зк", "pr", "открыл ", "convert"),
+        asked("зк", "pr", "сидел в ", "keep"),
+        asked("шт", "in", "купил пять ", "keep"),
+        asked("шт", "in", "смотри ", "convert"),
+        asked("Уфе", "Eat", "живу в ", "keep"),
+        question(1, "шт", "in", 1, &[("before", "открыл ".into()), ("label", "convert".into()), ("after_origin", "planned_next_conversion".into()), ("after", "and more".into())]),
+    ];
+    let manifest = manifest_of("clipped.jsonl.xz", 1, &rows).display().to_string();
+    let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
+    tools.fitted_onto = Some(ContextModel::new(WeightTable::from_entries([("bias", [0.0, 9.0, 0.0, 0.0]), ("serial|bias", [1.0, 0.0, 0.0, 0.0])]), "context-v3-onto", 0.99, TOOLS.tables.clone()));
+    let framed = |more: &str| -> BTreeMap<(String, &'static str), f64> {
+        let options = format!(r#"{{"clipped_curriculum": {{"captured": {{"train": [[{manifest:?}, "clipped.jsonl.xz"]]}}, "sample_weight": 1.0, "convert_weight": 2.0{more}}}}}"#);
+        let wanted = ks_text::json::loads(&options).expect("the options");
+        let (frames, _) = own_curriculum(&tools, "clipped", "train", &[], &wanted).expect("the frames");
+        frames.iter().map(|frame| ((frame.original.clone(), frame.action.as_str()), frame.sample_weight)).collect()
+    };
+    let (plain, natural) = (framed(""), framed(r#", "natural_shares": true"#));
+    let weight = |table: &BTreeMap<(String, &'static str), f64>, word: &str, action: &'static str| table[&(word.to_owned(), action)];
+    for (word, action, stands) in [("зк", "convert", 2.0), ("зк", "keep", 1.0), ("шт", "convert", 2.0), ("шт", "keep", 1.0), ("Уфе", "keep", 1.0)] {
+        assert!((weight(&plain, word, action) - stands).abs() < f64::EPSILON, "{word} {action}: {plain:?}");
+    }
+    assert_eq!((plain.len(), natural.len()), (5, 5));
+    // The commoner answer weighs up to the square root of two, the rarer down to the least; the city alone weighs near one.
+    assert!(weight(&natural, "зк", "convert") > 2.5 && weight(&natural, "зк", "keep") < 0.7, "{natural:?}");
+    assert!(weight(&natural, "Уфе", "keep") > 0.9 && weight(&natural, "Уфе", "keep") <= 1.0, "{natural:?}");
+    assert!(weight(&natural, "шт", "convert") > weight(&natural, "зк", "keep"), "{natural:?}");
+}
+
 /// The recipe of the second look over one file, as the recipe spells it: of the questions settled `share` is framed, of the
 /// conversions among them too.
 fn second_options(manifest: &Path, share: Option<f64>) -> String {

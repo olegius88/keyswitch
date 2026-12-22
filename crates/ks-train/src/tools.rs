@@ -47,9 +47,10 @@ impl Tools {
         self.fitted_onto.as_ref().map_or_else(|| features::extract_action_features(item, &self.tables), |model| model.features_fitted_onto(item)).expect("the features of a frame")
     }
 
-    /// Whether the head of its own class answers the question alone beside the model the heads are fitted onto.
+    /// Whether the head of its own class answers the question alone beside the model the heads are fitted onto. A question no
+    /// model reads, such as one whose planned next word was captured with a space in it, has no features and is not.
     pub fn leans(&self, item: &ContextEvidence) -> bool {
-        self.fitted_onto.as_ref().is_none_or(|model| model.leaning_fitted_onto(item).expect("the features of a frame").is_some())
+        self.fitted_onto.as_ref().is_none_or(|model| model.leaning_fitted_onto(item).is_ok_and(|lean| lean.is_some()))
     }
 
     pub fn term_bucket(&self, text: &str, alphabet: &str) -> &'static str {

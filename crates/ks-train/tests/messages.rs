@@ -276,10 +276,19 @@ fn the_tables_of_words_count_what_the_pools_hold() {
     lines.extend((7..=11).map(|qid| format!("{{\"qid\": {qid}, \"text\": \"купил 5 шт, и if\"}}")));
     lines.push("{\"qid\": 12, \"text\": \"ру\\nhe ру\"}".to_owned());
     lines.push("{\"qid\": 100, \"text\": \"майл ру\"}".to_owned());
+    // A word of other letters is neither Russian nor Latin.
+    lines.push("{\"qid\": 13, \"text\": \"пять їжак\"}".to_owned());
+    // Of a thousand words after `зови` most are Latin ones, after `пять` none, and after `дома` as many as after any word; a word
+    // seen with fewer than a hundred words after it, `майл`, has no share. A question of a later batch is counted for the words
+    // of two and three letters alone.
+    lines.extend((200..300).flat_map(|qid| ["зови git\\nпять слов\\nдома git\\nдома слово", "зови ptr4\\nпять слов"].map(|text| format!("{{\"qid\": {qid}, \"text\": \"{text}\"}}"))));
+    lines.extend((300..310).map(|qid| format!("{{\"qid\": {qid}, \"text\": \"пять ёж\\nпять git\"}}")));
+    let later = sources.folder.join("later.jsonl.gz");
+    gz_write(&later, (300..310).map(|qid| format!("{{\"question\": {qid}}}\n")).collect::<String>().as_bytes());
     gz_write(&short_messages.join("so-train.jsonl.gz"), (lines.join("\n") + "\n").as_bytes());
     let table = sources.folder.join("short.json");
     let short_arguments = |leipzig: &Path, messages: &Path| -> Vec<std::ffi::OsString> {
-        ["--leipzig".into(), leipzig.into(), "--messages".into(), messages.into(), "--members".into(), members.clone().into(), "--out".into(), table.clone().into()].to_vec()
+        ["--leipzig".into(), leipzig.into(), "--messages".into(), messages.into(), "--members".into(), members.clone().into(), "--later-members".into(), later.clone().into(), "--out".into(), table.clone().into()].to_vec()
     };
     let run_short = |arguments: &[std::ffi::OsString]| tool("short", &arguments.iter().map(std::ffi::OsString::as_os_str).collect::<Vec<_>>());
     let output = run_short(&short_arguments(&leipzig, &short_messages));
@@ -287,7 +296,8 @@ fn the_tables_of_words_count_what_the_pools_hold() {
     let short: ShortTable = serde_json::from_slice(&std::fs::read(&table).expect("a table")).expect("json");
     assert_eq!(short.cyrillic, BTreeMap::from([("да".to_owned(), 17), ("шт".to_owned(), 9)]));
     assert_eq!((short.small_cyrillic, short.title_cyrillic), (BTreeMap::from([("да".to_owned(), 10)]), BTreeMap::from([("да".to_owned(), 5)])));
-    assert_eq!(short.after_cyrillic, BTreeMap::from([("if".to_owned(), 5), ("ру".to_owned(), 6), ("шт".to_owned(), 5)]));
+    assert_eq!(short.after_cyrillic, BTreeMap::from([("git".to_owned(), 210), ("if".to_owned(), 5), ("ptr".to_owned(), 100), ("ёж".to_owned(), 10), ("ру".to_owned(), 6), ("шт".to_owned(), 5)]));
+    assert_eq!(short.latin_follows, BTreeMap::from([("зови".to_owned(), 995), ("пять".to_owned(), 5)]));
     assert!(!run_short(&short_arguments(&leipzig, Path::new("/nonexistent"))).status.success());
     std::fs::write(inner.join("ru-words.txt"), "1\tда\tmany\n").expect("a file");
     assert!(!run_short(&short_arguments(&leipzig, &short_messages)).status.success());
@@ -308,6 +318,7 @@ fn the_tables_of_words_count_what_the_pools_hold() {
 struct ShortTable {
     after_cyrillic: BTreeMap<String, i64>,
     cyrillic: BTreeMap<String, i64>,
+    latin_follows: BTreeMap<String, i64>,
     small_cyrillic: BTreeMap<String, i64>,
     title_cyrillic: BTreeMap<String, i64>,
 }

@@ -1,6 +1,6 @@
 //! The heads a model carries beside its word-at-a-boundary weights: their feature prefixes, their curricula, and which
 //! frames ask a question of one (`HEAD_PREFIXES`, `OWN_EPOCH_HEADS`, `head_question`).
-use crate::captured::{SecondOptions, captured_head_curriculum, own_class_asked, second_curriculum};
+use crate::captured::{ClippedOptions, SecondOptions, captured_head_curriculum, clipped_curriculum, own_class_asked, second_curriculum};
 use crate::corpus::CorpusRow;
 use crate::curricula::{self, Curriculum};
 use crate::physical::reading;
@@ -145,7 +145,7 @@ pub fn own_curriculum(tools: &Tools, label: &str, split: &str, source_rows: &[Co
         "clipped" => {
             // The head answers only where the model it is fitted onto does not leave the token as typed.
             let asked = |item: &ContextEvidence| f::clipped_question(&item.original, &item.alternative, &item.field.before, t).expect("the packaged short-token table");
-            captured_head_curriculum(tools, split, options, &|item| asked(item) && tools.leans(item), "clipped")
+            clipped_curriculum(tools, split, &ClippedOptions::deserialize(options).map_err(|error| error.to_string())?, &|item| asked(item) && tools.leans(item), "clipped")
         }
         // The head of the keys of signs answers a question of its class that no head before it takes, where the model it is
         // fitted onto does not convert.
