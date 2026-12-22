@@ -389,7 +389,10 @@ impl EngineCore {
         let group = previous.target_group;
         let alternative = text_for_group(&previous.strokes, group);
         let baseline = self.planned_baseline(&previous.original, &vec![(group, alternative.clone())], previous.source_group, word, group)?;
-        let after_origin = if pystr::len(&previous.original) > 1 { AfterOrigin::KeptNextWord } else { Self::neighbour_origin(&previous.original) };
+        // The next word stays as typed, and the model is told so. A lowercase letter alone is asked as before a converted word
+        // (`z ожидал`): the letter head has not learned the kept frame of it, while a capital one (`Combo B имел`) it has.
+        let lowercase_letter = pystr::len(&previous.original) == 1 && !previous.original.chars().any(char::is_uppercase);
+        let after_origin = if lowercase_letter { Self::neighbour_origin(&previous.original) } else { AfterOrigin::KeptNextWord };
         let result = self.context_policy.decide(&baseline, &alternative, group, &self.detector, "space", "assist", &PolicyOptions {
             after: word,
             field_override: Some(waiting.field.clone()),

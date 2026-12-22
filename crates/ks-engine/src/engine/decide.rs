@@ -370,7 +370,8 @@ impl EngineCore {
     /// pair of 0.37.0). The completed word is now asked the question the switch answered too
     /// soon - does what was typed need the other layout - in the field the shown word was
     /// judged in. A model that keeps the typed word takes the switch back; a convert confirms
-    /// it; a model in doubt leaves the prefix model's choice standing. A switch that produced a
+    /// it; a model in doubt leaves the prefix model's choice standing, unless the letters typed read
+    /// better than the shown ones (`Ифкуиль`, switched at `Ифку`, stayed `Barebkm`; cycle v110). A switch that produced a
     /// word of the lexicon or the identifier index is not taken back: the prefix model was right
     /// about a term typed in the other layout that the context model, asked about the unknown
     /// typed reading alone, kept (an English word typed in the Russian layout after Russian prose).
@@ -404,7 +405,8 @@ impl EngineCore {
         );
         self.context_result = result;
         self.last_baseline = baseline;
-        let Some(prediction) = prediction.filter(|_| !verdict.should_convert && action == Some("keep")) else {
+        let reads_better = verdict.source_score.value > shown.source_score.value;
+        let Some(prediction) = prediction.filter(|_| !verdict.should_convert && (action == Some("keep") || reads_better)) else {
             return Ok(shown);
         };
         // Taken back: the word is not offered for a revisit by the next word.
@@ -413,7 +415,8 @@ impl EngineCore {
             should_convert: true,
             replacement: typed,
             target_group: origin,
-            confidence: prediction.probability,
+            // The model's share for the keys as typed (`keep`, the first action), whether it kept them or doubted.
+            confidence: prediction.probabilities[0],
             reason: "ранняя смена отменена: целое слово верно в набранной раскладке".to_owned(),
             ..shown
         })

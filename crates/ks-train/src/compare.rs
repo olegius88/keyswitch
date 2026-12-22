@@ -6,7 +6,7 @@
 use crate::corpus::{CALIBRATION, DEVELOPMENT};
 use crate::fit::{Columns, FeatureSet, FitInputs, Frame, Stages, build_features_of_splits, frame_question};
 use crate::ACTIONS;
-use ks_context::constants::{ABBREVIATION_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, CAPITALS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
+use ks_context::constants::{ABBREVIATION_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, CAPITALS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
 use ks_context::context_action_features::FeatureMap;
 use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel, softmax};
 use serde_json::{Map, Value, json};
@@ -15,11 +15,12 @@ use std::collections::{BTreeMap, HashMap};
 
 /// The classes a frame is counted in, by the first head whose prefix its features hold: a token in capitals is counted
 /// with the upper-case heads whatever other head answers it too.
-const HEAD_CLASSES: [(&str, &str); 21] = [
+const HEAD_CLASSES: [(&str, &str); 22] = [
     ("upper", UPPER_FEATURE_PREFIX),
     ("upperru", UPPER_RUSSIAN_FEATURE_PREFIX),
     ("clipped", CLIPPED_FEATURE_PREFIX),
     ("signkey", SIGN_KEY_FEATURE_PREFIX),
+    ("keys", KEYS_FEATURE_PREFIX),
     ("reply", REPLY_FEATURE_PREFIX),
     ("tail", TAIL_FEATURE_PREFIX),
     ("common", COMMON_FEATURE_PREFIX),
@@ -33,7 +34,7 @@ const HEAD_CLASSES: [(&str, &str); 21] = [
 /// has no such head the rest answers alone. A frame of theirs holds the head's evidence alone, which a model without the head
 /// reads as nothing: scored on it, the 8 076 calibration frames of 42 334 that a head of rare words tried in cycle v108 asked
 /// counted as left as typed for the installed pair, whose rest converted them.
-const SHARED_ANSWER_CLASSES: [&str; 3] = ["clipped", "signkey", "reply"];
+const SHARED_ANSWER_CLASSES: [&str; 4] = ["clipped", "signkey", "keys", "reply"];
 const BASE_CLASS: &str = "base";
 const ALL_FRAMES: &str = "all";
 const CONVERT: usize = 1;

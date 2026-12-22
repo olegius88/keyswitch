@@ -89,6 +89,16 @@ fn a_waiting_word_converts_before_a_word_typed_in_the_layout_picked_for_it() {
 }
 
 #[test]
+fn a_waiting_capital_letter_stays_before_a_word_typed_in_the_layout_picked_for_it() {
+    let mut bundle = Bundle::load(None);
+    // `B` waits after `Combo`; the Russian layout is picked by hand and `имел` typed in it. The model was asked about the
+    // letter as if the program had converted `имел`, and made `И` of it (rehearsals of cycle v109).
+    let steps = [(Some(0), "Combo B "), (Some(1), "bvtk cbvvtnhbxyst ldthb ")];
+    assert_eq!(typed(&mut bundle, 0, &steps, After::Nothing), ("Combo B имел симметричные двери ".to_owned(), 1));
+    bundle.clean();
+}
+
+#[test]
 fn a_kept_word_converts_before_a_word_typed_in_the_layout_picked_for_it() {
     let mut bundle = Bundle::load(None);
     // `f` is kept at its space after `github ? `, and goes with `ожидал` when that is typed in the English layout

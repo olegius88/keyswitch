@@ -281,7 +281,7 @@ fn tail_curricula(inputs: &FitInputs) -> Result<Curriculum, String> {
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
         ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
     ] {
         add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
     }

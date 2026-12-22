@@ -10,15 +10,16 @@
 //! 3 000 sentences typed whole in the English layout 100 were left wrong, and 85 with the steps. The stems of the words around,
 //! which might tell what a text is about, were tried as well and changed nothing (cycle v104).
 use super::{
-    Checked, ContextEvidence, FeatureError, Pairs, TermTables, all_cyrillic, band, capital_readings, clamp_int, count, dominant, first, flag, has_alpha, head_pairs, last, latin_words_before, lean_evidence, magnitude,
-    measures, shouted_word, without_trailing_sign,
+    Checked, ContextEvidence, FeatureError, Pairs, TermTables, all_cyrillic, band, capital_readings, clamp_int, count, dominant, first, flag, general_token, has_alpha, head_pairs, last, latin_words_before, lean_evidence,
+    letters_and_digits, magnitude, measures, shouted_word, without_trailing_sign,
 };
 use crate::constants::{
-    ABBREVIATION_NON_INITIAL_LETTERS, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS, ACTION_FEATURE_FIELD_LABEL_MAX_CHARACTERS, OWN_CLASS_DELTA_BAND_WIDTH, OWN_CLASS_DELTA_BANDS, UPPER_COARSE_BANDS, UPPER_COARSE_WIDTH,
+    ABBREVIATION_NON_INITIAL_LETTERS, ALNUM_COMMON_LATIN_BUCKET, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS, ACTION_FEATURE_FIELD_LABEL_MAX_CHARACTERS, OWN_CLASS_DELTA_BAND_WIDTH, OWN_CLASS_DELTA_BANDS, UPPER_COARSE_BANDS, UPPER_COARSE_WIDTH,
     UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS, UPPER_MAGNITUDE_MAX, UPPER_RUSSIAN_FEATURE_PREFIX, UPPER_RUSSIAN_MIN_LEAD,
 };
-use crate::context_model::TERM_EDGE_SIGNS;
+use crate::context_model::{ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_LATIN, TERM_EDGE_SIGNS, bucket_of};
 use ks_text::pystr;
+use std::borrow::Cow;
 
 /// A feature for every step from the least up to `value`: `name:from:1` to `name:from:value` of a count's order of
 /// magnitude, and from `-bound + 1` of a difference of two.
@@ -38,16 +39,33 @@ fn capital_core<'a>(original: &'a str, alternative: &'a str) -> (&'a str, &'a st
     if pystr::isupper(core) && !pystr::isupper(original) { (core, read) } else { (original, alternative) }
 }
 
+/// The letters of a token in capitals with a number in it, and of its other reading, where a key of it types a sign in the
+/// English layout: `ТЭ2` is `N"2`, and the frozen model made that of every such name (`ЭР2`, `ТЭ130`, `ЧМЭ3`; cycle v110). Its
+/// letters say what `ТЭ` does. Any other pair stays as it is: `ЬЗ3` for `MP3` is the heads' of tokens with digits, and
+/// `ЭЬЗ3Э` for `"MP3"`, whose signs stand around a Latin token or close a quote after it, the rest of the model's.
+fn capital_letters<'a>(original: &'a str, alternative: &'a str) -> (Cow<'a, str>, Cow<'a, str>) {
+    let digit = |c: char| c.is_ascii_digit();
+    let around = alternative.ends_with('"') || (!alternative.starts_with(char::is_alphanumeric) && !alternative.ends_with(char::is_alphanumeric));
+    if original.contains(digit) && !around {
+        let read = alternative.replace(digit, "");
+        if !pystr::isalpha(&read) {
+            return (Cow::Owned(original.replace(digit, "")), Cow::Owned(read));
+        }
+    }
+    (Cow::Borrowed(original), Cow::Borrowed(alternative))
+}
+
 /// A token of `UPPER_HEAD_MIN_LETTERS` to `UPPER_HEAD_MAX_LETTERS` Russian letters in capitals after text with more Cyrillic
 /// letters than Latin ones, or with no letter at all. The comma or the full stop after a Latin abbreviation, typed with `б` or
-/// `ю`, is set aside (`capital_core`).
+/// `ю`, is set aside (`capital_core`), and so is the number of a name whose key types a sign (`capital_letters`).
 #[must_use]
 pub fn upper_russian_shape(original: &str, alternative: &str, before: &str) -> bool {
-    let (original, _) = capital_core(original, alternative);
-    (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&count(original))
-        && pystr::isalpha(original)
-        && pystr::isupper(original)
-        && all_cyrillic(original)
+    let (original, alternative) = capital_core(original, alternative);
+    let (original, _) = capital_letters(original, alternative);
+    (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&count(&original))
+        && pystr::isalpha(&original)
+        && pystr::isupper(&original)
+        && all_cyrillic(&original)
         && (!has_alpha(before) || dominant(&pystr::casefold(last(before, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS))) == "ru")
 }
 
@@ -56,6 +74,15 @@ fn spelled_in_all(latin: &str, cyrillic: &str, tables: &TermTables) -> Checked<(
     let capitals = tables.capitals().map_err(|_| FeatureError("invalid capitals frequency table"))?;
     let spelled = |reading: &str| capitals.web(reading) + capitals.technical(reading);
     Ok((spelled(latin), spelled(cyrillic)))
+}
+
+/// Whether the other reading of a token is an opening quote and a Latin token with digits that text writes often
+/// (`ALNUM_COMMON_LATIN_BUCKET`), while none writes the Russian one: `ЭЬЗ3` is `"MP3`, and `ЭР2` a train, though `H2` is common.
+fn opens_a_quote(original: &str, alternative: &str, tables: &TermTables) -> Checked<bool> {
+    let Some(latin) = alternative.strip_prefix('"').filter(|token| letters_and_digits(token)) else { return Ok(false) };
+    let tokens = tables.alnum().map_err(|_| FeatureError("invalid term frequency table"))?;
+    let written = |token: &str, section: &str, general: &str| tokens.alphabet(section).count(&pystr::casefold(token)).max(tokens.alphabet(general).count(&general_token(token)));
+    Ok(bucket_of(written(latin, "latin", ALNUM_GENERAL_LATIN)) >= ALNUM_COMMON_LATIN_BUCKET && written(original, "cyrillic", ALNUM_GENERAL_CYRILLIC) == 0)
 }
 
 /// A token of the shape (`upper_russian_shape`) whose Russian reading is the commoner in capitals, spelled at least half as
@@ -79,7 +106,11 @@ pub fn upper_russian_question(original: &str, alternative: &str, before: &str, t
         return Ok(false);
     }
     let (original, alternative) = capital_core(original, alternative);
-    let (latin, cyrillic) = capital_readings(original, alternative);
+    if opens_a_quote(original, alternative, tables)? {
+        return Ok(false);
+    }
+    let (original, alternative) = capital_letters(original, alternative);
+    let (latin, cyrillic) = capital_readings(&original, &alternative);
     if !pystr::isalpha(&latin) {
         return Ok(true);
     }
@@ -103,7 +134,9 @@ pub fn upper_russian_question(original: &str, alternative: &str, before: &str, t
 pub(super) fn capitals_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
     let capitals = tables.capitals().map_err(|_| FeatureError("invalid capitals frequency table"))?;
     let (original, alternative) = capital_core(&item.original, &item.alternative);
-    let (latin, cyrillic) = capital_readings(original, alternative);
+    let tail = format!("tail:{}", flag(count(original) < count(&item.original)));
+    let (original, alternative) = capital_letters(original, alternative);
+    let (latin, cyrillic) = capital_readings(&original, &alternative);
     let order = |value: u64| magnitude(value, UPPER_MAGNITUDE_MAX);
     let web = (order(capitals.web(&latin)), order(capitals.web(&cyrillic)));
     let technical = (order(capitals.technical(&latin)), order(capitals.technical(&cyrillic)));
@@ -121,7 +154,6 @@ pub(super) fn capitals_evidence(item: &ContextEvidence, tables: &TermTables, lea
     let letters = format!("letters:{}", count(&latin));
     let non_initial = format!("non_initial:{}", flag(cyrillic.chars().any(|c| ABBREVIATION_NON_INITIAL_LETTERS.contains(&c))));
     let sign = format!("sign:{}", flag(!pystr::isalpha(&latin)));
-    let tail = format!("tail:{}", flag(count(&latin) < count(&item.original)));
     let trigger = format!("trigger:{}", first(&item.trigger, ACTION_FEATURE_FIELD_LABEL_MAX_CHARACTERS));
     let after = format!("after:{}", item.after_origin.as_str());
     let among = format!("among:{}", latin_words_before(&item.field.before));

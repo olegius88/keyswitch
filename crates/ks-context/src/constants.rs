@@ -708,6 +708,13 @@ pub const CLIPPED_RUSSIAN_PER_LATIN: usize = 2;
 // head converts or leaves the rest's answer.
 pub const SIGN_KEY_FEATURE_PREFIX: &str = "signkey|";
 
+// So do the keys all Latin letters that neither English text nor Russian technical text write (`gtc` for `пес`), under this
+// prefix (context_action_features::sign_key::keys_question), with the same counts and caps.
+pub const KEYS_FEATURE_PREFIX: &str = "keys|";
+
+// Such keys are this many letters or more: two are as often a name typed as meant.
+pub const KEYS_MIN_LETTERS: usize = 3;
+
 // The Russian reading is one that Russian text writes at least this many times.
 pub const SIGN_KEY_MIN_RUSSIAN_COUNT: u64 = 1;
 

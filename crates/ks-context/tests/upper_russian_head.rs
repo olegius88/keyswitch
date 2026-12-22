@@ -42,6 +42,13 @@ fn the_shape_is_a_token_in_capitals_after_russian_text_or_none() {
     for (original, alternative, before) in [("ГЫВ", "USD", "the price in "), ("USD", "ГЫВ", "курс "), ("ФСБ", "AC<", "the office of "), ("Гыв", "Usd", "курс "), ("Г", "U", "курс "), ("ЦШТВЩЦЫ", "WINDOWS", "мой "), ("ΑΒΓ", "ΑΒΓ", "мой "), ("Г2", "U2", "мой ")] {
         assert!(!upper_russian_shape(original, alternative, before), "{original}");
     }
+    // A number in a name one of whose keys types a sign is set aside; `Г2` has none, and signs around a token quote it.
+    for (original, alternative) in [("ТЭ2", "N\"2"), ("ЧМЭ3", "XV\"3"), ("ЭР2", "\"H2"), ("2ТЭ10Л", "2N\"10K"), ("ТЭ2б", "N\"2,")] {
+        assert!(upper_russian_shape(original, alternative, "поезд "), "{original}");
+    }
+    for (original, alternative) in [("ЭЬЗ3Э", "\"MP3\""), ("ЬЗ3Э", "MP3\""), ("БР2Ю", "<H2>"), ("ВЛ80", "DK80"), ("Э2", "\"2")] {
+        assert!(!upper_russian_shape(original, alternative, "поезд "), "{original}");
+    }
     // The comma after a Latin abbreviation typed in the Russian layout is the small `б` no Russian word ends in so.
     assert!(upper_russian_shape("ГАСб", "UFC,", "бой "));
     assert!(!upper_russian_shape("ГАСу", "UFCe", "бой ") && !upper_russian_shape("Гасб", "Ufc,", "бой "));
@@ -80,6 +87,11 @@ fn the_class_is_a_pair_whose_russian_reading_is_the_commoner_in_capitals() {
     ] {
         assert!(!asked(original, alternative, "мы обсуждали "), "{original}");
     }
+    // A name with a number whose key types a sign is asked about, and so is `ЭР2`, which text writes; an opening quote before a
+    // Latin token text writes often is not (`"MP3`), and one before a rare one is taken for a name (`ЭД4` is `"L4`).
+    for (original, alternative, class) in [("ТЭ2", "N\"2", true), ("ЭР2", "\"H2", true), ("ЭД4", "\"L4", true), ("ЭЬЗ3", "\"MP3", false), ("ЭР264", "\"H264", false), ("ЭР264Э", "\"H264\"", false)] {
+        assert_eq!(asked(original, alternative, "мы обсуждали "), class, "{original}");
+    }
     // `СПб` ends in no comma: Russian text writes the word so, and the head of cycle v104 made `CG,` of it.
     assert!(upper_russian_shape("СПб", "CG,", "приехал в ") && !asked("СПб", "CG,", "приехал в ") && !asked("СПб", "CG,", "") && asked("СПГб", "CGU,", "приехал в "));
     // Where it opens the text as well, and not after English text.
@@ -94,6 +106,8 @@ fn the_class_is_a_pair_whose_russian_reading_is_the_commoner_in_capitals() {
     // A token with the key of a sign needs no table to be asked about, and one to be answered.
     assert_eq!(upper_russian_question("ФСБ", "AC<", "", &without), Ok(true));
     assert!(extract_action_features(&evidence("ФСБ", "AC<", ""), &without).is_err());
+    // One that may open a quote needs the table of letters and digits.
+    assert!(upper_russian_question("ЭР2", "\"H2", "", &without).is_err() && upper_russian_question("ТЭ2", "N\"2", "", &without) == Ok(true));
     std::fs::remove_dir_all(&folder).expect("cleaned");
 }
 
@@ -119,6 +133,10 @@ fn the_head_reads_how_often_each_reading_is_spelled_in_capitals() {
     // The sign set aside after it is told, and it is no letter of the token.
     let before_comma = head(&evidence("ФКб", "AR,", "в "), &tables);
     assert!(before_comma.contains("tail:1:before:ru") && before_comma.contains("letters:2:before:ru"), "{before_comma:?}");
+    // A name with a number says what its letters do: no sign was set aside after it, and its key types one.
+    let numbered = head(&evidence("ТЭ130", "N\"130", "в "), &tables);
+    assert!(numbered.contains("tail:0:before:ru") && numbered.contains("sign:1:before:ru") && numbered.contains("letters:2:before:ru"), "{numbered:?}");
+    assert_eq!(numbered, head(&evidence("ТЭ", "N\"", "в "), &tables));
     // Where it opens the text its evidence is apart.
     let opening = head(&evidence("ФСБ", "AC<", ""), &tables);
     assert!(opening.contains("sign:1:before:none"), "{opening:?}");

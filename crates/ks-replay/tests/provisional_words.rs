@@ -280,3 +280,25 @@ fn a_converted_word_stays_when_there_is_no_model_to_ask() {
     bundle.give_back(session);
     bundle.clean();
 }
+
+/// `word` typed with the keys of the Russian layout, the early switch on, the model in doubt about it at its space.
+fn doubted_after_a_switch(bundle: &mut Bundle, word: &str) -> String {
+    let mut session = bundle.session("app", 1, Vec::new());
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    model.answer = Some(Arc::new(|_| ContextPrediction { probabilities: [0.4, 0.3, 0.0, 0.3], probability: 0.4, ..prediction(ContextAction::Suggest) }));
+    type_keys(&mut session, &format!("{word} "), RUSSIAN);
+    let text = shown(&session);
+    session.core.context_policy.model.as_mut().expect("a model").answer = None;
+    bundle.give_back(session);
+    text
+}
+
+#[test]
+fn a_switch_the_model_doubts_at_the_end_of_the_word_is_taken_back_where_the_typed_letters_read_better() {
+    let mut bundle = Bundle::load(None);
+    // `Ифку` was switched to `Bare` while it was typed, and the whole word stayed `Barebkm`, which no language writes.
+    assert_eq!(doubted_after_a_switch(&mut bundle, "Ифкуиль"), "Ифкуиль ");
+    // The keys of `rustls`, no word either, read worse as typed: the switch stands.
+    assert_eq!(doubted_after_a_switch(&mut bundle, "кгыеды"), "rustls ");
+    bundle.clean();
+}

@@ -327,12 +327,15 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         question(2, "im.", "шью", 0, &[("label", "convert".into())]),
         question(2, "im.", "шью", 0, &[("after_origin", "planned_next_conversion".into()), ("label", "convert".into())]),
         question(2, "im.€", "шью€", 0, &[("label", "convert".into())]),
+        // Such keys that are three Latin letters no text writes, and two.
+        question(2, "gtc", "пес", 0, &[("label", "convert".into())]),
+        question(2, "yf", "на", 0, &[("label", "convert".into())]),
     ];
     let manifest = manifest_of("planned.jsonl.xz", 2, &rows);
     let mut wanted = recipe();
     let held = ["да", "ща"];
     let mut framed = BTreeMap::new();
-    for head in ["hypothesis", "short", "slip", "common", "signkey"] {
+    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys"] {
         let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
@@ -343,6 +346,8 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     }
     assert_eq!(framed.get("common"), Some(&vec![("ру".to_owned(), "сайт майл ".to_owned())]));
     assert_eq!(framed.get("signkey"), Some(&vec![("im.".to_owned(), "это дом ".to_owned())]));
+    // Three Latin letters no text writes, `ljv` beside the planned reading among them; two are not asked about.
+    assert_eq!(framed.get("keys"), Some(&vec![("ljv".to_owned(), "это дом ".to_owned()), ("gtc".to_owned(), "это дом ".to_owned())]));
     // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
     let onto = |entries: Vec<(&'static str, [f64; 4])>| {
         let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
