@@ -176,6 +176,7 @@ fn cases() -> Vec<(&'static str, Value, &'static str, &'static str)> {
         ("prompt", quietly(json!({"q": {"$dc": "LearningPrompt"}})), "differed", "learning prompt"),
         ("plan", quietly(json!({"P": [{"mode": "automatic"}]})), "differed", "plan.len"),
         ("rule-request", quietly(json!({"R": [{"pattern": "ghbdtn"}]})), "differed", "rule request.len"),
+        ("prompt-confirmed", steps(json!([{"k": "call", "n": "confirm_learning_prompt", "a": [], "io": [], "c": clock, "r": true, "o": {}}])), "differed", "result of confirm_learning_prompt"),
         // What runs and leaves nothing to compare.
         ("model-gone", steps(json!([
             {"k": "policy", "n": "model", "a": [null], "io": [], "c": clock, "o": {}},
