@@ -51,6 +51,11 @@
 //! the sign of the layout it was typed in: `ыущгд?` is `seoul?`, `цу?` `we?`), 17 wrong that were right (a sign after
 //! such a word that goes with its letters, `gjcgtib.` as `поспешию`, and lone letters before a sign that now stay, `b.`,
 //! `d!`, `z?`), the rest changing a reading off the label either way.
+//! Written again on 22.12.2026, with the pair of cycle v110 (`context-v3-3b869ea1d416`) installed: 161 rows differ without
+//! Hunspell and 160 with it, 33 and 32 right that were wrong, 51 wrong that were right, the rest changing a reading off the
+//! label. The wrong ones are for the most part keys left on purpose among words of the other language (`ytttn;`, `ddjlt.`,
+//! `ljerc;`), whose reading is a Russian word, and `vs.` that opens a text, which every pair before made `мы.` of
+//! (`us vs. them` typed right became `us мы. them`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

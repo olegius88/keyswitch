@@ -46,3 +46,13 @@ fn a_token_of_letters_and_digits_converts_with_the_sign_after_it() {
     // A class at school, `в 5б классе`: the letter stays a letter.
     assert_eq!(typed(&mut bundle, "d 5, rkfcct "), "в 5б классе ");
 }
+
+#[test]
+fn a_russian_name_in_capitals_with_a_number_stays_and_a_latin_one_in_quotes_converts() {
+    let mut bundle = Bundle::load(None);
+    // `Э` is the key of the quote, so the other reading of `ТЭ2` is `N"2`; every pair before cycle v110 made that of it.
+    assert_eq!(typed(&mut bundle, "Ntgkjdjp N\"2 cnjbn "), "Тепловоз ТЭ2 стоит ");
+    assert_eq!(typed(&mut bundle, "\"ktrnhbxrf \"H2 ghbikf "), "Электричка ЭР2 пришла ");
+    // The same key before and after a Latin name types its quotes.
+    assert_eq!(typed(&mut bundle, "crfxfq \"MP3\" afqk "), "скачай \"MP3\" файл ");
+}
