@@ -1569,9 +1569,10 @@ fn keys_read_before_the_part_the_kernel_dropped_are_counted_as_typed() {
     helper.start_up().unwrap();
     rig.channel.sent();
     let keyboard = rig.os.fd_of("/dev/input/event0");
-    // A was pressed and let go; Z was pressed, and its release is what the kernel dropped.
-    for (code, value) in [(EVDEV_KEY_A, KEY_VALUE_PRESS), (EVDEV_KEY_A, KEY_VALUE_RELEASE), (EVDEV_KEY_Z, KEY_VALUE_PRESS)] {
+    // A was pressed, held until it repeated, and let go; Z was pressed, and its release is what the kernel dropped.
+    for (code, value) in [(EVDEV_KEY_A, KEY_VALUE_PRESS), (EVDEV_KEY_A, KEY_VALUE_REPEAT), (EVDEV_KEY_A, KEY_VALUE_RELEASE), (EVDEV_KEY_Z, KEY_VALUE_PRESS)] {
         rig.os.press(keyboard, code, value);
+        rig.os.st().events.entry(keyboard).or_default().push_back(RawInputEvent { sec: 5, usec: 2500, ev_type: EV_SYN, code: SYN_REPORT, value: 0 });
     }
     overflow(&rig, keyboard, RawInputEvent { sec: 5, usec: 2500, ev_type: EV_KEY, code: EVDEV_KEY_Q, value: KEY_VALUE_PRESS });
     rig.os.st().keys_down.insert(keyboard, HashSet::new());
