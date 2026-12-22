@@ -1314,6 +1314,10 @@ fn a_prompt_is_heard_going_as_it_was_coming() {
         action: ks_config::learning::RuleAction::Convert,
     };
     shared.show_learning_prompt(offer());
+    // An answer to another prompt, one already replaced on the screen, leaves this one as it is.
+    let replaced = ks_engine::engine::LearningPrompt { original: "руддщ".to_owned(), replacement: "hello".to_owned(), ..offer() };
+    assert!(!shared.confirm_learning_prompt(Some(&replaced)) && !shared.dismiss_learning_prompt(Some(&replaced), "test"));
+    assert_eq!(shared.learning_prompt(), Some(offer()));
     assert!(shared.dismiss_learning_prompt(None, "test"));
     shared.show_learning_prompt(offer());
     let _ = shared.confirm_learning_prompt(None);

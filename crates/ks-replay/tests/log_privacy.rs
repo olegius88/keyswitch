@@ -14,6 +14,10 @@ const OTHER_WINDOW: i64 = 3;
 /// Letters typed there; a word like any other, which the log's own filter of passwords leaves as it is.
 const TYPED: &str = "ghbdtn";
 const MEANT: &str = "привет";
+/// A key whose letter another layout of the user types as a letter with a mark of its own, so that no correction may hold it.
+const MARKED_KEY: &str = "odiaeresis";
+const MARKED: [&str; 2] = ["ö", "о\u{308}"];
+const MARKED_KEYCODE: u32 = 47;
 
 /// The keys that type `english` in the US layout, as they type in the layout that is on.
 fn type_keys(session: &mut Session, english: &str) {
@@ -58,6 +62,11 @@ fn telling<'a>(log: &'a str, words: &[&str]) -> Vec<&'a str> {
     log.lines().filter(|line| words.iter().any(|word| line.contains(word))).collect()
 }
 
+fn marked_key(session: &mut Session) {
+    let characters: Vec<String> = MARKED.iter().map(ToString::to_string).collect();
+    session.tap(KeyEvent { pressed: true, keycode: MARKED_KEYCODE, key_name: MARKED_KEY.to_owned(), character: characters[0].clone(), characters, ..KeyEvent::default() });
+}
+
 /// How the word begun in the excluded program is left.
 #[derive(Clone, Copy, Debug)]
 enum Left {
@@ -87,6 +96,23 @@ fn the_log_holds_nothing_typed_in_an_excluded_program_and_no_password_after_its_
         });
         assert!(log.contains("word_discarded"), "{how:?}: the word begun is let go, and the log says so:\n{log}");
         assert_eq!(telling(&log, &[TYPED, MEANT]), Vec::<&str>::new(), "{how:?}: typed in an excluded program");
+    }
+    // A key no correction may hold is named in the log, but not one typed in an excluded program; one typed in a password
+    // field is not written of at all.
+    for (name, private, lines) in [("marked", false, 2), ("marked-excluded", true, 2), ("marked-password", true, 0)] {
+        let log = log_of(name, |session| {
+            match name {
+                "marked-excluded" => session.backend.focus(EXCLUDED_WINDOW, EXCLUDED),
+                "marked-password" => session.backend.set_sensitive(true),
+                _ => {}
+            }
+            marked_key(session);
+            session.tap_named("space");
+            type_keys(session, "ok");
+            marked_key(session);
+        });
+        assert_eq!(telling(&log, &["input_not_representable"]).len(), lines, "{name}:\n{log}");
+        assert_eq!(telling(&log, &[MARKED_KEY]).is_empty(), private, "{name}:\n{log}");
     }
     // `мой пароль ыгтадщцук` and with a dash: `sunflower` typed in the Russian layout. The early switch sees its first
     // letters before the word is over.

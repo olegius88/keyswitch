@@ -266,14 +266,14 @@ fn a_letter_typed_before_a_paste_begins_no_abbreviation_after_it() {
 #[test]
 fn an_enter_pressed_before_the_question_is_no_answer_to_it() {
     let mut bundle = Bundle::load(None);
-    for kept in [false, true] {
+    for (kept, key) in [(false, "Return"), (true, "Return"), (true, "KP_Enter")] {
         let mut session = bundle.session("editor", ENGLISH, Vec::new());
         let asked = Arc::new(AtomicUsize::new(0));
         let counted = asked.clone();
         session.core.shared.subscribe_rule_requests(Arc::new(move |_| {
             counted.fetch_add(1, Ordering::Relaxed);
         }));
-        let enter = KeyEvent { timestamp: 77, ..named(&session, "Return", RETURN_KEYCODE) };
+        let enter = KeyEvent { timestamp: 77, ..named(&session, key, RETURN_KEYCODE) };
         if !kept {
             // The hook answers for the key first, and the question comes before the engine hears of it. An Enter with
             // nothing typed since the one before goes to the window as it is pressed.

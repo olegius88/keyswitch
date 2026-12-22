@@ -1383,9 +1383,7 @@ impl Builder<'_> {
             let (settings, sources_again, key_again) = (settings.clone(), sources.clone(), key.clone());
             let source = glib::timeout_add_local_once(std::time::Duration::from_millis(u64::from(TEXT_SAVE_DEBOUNCE_MS)), move || {
                 let pending = sources_again.borrow_mut().remove(&key_again);
-                if let Some((_, buffer)) = pending {
-                    store_lines(&settings, &key_again, &buffer);
-                }
+                pending.iter().for_each(|(_, buffer)| store_lines(&settings, &key_again, buffer));
             });
             sources.borrow_mut().insert(key.clone(), (source, buffer.clone()));
         });

@@ -546,7 +546,9 @@ impl EngineCore {
         if !(event.character.is_empty() || Self::safe_text_stroke(&event) || pystr::len(&event.character) == 1 && pystr::isspace(&event.character))
         {
             technical_event!(
-                self.shared, "input_not_representable", "key_name": event.key_name,
+                self.shared, "input_not_representable",
+                // The name of a letter's key is the letter.
+                "key_name": if self.shared.front_excluded() { "<redacted>" } else { event.key_name.as_str() },
                 "group": event.group,
                 "character_lengths": event.characters.iter().map(|char| pystr::len(char)).collect::<Vec<_>>(),
                 "character_categories": event.characters.iter().map(|char| char.chars().next().map_or("empty", category)).collect::<Vec<_>>(),
@@ -660,7 +662,7 @@ impl EngineCore {
                 // The quote is written back with this key as well: see above.
             } else if self.mention_shown.is_some() {
                 self.after_mention_head(&event, Some(&event));
-            } else if self.symbol_strokes.len() == 1 && Arc::ptr_eq(&self.symbol_strokes[0], &event) {
+            } else if self.symbol_strokes.len() == 1 {
                 self.show_mention_head(&event);
             }
             return Ok(());

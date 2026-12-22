@@ -1560,6 +1560,31 @@ fn keys_the_kernel_dropped_the_events_of_are_made_up_from_the_keys_down_now() {
     assert!(!rig.os.st().open.contains_key(&keyboard));
 }
 
+/// Keys read whole before the part the kernel dropped, in the same packet of reads: they are typed as they were, and what
+/// went on after them is told from them, not from the keys down before.
+#[test]
+fn keys_read_before_the_part_the_kernel_dropped_are_counted_as_typed() {
+    let rig = Rig::new(vec![keyboard_info("/dev/input/event0")]);
+    let mut helper = rig.helper();
+    helper.start_up().unwrap();
+    rig.channel.sent();
+    let keyboard = rig.os.fd_of("/dev/input/event0");
+    // A was pressed and let go; Z was pressed, and its release is what the kernel dropped.
+    for (code, value) in [(EVDEV_KEY_A, KEY_VALUE_PRESS), (EVDEV_KEY_A, KEY_VALUE_RELEASE), (EVDEV_KEY_Z, KEY_VALUE_PRESS)] {
+        rig.os.press(keyboard, code, value);
+    }
+    overflow(&rig, keyboard, RawInputEvent { sec: 5, usec: 2500, ev_type: EV_KEY, code: EVDEV_KEY_Q, value: KEY_VALUE_PRESS });
+    rig.os.st().keys_down.insert(keyboard, HashSet::new());
+    helper.read_keyboard(keyboard).unwrap();
+    for _ in 0..4 {
+        let seq = key_frame(&rig.channel.sent(), 0).0;
+        verdict(&mut helper, seq, false);
+    }
+    let pressed_and_let_go = |code| [(code, KEY_VALUE_PRESS), (code, KEY_VALUE_RELEASE)];
+    assert_eq!(rig.os.typed(), [pressed_and_let_go(EVDEV_KEY_A), pressed_and_let_go(EVDEV_KEY_Z)].concat());
+    assert!(rig.channel.sent().is_empty() && helper.passed_keys.is_empty());
+}
+
 #[test]
 fn a_button_released_in_the_part_the_kernel_dropped_goes_up() {
     let rig = Rig::new(vec![mx_keys_info("/dev/input/event7")]);
@@ -1583,7 +1608,10 @@ fn a_keyboard_another_program_holds_is_taken_once_it_lets_go() {
     let mut helper = rig.helper();
     helper.start_up().unwrap();
     let keyboard = rig.os.fd_of(path);
+    // Let go of on purpose, it is not asked for again.
     helper.set_grab_enabled(false).unwrap();
+    helper.step().unwrap();
+    assert!(rig.os.st().grabbed.is_empty());
     rig.os.st().held_elsewhere.insert(path.to_owned());
     helper.set_grab_enabled(true).unwrap();
     helper.step().unwrap();
