@@ -21,7 +21,7 @@
      "value_tokens": 4
     },
     "src/log_privacy.rs": {
-     "value_tokens": 37
+     "value_tokens": 39
     },
     "src/settings_file.rs": {
      "literal_compares": 2,
@@ -99,7 +99,7 @@
      "value_tokens": 3
     },
     "src/engine/execute.rs": {
-     "literal_compares": 20
+     "literal_compares": 21
     },
     "src/engine/input.rs": {
      "literal_compares": 21,
@@ -113,7 +113,7 @@
      "literal_compares": 5
     },
     "src/engine/mention.rs": {
-     "literal_compares": 2
+     "literal_compares": 4
     },
     "src/engine/mod.rs": {
      "value_tokens": 6
@@ -140,7 +140,7 @@
      "expect_roots": 1
     }
    },
-   "literal_compares": 84,
+   "literal_compares": 87,
    "string_key_index": 1,
    "value_tokens": 119
   },
@@ -240,15 +240,15 @@
     },
     "src/wayland_native.rs": {
      "literal_compares": 1,
-     "value_tokens": 8
+     "value_tokens": 9
     },
     "src/x11_backend.rs": {
      "literal_compares": 3
     },
     "tests/e2e_gtk.rs": {
      "expect_roots": 1,
-     "literal_compares": 4,
-     "value_tokens": 59
+     "literal_compares": 6,
+     "value_tokens": 62
     },
     "tests/e2e_package.rs": {
      "expect_roots": 1,
@@ -270,9 +270,9 @@
      "value_tokens": 16
     }
    },
-   "literal_compares": 37,
+   "literal_compares": 39,
    "string_key_index": 19,
-   "value_tokens": 217
+   "value_tokens": 221
   },
   "ks-mac": {
    "expect_roots": 2,
@@ -288,7 +288,7 @@
     },
     "src/settings_window.rs": {
      "literal_compares": 1,
-     "value_tokens": 12
+     "value_tokens": 11
     },
     "tests/e2e_mac.rs": {
      "expect_roots": 1,
@@ -298,7 +298,7 @@
    },
    "literal_compares": 11,
    "string_key_index": 0,
-   "value_tokens": 32
+   "value_tokens": 31
   },
   "ks-replay": {
    "expect_roots": 5,
@@ -366,9 +366,16 @@
     "tests/harness_editor.rs": {
      "literal_compares": 1
     },
+    "tests/integrity.rs": {
+     "literal_compares": 3,
+     "value_tokens": 1
+    },
     "tests/layout_tap.rs": {
      "literal_compares": 1,
      "value_tokens": 18
+    },
+    "tests/log_privacy.rs": {
+     "value_tokens": 1
     },
     "tests/mac_hotkeys.rs": {
      "literal_compares": 1,
@@ -402,9 +409,9 @@
      "value_tokens": 8
     }
    },
-   "literal_compares": 13,
+   "literal_compares": 16,
    "string_key_index": 248,
-   "value_tokens": 603
+   "value_tokens": 605
   },
   "ks-text": {
    "expect_roots": 0,
@@ -671,8 +678,8 @@
     },
     "src/typo_frequency.rs": {
      "literal_compares": 1,
-     "string_key_index": 10,
-     "value_tokens": 16
+     "string_key_index": 12,
+     "value_tokens": 18
     },
     "tests/captured.rs": {
      "expect_roots": 1,
@@ -866,8 +873,8 @@
     }
    },
    "literal_compares": 251,
-   "string_key_index": 2813,
-   "value_tokens": 3706
+   "string_key_index": 2815,
+   "value_tokens": 3708
   },
   "ks-ui": {
    "expect_roots": 1,

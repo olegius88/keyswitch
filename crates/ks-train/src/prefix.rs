@@ -2401,7 +2401,7 @@ mod tests {
         for name in [
             "Cargo.lock", "resources/models/model.json", "model/context_v1/scenarios.json", "model/context_v1/captured/manifest.json", "model/context_v3/captured/manifest.json",
             "model/context_v3/baseline-context-v1.json", "model/intent_v1/config.json", "model/intent_v1/sources/en_US.lm", "model/intent_v1/sources/ru_RU.lm", "resources/protected_tokens.txt",
-            "resources/identifiers.json", "resources/lexicon-supplement-ru_RU.json", "recipe.json", "model/prefix_v1/corpus.json", "model/prefix_v1/config.json",
+            "resources/identifiers.json", "resources/lexicon-supplement-ru_RU.json", "resources/typo-frequency-en_US.bin", "resources/typo-frequency-ru_RU.bin", "recipe.json", "model/prefix_v1/corpus.json", "model/prefix_v1/config.json",
             "model/prefix_v1/train.jsonl.gz", "model/prefix_v1/development.jsonl.gz", "model/prefix_v1/calibration.jsonl.gz",
         ] {
             write(name, name);

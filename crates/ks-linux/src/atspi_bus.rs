@@ -216,15 +216,15 @@ mod tests {
         let Ok(field) = Builder::session().and_then(|builder| builder.serve_at(TEXT_PATH, BusyField { done, busy: true })).and_then(Builder::build) else {
             return eprintln!("no session bus, the test is skipped");
         };
-        let connection = Builder::session().unwrap().method_timeout(Duration::from_millis(ATSPI_CALL_TIMEOUT_MS)).build().unwrap();
-        let api = ZbusAtspi { connection };
+        let waiting = |limit: Duration| ZbusAtspi { connection: Builder::session().unwrap().method_timeout(limit).build().unwrap() };
+        let api = waiting(Duration::from_millis(ATSPI_CALL_TIMEOUT_MS));
         let node = NodeRef { bus_name: field.unique_name().unwrap().to_string(), path: TEXT_PATH.to_owned() };
         assert_eq!(api.delete_text(&node, 3, 9), Err(AtspiError::Late));
         let _ = api.insert_text(&node, 3, "привет", 12);
         let next = || calls.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!((next(), next()), ("delete 3 9".to_owned(), "insert 3 привет 12".to_owned()));
-        // An error the program answers with is not a late one.
+        // An error the program answers with is not a late one, however long a busy computer takes to bring it.
         let nowhere = NodeRef { path: "/nowhere".to_owned(), ..node };
-        assert!(matches!(api.delete_text(&nowhere, 3, 9), Err(AtspiError::Call(_))));
+        assert!(matches!(waiting(Duration::from_secs(5)).delete_text(&nowhere, 3, 9), Err(AtspiError::Call(_))));
     }
 }
