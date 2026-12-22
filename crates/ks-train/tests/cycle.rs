@@ -33,17 +33,32 @@ struct Fitted {
 /// The recipe of every tree of these tests. The checks around the sealed read ask a candidate that nets as much as the installed
 /// pair on calibration, and what a frozen base answers on the small corpus of these tests is not what they check: the recipe's
 /// heads are fitted onto the installed pair itself (the final of cycle v106, the base of cycle v108, nets six rows less than it
-/// on that corpus). The second look's mean of six fits, each on a share of the few frames a small corpus gives it, nets less
-/// too: it is left out of the candidate, and of the trees it is promoted in, whose recipe its seal is held to.
+/// on that corpus), without those of them it carries once a cycle has installed it (`BASE`). The second look's mean of six fits,
+/// each on a share of the few frames a small corpus gives it, nets less too: it is left out of the candidate, and of the trees it
+/// is promoted in, whose recipe its seal is held to.
 fn cycle_recipe() -> Value {
-    const INSTALLED: &str = "resources/models/context_policy_v1.json";
     let mut options = recipe();
     options.as_object_mut().expect("an object").remove("second_curriculum");
     options.pointer_mut("/frozen_base/heads").and_then(|heads| heads.as_object_mut()).expect("the heads").remove("second");
-    *options.pointer_mut("/frozen_base/artifact").expect("the frozen base") = INSTALLED.into();
-    *options.pointer_mut("/frozen_base/sha256").expect("its digest") = checksum(&support::tree().join(INSTALLED)).expect("the installed pair").into();
+    *options.pointer_mut("/frozen_base/artifact").expect("the frozen base") = BASE.to_str().expect("a path").into();
+    *options.pointer_mut("/frozen_base/sha256").expect("its digest") = checksum(&BASE).expect("the base").into();
     options
 }
+
+/// The installed pair without the heads the recipe fits: itself, while it carries none of them.
+static BASE: LazyLock<PathBuf> = LazyLock::new(|| {
+    let installed = support::tree().join("resources/models/context_policy_v1.json");
+    let (pair, options) = (read(&installed), recipe());
+    let carried = |prefix: &str| pair["weights"].as_object().expect("weights").keys().any(|name| name.starts_with(prefix));
+    let fitted = options.pointer("/frozen_base/heads").and_then(Value::as_object).expect("the heads");
+    let again: Vec<&str> = ks_train::heads::HEAD_PREFIXES.iter().filter(|(name, prefix)| *name != "second" && fitted.contains_key(*name) && carried(prefix)).flat_map(|(name, _)| ["--refit", name]).collect();
+    if again.is_empty() {
+        return installed;
+    }
+    let base = scratch("cycle-base").join("base.json");
+    succeeded(&trainer().arg("carry").arg("--tree").arg(support::tree()).arg("--pair").arg(&installed).arg("--output").arg(&base).args(&again).output().expect("the trainer starts"));
+    base
+});
 
 static FITTED: LazyLock<Fitted> = LazyLock::new(|| {
     let folder = scratch("cycle");
@@ -958,7 +973,7 @@ case "$1" in
   test)
     [ -z "$KS_STUB_LOG" ] || echo "$CARGO_TARGET_DIR $*" >> "$KS_STUB_LOG"
     case "$CARGO_TARGET_DIR" in
-      *keyswitch-candidate*) [ -z "$KS_STUB_SCRATCH_TESTS_FAIL" ] ;;
+      *keyswitch-candidate*) case " $* " in *" ${KS_STUB_SCRATCH_TESTS_FAIL:-none of them} "*) false ;; esac ;;
       *) case " $* " in *" ${KS_STUB_TESTS_FAIL:-none of them} "*) false ;; esac ;;
     esac
     exit $?
@@ -1081,8 +1096,12 @@ fn a_candidate_is_installed_after_every_check_and_only_then() {
     let runs = std::fs::read_to_string(&log).expect("the runs");
     let (scratch, tree): (Vec<&str>, Vec<&str>) = runs.lines().filter(|line| !line.starts_with("git ")).partition(|line| line.contains("keyswitch-candidate"));
     let (trainer, engine): (Vec<&str>, Vec<&str>) = tree.into_iter().partition(|line| line.contains("-p ks-train"));
-    assert!(scratch.len() == 1 && engine.len() == 1, "{runs}");
-    assert!(scratch.iter().chain(&engine).all(|line| line.contains("-p ks-replay") && !line.contains("--skip")), "{runs}");
+    assert!(scratch.len() == 2 && engine.len() == 1, "{runs}");
+    assert!([scratch[0], engine[0]].iter().all(|line| line.contains("--profile parity") && line.contains("-p ks-replay") && !line.contains("--skip")), "{runs}");
+    // With the candidate pair the tests that type through the engine run as well, which a build with the checks of debugging
+    // leaves out: all but those that hold the words to what the installed pair typed.
+    let recorded: String = ks_train::promote::RECORDED_TESTS.iter().map(|name| format!(" --skip {name}")).collect();
+    assert!(scratch[1].contains("--profile train") && scratch[1].ends_with(&format!("-p ks-replay --{recorded} --exact")), "{runs}");
     assert!(scratch.iter().chain(&engine).chain(&trainer).all(|line| line.contains("--no-fail-fast")), "{runs}");
     // The trainer's are built, then run by the file, side by side: every file of them once, and those of its sources and its
     // documentation. The one that holds the installed pair to the tree's sources is left out, by its whole name and in the
@@ -1127,7 +1146,9 @@ fn a_check_that_fails_keeps_the_test_unread() {
     for run_that_fails in ["-p ks-engine", "--no-run", "--test core"] {
         fails("KS_STUB_TESTS_FAIL", run_that_fails, "the tests of the engine and the trainer");
     }
-    fails("KS_STUB_SCRATCH_TESTS_FAIL", "1", "with the candidate pair installed");
+    for run_that_fails in ["--profile parity", "--profile train"] {
+        fails("KS_STUB_SCRATCH_TESTS_FAIL", run_that_fails, "the tests, with the candidate pair installed");
+    }
     fails("KS_STUB_FIELD", "1", "the owner's typing");
     fails("KS_STUB_BUILD", "1", "the owner's typing");
     let (held, said) = told(promote(&run).arg("--check-only").env("KS_STUB_NO_WORKTREE", "1").env("KS_STUB_NO_CHECKOUT", "1"));

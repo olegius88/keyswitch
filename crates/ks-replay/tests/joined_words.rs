@@ -276,6 +276,18 @@ fn a_part_before_a_hyphen_the_lexicon_cannot_judge_is_left_to_the_model() {
 }
 
 #[test]
+fn an_arrow_and_a_tag_typed_as_meant_after_russian_text_stay() {
+    let mut bundle = Bundle::load(None);
+    // The hyphen of an arrow joined `x` and the keys of `Юн`; the sign that closes a tag was split off the keys of `Би`.
+    for code in ["x->y ", "node->next ", "a->b ", "<b> ", "<br> ", "<tr> "] {
+        assert_eq!(typed(&mut bundle, 1, "Vjcrdf? ", Some((0, code)), as_shipped), format!("Москва, {code}"));
+    }
+    // A hyphen still joins a word of each language.
+    assert_eq!(typed(&mut bundle, 0, "docker-j,hfp ", None, as_shipped), "docker-образ ");
+    bundle.clean();
+}
+
+#[test]
 fn undo_after_an_early_switch_inside_a_joined_token_puts_back_every_key_as_typed() {
     let mut bundle = Bundle::load(None);
     // `ьщтпщ-сервиса` typed in the Russian layout: the early switch makes `ьщтп` `mong` while it is typed, the rest comes in

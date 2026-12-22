@@ -44,10 +44,11 @@ fn the_installed_pair_holds_its_evidence_before_it_is_replaced() {
     }
 }
 
-/// The test `promote` leaves out is the one above, and no other test of the program or the trainer has its name: the
-/// name is matched whole (`--exact`), and a name of a test it does not find leaves out nothing.
+/// The test of the trainer `promote` leaves out is the one above, and those of the replay (`promote::RECORDED_TESTS`) are the
+/// two that hold every word to the recorded ones; no other test of the program or the trainer has their names: a name is
+/// matched whole (`--exact`), and a name of a test it does not find leaves out nothing.
 #[test]
-fn the_test_promote_leaves_out_is_the_byte_check_alone() {
+fn the_tests_promote_leaves_out_are_the_byte_check_and_the_recorded_words_alone() {
     fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(folder).expect("a folder") {
             let path = entry.expect("an entry").path();
@@ -60,9 +61,13 @@ fn the_test_promote_leaves_out_is_the_byte_check_alone() {
     }
     let mut files = Vec::new();
     sources(&tree().join("crates"), &mut files);
-    let defined = format!("fn {}(", ks_train::promote::INSTALLED_SOURCES_TEST);
-    let holding: Vec<&PathBuf> = files.iter().filter(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains(&defined))).collect();
-    assert_eq!(holding, [&tree().join("crates/ks-train/tests/commands.rs")]);
+    let mut left_out = vec![(ks_train::promote::INSTALLED_SOURCES_TEST, "crates/ks-train/tests/commands.rs")];
+    left_out.extend(ks_train::promote::RECORDED_TESTS.map(|name| (name, "crates/ks-replay/tests/battery.rs")));
+    for (name, place) in left_out {
+        let defined = format!("fn {name}(");
+        let holding: Vec<&PathBuf> = files.iter().filter(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains(&defined))).collect();
+        assert_eq!(holding, [&tree().join(place)], "{name}");
+    }
 }
 
 #[test]

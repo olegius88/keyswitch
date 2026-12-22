@@ -26,7 +26,7 @@ use clipped::clipped_evidence;
 pub use clipped::{clipped_question, clipped_shape};
 use reply::reply_evidence;
 use second::second_evidence;
-pub use second::second_question;
+pub use second::{in_code_brackets, second_question};
 use serial::serial_evidence;
 pub use serial::{serial_pattern, serial_question, serial_token};
 use sign_key::{keys_evidence, sign_key_evidence};

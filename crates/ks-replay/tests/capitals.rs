@@ -158,7 +158,8 @@ const BOTH_LIVE: &[&str] = &["HR", "PR", "UI", "CI", "RUB", "RFC", "США", "Д
 /// What the pair of 0.73.0 (context-v3-48a863e75bb6 with the code of tag v0.73.0) typed for each case of a token whose pair
 /// the counts leave alive, in the order the cases of its family are made, two letters a case: the field unread, then read;
 /// `c` the converted text, `k` the kept one, `n` neither. The upper-case head answers no such token, and the lone-word,
-/// short-message and known-reply heads answer it as they did in 0.73.0: a pair with the head types the same.
+/// short-message and known-reply heads answer it as they did in 0.73.0: a pair with the head types the same. `ВСЕ` typed alone
+/// in the English layout is the exception, by its meaning: 0.73.0 left `DCT`, and the head of short replies converts it (0.86.0).
 const RELEASED: &[(&str, &str)] = &[
     ("CI", "cc cc cc cc kk kk kk kk"),
     ("PR", "cc cc cc cc kk kk kk kk"),
@@ -167,7 +168,7 @@ const RELEASED: &[(&str, &str)] = &[
     ("ЦА", "kk cc kk cc kk kk"),
     ("НЕ", "cc kk cc kk"),
     ("НЕТ", "cc kk cc kk"),
-    ("ВСЕ", "kk kk cc kk"),
+    ("ВСЕ", "cc kk cc kk"),
     ("ДА", "cc kk cc kk"),
     ("ЧТО", "cc kk cc kk"),
     ("КАК", "cc kk cc kk"),

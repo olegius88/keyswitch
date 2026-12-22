@@ -16,6 +16,8 @@ All notable changes to KeySwitch are documented in this file.
 - An English `vs.` after a word stays as typed: `us vs. them` no longer becomes `us мы. them`.
 - A Latin capital letter before a Russian word typed after the layout was switched by hand stays: `Combo B имел` no longer becomes `Combo И имел`.
 - A word switched while it was typed goes back at its end when the program doubts and the letters typed read better: `Ифкуиль`, switched at its fourth letter, no longer stays `Barebkm`.
+- A tag of code typed right after Russian text stays: `Москва, <b>` no longer becomes `Москва, Би>`, nor `возьми тег <tr>` `возьми тег Бек>`. The hyphen of an arrow (`x->y`) joins no words, so what stands after it is not asked apart.
+- `promote` types through the engine with the candidate pair installed before the sealed test: most tests of the replay are left out of a build with debug checks, the only one it ran, and none of them had met the new pair.
 - A capital letter and a sign in an English text stay so: `plan R, all of them` no longer becomes `plan Кб all of them`, nor `with a J, or` `with a Об or`.
 - Thirteen short Russian words the dictionary lacked are known now: `аж`, `еж`, `ел`, `ем`, `её`, `ой`, `ох`, `ус`, `ух`, `хм`, `щи`, `эх`, `ёж`. `Я сейчас ем в кафе` no longer becomes `Я сейчас tv d кафе`, and `ещё её нет`, `а я ем`, `ух ты` typed in the English layout are converted (they stayed Latin). The scores of every other word and the model of early switches stay as they were.
 - The log is written by a thread of its own: a slow disk held a key back for as long as it wrote a line (5 to 150 ms, two or three lines of a thousand on a notebook).

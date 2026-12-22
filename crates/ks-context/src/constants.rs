@@ -330,6 +330,8 @@ pub const REPLY_HEAD_TRIGGERS: &[&str] = &["space", "enter"];
 // it turned 150 words typed as meant and left 8 000 typed in the wrong layout, most of them a step under the threshold; in
 // 32 rehearsals of the sealed test, 17 of the 20 spoiled rows and most of the 59 lost ones were such words.
 pub const SECOND_FEATURE_PREFIX: &str = "second|";
+/// The brackets of code around a token (`<b>`, `{x}`), each sign the key of a capital Russian letter.
+pub const CODE_BRACKETS: [(char, char); 2] = [('<', '>'), ('{', '}')];
 /// The script of a text with no letter of either alphabet, as the features name it (`context_action_features::script`).
 pub const NO_SCRIPT: &str = "none";
 

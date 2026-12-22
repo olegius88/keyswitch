@@ -28,6 +28,7 @@
 - Латинские названия с цифрами, набранные в русской раскладке, исправляются чаще: `rj45`, `gpt4`, `ps5`.
 - Знак после английского слова внутри русского предложения остаётся знаком русской раскладки: `запись в ьз4? проверь` становится `запись в mp4? проверь`, а не `mp4&`.
 - Буквы в перечислениях остаются как набраны: `координаты x, y, z точки`, `диски C, D и E`. Заглавная латинская буква перед русским словом тоже: `Combo B имел`.
+- Теги кода после русского текста остаются как набраны: `Москва, <b>` больше не становится `Москва, Би>`.
 - В английском тексте `us vs. them` больше не становится `us мы. them`, а `plan R, all of them` — `plan Кб all of them`.
 - Русское слово из одной буквы в начале сообщения остаётся исправленным перед английским: `d claude` становится `в claude`, `b github` — `и github`.
 - Длинное слово сразу после однобуквенного снова переключается, пока его набирают: `d ghjtrnbhjdfybt` раньше ждало пробела.
@@ -77,6 +78,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Latin names with digits typed in the Russian layout are corrected more often: `rj45`, `gpt4`, `ps5`.
 - A sign after an English word inside a Russian sentence stays the sign of the Russian layout: `запись в ьз4? проверь` becomes `запись в mp4? проверь`, not `mp4&`.
 - Letters of a list stay as typed: `координаты x, y, z точки`, `диски C, D и E`. So does a Latin capital letter before a Russian word: `Combo B имел`.
+- Tags of code after Russian text stay as typed: `Москва, <b>` no longer becomes `Москва, Би>`.
 - In an English text `us vs. them` no longer becomes `us мы. them`, nor `plan R, all of them` `plan Кб all of them`.
 - A one-letter Russian word that opens a message stays corrected before an English one: `d claude` becomes `в claude`, `b github` `и github`.
 - A long word right after a one-letter word switches again while it is typed: `d ghjtrnbhjdfybt` used to wait for the space.

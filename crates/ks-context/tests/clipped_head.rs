@@ -49,6 +49,8 @@ fn the_class_is_a_short_token_prose_seldom_uses_after_russian_text() {
     // An English phrase that goes on in the Russian layout is no Russian text, though it has more letters of it; one Latin
     // word among Russian ones is.
     assert!(!question("шт", "in", "Sami was куздфнштп ше ") && question("шт", "in", "роутер tplink купил 5 "));
+    // The text on the token's own line alone: a Russian line above says nothing of the one it opens.
+    assert!(!question("шт", "in", "Привет всем\n") && !question("шт", "in", "Привет всем\nwe bought ") && question("шт", "in", "we bought\nкупил 5 "));
     // A common word, capitals, another length, a key that types a sign, a token of Latin letters, what no text writes and
     // what text writes in capitals alone are other heads'.
     for (original, alternative) in [("уже", "e;t"), ("не", "yt"), ("США", "CIF"), ("я", "z"), ("штук", "iner"), ("их", "b["), ("in", "шт"), ("с3", "c3"), ("зва", "pdf"), ("дшв", "lid"), ("гш", "ui"), ("ше", "it")] {

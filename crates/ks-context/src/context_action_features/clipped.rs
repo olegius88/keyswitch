@@ -54,15 +54,18 @@ pub fn clipped_shape(original: &str, alternative: &str, tables: &TermTables) -> 
     Ok(written && tables.term("russian").count(&word) < CLIPPED_MAX_PROSE)
 }
 
-/// Whether the text before a token is Russian: more Cyrillic letters than Latin ones, and at least `CLIPPED_RUSSIAN_PER_LATIN`
-/// words of them for each word of Latin letters. An English phrase that goes on in the Russian layout is none.
+/// Whether the text before a token on its line is Russian: more Cyrillic letters than Latin ones, and at least
+/// `CLIPPED_RUSSIAN_PER_LATIN` words of them for each word of Latin letters. An English phrase that goes on in the Russian
+/// layout is none, nor is a Russian line above: the token opens a sentence of its own there, English typed in the Russian
+/// layout as often as not (`Фе` for `At`), which the rest of the model converts and the head took back (cycle v110).
 fn russian_text(before: &str) -> bool {
     let tail = last(before, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS);
+    let tail = tail.rsplit('\n').next().unwrap_or(tail);
     let words = |of: fn(char) -> bool| pystr::split(tail).into_iter().filter(|word| word.chars().any(of)).count();
     dominant(&pystr::casefold(tail)) == "ru" && words(cyrillic_letter) >= CLIPPED_RUSSIAN_PER_LATIN * words(|c| c.is_ascii_alphabetic())
 }
 
-/// A token of the shape (`clipped_shape`) after Russian text.
+/// A token of the shape (`clipped_shape`) after Russian text on its line.
 pub fn clipped_question(original: &str, alternative: &str, before: &str, tables: &TermTables) -> Checked<bool> {
     Ok(clipped_shape(original, alternative, tables)? && russian_text(before))
 }

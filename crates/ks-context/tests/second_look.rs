@@ -4,7 +4,7 @@
 
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::SECOND_FEATURE_PREFIX;
-use ks_context::context_action_features::{extract_action_features, second_question};
+use ks_context::context_action_features::{extract_action_features, in_code_brackets, second_question};
 use ks_context::context_model::{AfterOrigin, ContextAction, ContextEvidence, ContextModel, TermTables};
 use ks_context::flat_table::WeightTable;
 use std::collections::BTreeSet;
@@ -60,9 +60,24 @@ fn the_class_is_a_word_with_a_capital_first_or_a_sign_of_a_sentence_at_its_end()
         ("ШВ", "ID", "", ""), ("UB,", "ГИб", "", ""), ("ШВ", "ID", "мой ", "."), ("PR", "ЗК", "the ", "."), ("PR", "ЗК", "открыл ", "."), ("PC", "ЗС", "это ", ""),
         // One capital after a small letter, in either layout, and a word typed with Caps Lock on.
         ("GhBdtn", "ПрИвет", "", ""), ("ПрИвет", "GhBdtn", "", "."), ("YouTube", "НщгЕгиу", "", ""), ("пРИВЕТ", "gHBDTN", "", ""),
+        // A tag and a placeholder of code, and one word said twice with a hyphen.
+        ("<b>", "БиЮ", "Москва, ", ""), ("{Name}", "ХТфьуЪ", "", "."), ("Re-re", "Ку-ку", "", ""), ("Nen-nen", "Тут-тут", "", "."),
     ] {
         assert!(!second_question(original, alternative, before, tail, "", AfterOrigin::None, false), "{original} {before:?} {tail:?}");
     }
+}
+
+#[test]
+fn a_token_stands_in_the_brackets_of_code_between_one_that_opens_and_the_one_that_closes_it() {
+    for token in ["<b>", "<br>", "{x}", "{{x}}"] {
+        assert!(in_code_brackets(token), "{token}");
+    }
+    // A bracket at one end, two that are no pair, nothing between them, and round brackets, which prose has.
+    for token in ["<b", "b>", "<b}", "<>", "{}", "(b)", "[b]", "b"] {
+        assert!(!in_code_brackets(token), "{token}");
+    }
+    // Two parts that differ, or more of them than two, are a name (`Bu-to`), which the look reads.
+    assert!(second_question("Re-rf", "Ку-ка", "", "", "", AfterOrigin::None, false) && second_question("Re-re-re", "Ку-ку-ку", "", "", "", AfterOrigin::None, false));
 }
 
 #[test]
@@ -74,6 +89,8 @@ fn a_word_in_small_letters_is_of_the_class_only_where_it_opens_the_field_before_
     assert!(!asked("это ", "in", AfterOrigin::PlannedNextConversion, false) && !asked("", "", AfterOrigin::Field, false) && !asked("", "in", AfterOrigin::KeptNextWord, false));
     // Nor a word of two letters, nor a converted one asked again: only as a word of a sentence is that one of the class.
     assert!(!second_question("ja", "оф", "", "", "прил", AfterOrigin::PlannedNextConversion, false) && !asked("", "in", AfterOrigin::Field, true));
+    // Nor one in capitals: the rest of the model converts `RNHE` before `говорит`, and the look took it back.
+    assert!(!second_question("RNHE", "КТРУ", "", "", "говорит", AfterOrigin::PlannedNextConversion, false));
     assert!(second_question("Умут", "Even", "", "", "Исмаил", AfterOrigin::Field, true) && second_question("Dj", "Во", "МС для ", "", "время", AfterOrigin::PlannedNextConversion, true));
 }
 

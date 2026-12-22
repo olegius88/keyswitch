@@ -500,6 +500,7 @@ fn the_field_read_at_the_abbreviation_says_whether_it_is_replaced_and_what_to_ch
 
 #[test]
 fn a_waiting_word_is_decided_with_the_abbreviation_only_where_nothing_came_between_them() {
+    // `jq` is `ой`, which waits at its space; `ок` is a reply and is converted there.
     let mut bundle = Bundle::load(None);
     let snippets = store(&[(";sig", "Подпись")]);
     let changes: [(&str, fn(&mut EngineCore)); 10] = [
@@ -522,10 +523,10 @@ fn a_waiting_word_is_decided_with_the_abbreviation_only_where_nothing_came_betwe
     ];
     for (change, make) in changes {
         let mut session = field(&mut bundle, &snippets, 0);
-        strike(&mut session, "jr ;sig");
+        strike(&mut session, "jq ;sig");
         make(&mut session.core);
         strike(&mut session, " ");
-        assert_eq!(shown(&session), "jr Подпись ", "{change}");
+        assert_eq!(shown(&session), "jq Подпись ", "{change}");
         bundle.give_back(session);
     }
     // Decided as at the end of a line, a word may stay as typed: `qr` (`йк`) waits at its space and is left at an Enter.

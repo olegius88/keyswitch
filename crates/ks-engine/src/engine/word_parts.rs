@@ -3,10 +3,10 @@
 use super::decide::WordOptions;
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON, OPENING_BRACKETS, OPENING_SIGNS_OF_CAPITALS};
+use crate::constants::{CODE_ARROW, JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON, OPENING_BRACKETS, OPENING_SIGNS_OF_CAPITALS};
 use ks_backend::constants::OBSERVED_FIELD_SOURCE;
 use ks_context::constants::{SHORT_HEAD_MIN_RUSSIAN_BUCKET, UPPER_HEAD_MAX_LETTERS};
-use ks_context::context_action_features::digit_dot_question;
+use ks_context::context_action_features::{digit_dot_question, in_code_brackets};
 use ks_context::context_model::{ContextAction, bucket_of};
 use ks_context::context_policy::ends_with_typed;
 use ks_lang::boundary_model::MAX_SUFFIX;
@@ -117,7 +117,13 @@ impl EngineCore {
     /// The lexicon lacks the whole as often as the model: `cjphtdfyb.` (`созреванию`) came out `созревани.`, a split
     /// that leaves the start of a word (`созревание`) and no word of its own. One sign off such a start is a letter of the
     /// whole too (cycle v108: 14 such rows in a measure of 32 sets, the early switch off, both pairs lost).
+    ///
+    /// Nor does the sign that closes a tag end a word: split off, it left `<b`, the keys of `Би`, and the tag typed right came
+    /// out `Би>` (`in_code_brackets`, cycle v110).
     fn one_word_of_the_other_layout(&self, strokes: &[Stroke], signs: usize, source_group: i64, target: i64) -> bool {
+        if in_code_brackets(&text_for_group(strokes, source_group)) {
+            return true;
+        }
         let (whole, stem) = (pystr::casefold(&text_for_group(strokes, target)), &strokes[..strokes.len() - signs]);
         let bracket = strokes.last().is_some_and(|last| OPENING_BRACKETS.contains(&last.character.as_str()));
         let start = pystr::casefold(&text_for_group(stem, target));
@@ -356,8 +362,11 @@ impl EngineCore {
     /// the sign as any word). Judged whole, the capitals of an abbreviation or a name before the sign looked like an
     /// identifier's (`POST-pfghjc`, `HR-lbhtrnjh`, `GitHub-htgjpbnjhbq`), and the part after the sign was never asked
     /// about. A token all in capitals is guarded as typed, as before: `MONGO-CTHDBCF` stays whole.
+    ///
+    /// The hyphen of an arrow joins no words: `x->y` typed right after Russian text came out `x-Юн`, the keys of `>y` read
+    /// as a word with a capital letter first (cycle v110).
     fn joined_token_guarded(&self, token: &str) -> bool {
-        self.detector.is_protected_token(&if pystr::isupper(token) { token.to_owned() } else { pystr::casefold(token) })
+        token.contains(CODE_ARROW) || self.detector.is_protected_token(&if pystr::isupper(token) { token.to_owned() } else { pystr::casefold(token) })
     }
 
     /// Whether the code guard keeps the part before the sign of a token the model kept whole from being asked about

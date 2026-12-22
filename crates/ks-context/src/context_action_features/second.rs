@@ -8,7 +8,7 @@
 //! the threshold or back. Elsewhere it is not asked. Added to every word, the same evidence turned two hundred words of a
 //! person's typing that were right: typos and scraps of words in small letters, which no prose holds.
 use super::{Checked, ContextEvidence, FeatureArena, Pairs, TermTables, band, flag, own_bucket, reachable_direction, script, words_of};
-use crate::constants::{NO_SCRIPT, SECOND_FEATURE_PREFIX, SECOND_LEAN_BANDS, SECOND_LEAN_UNIT, SECOND_LEAN_WIDE_BANDS, SECOND_LEAN_WIDE_BAND_WIDTH, SECOND_LETTERS_CAP, SECOND_MIN_LETTERS, SECOND_ORTHO_BANDS, SECOND_RUN_CAP, SECOND_SENTENCE_SIGNS};
+use crate::constants::{CODE_BRACKETS, NO_SCRIPT, SECOND_FEATURE_PREFIX, SECOND_LEAN_BANDS, SECOND_LEAN_UNIT, SECOND_LEAN_WIDE_BANDS, SECOND_LEAN_WIDE_BAND_WIDTH, SECOND_LETTERS_CAP, SECOND_MIN_LETTERS, SECOND_ORTHO_BANDS, SECOND_RUN_CAP, SECOND_SENTENCE_SIGNS};
 use crate::context_model::AfterOrigin;
 use ks_cast::To as _;
 use ks_text::{pystr, ucd};
@@ -21,8 +21,10 @@ fn sentence_sign(character: Option<char>) -> bool {
 /// the other reading of that word after it (`engine.take_along`, `resolve_context_wait`). With words before it the rest of the
 /// model has read more than that one neighbour, and the second look took short names of the trade back inside a Russian sentence.
 /// A word of two letters there is more often a clipped one than one of a sentence (`оф`, `гл`).
+/// One in capitals is told by how often each reading is spelled so, as in a sentence (`written_in_a_sentence`): `RNHE` before
+/// `говорит` is `КТРУ`, which the second look left.
 fn opens_before_converted(original: &str, before: &str, after: &str, origin: AfterOrigin) -> bool {
-    matches!(origin, AfterOrigin::PlannedNextConversion | AfterOrigin::Field) && letters_of(original) > SECOND_MIN_LETTERS && words_of(before).is_empty() && !words_of(after).is_empty()
+    matches!(origin, AfterOrigin::PlannedNextConversion | AfterOrigin::Field) && letters_of(original) > SECOND_MIN_LETTERS && !pystr::isupper(original) && words_of(before).is_empty() && !words_of(after).is_empty()
 }
 
 /// Whether a word reads as one of a sentence: with a capital letter first, or with a sign of a sentence at the end of one of
@@ -61,14 +63,29 @@ fn script_of(word: &str) -> &'static str {
 /// word asked again (`engine.revert_with_next_word`) is one only as a word of a sentence: in small letters it is as a rule a
 /// term inside a Russian sentence, and the second look took a hundred of those back that the rest of the model had right.
 ///
-/// A word with a digit is none: the heads of letters and digits answer it, and the second look took `LL` of `97LL` back. Nor is
-/// a word with `@`, the quotation mark of the other layout, which the prose it is fitted on has no mail address for: `info@` is
-/// one.
+/// A token in the brackets of code is none (`in_code_brackets`), nor is a word said twice (`said_twice`). A word with a
+/// digit is none: the heads of letters and digits answer it, and the second look took `LL` of `97LL` back. Nor is a word with
+/// `@`, the quotation mark of the other layout, which the prose it is fitted on has no mail address for: `info@` is one.
 #[must_use]
 pub fn second_question(original: &str, alternative: &str, before: &str, literal_tail: &str, after: &str, after_origin: AfterOrigin, revisit: bool) -> bool {
     !original.chars().any(|character| ucd::isdigit(character) || character == '@')
+        && !in_code_brackets(original)
+        && !said_twice(original)
         && letters_of(original).max(letters_of(alternative)) >= SECOND_MIN_LETTERS
         && ((!revisit && opens_before_converted(original, before, after, after_origin)) || written_in_a_sentence(original, alternative, before, literal_tail))
+}
+
+/// Whether a token stands in the brackets of code, a tag or a placeholder: `<b>`, `{x}`. Its Russian reading has a capital
+/// letter at either end (`БиЮ`), which no word has, and the second look took it for a name.
+#[must_use]
+pub fn in_code_brackets(token: &str) -> bool {
+    CODE_BRACKETS.iter().any(|&(opens, closes)| token.strip_prefix(opens).and_then(|rest| rest.strip_suffix(closes)).is_some_and(|inside| !inside.is_empty()))
+}
+
+/// Whether a token is one word twice, joined by a hyphen: `Re-re`, the keys of `Ку-ку`, `Ner-ner`, those of `Тук-тук`. No
+/// lexicon and no count holds such a token, and the second look took it for a rare name.
+fn said_twice(token: &str) -> bool {
+    pystr::casefold(token).split_once('-').is_some_and(|(first, second)| !first.is_empty() && first == second)
 }
 
 /// How many of the last words before a word are in a script, `SECOND_RUN_CAP` at most.

@@ -28,7 +28,8 @@ const INSTALLED_PREFIX_SEAL: &str = "model/prefix_v2/candidate-seal.json";
 const RECEIPT: &str = "model/context_v3/release-receipt.json";
 const RECIPE: &str = "model/context_v3/recipe.json";
 /// The crates of the program, whose tests run in the tree and again in a scratch tree with the candidate pair installed.
-const PROGRAM_CRATES: [&str; 6] = ["ks-text", "ks-lang", "ks-context", "ks-engine", "ks-config", "ks-replay"];
+const PROGRAM_CRATES: [&str; 6] = ["ks-text", "ks-lang", "ks-context", "ks-engine", "ks-config", REPLAY_CRATE];
+const REPLAY_CRATE: &str = "ks-replay";
 /// The trainer's tests run in the tree only: they hold the kept records (the release receipt, the engine replays of the
 /// boundary and prefix models) to the installed pair, and a candidate has no receipt before its sealed test is read.
 const TRAINER_CRATE: &str = "ks-train";
@@ -43,6 +44,9 @@ const CANDIDATE_TREE: &str = "keyswitch-candidate";
 /// pair's evidence is held by the test beside it (`gates::Sources::Replaced`), the new pair's sources by its seal
 /// before the sealed test and by its receipt after the install, a released tree by `gates` itself.
 pub const INSTALLED_SOURCES_TEST: &str = "the_installed_pair_is_made_of_the_sources_of_the_tree";
+/// The tests of the replay that hold every word typed to what was recorded with the installed pair: they are recorded again
+/// once a new one is installed, and before that no candidate can hold them.
+pub const RECORDED_TESTS: [&str; 2] = ["every_word_comes_out_as_recorded", "with_hunspell_every_word_comes_out_as_recorded_with_it"];
 /// The names the comparison of the calibration gives the two artifacts, and the file it is written to, beside the report.
 const INSTALLED_NAME: &str = "installed";
 const CANDIDATE_NAME: &str = "candidate";
@@ -88,6 +92,19 @@ fn tests_of(tree: &Path) -> Command {
     for name in PROGRAM_CRATES {
         command.args(["-p", name]);
     }
+    command
+}
+
+/// The tests of the replay that type through the engine, built as the program is: most of their files are left out of a build
+/// with the checks of debugging (`tests_of`), for they take too long in one. Cycle v110 ran none of them on its candidate
+/// before the sealed test, and five failed once the pair was installed. `RECORDED_TESTS` are left out by their whole names.
+fn typed_through(tree: &Path) -> Command {
+    let mut command = Command::new("cargo");
+    command.current_dir(tree).env("CARGO_TARGET_DIR", tree.join("target")).args(["test", "--profile", "train", "--no-fail-fast", "-p", REPLAY_CRATE, "--"]);
+    for name in RECORDED_TESTS {
+        command.args(["--skip", name]);
+    }
+    command.arg("--exact");
     command
 }
 
@@ -234,7 +251,8 @@ fn preflight(request: &PromoteRequest<'_>) -> Result<Vec<String>, String> {
         for (source, target) in installed_files(request) {
             std::fs::copy(&source, scratch.join(target)).map_err(|error| error.to_string())?;
         }
-        if !run(&mut tests_of(&scratch), "the program's tests with the candidate pair installed") {
+        let checked = run(&mut tests_of(&scratch), "the program's tests with the candidate pair installed");
+        if !run(&mut typed_through(&scratch), "the program typed through with the candidate pair installed") || !checked {
             failures.push("the tests, with the candidate pair installed".to_owned());
         }
         let mut build = Command::new("cargo");
