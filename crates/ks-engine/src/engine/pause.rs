@@ -383,6 +383,7 @@ impl EngineCore {
         // (commit_word), the switched word is that word's neighbour converted from its layout, and the pair converts
         // together. The early switch once never ran while a word waited, and the word itself converted here with the
         // waiting one; with the switch let run, `d ghjtr` and a stop for thought left `d проек` where `в проек` was meant.
+        // Signs are split only off a word that converts without them or off the last part of a joined token.
         let switched_pair = match self.early_switch_origin {
             Some(origin)
                 if origin != source_group
@@ -390,7 +391,6 @@ impl EngineCore {
                     && inside.is_none()
                     && head == 0
                     && trailing.is_empty()
-                    && signs.is_empty()
                     && self.late_stroke_dirty_from.is_none() =>
             {
                 let neighbour = DetectionDecision {

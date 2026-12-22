@@ -1866,9 +1866,9 @@ mod letter_variant_tests {
         // A letter of an English sentence with a sign after it is kept, small ones but for the two keys of a Russian word
         // (`j,` is `об`).
         let signed: Vec<&ActionRow> = rows.iter().filter(|r| r.identifier.ends_with(":sign-own")).collect();
-        assert!(signed.iter().all(|r| r.action == Keep && LETTER_CURRICULUM_SIGNS.contains(&r.literal_tail.as_str())));
+        assert!(signed.iter().all(|r| (r.action, LETTER_CURRICULUM_SIGNS.contains(&r.literal_tail.as_str())) == (Keep, true)));
         let small = |r: &&&ActionRow| r.original.chars().all(char::is_lowercase);
-        assert!(signed.iter().any(|r| small(&r)) && !signed.iter().all(|r| small(&r)));
+        assert!((1..signed.len()).contains(&signed.iter().filter(small).count()));
         assert!(signed.iter().filter(small).all(|r| tools.count("russian", &reading(&format!("{}{}", r.original, r.literal_tail), 0)) == 0));
 
         // Cover `prose_ring.is_empty()` with `version_variants: true` (Russian-only rows) and `rare_terms.is_empty()`.

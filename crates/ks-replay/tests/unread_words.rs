@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use ks_backend::constants::SHIFT_MASK;
 use ks_backend::{FieldContext, FieldReader, KeyEvent};
 use ks_config::constants::{DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, DIAGNOSTICS_TECHNICAL_LOGGING};
+use ks_config::logsetup::file_handler;
 use ks_replay::harness::{Bundle, CaretReader, KEYS, Session};
 
 /// What the reader of a scene gives.
@@ -277,6 +278,11 @@ fn an_unread_word_waits_only_where_the_model_decides() {
 #[test]
 fn the_log_says_what_the_field_showed_and_that_the_word_waits() {
     let path = std::env::temp_dir().join(format!("ks-unread-words-{}.log", std::process::id()));
+    // The lines are written by a thread of their own, which a busy machine runs later than the scene ends.
+    let written = || {
+        file_handler().expect("the log is on").flush();
+        std::fs::read_to_string(&path).expect("the log")
+    };
     let mut bundle = Bundle::load(Some(&path));
     let application = "org.unread.Notes";
     let mut typed = |gives: Read, steps: &[Step]| {
@@ -288,8 +294,7 @@ fn the_log_says_what_the_field_showed_and_that_the_word_waits() {
         play(&mut session, &now_gives, steps);
         bundle.give_back(session);
         // The tests of this file beside this one write to the same log, about another application.
-        let lines = std::fs::read_to_string(&path).expect("the log");
-        lines.lines().filter(|line| line.contains("field_contradiction") && line.contains(application)).map(|line| line.split_once("TECHNICAL ").expect("an event").1.to_owned()).collect::<Vec<_>>()
+        written().lines().filter(|line| line.contains("field_contradiction") && line.contains(application)).map(|line| line.split_once("TECHNICAL ").expect("an event").1.to_owned()).collect::<Vec<_>>()
     };
     let told = typed(Elsewhere, &[Keys("ghbdtn ")]);
     assert_eq!(told, [
@@ -301,7 +306,7 @@ fn the_log_says_what_the_field_showed_and_that_the_word_waits() {
     assert_eq!(told[1..], [
         r#"{"after_characters":4,"application":"org.unread.Notes","before_characters":3,"event":"field_contradiction","field_after":"dtn ","field_before":"ghb","schema":1,"trigger":"space","typed":"ghbdtn","typed_characters":6,"typed_end_from_caret":3}"#
     ]);
-    let lines = std::fs::read_to_string(&path).expect("the log");
+    let lines = written();
     assert!(lines.lines().filter(|line| line.contains("context_wait_started") && line.contains("field_not_read")).count() >= 2, "{lines}");
     let _ = std::fs::remove_file(&path);
 }

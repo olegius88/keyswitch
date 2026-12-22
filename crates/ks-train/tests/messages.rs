@@ -223,6 +223,8 @@ fn the_tables_of_words_count_what_the_pools_hold() {
         // Names and units apart from their number are counted by their letters, and those rarer than five times left out.
         .chain((14..=19).map(|number| format!("{number}\tмодель Ту-144, кв. {number}, рост 172 см и GTX 1050\n")))
         .chain((20..=23).map(|number| format!("{number}\tпривезли им {number} кг яблок\n")))
+        // Words with a slash between them hold no digit: the pattern is the token itself, counted once.
+        .chain((24..=29).map(|number| format!("{number}\tнужны логин и/или пароль\n")))
         .collect();
     let general_text = leipzig_folder("alnum-leipzig", ["", ""], [&sentences.concat(), ""]);
     let arguments = |members: &Path| -> Vec<std::ffi::OsString> {
@@ -239,7 +241,7 @@ fn the_tables_of_words_count_what_the_pools_hold() {
         (ALNUM_GENERAL_CYRILLIC_PATTERNS, counted(&[("М#", 6), ("пс#", 10)])),
         (ALNUM_GENERAL_LATIN, counted(&[("4K", 6)])),
         // A name joined to its number by a hyphen, by its letters and with any number.
-        (ALNUM_SERIAL_CYRILLIC, counted(&[("ту-#", 6)])),
+        (ALNUM_SERIAL_CYRILLIC, counted(&[("ту-#", 6), ("и/или", 6)])),
         (ALNUM_SERIAL_LATIN, counted(&[])),
         (ALNUM_GENERAL_LATIN_PATTERNS, counted(&[("#K", 6)])),
         (ALNUM_APART_CYRILLIC, counted(&[("ту#", 6), ("кв#", 6), ("#см", 6)])),
@@ -383,10 +385,10 @@ fn a_class_selects_its_messages() {
     assert!(!no_tables.status.success());
     // The classes of the single-letter head: a letter after a Latin word with a sign behind it or after a letter alone, as a
     // name (`b` of `int a, b`) or as a Russian word (`и` of `x, y и z`, whose letters are names too), and a Russian word of
-    // two letters with a sign of the English layout under the second (`их`). A letter alone after a word is no such token
-    // (`docker и`), and neither is one after a Russian word.
+    // two letters with a sign of the English layout under the second (`их`), not under the first (`бы`). A letter alone after
+    // a word is no such token (`docker и`), and neither is one after a Russian word.
     let letters = sources.folder.join("letters.jsonl.gz");
-    gz_write(&letters, "{\"qid\": 1, \"text\": \"метод int a, b тут\"}\n{\"qid\": 2, \"text\": \"точки x, y и z тут\"}\n{\"qid\": 3, \"text\": \"docker их там\"}\n{\"qid\": 4, \"text\": \"слово их там\"}\n{\"qid\": 5, \"text\": \"docker и дом\"}\n{\"qid\": 6, \"text\": \"docker дом\"}\n".as_bytes());
+    gz_write(&letters, "{\"qid\": 1, \"text\": \"метод int a, b тут\"}\n{\"qid\": 2, \"text\": \"точки x, y и z тут\"}\n{\"qid\": 3, \"text\": \"docker их там\"}\n{\"qid\": 4, \"text\": \"слово их там\"}\n{\"qid\": 5, \"text\": \"docker и дом\"}\n{\"qid\": 6, \"text\": \"docker дом\"}\n{\"qid\": 7, \"text\": \"docker is тут\"}\n{\"qid\": 8, \"text\": \"docker бы там\"}\n".as_bytes());
     for (class, count) in [("letter-latin", 2), ("letter-russian", 1), ("letter-sign", 1)] {
         let output = tool("select", &["--messages".as_ref(), letters.as_os_str(), "--class".as_ref(), class.as_ref(), "--development-share".as_ref(), "0.0".as_ref(), "--out".as_ref(), out.as_os_str(), "--prefix".as_ref(), class.as_ref()]);
         assert!(output.status.success(), "{class}: {}", String::from_utf8_lossy(&output.stderr));
@@ -396,8 +398,8 @@ fn a_class_selects_its_messages() {
     // Names and units joined to a number by a hyphen, words with a slash between them, by their letters; and capitals with a
     // letter whose key types a sign, which the upper-case head is asked about as typed in Russian letters.
     let joined = sources.folder.join("joined.jsonl.gz");
-    gz_write(&joined, "{\"qid\": 1, \"text\": \"поставки С-300, потом\"}\n{\"qid\": 2, \"text\": \"файл в utf-8 тут\"}\n{\"qid\": 3, \"text\": \"едем 90 км/ч тут\"}\n{\"qid\": 4, \"text\": \"кто-то из ФСБ тут\"}\n{\"qid\": 5, \"text\": \"купил 5 шт, утром\"}\n{\"qid\": 6, \"text\": \"живу в Уфе давно\"}\n{\"qid\": 7, \"text\": \"открыл pr утром\"}\n{\"qid\": 8, \"text\": \"docker шт тут, он уже не был там\"}\n".as_bytes());
-    for (class, count) in [("serial-russian", 2), ("serial-latin", 1), ("capitals", 1), ("clipped-russian", 2), ("clipped-latin", 1)] {
+    gz_write(&joined, "{\"qid\": 1, \"text\": \"поставки С-300, потом\"}\n{\"qid\": 2, \"text\": \"файл в utf-8 тут\"}\n{\"qid\": 3, \"text\": \"едем 90 км/ч тут\"}\n{\"qid\": 4, \"text\": \"кто-то из ФСБ тут\"}\n{\"qid\": 5, \"text\": \"купил 5 шт, утром\"}\n{\"qid\": 6, \"text\": \"живу в Уфе давно\"}\n{\"qid\": 7, \"text\": \"открыл pr утром\"}\n{\"qid\": 8, \"text\": \"docker шт тут, он уже не был там\"}\n{\"qid\": 9, \"text\": \"всё — шт тут, а не in\"}\n{\"qid\": 10, \"text\": \"открыл PR утром\"}\n".as_bytes());
+    for (class, count) in [("serial-russian", 2), ("serial-latin", 1), ("capitals", 2), ("clipped-russian", 2), ("clipped-latin", 2)] {
         let output = tool("select", &["--messages".as_ref(), joined.as_os_str(), "--class".as_ref(), class.as_ref(), "--development-share".as_ref(), "0.0".as_ref(), "--out".as_ref(), out.as_os_str(), "--prefix".as_ref(), class.as_ref()]);
         assert!(output.status.success(), "{class}: {}", String::from_utf8_lossy(&output.stderr));
         let said: SelectSummary = ks_text::json::loads(&output.stdout).expect("json");

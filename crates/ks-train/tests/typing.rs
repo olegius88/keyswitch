@@ -410,7 +410,7 @@ fn a_capture_of_the_letters_holds_them_stops_after_them_and_labels_them_by_their
     // stop there and, held, again beside the next word. `d` stands in the keys of the next word too (`docker`), and the label
     // is the letter's own.
     use ks_context::context_model::{ACTIONS, AfterOrigin};
-    write_messages("letters.jsonl.gz", &["запусти docker в docker сегодня", "точки x, y и z рядом"]);
+    write_messages("letters.jsonl.gz", &["запусти docker в docker сегодня", "точки x, y и z рядом", "запусти docker в виде службы"]);
     let asked = |folder: &str, mode: &str, pause_share: f64| -> BTreeSet<(String, String, bool, &'static str)> {
         let treatment = Treatment { hold_share: 1.0, pause_share, questions: Some("letter"), ..Treatment::default() };
         let rows = captured_with(folder, "letters.jsonl.gz", &[mode], treatment);
@@ -421,6 +421,8 @@ fn a_capture_of_the_letters_holds_them_stops_after_them_and_labels_them_by_their
         assert!(rows.contains(&(word.to_owned(), trigger.to_owned(), first, label)), "{word} {trigger} {first} {label}: {rows:?}");
     };
     has(&asked("capture-letters-forgotten", "forget_ru", 0.0), "d", "space", true, "convert");
+    // The next word may begin with the letter (`в виде`): what was typed for it says nothing of the letter.
+    has(&asked("capture-letters-slipped", "slip", 0.0), "в", "space", false, "keep");
     has(&asked("capture-letters-forgotten-pause", "forget_ru", 1.0), "d", "pause", true, "convert");
     let (typed, paused) = (asked("capture-letters", "correct", 0.0), asked("capture-letters-pause", "correct", 1.0));
     for (trigger, first) in [("space", true), ("space", false)] {
@@ -429,6 +431,16 @@ fn a_capture_of_the_letters_holds_them_stops_after_them_and_labels_them_by_their
     has(&paused, "y", "pause", true, "keep");
     assert!(typed.iter().all(|row| !matches!(row.1.as_str(), "pause")), "{typed:?}");
     assert!(typed.iter().chain(&paused).all(|row| matches!(row.3, "keep")), "{typed:?} {paused:?}");
+    // A letter typed with a sign after it is found by the letter alone. Who forgets to change the layout for `int` has it
+    // changed by the program, and types the letters after it right.
+    write_messages("signed-letters.jsonl.gz", &["метод int a, b тут"]);
+    let signed = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
+        let rows = captured_with(folder, "signed-letters.jsonl.gz", &[mode], Treatment { questions: Some("letter"), ..Treatment::default() });
+        rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
+    };
+    for (folder, mode) in [("capture-signed-letters", "correct"), ("capture-signed-letters-forgotten", "forget_en")] {
+        assert_eq!(signed(folder, mode), BTreeSet::from([("a".to_owned(), "keep"), ("b".to_owned(), "keep")]), "{mode}");
+    }
 }
 
 #[test]
@@ -437,7 +449,7 @@ fn a_capture_of_joined_numbers_of_capitals_or_of_clipped_words_holds_them_and_st
     // again beside the next word; a word of no such shape in the same message is no question of theirs.
     use ks_context::context_model::AfterOrigin;
     // A clipped word no word starts with: on a pause `шт` is the start of `штука` still being typed, and nothing is asked.
-    write_messages("joined.jsonl.gz", &["поставки С-300 идут сегодня", "работа в ФСБ идёт сегодня", "живу в пгт сейчас"]);
+    write_messages("joined.jsonl.gz", &["поставки С-300 идут сегодня", "работа в ФСБ идёт сегодня", "живу в пгт сейчас", "дом 12 на углу"]);
     for (questions, token) in [("serial", "С-300"), ("upperru", "ФСБ"), ("clipped", "пгт")] {
         let asked = |pause_share: f64| -> BTreeSet<(String, bool)> {
             let treatment = Treatment { hold_share: 1.0, pause_share, questions: Some(questions), ..Treatment::default() };
@@ -456,7 +468,7 @@ fn a_capture_of_joined_numbers_of_capitals_or_of_clipped_words_holds_them_and_st
 fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_again_converts_them_boldly() {
     // `Abu` is the keys of `Фиг` and `Dj` those of `Во`: typed as meant, such a word converts when the model leans to its other
     // reading at all, and the next word, whose keys went with the layout, has it asked again.
-    write_messages("twins.jsonl.gz", &["Abu came home", "Dj is here", "Привет, Abu came"]);
+    write_messages("twins.jsonl.gz", &["Abu came home", "Dj is here", "Привет, Abu came", "Привет, zxqwv came", "I came home"]);
     let asked = |questions: &str| -> Vec<(ks_context::context_model::ContextEvidence, &'static str)> {
         let treatment = Treatment { pause_share: 1.0, questions: Some(questions), ..Treatment::default() };
         let rows = captured_with(&format!("capture-{questions}"), "twins.jsonl.gz", &["correct"], treatment);
@@ -464,6 +476,9 @@ fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_ag
         rows.into_iter().map(|(item, label)| (item, ks_context::context_model::ACTIONS[label].as_str())).collect()
     };
     let shown = |rows: &[(ks_context::context_model::ContextEvidence, &'static str)]| format!("{:?}", rows.iter().map(|(item, label)| (&item.original, &item.trigger, &item.field.after, item.revisit, *label)).collect::<Vec<_>>());
+    // Held, the first question waits, and the word is asked about again beside the next one.
+    let held = captured_with("capture-second-held", "twins.jsonl.gz", &["correct"], Treatment { hold_share: 1.0, questions: Some("second"), ..Treatment::default() });
+    assert!(held.iter().any(|(item, _)| item.after_origin != ks_context::context_model::AfterOrigin::None && !item.revisit), "{}", held.len());
     let every = asked("second");
     assert!(every.iter().any(|(item, _)| matches!(item.original.as_str(), "Abu" | "Dj") && matches!(item.trigger.as_str(), "pause") && !item.revisit), "{}", shown(&every));
     let again = asked("second-again");

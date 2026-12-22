@@ -266,6 +266,46 @@ fn a_word_converted_into_russian_stays_before_an_abbreviation_in_latin_capitals(
     bundle.clean();
 }
 
+/// A key of the layout `layout`, as the user types it there.
+fn stroke(character: char, layout: usize) -> Arc<KeyEvent> {
+    let key = KEYS.iter().find(|key| key.characters[layout] == character).expect("a key of the layout");
+    Arc::new(KeyEvent {
+        pressed: true,
+        keycode: key.keycode,
+        key_name: key.characters[0].to_string(),
+        character: character.to_string(),
+        characters: key.strings(),
+        group: i32::try_from(layout).expect("a layout"),
+        ..KeyEvent::default()
+    })
+}
+
+/// The layout changed by hand once more between the next word and the sign after it: the sign is no part of the pair, whose
+/// keys are all typed again in one layout, and the converted word stands.
+#[test]
+fn a_converted_word_stays_before_a_word_whose_sign_is_typed_in_the_other_layout() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("app", 0, Vec::new());
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    let shipped = std::mem::replace(&mut model.looks_twice, true);
+    model.answer = Some(Arc::new(|item| prediction(if item.field.after.is_empty() { ContextAction::Convert } else { ContextAction::Keep })));
+    type_keys(&mut session, "Vs ", ENGLISH);
+    assert_eq!(shown(&session), "Мы ");
+    let code: Vec<_> = "code".chars().map(|letter| stroke(letter, ENGLISH)).collect();
+    let core = &mut session.core;
+    let converted = core.provisional.clone().expect("the word converted just now");
+    for (layout, back) in [(ENGLISH, true), (RUSSIAN, false)] {
+        core.context_policy.stream.text = "Мы code, ".to_owned();
+        let plan = core.revert_before_picked_word(Some(&converted), None, &code, &[stroke(',', layout)], &stroke(' ', ENGLISH), "app").expect("no failure");
+        assert_eq!(plan.is_some(), back, "the sign typed in layout {layout}");
+    }
+    let model = core.context_policy.model.as_mut().expect("a model");
+    (model.answer, model.looks_twice) = (None, shipped);
+    bundle.give_back(session);
+    bundle.clean();
+}
+
 /// With no context model (its file damaged) nobody answers the second question, and the correction made stands.
 #[test]
 fn a_converted_word_stays_when_there_is_no_model_to_ask() {

@@ -138,6 +138,24 @@ fn heads_are_fitted_onto_a_base_that_lacks_them() {
     refused(&fitted(&run, "heads-strange", &strange), "no head nothing");
 }
 
+/// The head of the second look as the recipe of cycle v106 had it fitted: the mean of several fits, each on a share of the
+/// frames, onto a base without it, beside a head fitted on questions of its own. Whether two short fits on a small corpus
+/// repair anything is not what is asked here.
+#[test]
+fn a_head_is_the_mean_of_several_fits_onto_a_base_that_lacks_it() {
+    let run = prepared("mean");
+    let carried = carried_without(&run, &["abbreviation", "second"]);
+    let mut options = recipe();
+    let base = &mut options["frozen_base"];
+    let (labels, alone) = (base["labels"].clone(), base["carried"].clone());
+    *base = base_of(&carried);
+    base["labels"] = labels;
+    base["carried"] = alone;
+    base["heads"] = json!({"abbreviation": {"maximum_features": 300}, "second": {"maximum_features": 300, "mean_of": {"fits": 2, "share": 0.7, "ranking_epochs": 1, "epochs": 4, "learning_rate": 0.5}}});
+    let text = said(&fitted(&run, "mean", &options));
+    assert!(text.contains("second: the mean of 2 fits"), "{text}");
+}
+
 #[test]
 fn a_warm_base_starts_a_fit_and_stands_alone() {
     let run = prepared("warm");

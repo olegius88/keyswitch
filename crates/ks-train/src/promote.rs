@@ -112,17 +112,12 @@ fn typed_through(tree: &Path) -> Command {
 /// first, and those of its sources and of its documentation.
 fn trainer_runs(tree: &Path) -> Result<Vec<Vec<String>>, String> {
     let folder = tree.join(TRAINER_TEST_FILES);
-    let told = |error: std::io::Error| format!("{}: {error}", folder.display());
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(&folder).map_err(told)? {
-        let entry = entry.map_err(told)?;
-        if let Some(name) = entry.file_name().to_string_lossy().strip_suffix(".rs") {
-            files.push((std::cmp::Reverse(entry.metadata().map_err(told)?.len()), name.to_owned()));
-        }
-    }
+    let sized = |entry: std::io::Result<std::fs::DirEntry>| entry.and_then(|entry| Ok((std::cmp::Reverse(entry.metadata()?.len()), entry.file_name().to_string_lossy().into_owned())));
+    let mut files: Vec<_> = std::fs::read_dir(&folder).and_then(|entries| entries.map(sized).collect()).map_err(|error| format!("{}: {error}", folder.display()))?;
     files.sort();
+    let named = files.iter().filter_map(|(_, file)| file.strip_suffix(".rs")).map(|name| vec!["--test".to_owned(), name.to_owned()]);
     let own = [vec!["--lib".to_owned(), "--bins".to_owned()], vec!["--doc".to_owned()]];
-    Ok(files.into_iter().map(|(_, name)| vec!["--test".to_owned(), name]).chain(own).collect())
+    Ok(named.chain(own).collect())
 }
 
 /// Whether the trainer's tests hold in a tree: built once, then run `TRAINER_RUNS_AT_ONCE` side by side, each telling what

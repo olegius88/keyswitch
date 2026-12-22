@@ -656,7 +656,8 @@ fn pause_mid_word_layout_letter_and_ortho_inline_term_revisit() {
 
     // A start the prefix index knows goes on with its letter (`полож…`); without the indexes (e.g. context-only replay
     // engines) the mid-word pause falls back safely instead of panicking. No word ends in `[`, with them or without.
-    for (indexes, seq, expected) in [(true, "gjkj;", "полож"), (false, "gjkj;", "поло;"), (false, "gtht[", "перех")] {
+    // `акиха` is a word of the packaged list alone, with no count of its own: any word that goes on is the likelier.
+    for (indexes, seq, expected) in [(true, "gjkj;", "полож"), (false, "gjkj;", "поло;"), (false, "gtht[", "перех"), (true, "frb[f,", "акихаб")] {
         let mut session = bundle.session("firefox", 0, Vec::new());
         no_early(&mut session);
         if !indexes {

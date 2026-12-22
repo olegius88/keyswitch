@@ -1350,14 +1350,10 @@ fn serial_russian_token(_previous: &str, token: &str) -> bool {
     !pystr::isascii(core) && serial_token(core)
 }
 
-/// A token of the upper-case head's shape (`capital_token`) once its edge signs are stripped, whose other reading is letters
-/// too or which is Russian, opening the message or after a word of Cyrillic letters: `USD` in `курс USD`, `США` in `в США`,
-/// `ФСБ` (`AC<`). The other reading is that of the keys, as the engine reads it; the static mapper leaves a capital whose key
-/// is a sign as it is.
+/// A token of the upper-case head's shape (`capital_token`) once its edge signs are stripped, opening the message or after a
+/// word of Cyrillic letters: `USD` in `курс USD`, `США` in `в США`, `ФСБ` (`AC<`).
 fn capitals_token(previous: &str, token: &str) -> bool {
-    let core = pystr::strip_chars(token, TERM_EDGE_SIGNS);
-    let other = crate::physical::translated(core, i64::from(!pystr::isascii(core))).unwrap_or_default();
-    capital_token(core) && (pystr::isalpha(&other) || !pystr::isascii(core)) && (previous.is_empty() || (has_cyrillic(previous) && !has_latin(previous)))
+    capital_token(pystr::strip_chars(token, TERM_EDGE_SIGNS)) && (previous.is_empty() || (has_cyrillic(previous) && !has_latin(previous)))
 }
 
 /// A token of the clipped-word head's shape once its edge signs are stripped (`clipped_shape`), right after a word of Cyrillic
@@ -1999,7 +1995,7 @@ fn emit_latin_keep(out: &mut Vec<LetterFrameRow>, before: &str, lat_word: &str, 
     let own_label = if wait_at_space && !listed { "wait" } else { "keep" };
     out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), tail: String::new(), source_group: 0, trigger: "space", boundary: " ", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: own_label });
     out.push(LetterFrameRow { original: lat_word.to_owned(), alternative: ru_alt.to_owned(), tail: String::new(), source_group: 0, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: own_label });
-    if !wait_at_space && pystr::isalpha(ru_alt) {
+    if !wait_at_space {
         // The same key in the Russian layout, no Russian word by itself: on a pause it is as likely the start of one
         // (`п` of `api_id принадлежит`), so it waits. At its space the captures tell.
         out.push(LetterFrameRow { original: ru_alt.to_owned(), alternative: lat_word.to_owned(), tail: String::new(), source_group: 1, trigger: "pause", boundary: "", after_origin: "none", before: before_win.clone(), after: String::new(), role, label: "wait" });
@@ -2152,7 +2148,7 @@ fn collect_so_letter_strata(
 fn signed_code_letter(line: &str, toks: &[(usize, &str)]) -> Option<LetterFrameRow> {
     (1..toks.len()).find_map(|idx| {
         let (start, token) = toks[idx];
-        let letter = token.get(..1).filter(|letter| pystr::isascii(letter) && pystr::isalpha(letter))?;
+        let letter = token.get(..1).filter(|letter| pystr::isalpha(letter))?;
         let tail = token.get(1..).filter(|tail| !tail.is_empty() && pystr::rstrip_chars(tail, LETTER_CODE_TAIL_SIGNS).is_empty())?;
         let before = line.get(..start)?;
         let alternative = crate::physical::translated(letter, 0).ok()?;
@@ -2525,6 +2521,7 @@ mod letter_tests {
             "const value c = 1;".to_owned(), // trusted-key letter `c` (`wait_at_space = true`)
             "123 a 456".to_owned(), // single ascii failing letter_question
             "foo ! bar".to_owned(), // non-ascii-alpha single char
+            "return x;".to_owned(), // a letter with a sign after it
         ];
         gz_write(&msg_dir.join("so-train.jsonl.gz"), &so_train);
         gz_write(&msg_dir.join("so-dev.jsonl.gz"), &so_dev);

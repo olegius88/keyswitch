@@ -812,6 +812,11 @@ fn a_word_typed_into_text_asks_the_field_around_it() {
     elsewhere.application = "another".to_owned();
     reader.show(Some(elsewhere));
     assert!(ask(core).expect("no failure").is_some());
+    // A password field: its text is not read, and the word stays as typed.
+    let mut secret = field("xghbdtn", "");
+    secret.sensitive = true;
+    reader.show(Some(secret));
+    assert!(ask(core).expect("no failure").is_some_and(|decision| !decision.should_convert));
     // The letters around it are of the source layout, the target, both, or of a layout with no letters at all.
     for before in ["йghbdtn", "xghbdtn", "йxghbdtn", "1ghbdtn"] {
         reader.show(Some(field(before, "")));
@@ -1237,6 +1242,10 @@ fn what_is_asked_of_a_lone_letter_and_of_a_waiting_word_directly() {
     let paused = ks_engine::engine::ProvisionalWord { plan: plan("ghbdtn", "привет", None), between: Vec::new(), window: core.focus_or_zero(), deadline: f64::MAX };
     let deferred = Arc::new(KeyEvent { deferred: true, ..(*space).clone() });
     assert!(core.provisional_after_pause(Some(&paused), &next, 1, &deferred).is_none());
+    // Past a dash a converted word stays open for the next one only when the space after the dash was typed at once.
+    let dash = plan("-", "-", Some(' '));
+    assert!(EngineCore::still_provisional(Some(paused.clone()), &dash, &deferred, false).is_none());
+    assert!(EngineCore::still_provisional(Some(paused.clone()), &dash, &space, false).is_some());
     let _ = core.provisional_after_pause(Some(&paused), &next, 1, &space);
     bundle.give_back(session);
     bundle.clean();

@@ -85,7 +85,7 @@ fn the_word_after_a_waiting_word_switches_while_it_is_typed() {
 #[test]
 fn a_stop_in_the_switched_word_converts_the_waiting_word_with_it() {
     let mut bundle = Bundle::load(None);
-    for (keys, ends) in [("ok d ghjtr", "ok в проек"), ("test b ghjd", "test и пров"), ("the c ljrevty", "the с докумен")] {
+    for (keys, ends) in [("ok d ghjtr", "ok в проек"), ("test b ghjd", "test и пров"), ("the c ljrevty", "the с докумен"), ("ok d ghjtrn,", "ok в проектб")] {
         let mut session = bundle.session("Telegram", ENGLISH, Vec::new());
         for character in keys.chars() {
             press(&mut session, character);

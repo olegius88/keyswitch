@@ -781,10 +781,11 @@ fn the_feel_curriculum_types_words_no_lexicon_knows_both_ways_alone() {
 }
 
 /// Rows of words with signs after them: a Russian word with a full stop, an English one with a question mark and one with a
-/// full stop, a Latin letter in a Russian sentence with a quote and a full stop, an English word the ledger refuses, and
-/// words no question of the tail head asks: a sign both layouts type alike, one no key types and a token with a digit.
+/// full stop, a Latin letter in a Russian sentence with a quote and a full stop, an English word the ledger refuses, a
+/// Russian word with a letter on a sign key inside, and words no question of the tail head asks: a sign both layouts type
+/// alike, one no key types and a token with a digit.
 fn tail_rows() -> Vec<CorpusRow> {
-    let sentences: [(i64, &[&str], usize, &str); 9] = [
+    let sentences: [(i64, &[&str], usize, &str); 10] = [
         (1, &["это", "шва"], 1, ". Дальше"),
         (0, &["what"], 0, "? Then"),
         (0, &["the", "end"], 1, ". Then"),
@@ -794,6 +795,7 @@ fn tail_rows() -> Vec<CorpusRow> {
         (1, &["сказал", "ещё"], 1, "! Дальше"),
         (1, &["сказал", "кудых"], 1, "» Дальше"),
         (0, &["model", "x64"], 1, "/ Then"),
+        (1, &["этот", "объект"], 1, ". Дальше"),
     ];
     // Each word is the last of its sentence, its signs after it; the rest is a row of the small corpus.
     sentences
@@ -828,7 +830,8 @@ fn the_tail_curriculum_types_a_word_with_its_signs_as_meant_and_with_the_same_ke
     // `,`. After `end` and `Br` the keys of the signs type letters on sign keys in the Russian layout: `утв` with `ю`, `Ик`
     // with `ю`. Nothing is converted where the engine asks the keys whole: `B".` typed in the Russian layout is `ИЭю`, one
     // letter before the signs, and `кудых` ends in a letter on a sign key, `куды` with `х` kept, its bracket in the English
-    // layout the word going on (`rels[`). `ещё` ends so too, but the lexicon knows it: the engine asks it whole.
+    // layout the word going on (`rels[`). `ещё` ends so too, but the lexicon knows it: the engine asks it whole. The keys of
+    // `объект` are no word of letters (`j,]trn`), and the head is asked about none: the word is kept only.
     let expected: BTreeSet<(String, String, i64, bool)> = [
         ("шва", ".", 1, false),
         ("idf", "/", 0, true),
@@ -840,6 +843,7 @@ fn the_tail_curriculum_types_a_word_with_its_signs_as_meant_and_with_the_same_ke
         ("Br", ".", 0, false),
         ("Ик", "ю", 1, true),
         ("куды", "х", 1, false),
+        ("объект", ".", 1, false),
     ]
         .iter()
         .map(|(original, tail, group, converted)| ((*original).to_owned(), (*tail).to_owned(), *group, *converted))
@@ -852,13 +856,13 @@ fn the_tail_curriculum_types_a_word_with_its_signs_as_meant_and_with_the_same_ke
     }
     // The Latin letter after Russian text is a kind of its own; `work` is refused.
     let report = report.to_string();
-    for item in ["\"found:latin_in_russian\":2", "\"convert:latin_in_russian\":1", "\"keys_go_on:latin_in_russian\":1","\"found:ending\":1", "\"keys_go_on:ending\":1", "\"whole:ending\":1","\"refused:english\":1", "\"convert:russian\":1"] {
+    for item in ["\"found:latin_in_russian\":2", "\"convert:latin_in_russian\":1", "\"keys_go_on:latin_in_russian\":1","\"found:ending\":1", "\"keys_go_on:ending\":1", "\"whole:ending\":1","\"refused:english\":1", "\"convert:russian\":1", "\"keys_go_on:russian\":1"] {
         assert!(report.contains(item), "{item}: {report}");
     }
     let opening = |frame: &ActionRow| ["what", "црфе"].contains(&frame.original.as_str());
     assert!(frames.iter().all(|frame| !frame.field.before.is_empty() || opening(frame)));
     // Typed a second time first in an empty field: both frames of a word that had text before it and is converted too, and
-    // only those (`B` and `куды`, kept only, are not).
+    // only those (`B`, `куды` and `объект`, kept only, are not).
     let alone = c::TailOptions { alone_per_kind: 10, ..options(10) };
     let (with_alone, report) = c::tail_curriculum(tools, "train", &rows, &alone);
     let empty: BTreeSet<(String, bool)> = with_alone.iter().filter(|frame| frame.field.before.is_empty() && !opening(frame)).map(|frame| (frame.original.clone(), frame.action == ContextAction::Convert)).collect();

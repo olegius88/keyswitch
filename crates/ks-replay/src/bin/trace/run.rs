@@ -265,11 +265,6 @@ fn compare_logs(expected: &[Value], actual: &[String]) -> Option<Difference> {
         if event_name(expected_line) == "prefix_decision" {
             right.as_object_mut().map(|object| object.remove("threshold"));
         }
-        // The Python engine told a field that contradicts the typed word by numbers alone; the port also names the word and
-        // shows the text on either side of the caret, which the numbers are still compared with.
-        if event_name(expected_line) == "field_contradiction" {
-            right.as_object_mut().map(|object| (object.remove("typed"), object.remove("field_before"), object.remove("field_after")));
-        }
         // The Python engine typed every correction in one burst and said nothing of it; the port says whether a backend typed
         // the keys one at a time (`InputBackend::typed_key_by_key`), which no backend of a trace does.
         if matches!(event_name(expected_line).as_str(), "correction_applied") {
@@ -337,9 +332,7 @@ impl Worker {
     }
 
     fn new_lines(&mut self) -> Vec<String> {
-        if let Some(handler) = logsetup::file_handler() {
-            handler.flush();
-        }
+        logsetup::file_handler().expect("installed with the worker").flush();
         let mut text = String::new();
         let _ = self.log.read_to_string(&mut text);
         text.lines().filter_map(|line| line.find("TECHNICAL ").map(|at| line.get(at..).unwrap_or_default().to_owned())).collect()

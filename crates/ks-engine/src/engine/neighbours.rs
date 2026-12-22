@@ -782,14 +782,15 @@ impl EngineCore {
         // conversion, as the model was taught it (train_context_model: short_revisit),
         // and no curated rule answers in the model's place.
         let baseline = DetectionDecision { should_convert: false, reason: REVISIT_REASON.to_owned(), ..baseline.clone() };
-        let again = self.context_policy.decide(&baseline, &word.replacement, word.target_group, &self.detector, "space", "assist", &PolicyOptions {
+        let options = PolicyOptions {
             after: next,
             field_override: field.cloned(),
             boundary_text: word.boundary.as_ref().map_or("", |boundary| boundary.character.as_str()),
             after_origin: Self::neighbour_origin(&word.replacement),
             revisit: true,
             ..PolicyOptions::default()
-        })?;
+        };
+        let again = self.context_policy.decide(&baseline, &word.replacement, word.target_group, &self.detector, "space", "assist", &options)?;
         // The model's answer, whichever way it goes: the take-back alone does not tell a `keep` from an unsure `suggest`
         // or `wait`, nor a word that opened its text from one inside a phrase, which the base model was taught apart.
         technical_event!(

@@ -190,6 +190,14 @@ fn a_space_pressed_with_the_sign_makes_it_the_same_sign() {
             bundle.give_back(session);
         }
     }
+    // The key of an address's last sign is the slash it ends with: there is nothing to type again.
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.set("detection.early_switch", false.into(), false).expect("in memory");
+    type_keys(&mut session, "смотри дщсфдрщыеЖ3000");
+    together(&mut session, '.', ' ');
+    session.idle(1.0);
+    assert_eq!(shown(&session), "смотри localhost:3000/ ");
+    bundle.give_back(session);
     bundle.clean();
 }
 

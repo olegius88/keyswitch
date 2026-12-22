@@ -7,7 +7,8 @@
 use std::sync::Arc;
 
 use ks_backend::KeyEvent;
-use ks_config::constants::DETECTION_EARLY_SWITCH;
+use ks_backend::constants::SHIFT_MASK;
+use ks_config::constants::{DETECTION_CONTEXT_POLICY, DETECTION_EARLY_SWITCH};
 use ks_context::context_model::{AfterOrigin, ContextEvidence};
 use ks_context::{ContextAction, ContextPrediction};
 use ks_replay::harness::{Bundle, KEYS};
@@ -17,8 +18,14 @@ const RUSSIAN: usize = 1;
 
 /// The text on the screen after `parts` are typed, each in its layout, the model answering as `answer` says.
 fn typed(bundle: &mut Bundle, parts: &[(usize, &str)], answer: fn(&ContextEvidence) -> ContextAction) -> String {
+    typed_under(bundle, "assist", parts, answer)
+}
+
+/// The same with the context model's setting `policy`: `shadow` asks the model and leaves the decision to the rules.
+fn typed_under(bundle: &mut Bundle, policy: &str, parts: &[(usize, &str)], answer: fn(&ContextEvidence) -> ContextAction) -> String {
     let mut session = bundle.session("app", i32::from(parts[0].0 == RUSSIAN), Vec::new());
     session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    session.core.settings.write(DETECTION_CONTEXT_POLICY, policy.to_owned(), false).expect("in memory");
     session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(move |item| {
         ContextPrediction { action: answer(item), probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false }
     }));
@@ -34,9 +41,14 @@ fn typed(bundle: &mut Bundle, parts: &[(usize, &str)], answer: fn(&ContextEviden
                 character: strings[usize::from(group == 1)].clone(),
                 characters: strings,
                 group,
+                state: if key.shift { SHIFT_MASK } else { 0 },
                 ..KeyEvent::default()
             });
         }
+    }
+    if parts.last().is_some_and(|(_, text)| !text.ends_with(' ')) {
+        // A stop for thought decides a word no space has ended.
+        session.idle(2.0);
     }
     session.core.context_policy.model.as_mut().expect("a model").answer = None;
     let shown = session.backend.text().iter().collect();
@@ -67,6 +79,13 @@ fn a_letter_of_a_list_stays_beside_a_converted_word() {
         _ => ContextAction::Keep,
     };
     assert_eq!(typed(&mut bundle, &[(ENGLISH, "a, d ljv ")], answer), "a, d дом ");
+    // A letter kept as typed at its own space goes with the next word where the model, asked again beside it, converts it.
+    let again = |item: &ContextEvidence| match item.original.as_str() {
+        "d" if item.after_origin == AfterOrigin::None => ContextAction::Keep,
+        "d" | "ljv" => ContextAction::Convert,
+        _ => ContextAction::Keep,
+    };
+    assert_eq!(typed(&mut bundle, &[(ENGLISH, "docker d ljv ")], again), "docker в дом ");
     // After a word that is no letter the curated word stands, as before.
     assert_eq!(typed(&mut bundle, &[(ENGLISH, "docker d ljv ")], answer), "docker в дом ");
     bundle.clean();
@@ -78,5 +97,15 @@ fn a_letter_and_a_sign_meant_in_the_other_layout_are_one_word() {
     let parts = [(RUSSIAN, "про "), (ENGLISH, "docker t` ")];
     assert_eq!(typed(&mut bundle, &parts, |item| if item.original.starts_with('t') { ContextAction::Convert } else { ContextAction::Keep }), "про docker её ");
     assert_eq!(typed(&mut bundle, &parts, |_| ContextAction::Keep), "про docker t` ");
+    // In capitals the boundary model splits the sign off, and the two are one word again.
+    let parts = [(RUSSIAN, "про "), (ENGLISH, "docker J< ")];
+    assert_eq!(typed(&mut bundle, &parts, |item| if item.original.starts_with('J') { ContextAction::Convert } else { ContextAction::Keep }), "про docker ОБ ");
+    // A model that only watches settles nothing about the two, whichever way it answers.
+    assert_eq!(typed_under(&mut bundle, "shadow", &parts, |item| if item.original.starts_with('J') { ContextAction::Convert } else { ContextAction::Keep }), "про docker J< ");
+    // At a stop the rule of a letter after an English word takes `b` for `и`, and the watching model, which keeps it, has no
+    // say: neither where the sign is split off nor where the two keys are read whole.
+    for (keys, expected) in [("docker b,", "про docker и,"), ("docker b[", "про docker их")] {
+        assert_eq!(typed_under(&mut bundle, "shadow", &[(RUSSIAN, "про "), (ENGLISH, keys)], |_| ContextAction::Keep), expected);
+    }
     bundle.clean();
 }

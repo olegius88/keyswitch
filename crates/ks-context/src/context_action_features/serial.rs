@@ -193,8 +193,8 @@ mod tests {
         // Nothing named is left, or the readings are not of one length.
         assert_eq!(readings("ю-ю", ".-.", &nowhere), ("ю-ю", ".-."));
         assert_eq!(readings("э-5", "'-55", &nowhere), ("э-5", "'-55"));
-        assert!(serial_question("С-300", "систем ") && serial_question("С-300", "") && serial_question("сщмшв-19ю", "болел "));
-        assert!(!serial_question("С-300", "the systems ") && !serial_question("C-300", "систем ") && !serial_question("кое-что", ""));
+        let asked = [("С-300", "систем "), ("С-300", ""), ("сщмшв-19ю", "болел "), ("С-300", "the systems "), ("C-300", "систем "), ("кое-что", "")];
+        assert_eq!(asked.map(|(token, before)| serial_question(token, before)), [true, true, true, false, false, false]);
     }
 
     #[test]
