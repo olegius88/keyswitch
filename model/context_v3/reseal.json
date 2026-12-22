@@ -21,33 +21,73 @@
    "was": "1359ff9042a398a601325fc44da3b84eeabb900706c58b20f1c5076eea1e0a1e",
    "now": "ed0a87d9bfca3922a331148a2748c38dc42f4c5c8c1aae318336538cde002026"
   },
+  "crates/ks-cast/src/lib.rs": {
+   "was": null,
+   "now": "f4e25be519ff0736e2af3f23cc7a6515f99a5853fcd58802a287e28a3c73a48f"
+  },
   "crates/ks-config/src/app_quirks.rs": {
    "was": "46d8b8b43e7cbf043acaff558cdfe7ee7d43a4163794a3623de71f70f143f605",
    "now": "50b71b11a16871245328c1c9b967ab63fb630c1d1175632009e1173de7818697"
   },
+  "crates/ks-config/src/config.rs": {
+   "was": "51799012483efe7c599d377b5d4b06646a8c879f37628f5798d7d2d44538eeac",
+   "now": "53c8d67747edc9ec20ef6792a259e46480cb18de3d5da3804aac3c36f8d79fa4"
+  },
   "crates/ks-config/src/constants.rs": {
    "was": "c5cbaefdb5338a39b3e8fd10cc01c10e3de824241c674b6f0d9a151080c1c67c",
-   "now": "e15f55a4e7a13a8240d61bdfe708ffa6fbc0d03e2e616491db00a267d3ac149e"
+   "now": "684305a17e99b0e3ebaf018874312b70c5cad7c36e48a54d484b13b6abe05074"
+  },
+  "crates/ks-config/src/history.rs": {
+   "was": "dbfa4db6c90bee6a15869fa6976eb10a943ad8b12919de94548be1a8e6877aff",
+   "now": "9cd7ec6dff2469a09ec3f7be42bb97b7fcccf4c2d9cacb7a7b283b085d80248c"
+  },
+  "crates/ks-config/src/learning.rs": {
+   "was": "63a267191d69d8c117a5608b88c3e10c50e01dc5f821041ea9dbea1f6f25566d",
+   "now": "d65863e2571bcbdf10a83056c50e43ccecd229956c24cd34523ecc82d074af7f"
+  },
+  "crates/ks-config/src/log_privacy.rs": {
+   "was": "f1ed88757c7607e98a0122899da2313401ff4ea4675c310c6fd226a6c6998276",
+   "now": "3849d6aa7cd915b355c080d9bf5cf68b9bfea8bb566e0bef4a589154c4a1c891"
+  },
+  "crates/ks-config/src/personal_words.rs": {
+   "was": "cdef3ad6c61c6d137b88f6cba9e8db05dd9681bd4195e7f51ef583783c0bd5c5",
+   "now": "99e9ba44b54d9fed340edfb1376048d3824e5feef0ceb22cc27aab6bb1806762"
   },
   "crates/ks-config/src/selection_commands.rs": {
    "was": "e94dcc834e86425b9f5828fd0c1aa3110fbd909382b4453e3bb3f66b39f2b0b8",
    "now": "3b8af75953e94096334d5668b2bd1d6232eb346c6dcae079a23647904064cddf"
   },
+  "crates/ks-config/src/settings_file.rs": {
+   "was": "ab75b65fba4427aed19a0dec6c2b953f405a7dd8c79a599f014da3f3ce8e41a9",
+   "now": "24a6db5e6f2d97b0748ace9d172922df2ccaf52757d6a57eb215b94b4bb065db"
+  },
   "crates/ks-config/src/snippets.rs": {
    "was": "16f1178afa0387be19fa57fd8cbda85618160cdff18f63823e1f64180a1c5e33",
-   "now": "78fcd5a269297f429098c0dab001b71d023e1adb2586b92e0029b993a3c4a37a"
+   "now": "c305fceeacd1482fdb263a3eb3aa4ae5ce9a062b2808e24f98166227ffaf5984"
+  },
+  "crates/ks-context/src/typo_correction.rs": {
+   "was": "9358432378298c2f1afe8cfb94d3d6a57cc11f2359903c93845092f050335a61",
+   "now": "16035e6dd01b2fe05acd5190b6a44c4f726d2ad956cb87d5b2ed3975c2446e48"
   },
   "crates/ks-engine/src/constants.rs": {
    "was": "4fa428b6c6922e8f60042289f009538bbe928d8ec2d32f3a1154b4ebef7ab3d4",
-   "now": "45fee0ca1181bd8a19acbc270a98f217c76785ff144eeb60703e9b32d081d9ba"
+   "now": "585a35c1ed6b7d8eb558a2ab3c4a2aeece6baa5ef9313c4040bfd92bfe4e19e0"
+  },
+  "crates/ks-engine/src/engine/commit.rs": {
+   "was": "bb23ebc16cda0478f90fa098631bb17568fc252d3f4ef8e92d93e0ed9394bad6",
+   "now": "c5525ddae656ba88b9a49cd1e78ce2ef1046f56b07b2ff1590ed86e9fc74f94e"
   },
   "crates/ks-engine/src/engine/decide.rs": {
    "was": "221f165c1373b94e2799872798acfffa34e44196b03d835b898ce8fa16b5f70a",
    "now": "bf5368a66ce6c0256b666af5490022a59398e7c009ec664ea61bb923b79204a6"
   },
+  "crates/ks-engine/src/engine/early.rs": {
+   "was": "da3904ec4c1f0e5431943607dc0438994f49bd74c793f4b7f2673aba6291cfdf",
+   "now": "5f98db01f2d762d7f9ce4775f05f284c43fed84c9ed45822eb1bcb1d962b149d"
+  },
   "crates/ks-engine/src/engine/execute.rs": {
    "was": "7b7cc08ca948c361a0d93a1da46208e1590483edde0a430d04d524c6f4ca4ad4",
-   "now": "92a6ebdc814706c90da184439657c02bd86a1c3d1985c2c69379ea7205b43a49"
+   "now": "ca39e34a6feca6db0d7d280858cbb2780a898882f042440bab44dfaea950a619"
   },
   "crates/ks-engine/src/engine/handle.rs": {
    "was": "4750903a6325b29c796d9eb01b4420afef1e9e2ec86118adbd092b36d6d5c3a7",
@@ -55,7 +95,7 @@
   },
   "crates/ks-engine/src/engine/input.rs": {
    "was": "829927b10025662da733847b37a77190d0c13fc06c53b51d430d9ab351e3046d",
-   "now": "008b85504667f867d0706ed657dbc922a70361aa563148e048e7c5a22888b3fa"
+   "now": "714a3564cbdac965928956dea698f9564a1abff25577946f9f8ac24c3557d9ca"
   },
   "crates/ks-engine/src/engine/layout_tap.rs": {
    "was": "b18350f56efa954fdc24e6505ff0c971a2c55133ce3bc145fcd1b476fa01d24b",
@@ -63,19 +103,27 @@
   },
   "crates/ks-engine/src/engine/logging.rs": {
    "was": "d576bb01611023f285a695e6804871b45737e8dc948f5664d112ec76fa781c45",
-   "now": "f86ab6c06c519811339b4c4b94897c92ead5b733e1014b07605c1f2aa8062ce6"
+   "now": "eddc19f6d93ef6626caba6cfeb0a4114c416bf13d9331a7473539ede5e81ce80"
   },
   "crates/ks-engine/src/engine/manual.rs": {
    "was": "ea7beb7b354c7e06a24a5dd56368c1a55220b79823683758309c075849c1a4f7",
-   "now": "6a465596ee4e0f3a30e8d0a9182cf7e1e7e12c7963340bb470491393c4b84a64"
+   "now": "71f33301c76088f4cceab9316f34363b72e1db578eab30e32e023bd245061bcf"
   },
   "crates/ks-engine/src/engine/mention.rs": {
    "was": "6a8a0c9ea6982f00a1c69a72321391eaf5597155c82e70fcdc465d7b903f4c8c",
-   "now": "314524d5410386d12e437aef2e92a41de12d7d4c16bf30e35bbcd8499967e430"
+   "now": "7f2ecfdfed6b9959f00b4e10d34911be39fcbbd7a32e84d550f723e2fcbc87e7"
   },
   "crates/ks-engine/src/engine/mod.rs": {
    "was": "a4e6462250c1aa8cebb486de3eaa06f2a4d14fd8290ddc07199903fdcab666a3",
-   "now": "5f7871ffbce293451c268d6a7c8237c57ed2b739eaf85642c5a5fc893ba476da"
+   "now": "7af9c35970ffd9cc53293aa606281ef90d3f1f93b7030c0fd8fe9d67fc53ceb0"
+  },
+  "crates/ks-engine/src/engine/neighbours.rs": {
+   "was": "e48e9ebecb9665c1652410ce4b96421639d690e32602321505a32d9e0e8dce6f",
+   "now": "5623b9ef1a881563c781d941214410eb4e87caf6217053bda7510aa8cf170144"
+  },
+  "crates/ks-engine/src/engine/pause.rs": {
+   "was": "1c204d6e43144f953e9f05f255cd7a9db74e804770215ec89560b44263be647c",
+   "now": "55526af693b359c50acd917fb60f35f47bc6856233695baaf3a99e9d0149d265"
   },
   "crates/ks-engine/src/engine/selection.rs": {
    "was": "7145a8fd3cf50b538a0ab30f4b31d4653c2fd6ac804a0f84107e6e1a8f1f4d58",
@@ -83,15 +131,15 @@
   },
   "crates/ks-engine/src/engine/shared.rs": {
    "was": "437807dd9714a0be554d9ddfb232e914a42e57fe4489f8e350d7f8311138dc94",
-   "now": "25541fa3b68da6b997797013a174e305684fbff19cf7916aba4a3179f9027a85"
+   "now": "ef53c576f94cc3781b38538d1b19a5dd8c655a4a6a9fa8f3f922aae8e60c64ec"
   },
   "crates/ks-engine/src/engine/snippet.rs": {
    "was": "99aeb6d5c98c352f1b23580b913c07a4a6360d41d8ce595d74653b3db50e6cdd",
-   "now": "020ecd7440ff16cdd176bd76e5e435269e22f8060bf98b5639f2b49e70a2608c"
+   "now": "b9700064a07d13694e2fc8defd6e1e4ee094a473d6b10f5f8b62822a2bc3489f"
   },
   "crates/ks-engine/src/engine/state.rs": {
    "was": "ef9eb604a685010e7c10c96f7ebffdbed70feed9433faff68529e2ec4e3a0b66",
-   "now": "ad743ef628d38fe6a648074ebcd07aa146e01f96f34bb1267fcca6812bc23ab3"
+   "now": "0f79c601f4cae2dadf8525e2833fc8eeb848929ac3df1498a18e873440c898e0"
   },
   "crates/ks-engine/src/engine/types.rs": {
    "was": "d69b705e9271cb93b3c1b704906c88ee5c258fcf0d8f55a725ccf7c6c6585cd1",
@@ -103,11 +151,27 @@
   },
   "crates/ks-replay/src/bin/trace/run.rs": {
    "was": "22195671366a3a0c63dd8245f6ec354c992a675c5e9bcdd421cc1895755803f3",
-   "now": "d7ca34c37cf0370b7a21f0f3ef98e48c2d48f1b38f429bc71e5ba18f28f470bf"
+   "now": "d95880a01e83770b176b9c7dbdf986eef62014f0f357d7e5c44775829f3e99ec"
   },
   "crates/ks-replay/src/harness.rs": {
    "was": "8f95d21098275edf0f12a612dfb86572dd6079e8e59cfcdd3262615cf7af4784",
    "now": "619ca3f9520017b4bfdb7e512ec4eee90114247c6ff477754073ecfb4d138663"
+  },
+  "crates/ks-train/src/bin/ks-release.rs": {
+   "was": "0f4f250320c4ead2a47b4c99e847caba6450c7305a745aeb5299054a8b3c7864",
+   "now": "f14788f2a308fad86307d99c51acb5317757aa904653330d6a8053adcd79a289"
+  },
+  "crates/ks-train/src/evaluate.rs": {
+   "was": "190679259206e7edb48e82bd49ef593c88bbf9034bb71316db9a99b12bb1ca05",
+   "now": "8ba132aa21fdbfebbf7f34ffa994832d4aa47e43a79b66c5a297646d8453c2ac"
+  },
+  "crates/ks-train/src/fit.rs": {
+   "was": "04f9f1098de7f27a072a5f65101693f88c6399f28620792c00c696f868e95ef5",
+   "now": "b96cc2adf85da36ffd41e9ce20c555f86a2daaf01682af2578919af27a958d1b"
+  },
+  "crates/ks-train/src/freeze.rs": {
+   "was": "d032fb9c6aee05850e5d2ccaf995f1a0bc77eb6514ff57131ee0b169b45678f6",
+   "now": "e5830fdaef0bdeb0d83ce9e151d4f5b3f7008e6d5f4f2aef8a1c09a608abf426"
   },
   "crates/ks-train/src/lib.rs": {
    "was": "67fff991fac8f109baf39ab7d78bf313f58389ddc1963046ab18158fde4021c5",
@@ -116,6 +180,10 @@
   "crates/ks-train/src/main.rs": {
    "was": "e901ff4469145efe500c5e9d33b7ab324e1d11e3d7e95a8965436443d6389e6f",
    "now": "4fc663bb1c94b1f7d13a6d6c027c8748517fe88599275b850922b358df65ac99"
+  },
+  "crates/ks-train/src/prefix.rs": {
+   "was": "5091850e95fc51e4be476778dd166e563dde8737490fd5c907b1445687bc7fb3",
+   "now": "1adefbfdfd40357fc8ced084cf77a6a8c860381bcabd49130716466e1413b293"
   },
   "crates/ks-train/src/promote.rs": {
    "was": "9dfff0b1ffad824cb40b5c3ffec0852bc25a08f391da0257ffbb75bc6784329b",
