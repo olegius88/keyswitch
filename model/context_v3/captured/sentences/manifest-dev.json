@@ -1,0 +1,88 @@
+{
+  "schema_version": 3,
+  "columns": [
+    "count",
+    "original",
+    "alternative",
+    "source_group",
+    "trigger",
+    "baseline_convert",
+    "source_known",
+    "target_known",
+    "score_delta",
+    "literal_tail",
+    "boundary_text",
+    "after_origin",
+    "before_origin",
+    "source_typo",
+    "target_typo",
+    "source_opening",
+    "target_opening",
+    "inside",
+    "revisit",
+    "before",
+    "after",
+    "role",
+    "label"
+  ],
+  "sources": [
+    {
+      "file": "sentences-all-en-tat-dev.jsonl.xz",
+      "weight": 1.0,
+      "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+      "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz",
+      "typing": "English sentences of the text the rehearsals are made of, whole, typed in an empty field as meant, in the other layout from the start, with the layout changed unseen in front of a word and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; every question the engine asks",
+      "recipe": {
+        "messages": "tat-en-dev.jsonl.gz",
+        "kinds": [
+          "tatoeba",
+          "rus-wiki"
+        ],
+        "count": 5096,
+        "russian_share": 0.0,
+        "seed": "capture-v106-all-en-tat-dev",
+        "modes": [
+          "correct",
+          "start_wrong",
+          "slip_latin",
+          "forget_ru",
+          "forget_en"
+        ],
+        "enter_share": 0.5,
+        "pause_share": 1.0
+      },
+      "sha256": "c5107b0adb47d4467bf7e82727782268ccb2b1406893b4dbc50d6c3e386de5bd",
+      "rows": 108397,
+      "unique": 36527
+    },
+    {
+      "file": "sentences-all-ru-tat-dev.jsonl.xz",
+      "weight": 1.0,
+      "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+      "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian Wikipedia 2021 (1M sentences), a tenth of the Russian rows",
+      "typing": "Russian sentences of the text the rehearsals are made of, whole, typed in an empty field as meant, in the other layout from the start, with the layout changed unseen in front of a word and with a switch to English or to Russian forgotten; a pause after every word, half of the messages sent with Return; every question the engine asks",
+      "recipe": {
+        "messages": "tat-ru-dev.jsonl.gz",
+        "kinds": [
+          "tatoeba",
+          "rus-wiki"
+        ],
+        "count": 1903,
+        "russian_share": 0.0,
+        "seed": "capture-v106-all-ru-tat-dev",
+        "modes": [
+          "correct",
+          "start_wrong",
+          "slip",
+          "forget_ru",
+          "forget_en"
+        ],
+        "enter_share": 0.5,
+        "pause_share": 1.0
+      },
+      "sha256": "9212c4de8c5f07b8eca1a6dcc3121137eb59634852c21c515c102da88d821205",
+      "rows": 35918,
+      "unique": 13776
+    }
+  ]
+}

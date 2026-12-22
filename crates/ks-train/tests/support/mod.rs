@@ -288,7 +288,7 @@ fn cut_captured_questions(recipe: &mut Value) {
         kept.entry(manifest).or_default().insert(file[1].as_str().expect("a file").to_owned());
     }
     for (manifest, files) in kept {
-        let path = tree().join(&manifest);
+        let path = ks_train::captured::manifest_of(&tree(), &manifest);
         let mut own: Value = serde_json::from_slice(&std::fs::read(&path).expect("a manifest")).expect("json");
         let sources = own["sources"].as_array_mut().expect("the sources");
         sources.retain(|source| files.contains(source["file"].as_str().expect("a file")));

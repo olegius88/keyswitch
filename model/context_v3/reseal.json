@@ -29,6 +29,10 @@
    "was": "2627e657a69a598dedb952685c0789b95f8ee6d323ba17628168259b1ab67745",
    "now": "d82a18fd9be979cfdb6f5bff3d029e666fbb2b27c1dc5737c89a1eeea8e68240"
   },
+  "crates/ks-train/src/captured.rs": {
+   "was": "546b956863889dc9c62e45992e20260ab5d70fb4edf5b569316b49a5443f940d",
+   "now": "4cfea4377a97389bf003bde8a684d93cd90687277deed2adf6b76174f7cb3aa0"
+  },
   "crates/ks-train/src/promote.rs": {
    "was": "db6251c4fc61dbac467574197989b772a00c3cc8d0b5c14fe683a841031437b0",
    "now": "07ce47b75302b539f90ed41476c908f131be01b8f56dbebfcff4877e94f3ed52"

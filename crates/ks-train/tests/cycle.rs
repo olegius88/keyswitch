@@ -13,6 +13,7 @@ use ks_train::receipt::{export_receipt, validate_full_report};
 use ks_train::sequence_report::{AllPairs, ByPair, Case, CorrectionRecord, FirstBlock, FirstGates, Gated, Gates, PairCounts, Profile, PublicFirst, PublicTest, Report, protocol_version};
 use ks_text::json::Kept;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
@@ -45,13 +46,36 @@ fn cycle_recipe() -> Value {
     options
 }
 
+/// A model by the names of its weights.
+#[derive(serde::Deserialize)]
+struct Weighed {
+    weights: BTreeMap<String, Vec<f64>>,
+}
+
+/// A recipe by the heads it fits onto its frozen base.
+#[derive(serde::Deserialize)]
+struct OnBase {
+    frozen_base: Fitting,
+}
+
+#[derive(serde::Deserialize)]
+struct Fitting {
+    heads: BTreeMap<String, Head>,
+}
+
+#[derive(serde::Deserialize)]
+struct Head {
+    maximum_features: usize,
+}
+
 /// The installed pair without the heads the recipe fits: itself, while it carries none of them.
 static BASE: LazyLock<PathBuf> = LazyLock::new(|| {
     let installed = support::tree().join("resources/models/context_policy_v1.json");
-    let (pair, options) = (read(&installed), recipe());
-    let carried = |prefix: &str| pair["weights"].as_object().expect("weights").keys().any(|name| name.starts_with(prefix));
-    let fitted = options.pointer("/frozen_base/heads").and_then(Value::as_object).expect("the heads");
-    let again: Vec<&str> = ks_train::heads::HEAD_PREFIXES.iter().filter(|(name, prefix)| *name != "second" && fitted.contains_key(*name) && carried(prefix)).flat_map(|(name, _)| ["--refit", name]).collect();
+    let text = |path: &Path| std::fs::read_to_string(path).expect("a file");
+    let pair: Weighed = ks_text::json::loads(text(&installed)).expect("a model");
+    let fitted = ks_text::json::loads::<OnBase>(text(&support::tree().join("model/context_v3/recipe.json"))).expect("the recipe").frozen_base.heads;
+    let carried = |prefix: &str| pair.weights.keys().any(|name| name.starts_with(prefix));
+    let again: Vec<&str> = ks_train::heads::HEAD_PREFIXES.iter().filter(|(name, prefix)| *prefix != ks_context::constants::SECOND_FEATURE_PREFIX && fitted.get(*name).is_some_and(|head| head.maximum_features > 0) && carried(prefix)).flat_map(|(name, _)| ["--refit", name]).collect();
     if again.is_empty() {
         return installed;
     }

@@ -61,6 +61,17 @@ pub fn captured_columns(version: i64) -> Option<Vec<String>> {
     Some(columns.into_iter().map(str::to_owned).collect())
 }
 
+/// The folder the recipe of cycle v110 names two manifests by, one of the machine that fitted it, and where the tree keeps them.
+/// The seal of the pair holds the recipe to its bytes, so the name stands; the questions are held by the sums in the manifests.
+const NAMED_OUTSIDE: &str = "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/";
+const KEPT_INSIDE: &str = "model/context_v3/captured/sentences";
+
+/// The manifest a recipe names, in the tree `root`.
+#[must_use]
+pub fn manifest_of(root: &Path, named: &str) -> PathBuf {
+    named.strip_prefix(NAMED_OUTSIDE).map_or_else(|| root.join(named), |name| root.join(KEPT_INSIDE).join(name))
+}
+
 /// `captured_sources`: the question files with their weights, each checked against its pinned SHA-256.
 pub fn captured_sources(manifest: &Path) -> Result<Vec<CapturedSource>, String> {
     let payload = read_json(manifest)?;
@@ -450,7 +461,7 @@ fn captured_head_frames(
     let mut rows = Vec::new();
     let mut counts = Counts::default();
     for (manifest, name) in &named {
-        let sources = captured_sources(&tools.root.join(manifest))?;
+        let sources = captured_sources(&manifest_of(&tools.root, manifest))?;
         let source = sources.iter().find(|item| file_name(&item.path) == *name).ok_or_else(|| format!("no captured file {name}"))?;
         for (item, label) in captured_rows(source)? {
             if !question(&item) {

@@ -71,6 +71,29 @@ fn manifest_of(name: &str, schema: i64, rows: &[Value]) -> PathBuf {
     manifest
 }
 
+/// A part of the recipe: a curriculum that names its captured questions, or anything else.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Part {
+    Captured { captured: BTreeMap<String, Vec<(String, String)>> },
+    Other(serde::de::IgnoredAny),
+}
+
+#[test]
+fn every_manifest_the_recipe_names_is_a_file_of_the_tree() {
+    let root = tree();
+    let parts: BTreeMap<String, Part> = ks_text::json::loads(std::fs::read_to_string(root.join("model/context_v3/recipe.json")).expect("the recipe")).expect("json");
+    let mut count = 0;
+    for (manifest, file) in parts.values().filter_map(|part| if let Part::Captured { captured } = part { Some(captured) } else { None }).flat_map(BTreeMap::values).flatten() {
+        // One named by the folder of the machine that fitted the pair is read from the tree, never from that folder.
+        let path = ks_train::captured::manifest_of(&root, manifest);
+        let inside = path.strip_prefix(&root).expect("in the tree");
+        assert!(inside.starts_with("model") && path.is_file() && path.with_file_name(file).is_file(), "{}: {file}", path.display());
+        count += 1;
+    }
+    assert!(count > 100, "{count}");
+}
+
 fn edited(manifest: &Path, change: &dyn Fn(&mut Value)) -> Result<(), String> {
     let good = std::fs::read(manifest).expect("a manifest");
     let mut value: Value = serde_json::from_slice(&good).expect("json");
