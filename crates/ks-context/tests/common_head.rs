@@ -3,7 +3,7 @@
 
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::{COMMON_FEATURE_PREFIX, SHORT_FEATURE_PREFIX};
-use ks_context::context_action_features::{LinePlace, common_question, common_shape, extract_action_features, latin_name_keys, line_place, short_question};
+use ks_context::context_action_features::{LinePlace, common_question, common_shape, english_goes_on, extract_action_features, latin_name_keys, line_place, short_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence, TermTables, SHORT_ALPHABETS, SHORT_FREQUENCY_FILE};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -163,6 +163,18 @@ fn the_head_leaves_alone_what_it_does_not_answer() {
     kept.after_origin = AfterOrigin::KeptNextWord;
     assert!(head(&kept, &tables).is_empty());
     assert!(head(&evidence("ру", "he", ""), &tables).is_empty());
+}
+
+/// What tells an English sentence from a name in a Russian phrase right after a word converted into Russian.
+#[test]
+fn a_word_of_english_prose_goes_on_with_an_english_sentence_and_a_name_does_not() {
+    let tables = tables();
+    for (before, next) in [("", "who"), ("", "at Ibiza"), ("in what judgment ", "shall"), ("", "\"somewhere,"), ("Don't be a ", "isn't")] {
+        assert!(english_goes_on(before, next, &tables), "{next} after {before:?}");
+    }
+    for (before, next) in [("", "wifi"), ("", "Code"), ("", "Windows"), ("", "keystoreabc"), ("", ""), ("смотри ", "man"), ("включи ", "who")] {
+        assert!(!english_goes_on(before, next, &tables), "{next} after {before:?}");
+    }
 }
 
 /// What stays converted out of the Russian layout at a doubt: letters with a digit and a short word whose keys no Russian text

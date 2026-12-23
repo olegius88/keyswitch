@@ -3258,6 +3258,15 @@ pub fn latin_name_keys(original: &str, alternative: &str, tables: &TermTables) -
     Ok(russian == 0 && latin > 0)
 }
 
+/// Whether `next` goes on with an English sentence rather than names a thing in a Russian one: a word English prose writes more
+/// often than Russian technical text does (`at`, `who`, `immediately`; `wifi`, `code` and `Windows` are the other way about), or
+/// a contraction, with no Russian text before the pair (`before`).
+pub fn english_goes_on(before: &str, next: &str, tables: &TermTables) -> bool {
+    let word = pystr::casefold(pystr::strip_chars(first_word(next), TERM_EDGE_SIGNS));
+    (word.contains('\'') || tables.term("english").count(&word) > tables.term("latin").count(&word))
+        && dominant(&pystr::casefold(last(before, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS))) != "ru"
+}
+
 /// The name of a boundary as the heads read it: the space after a token, or any other end (Enter, a pause, a sign).
 fn boundary_name(trigger: &str) -> &'static str {
     if trigger == "space" { "space" } else { "end" }

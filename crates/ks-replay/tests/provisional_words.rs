@@ -219,6 +219,18 @@ fn a_word_converted_into_latin_letters_goes_back_only_where_its_typed_reading_is
     bundle.clean();
 }
 
+/// Before a word English prose writes and Russian technical text hardly does, with no Russian text before the pair, the phrase is
+/// an English one: a doubt takes the Russian word back (`ye who`, typed right, came out as `ну who`, cycle v112). A name after it
+/// leaves it.
+#[test]
+fn a_word_converted_into_russian_goes_back_at_a_doubt_before_a_word_of_an_english_sentence() {
+    let mut bundle = Bundle::load(None);
+    for (next, expected) in [("црщ ", "Ye who "), ("цшаш ", "Ну wifi ")] {
+        assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Ye ", next, 0.6), expected);
+    }
+    bundle.clean();
+}
+
 /// A short name in small letters whose keys are no Russian word is such a name too (`mr и` came out as `ьк и`, cycle v112). What
 /// Russian text writes as typed (`ге`) and a reading that is no word (`гупшуп`) go back at the same doubt.
 #[test]

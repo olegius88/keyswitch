@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::*;
 use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
-use ks_context::context_action_features::{cyrletter_question, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
+use ks_context::context_action_features::{cyrletter_question, english_goes_on, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
 use ks_context::input_context::CONTEXT_TTL;
@@ -808,8 +808,11 @@ impl EngineCore {
             // took back 108 of 480 common words between two names (`включи adb gj wifi`), at p 0.51 to 0.99 for the Russian
             // reading or up to 0.98 for the keys, and 15 of the 22 words it took back in developers' messages were Russian. Asked so,
             // it takes back 1 of the 480, and 15 more of those messages come out right. The price is a name the model is unsure of:
-            // `VS Code` that opens a message still goes back (0.9976), `vcpkg integrate` and `-m uvicorn` no longer do.
-            return Ok(!again.prediction.is_some_and(|prediction| prediction.probabilities[0] >= RUSSIAN_WORD_LEAVES_PROBABILITY));
+            // `VS Code` that opens a message still goes back (0.9976), `-m uvicorn` no longer does. Before a word that goes on with an
+            // English sentence (`english_goes_on`) the phrase is no Russian one, and any doubt takes the word back: `DJ at Ibiza`,
+            // `ye who enter in` and `ER immediately`, typed right, came out of the open sets as `ВО at`, `ну who` and `УК immediately`.
+            return Ok(!english_goes_on(before, next, &tables)
+                && !again.prediction.is_some_and(|prediction| prediction.probabilities[0] >= RUSSIAN_WORD_LEAVES_PROBABILITY));
         }
         // A name or an abbreviation typed in the Russian layout, which the second look reads, goes back only where the model
         // finds its Latin reading the less likely one. It was converted at the threshold once, and a Russian word after a Latin
