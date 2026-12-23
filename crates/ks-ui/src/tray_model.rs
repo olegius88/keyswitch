@@ -3,7 +3,7 @@
 
 use ks_config::indicator::{alternate_layout_action_label, alternate_layout_group, layout_label};
 
-use crate::constants::LAYOUT_FLAGS;
+use crate::constants::{INDICATOR_STYLE_FLAGS, LAYOUT_FLAGS};
 
 pub const CURRENT_LAYOUT_PREFIX: &str = "Текущая раскладка";
 pub const SETTINGS_LABEL: &str = "Настройки KeySwitch…";
@@ -71,7 +71,7 @@ impl TrayState {
     /// is set to flags. A layout outside the pair has no flag.
     #[must_use]
     pub fn menu_bar_title(&self) -> &'static str {
-        let flag = LAYOUT_FLAGS.iter().find(|(group, _)| self.indicator_style == "flags" && *group == self.group);
+        let flag = LAYOUT_FLAGS.iter().find(|(group, _)| self.indicator_style == INDICATOR_STYLE_FLAGS && *group == self.group);
         flag.map_or_else(|| self.label(), |(_, flag)| *flag)
     }
 

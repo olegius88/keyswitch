@@ -43,8 +43,10 @@ pub const RIFF_FIELD_BYTES: usize = 4;
 /// The shortest body of a `fmt ` chunk: `PCMWAVEFORMAT`, 16 bytes.
 pub const WAVE_FORMAT_MIN_BYTES: u32 = 16;
 
-/// The flags of the pair's groups (EN/US, RU) where the indicator is text, the menu bar of macOS: `indicator_style`
-/// «flags» shows the same two there as the pictures of the other platforms.
+/// The value of `appearance.indicator_style` that shows the layout as a flag.
+pub const INDICATOR_STYLE_FLAGS: &str = "flags";
+/// The flags of the pair's groups (EN/US, RU) where the indicator is text, the menu bar of macOS: the same two as the
+/// pictures of the other platforms.
 pub const LAYOUT_FLAGS: [(i64, &str); 2] = [(0, "\u{1f1fa}\u{1f1f8}"), (1, "\u{1f1f7}\u{1f1fa}")];
 
 // ---- the one-time hints (`hints`)
