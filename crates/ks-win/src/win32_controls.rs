@@ -9,7 +9,7 @@
 use ks_cast::To as _;
 
 use std::ffi::c_void;
-use std::ptr::{null, null_mut};
+use std::ptr::{NonNull, null, null_mut};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::Duration;
@@ -64,7 +64,7 @@ use crate::windows_ui_model::{DwmBackdrop, Palette, inside_any};
 unsafe extern "system" {
     fn RoInitialize(init_type: i32) -> i32;
     fn RoUninitialize();
-    fn RoActivateInstance(class_id: *mut c_void, instance: *mut *mut c_void) -> i32;
+    fn RoActivateInstance(class_id: *mut c_void, instance: *mut Option<NonNull<c_void>>) -> i32;
     fn WindowsCreateString(source: *const u16, length: u32, string: *mut *mut c_void) -> i32;
     fn WindowsDeleteString(string: *mut c_void) -> i32;
 }
@@ -78,7 +78,7 @@ const IID_IUISETTINGS2: windows_sys::core::GUID = windows_sys::core::GUID::from_
 /// The start of every Windows Runtime interface: `IUnknown`, then the three calls of `IInspectable`.
 #[repr(C)]
 struct InspectableTable {
-    query_interface: unsafe extern "system" fn(*mut c_void, *const windows_sys::core::GUID, *mut *mut c_void) -> i32,
+    query_interface: unsafe extern "system" fn(*mut c_void, *const windows_sys::core::GUID, *mut Option<NonNull<c_void>>) -> i32,
     add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
     release: unsafe extern "system" fn(*mut c_void) -> u32,
     get_iids: *const c_void,
@@ -128,24 +128,20 @@ unsafe fn read_text_scale_factor() -> Option<f64> {
         if WindowsCreateString(name.as_ptr(), name.len().low::<u32>(), &raw mut class) < 0 {
             return None;
         }
-        let mut settings = null_mut();
+        let mut settings = None;
         let activated = RoActivateInstance(class, &raw mut settings);
         WindowsDeleteString(class);
-        if activated < 0 || settings.is_null() {
-            return None;
-        }
+        let settings = settings.filter(|_| activated >= 0)?;
         let table = settings.cast::<*const InspectableTable>().read();
-        let mut second = null_mut();
+        let mut second = None;
         let interface = IID_IUISETTINGS2;
-        let asked = ((*table).query_interface)(settings, &raw const interface, &raw mut second);
-        ((*table).release)(settings);
-        if asked < 0 || second.is_null() {
-            return None;
-        }
+        let asked = ((*table).query_interface)(settings.as_ptr(), &raw const interface, &raw mut second);
+        ((*table).release)(settings.as_ptr());
+        let second = second.filter(|_| asked >= 0)?;
         let table = second.cast::<*const UiSettings2Table>().read();
         let mut factor = ks_ui::constants::TEXT_SCALE_FACTOR_MIN;
-        let read = ((*table).text_scale_factor)(second, &raw mut factor);
-        ((*table).inspectable.release)(second);
+        let read = ((*table).text_scale_factor)(second.as_ptr(), &raw mut factor);
+        ((*table).inspectable.release)(second.as_ptr());
         (read >= 0).then_some(factor)
     }
 }

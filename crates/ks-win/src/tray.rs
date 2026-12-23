@@ -9,7 +9,7 @@
 use ks_cast::To as _;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::ptr::{null, null_mut};
+use std::ptr::{NonNull, null, null_mut};
 
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT, S_OK};
 use windows_sys::Win32::Graphics::Gdi::{
@@ -58,7 +58,7 @@ fn copy_text(target: &mut [u16], text: &str) {
 /// A 32-bit top-down DIB section of `size` pixels square and the pointer to its pixels.
 ///
 /// SAFETY of callers: the pointer is valid for `size * size * 4` bytes while the returned bitmap lives.
-unsafe fn dib_section(size: usize) -> Option<(windows_sys::Win32::Graphics::Gdi::HBITMAP, *mut u8)> {
+unsafe fn dib_section(size: usize) -> Option<(windows_sys::Win32::Graphics::Gdi::HBITMAP, NonNull<u8>)> {
     // SAFETY: BITMAPINFO is plain data, and all zeros is a valid one.
     let mut header: BITMAPINFO = unsafe { std::mem::zeroed() };
     header.bmiHeader = BITMAPINFOHEADER {
@@ -74,10 +74,11 @@ unsafe fn dib_section(size: usize) -> Option<(windows_sys::Win32::Graphics::Gdi:
         biClrUsed: 0,
         biClrImportant: 0,
     };
-    let mut bits: *mut core::ffi::c_void = null_mut();
-    // SAFETY: the header describes a 32-bit RGB bitmap; with DIB_RGB_COLORS no device context is read.
-    let bitmap = unsafe { CreateDIBSection(null_mut(), &raw const header, DIB_RGB_COLORS, &raw mut bits, null_mut(), 0) };
-    if bitmap.is_null() || bits.is_null() { None } else { Some((bitmap, bits.cast::<u8>())) }
+    let mut bits: Option<NonNull<core::ffi::c_void>> = None;
+    // SAFETY: the header describes a 32-bit RGB bitmap; with DIB_RGB_COLORS no device context is read. The call writes an
+    // address or leaves the null `None` is.
+    let bitmap = unsafe { CreateDIBSection(null_mut(), &raw const header, DIB_RGB_COLORS, (&raw mut bits).cast(), null_mut(), 0) };
+    if bitmap.is_null() { None } else { Some((bitmap, bits?.cast::<u8>())) }
 }
 
 /// The glyphs of `text` in the badge font `font_height` pixels high, white on black, on a bitmap `size` pixels square,
@@ -108,11 +109,11 @@ fn glyph_ink(text: &str, font_height: i32, size: usize) -> Option<Ink> {
         );
         let old_bitmap = SelectObject(hdc, bitmap);
         let old_font = SelectObject(hdc, font);
-        std::ptr::write_bytes(bits, 0, size * size * 4);
+        bits.write_bytes(0, size * size * 4);
         SetBkMode(hdc, TRANSPARENT.bits::<i32>());
         SetTextColor(hdc, 0x00FF_FFFF);
         TextOutW(hdc, 0, 0, units.as_ptr(), units.len().low::<i32>());
-        let pixels = std::slice::from_raw_parts(bits, size * size * 4);
+        let pixels = std::slice::from_raw_parts(bits.as_ptr(), size * size * 4);
         let coverage: Vec<u8> = pixels.as_chunks::<4>().0.iter().map(|pixel| pixel[1]).collect();
         SelectObject(hdc, old_font);
         SelectObject(hdc, old_bitmap);
@@ -179,7 +180,7 @@ fn create_icon(state: &TrayState, target: usize) -> Option<HICON> {
     // CreateIconIndirect and released here.
     unsafe {
         let (color, bits) = dib_section(target)?;
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), bits, bytes.len());
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), bits.as_ptr(), bytes.len());
         // The mask is ignored for a 32-bit colour bitmap with alpha, but the call needs one.
         let mask = CreateBitmap(target.low::<i32>(), target.low::<i32>(), 1, 1, null());
         let info = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
