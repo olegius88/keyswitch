@@ -380,14 +380,15 @@ impl EngineCore {
     /// the outcome: None, with nothing typed, where one of them lets no correction be made. `begun` are the letters of the
     /// next word among them that the engine has taken already.
     ///
-    /// X11 keeps no key back, and one may reach the window between that look and the first Backspace: `hello слово` became
-    /// `hellсловов`. The backend types nothing then (`BackendError::Overtaken`). The keys looked at go back where they were,
-    /// and the plan is typed under a new hold, with that key among them.
+    /// X11 cannot keep every key back, and one may reach the window between that look and the first Backspace: `hello слово`
+    /// became `hellсловов`. The backend types nothing then (`BackendError::Overtaken`). The keys looked at go back where they
+    /// were, and the plan is typed again with that key among them, the keyboard held all along.
+    ///
+    /// The layout may be switched by then, and goes back at the release where the plan is given up.
     fn type_with_late(&mut self, plan: &CorrectionPlan, begun: &[Stroke]) -> (Option<Strokes>, Result<i32, BackendError>) {
         let source_group = self.source_group;
         for attempt in 1..=CORRECTION_ATTEMPTS {
-            let let_go = if attempt == 1 { Ok(0) } else { self.backend.release_input() };
-            if let Err(error) = let_go.and_then(|_| self.backend.try_hold_input()) {
+            if let Err(error) = self.backend.try_hold_input() {
                 return (Some(Vec::new()), Err(error));
             }
             let Some(late) = self.collect_late_input(plan) else {
@@ -398,6 +399,10 @@ impl EngineCore {
                 return (Some(late), typed);
             };
             technical_event!(self.shared, "correction_overtaken", "correction_id": self.correction_sequence, "attempt": attempt, "late_keys": late.len());
+            // The person's layout comes back by the engine's switch: taken for their own pick, it kept the next word from
+            // correction. A pick they made before stays (`note_engine_switch` drops one).
+            self.engine_switch_at = Some(self.monotonic());
+            self.engine_switch_group = Some(self.shared.current_group());
             // An Enter kept back behind these letters stands behind them again.
             self.shared.release_behind();
             self.shared.put_back(late.into_iter().skip(begun.len()).map(QueueItem::Key).collect());

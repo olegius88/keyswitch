@@ -140,8 +140,9 @@ pub const SNIPPET_UNREAD: &str = "Выделение не прочитано · 
 /// What the status line says of a selection with no letter or digit to name an abbreviation by, or whose names are all
 /// taken (`snippets::chosen_trigger`).
 pub const SNIPPET_UNNAMED: &str = "Сокращение не добавлено: в начале выделения нет букв для имени, или все имена уже заняты";
-/// How many times a correction is tried where keys keep reaching the window ahead of it (`BackendError::Overtaken`), each a
-/// few milliseconds long: a person presses one key in that time, and only another program types on and on.
+/// How many times a correction is tried where keys keep reaching the window ahead of it (`BackendError::Overtaken`). The first
+/// attempt takes as long as the desktop does to switch the layout, the others a few milliseconds: a person presses one key in
+/// that time, and only another program types on and on.
 pub const CORRECTION_ATTEMPTS: usize = 3;
 /// How long an Enter or Tab the hook keeps back waits behind the letters a correction types again for those letters to
 /// come back through the hook, counted from the moment the correction has typed them. On Windows and Wayland they are
