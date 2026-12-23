@@ -8,7 +8,7 @@
 
 use ks_config::config::set_aside_unreadable;
 use ks_config::constants::{HINTS_FILE_NAME, HISTORY_FILE_NAME, LEARNING_FILE_NAME, PERSONAL_WORDS_FILE_NAME};
-use ks_config::pycompat::{create_parent, decode_text, with_suffix, write_text};
+use ks_config::pycompat::{create_parent, decode_text, replace_text, with_suffix};
 use ks_updates::SemanticVersion;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -387,8 +387,7 @@ impl HintStore {
     pub fn save(&self, state: &HintState) -> io::Result<()> {
         create_parent(&self.path)?;
         let temporary = with_suffix(&self.path, ".json.tmp");
-        write_text(&temporary, &state.text())?;
-        std::fs::rename(&temporary, &self.path)
+        replace_text(&self.path, &temporary, &state.text())
     }
 }
 

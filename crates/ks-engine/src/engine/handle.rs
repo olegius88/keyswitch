@@ -318,6 +318,7 @@ impl KeySwitchEngine {
                 *self.core.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(core);
             }
         }
+        self.personal.settle();
         self.shared.backend.close();
         self.shared.update(Update {
             running: Some(false),

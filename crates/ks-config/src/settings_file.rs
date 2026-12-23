@@ -20,7 +20,7 @@ use crate::constants::{
     PREVIOUS_DEFAULT_PAUSE_DELAY_SECONDS, SETTINGS_SINCE_PYTHON, SettingChange, USER_DATA_JSON_INDENT, for_each_setting,
 };
 use crate::indicator::INDICATOR_STYLES;
-use crate::pycompat::{ReadError, create_parent, read_text, with_suffix, write_text};
+use crate::pycompat::{ReadError, create_parent, read_text, replace_text, with_suffix};
 use crate::settings_diagnostics::{LoggedValue, Operation, SettingChangeRecord};
 use indexmap::IndexMap;
 use ks_cast::To as _;
@@ -517,8 +517,7 @@ impl SettingsStore {
         };
         let mut text = json_dumps(&Value::Object(data.clone()), &options);
         text.push('\n');
-        write_text(&temporary, &text)?;
-        std::fs::rename(&temporary, &self.path)
+        replace_text(&self.path, &temporary, &text)
     }
 
     /// A setting as its key's type reads it, or `None` where the path leads nowhere or the file holds what the type cannot
