@@ -357,7 +357,8 @@ KeySwitch, or the account has no administrator rights), macOS asks for an
 administrator's password. An automatic check then only tells of the new version,
 and the install starts with the Install now button. An application macOS runs from
 a temporary copy (as it does when it is opened right where the archive was unpacked,
-or from a disk image) does not update itself: move it to Applications.
+or from a disk image) does not update itself and does not start at login: move it
+to Applications.
 
 ## First run on Linux
 

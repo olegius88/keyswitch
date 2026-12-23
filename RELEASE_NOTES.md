@@ -30,6 +30,7 @@
 - Windows: установленная программа больше не берёт настройки переносимой копии, если установщик запустили из браузера, который открыла эта копия.
 - Mac: если заменить русскую или английскую раскладку в системных настройках, KeySwitch находит новую сразу, без перезапуска.
 - Mac: KeySwitch работает и тогда, когда открыто одно из его окон с вопросом или ошибкой. Раньше исправления и меню останавливались, пока окно не закрывали.
+- Mac: если открыть KeySwitch прямо из «Загрузок», программа попросит перенести её в «Программы». Раньше она записывала в автозапуск временный путь и после перезагрузки сама не запускалась.
 - Mac: в строке меню можно показывать флаги вместо букв, как и обещает настройка.
 - Mac: обновление скачивается и у тех, кто изменил настройки `curl`.
 - Linux, сеанс X11: пароль, набранный на экране блокировки, больше не читается. Раньше программа могла принять его за слово, исправить и записать в историю исправлений. Если вы блокируете экран в Xfce, MATE, Cinnamon, KDE или GNOME, очистите историю в настройках программы. Экраны блокировки i3lock и slock программа пока не узнаёт.
@@ -77,6 +78,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Windows: an installed program no longer takes the settings of a portable copy when its installer was started from a browser that copy had opened.
 - Mac: when the Russian or the English layout is replaced in the system settings, KeySwitch finds the new one at once, without a restart.
 - Mac: KeySwitch works while one of its windows with a question or an error is open. Corrections and the menu used to stop until the window was closed.
+- Mac: KeySwitch opened right from Downloads asks to be moved to Applications. It used to write a temporary path as its start at login and did not start by itself after a restart.
 - Mac: the menu bar can show flags instead of letters, as the setting says.
 - Mac: an update is downloaded for those who changed the settings of `curl` too.
 - Linux, an X11 session: a password typed into the lock screen is no longer read. The program could take it for a word, correct it and keep it in the history of corrections. If you lock the screen in Xfce, MATE, Cinnamon, KDE or GNOME, clear the history in the settings. The lock screens i3lock and slock are still not known to the program.
