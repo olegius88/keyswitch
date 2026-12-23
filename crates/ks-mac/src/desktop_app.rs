@@ -34,7 +34,7 @@ use crate::hint_place::{CaretAnchor, click_of};
 use crate::macos_app::{PERMISSION_GRANTED_MESSAGE, PERMISSION_REQUEST_MESSAGE, SECOND_COPY_MESSAGE, VERSION, resource_dir};
 use crate::macos_backend::MacBackend;
 use crate::macos_context::MacFieldReader;
-use crate::macos_native::{NativeAccessibility, run_on_main, run_on_main_after};
+use crate::macos_native::{NativeAccessibility, run_dialog_on_main, run_on_main, run_on_main_after};
 use crate::macos_objc::{Id, notify, play_correction_sound};
 use crate::macos_system::MacAutostartManager;
 use crate::macos_tray_native::StatusItem;
@@ -213,12 +213,12 @@ fn sync_autostart() {
                 let status = app.autostart.status();
                 if requested && status.target_missing {
                     logsetup::warning(LOGGER, &format!("Команда автозагрузки указывает на отсутствующий файл: {}", status.command.unwrap_or_default()));
-                    run_on_main(Box::new(|| settings_window::show_error("Автозагрузка указывает на другую папку; переключите её заново.")));
+                    settings_window::alert_later("Автозагрузка указывает на другую папку; переключите её заново.".to_owned());
                 }
             }
             Err(error) => {
                 logsetup::warning(LOGGER, &format!("Не удалось настроить автозагрузку: {error}"));
-                run_on_main(Box::new(move || settings_window::show_error(&format!("Автозагрузка: {error}"))));
+                settings_window::alert_later(format!("Автозагрузка: {error}"));
             }
         }
     });
@@ -378,7 +378,7 @@ fn attach_engine(services: &Arc<Services>, wants_caret: Arc<AtomicBool>) {
         }));
         engine.subscribe_rule_requests(Arc::new(|prompt| {
             let prompt = prompt.clone();
-            run_on_main(Box::new(move || settings_window::rule_editor(Some(&prompt))));
+            run_dialog_on_main(Box::new(move || settings_window::rule_editor(Some(&prompt))));
         }));
     }));
 }
@@ -420,8 +420,7 @@ fn carry_on(no_engine: bool) {
 fn start_engine(engine: &Arc<DeferredEngine>) {
     let _ = engine.start(Arc::new(|error: &str| {
         logsetup::error(LOGGER, error);
-        let error = error.to_owned();
-        run_on_main(Box::new(move || settings_window::show_error(&error)));
+        settings_window::alert_later(error.to_owned());
     }));
 }
 

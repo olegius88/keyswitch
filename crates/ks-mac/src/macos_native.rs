@@ -28,6 +28,18 @@ struct CFRange {
     length: c_long,
 }
 
+type TimerCallback = extern "C" fn(CFRef, *mut c_void);
+
+/// `CFRunLoopTimerContext` of `CFRunLoop.h`: what a timer hands to its callback.
+#[repr(C)]
+struct TimerContext {
+    version: c_long,
+    info: *mut c_void,
+    retain: *const c_void,
+    release: *const c_void,
+    copy_description: *const c_void,
+}
+
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFRelease(reference: CFRef);
@@ -45,6 +57,9 @@ unsafe extern "C" {
     fn CFURLCreateWithString(allocator: CFRef, text: CFRef, base: CFRef) -> CFRef;
     fn CFMachPortCreateRunLoopSource(allocator: CFRef, port: CFRef, order: c_long) -> CFRef;
     fn CFRunLoopGetCurrent() -> CFRef;
+    fn CFRunLoopGetMain() -> CFRef;
+    fn CFRunLoopTimerCreate(allocator: CFRef, fire: f64, interval: f64, flags: c_ulong, order: c_long, callback: TimerCallback, context: *mut TimerContext) -> CFRef;
+    fn CFRunLoopAddTimer(run_loop: CFRef, timer: CFRef, mode: CFRef);
     fn CFRunLoopAddSource(run_loop: CFRef, source: CFRef, mode: CFRef);
     fn CFRunLoopRemoveSource(run_loop: CFRef, source: CFRef, mode: CFRef);
     fn CFRunLoopRunInMode(mode: CFRef, seconds: f64, return_after_source: bool) -> i32;
@@ -136,7 +151,7 @@ fn post_to_main_queue(number: u64) {
 pub static MAIN_THREAD: MainThreadRunner = MainThreadRunner::new(is_main_thread, post_to_main_queue);
 
 extern "C" fn run_boxed(context: *mut c_void) {
-    // SAFETY: the box was leaked by `run_on_main` or `run_on_main_after` for this one call.
+    // SAFETY: the box was leaked by `run_on_main`, `run_on_main_after` or `run_dialog_on_main` for this one call.
     let action = unsafe { Box::from_raw(context.cast::<Box<dyn FnOnce() + Send>>()) };
     action();
 }
@@ -146,6 +161,27 @@ pub fn run_on_main(action: Box<dyn FnOnce() + Send>) {
     let context = Box::into_raw(Box::new(action));
     // SAFETY: the queue lives as long as the process; the trampoline takes the box back exactly once.
     unsafe { dispatch_async_f(&raw const _dispatch_main_q, context.cast(), run_boxed) };
+}
+
+extern "C" fn run_timed(_timer: CFRef, context: *mut c_void) {
+    run_boxed(context);
+}
+
+/// Work for the main thread that opens a dialog and waits for its answer. The main queue runs one block at a time, and a
+/// run loop turned inside such a block does not serve it (`__CFRunLoopRun` of `CFRunLoop.c`): with a dialog opened from
+/// `run_on_main` nothing else of the program reached the main thread until it was closed, so the layout could be neither
+/// read nor switched, the menu did nothing and an update could not end the program. A timer is run by the run loop itself,
+/// and the queue goes on under the dialog.
+pub fn run_dialog_on_main(action: Box<dyn FnOnce() + Send>) {
+    let info = Box::into_raw(Box::new(action)).cast();
+    let mut context = TimerContext { version: 0, info, retain: std::ptr::null(), release: std::ptr::null(), copy_description: std::ptr::null() };
+    // SAFETY: the timer copies its context and fires once (no interval), at once (its time is long past), which takes the
+    // box back; the main run loop keeps it until then, so the reference of its creation is given up here.
+    unsafe {
+        let timer = CFRunLoopTimerCreate(std::ptr::null(), 0.0, 0.0, 0, 0, run_timed, &raw mut context);
+        CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopCommonModes);
+        CFRelease(timer);
+    }
 }
 
 /// Work for the main thread once `seconds` have passed, with no thread kept waiting: `AppKit`'s run loop serves the main

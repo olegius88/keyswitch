@@ -3,6 +3,8 @@
 
 use ks_config::indicator::{alternate_layout_action_label, alternate_layout_group, layout_label};
 
+use crate::constants::LAYOUT_FLAGS;
+
 pub const CURRENT_LAYOUT_PREFIX: &str = "Текущая раскладка";
 pub const SETTINGS_LABEL: &str = "Настройки KeySwitch…";
 pub const AUTO_SWITCH_LABEL: &str = "Автопереключение";
@@ -63,6 +65,14 @@ impl TrayState {
     #[must_use]
     pub fn can_switch_layout(&self) -> bool {
         alternate_layout_group(self.group).is_some()
+    }
+
+    /// What stands in the menu bar of macOS, which shows text: the letters, or the flag of the layout when the indicator
+    /// is set to flags. A layout outside the pair has no flag.
+    #[must_use]
+    pub fn menu_bar_title(&self) -> &'static str {
+        let flag = LAYOUT_FLAGS.iter().find(|(group, _)| self.indicator_style == "flags" && *group == self.group);
+        flag.map_or_else(|| self.label(), |(_, flag)| *flag)
     }
 
     /// The tooltip of the icon.
@@ -132,6 +142,15 @@ pub fn menu_activation_message(message: u32, primary_click: u32, menu_click: u32
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_menu_bar_shows_letters_or_flags_as_the_setting_says() {
+        let title = |group: i64, indicator_style: &'static str| TrayState { group, indicator_style, ..TrayState::default() }.menu_bar_title();
+        assert_eq!((title(0, "letters"), title(1, "letters")), ("EN", "RU"));
+        assert_eq!((title(0, "flags"), title(1, "flags")), ("\u{1f1fa}\u{1f1f8}", "\u{1f1f7}\u{1f1fa}"));
+        // A layout outside the pair has no flag.
+        assert_eq!(title(-1, "flags"), TrayState::default().label());
+    }
 
     #[test]
     fn the_tooltip_names_the_program() {

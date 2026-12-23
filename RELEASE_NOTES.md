@@ -29,6 +29,9 @@
 - Windows: второй быстрый Enter больше не теряется, когда первый ждал исправления слова.
 - Windows: установленная программа больше не берёт настройки переносимой копии, если установщик запустили из браузера, который открыла эта копия.
 - Mac: если заменить русскую или английскую раскладку в системных настройках, KeySwitch находит новую сразу, без перезапуска.
+- Mac: KeySwitch работает и тогда, когда открыто одно из его окон с вопросом или ошибкой. Раньше исправления и меню останавливались, пока окно не закрывали.
+- Mac: в строке меню можно показывать флаги вместо букв, как и обещает настройка.
+- Mac: обновление скачивается и у тех, кто изменил настройки `curl`.
 - Linux: в сеансе Wayland окно настроек показывает, что исправление по Enter и Tab работает. Раньше переключатели были серыми, хотя исправление действовало.
 
 ### Если нужно вернуться на 0.86.1
@@ -70,6 +73,9 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Windows: a quick second Enter is no longer lost while the first one waits for a word to be corrected.
 - Windows: an installed program no longer takes the settings of a portable copy when its installer was started from a browser that copy had opened.
 - Mac: when the Russian or the English layout is replaced in the system settings, KeySwitch finds the new one at once, without a restart.
+- Mac: KeySwitch works while one of its windows with a question or an error is open. Corrections and the menu used to stop until the window was closed.
+- Mac: the menu bar can show flags instead of letters, as the setting says.
+- Mac: an update is downloaded for those who changed the settings of `curl` too.
 - Linux: in a Wayland session the settings window shows that the correction at Enter and Tab works. The switches used to be grey although it did.
 
 ### Going back to 0.86.1
