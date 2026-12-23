@@ -49,7 +49,7 @@ fn a_feature_mass_refuses_a_weight_that_cannot_be_and_a_sum_that_overflows() {
     assert_eq!(mass.add(["a"], f64::MAX), Err("feature mass overflow".to_owned()));
 }
 
-const CRATES: [&str; 10] = ["ks-cast", "ks-text", "ks-backend", "ks-config", "ks-lang", "ks-context", "ks-engine", "ks-replay", "ks-train", "ks-hunspell"];
+const CRATES: [&str; 11] = ["ks-cast", "ks-stored", "ks-text","ks-backend", "ks-config", "ks-lang", "ks-context", "ks-engine", "ks-replay", "ks-train", "ks-hunspell"];
 const PINNED: [&str; 12] = [
     "model/context_v1/scenarios.json", "model/context_v1/captured/manifest.json", "model/context_v3/captured/manifest.json", "model/context_v3/baseline-context-v1.json",
     "model/intent_v1/config.json", "model/intent_v1/sources/en_US.lm", "model/intent_v1/sources/ru_RU.lm", "resources/protected_tokens.txt", "resources/identifiers.json",

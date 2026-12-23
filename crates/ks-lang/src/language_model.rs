@@ -9,9 +9,11 @@
 
 use ks_cast::To as _;
 use crate::constants::{LANGUAGE_MODEL_UNSEEN_GRAM_VOCABULARY, LANGUAGE_MODEL_GRAM_SMOOTHING, LANGUAGE_MODEL_NGRAM_ORDERS, LANGUAGE_MODEL_MIN_WORD_CHARACTERS, PACKED_GRAM_LAST_CODE, LANGUAGE_MODEL_MAX_GRAM_WEIGHT, LANGUAGE_MODEL_DEFAULT_NGRAM_MEAN, LANGUAGE_MODEL_MIN_NGRAM_DEVIATION, LANGUAGE_MODEL_CALIBRATION_WORD_LIMIT, LANGUAGE_MODEL_CALIBRATION_MIN_CHARACTERS, SYNTHETIC_FREQUENCY_FLOOR, SYNTHETIC_FREQUENCY_DIVISOR, ARPA_BIGRAM_SECTION, LANGUAGE_MODEL_TRIGRAM_ORDER, LANGUAGE_MODEL_EMPTY_TOKEN_SCORE, LANGUAGE_MODEL_DELETION_POSITIONS, LANGUAGE_MODEL_DELETION_MIN_CHARACTERS, LANGUAGE_MODEL_NATURALNESS_MIN, LANGUAGE_MODEL_NATURALNESS_MAX, LANGUAGE_MODEL_EXACT_WORD_BASE_SCORE, LANGUAGE_MODEL_POPULARITY_WEIGHT, LANGUAGE_MODEL_SPELL_KNOWN_SCORE, LANGUAGE_MODEL_KNOWN_WORD_NATURALNESS_FLOOR, LANGUAGE_MODEL_NATURALNESS_WEIGHT, LANGUAGE_MODEL_INVALID_RATIO_WEIGHT};
+use crate::load_error::LoadError;
 use crate::pysum::py_sum;
 use crate::spellcheck::{split_path_list, DisabledSpellChecker, SpellChecker};
 use crate::tables::{TableBuilder, WordList, WordTable};
+use ks_stored::{stored, Slab};
 use ks_text::{fmean, max_by_key_first, pstdev, py_int, py_round, pystr, ucd};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -120,7 +122,7 @@ impl GramKey for u32 {
         (self << 8) | code
     }
     fn into_keys(keys: Vec<Self>) -> GramKeys {
-        GramKeys::Narrow(keys)
+        GramKeys::Narrow(keys.into())
     }
 }
 
@@ -130,17 +132,19 @@ impl GramKey for u128 {
         (self << 21) | u128::from(code)
     }
     fn into_keys(keys: Vec<Self>) -> GramKeys {
-        GramKeys::Wide(keys)
+        GramKeys::Wide(keys.into())
     }
 }
 
 enum GramKeys {
-    Narrow(Vec<u32>),
+    Narrow(Slab<u32>),
     /// 4-gram keys over a small alphabet (`base <= 64`): two leading codes index `starts`, and the two trailing 6-bit
     /// codes are packed into 12 bits (1.5 bytes per entry).
-    Bucketed12 { base: usize, starts: Vec<u32>, keys: Vec<u8> },
-    Wide(Vec<u128>),
+    Bucketed12 { base: usize, starts: Slab<u32>, keys: Slab<u8> },
+    Wide(Slab<u128>),
 }
+
+stored!(enum GramKeys { 0u8 => Narrow(keys), 1u8 => Bucketed12 { base, starts, keys }, 2u8 => Wide(keys) });
 
 /// Maximum `alphabet.len() + 1` whose 4-gram trailing codes pack into 12 bits (`2 * 6`).
 const GRAM_BUCKETED12_MAX_BASE: usize = 64;
@@ -171,12 +175,14 @@ fn pack12_get(bytes: &[u8], index: usize) -> u16 {
 /// One `Counter` of grams of an order: sorted keys and compact counts (`u16` plus rare `u32` overflow).
 struct GramCounter {
     keys: GramKeys,
-    counts: Vec<u16>,
+    counts: Slab<u16>,
     apart: Vec<(u32, u32)>,
     total: u64,
     /// `total + alpha * vocabulary` of `raw_ngram_score`.
     denominator: f64,
 }
+
+stored!(struct GramCounter { keys, counts, apart, total, denominator });
 
 impl GramCounter {
     fn new<K: GramKey>(counted: HashMap<K, u32, BuildHasherDefault<MixHasher>>, order: usize, base: Option<usize>) -> Self {
@@ -201,7 +207,7 @@ impl GramCounter {
                 let buckets = base * base;
                 let mut starts = vec![0_u32; buckets + 1];
                 let mut packed = vec![0_u8; (narrow.len() * 3).div_ceil(2)];
-                for (pos, key) in narrow.into_iter().enumerate() {
+                for (pos, &key) in narrow.iter().enumerate() {
                     let c0 = ((key >> 24) & 0xFF).to::<usize>();
                     let c1 = ((key >> 16) & 0xFF).to::<usize>();
                     let c2 = ((key >> 8) & 0x3F).to::<u16>();
@@ -220,13 +226,13 @@ impl GramCounter {
                 for bucket in 0..buckets {
                     starts[bucket + 1] += starts[bucket];
                 }
-                GramKeys::Bucketed12 { base, starts, keys: packed }
+                GramKeys::Bucketed12 { base, starts: starts.into(), keys: packed.into() }
             }
             (other, _, _) => other,
         };
         GramCounter {
             keys,
-            counts,
+            counts: counts.into(),
             apart,
             total,
             denominator: total.to::<f64>() + LANGUAGE_MODEL_GRAM_SMOOTHING * vocabulary.to::<f64>(),
@@ -288,6 +294,8 @@ struct GramLut {
     end_code: u32,
 }
 
+stored!(struct GramLut { ascii, cyrillic, all_in_lut, start_code, end_code });
+
 impl GramLut {
     fn from_alphabet(chars: &[char]) -> Self {
         let mut ascii = [0_u8; 128];
@@ -331,6 +339,8 @@ struct GramCounts {
     lut: Option<Box<GramLut>>,
     counters: [GramCounter; 3],
 }
+
+stored!(struct GramCounts { alphabet, lut, counters });
 
 fn order_slot(order: usize) -> usize {
     order - LANGUAGE_MODEL_NGRAM_ORDERS[0]
@@ -536,6 +546,69 @@ pub struct LanguageModel {
     gram_counts: GramCounts,
     pub ngram_mean: f64,
     pub ngram_deviation: f64,
+    /// Whether this is the dictionary of the package (`PackagedLexicon`).
+    packaged: bool,
+}
+
+/// A dictionary as a package holds it: the tables a model is built of and what the building counts over them, so that a
+/// start counts nothing. The speller is not here: it is the system's.
+pub struct PackagedLexicon {
+    frequencies: Arc<WordTable>,
+    /// The table before the supplement, where it differs from `frequencies` (`Resources::plain_frequencies`).
+    plain: Option<Arc<WordTable>>,
+    uncounted: WordTable,
+    bigrams: WordTable,
+    gram_counts: GramCounts,
+    ngram_mean: f64,
+    ngram_deviation: f64,
+}
+
+stored!(struct PackagedLexicon { frequencies, plain, uncounted, bigrams, gram_counts, ngram_mean, ngram_deviation });
+
+impl PackagedLexicon {
+    /// The dictionary of a locale out of the lexicon file one of `roots` holds and the supplement: the model
+    /// `Resources::engine_language_model` builds of them, taken apart. The emergency words are no dictionary to package.
+    pub fn build(locale: &str, supplement: &WordList, roots: &[PathBuf]) -> Result<PackagedLexicon, LoadError> {
+        let (tables, plain) = LanguageModel::load_tables_with_sorted_extra(locale, supplement, roots);
+        if tables.source == EMERGENCY_SOURCE {
+            return Err(LoadError::value(format!("no {locale}.lm to package")));
+        }
+        let plain = (plain != tables.frequencies).then(|| Arc::new(plain));
+        let LanguageModel { frequencies, uncounted, bigrams, gram_counts, ngram_mean, ngram_deviation, .. } = LanguageModel::of_tables(locale, tables, LanguageModel::disabled_speller());
+        Ok(PackagedLexicon { frequencies, plain, uncounted, bigrams, gram_counts, ngram_mean, ngram_deviation })
+    }
+
+    /// Whether the dictionary holds the word, case-folded.
+    #[must_use]
+    pub fn contains(&self, word: &str) -> bool {
+        self.frequencies.contains(word)
+    }
+
+    /// The model of the dictionary read from `path`, and its table before the supplement.
+    pub(crate) fn into_model(self, locale: &str, path: &Path, speller: Box<dyn SpellChecker>) -> (LanguageModel, Arc<WordTable>) {
+        let PackagedLexicon { frequencies, plain, uncounted, bigrams, gram_counts, ngram_mean, ngram_deviation } = self;
+        let model = LanguageModel {
+            locale: locale.to_string(),
+            maximum: frequencies.max_value().unwrap_or(1),
+            maximum_bigram: bigrams.max_value().unwrap_or(1),
+            source: source_with_speller(&path.display().to_string(), speller.as_ref()),
+            speller,
+            frequencies,
+            uncounted,
+            bigrams,
+            gram_counts,
+            ngram_mean,
+            ngram_deviation,
+            packaged: true,
+        };
+        let plain = plain.unwrap_or_else(|| model.frequencies.clone());
+        (model, plain)
+    }
+}
+
+/// What `LanguageModel::source` says: the lexicon, and the dictionary of the speller where there is one.
+fn source_with_speller(lexicon: &str, speller: &dyn SpellChecker) -> String {
+    if speller.available() { format!("{lexicon}; Hunspell: {}", speller.source()) } else { lexicon.to_string() }
 }
 
 impl LanguageModel {
@@ -544,7 +617,7 @@ impl LanguageModel {
         let frequencies: Arc<WordTable> = frequencies.into();
         let maximum = frequencies.max_value().unwrap_or(1);
         let maximum_bigram = bigrams.max_value().unwrap_or(1);
-        let source = if speller.available() { format!("{source}; Hunspell: {}", speller.source()) } else { source.to_string() };
+        let source = source_with_speller(source, speller.as_ref());
         let mut model = LanguageModel {
             locale: locale.to_string(),
             maximum,
@@ -557,6 +630,7 @@ impl LanguageModel {
             bigrams,
             ngram_mean: LANGUAGE_MODEL_DEFAULT_NGRAM_MEAN,
             ngram_deviation: 1.0,
+            packaged: false,
         };
         let calibration = model.calibration();
         if !calibration.is_empty() {
@@ -592,6 +666,12 @@ impl LanguageModel {
             }
         }
         scores
+    }
+
+    /// Whether this is the dictionary of the package: what else the package holds ready was made with this one.
+    #[must_use]
+    pub fn is_packaged(&self) -> bool {
+        self.packaged
     }
 
     /// The folder the lexicon of this model was read from, as the roots `load_tables` reads that lexicon again from;

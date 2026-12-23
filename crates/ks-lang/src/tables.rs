@@ -7,6 +7,7 @@
 //! characters) cuts memory by 4-6x while keeping exact `bisect_left` and exact membership queries.
 
 use ks_cast::To as _;
+use ks_stored::{stored, Slab};
 use std::cmp::Ordering;
 
 /// Entries per front-coded block: small enough to scan inside L1 cache, large enough to shrink block offsets 16x.
@@ -195,6 +196,8 @@ struct AlphabetLut {
     all_in_lut: bool,
 }
 
+stored!(struct AlphabetLut { ascii, cyrillic, all_in_lut });
+
 impl AlphabetLut {
     fn from_chars(chars: &[char]) -> Self {
         let mut ascii = [0_u8; 128];
@@ -235,6 +238,8 @@ enum Encoding {
     /// ASCII/Cyrillic lookup tables (`0` = absent).
     Alphabet { chars: Vec<char>, lut: Box<AlphabetLut> },
 }
+
+stored!(enum Encoding { 0u8 => Utf8, 1u8 => Alphabet { chars, lut } });
 
 /// A query string encoded in a [`CompactWords`]'s byte space. When the query contains a character absent from a
 /// one-byte alphabet, `missing` holds `(prefix_len, lower_code)` so comparisons still preserve exact Unicode order.
@@ -365,13 +370,15 @@ fn compare_missing(stored: &[u8], prefix: &[u8], lower_code: u8) -> Ordering {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompactWords {
     encoding: Encoding,
-    data: Vec<u8>,
-    blocks: Vec<u32>,
+    data: Slab<u8>,
+    blocks: Slab<u32>,
     /// Optional 257-entry first-byte block directory (`first_block[b]..first_block[b + 1]` holds every block whose head
     /// starts with byte `b`), narrowing binary searches on large tables.
     first_block: Option<Box<[u32; 257]>>,
     len: usize,
 }
+
+stored!(struct CompactWords { encoding, data, blocks, first_block, len });
 
 impl Default for CompactWords {
     fn default() -> Self {
@@ -382,7 +389,7 @@ impl Default for CompactWords {
 impl CompactWords {
     #[must_use]
     pub fn empty() -> Self {
-        CompactWords { encoding: Encoding::Utf8, data: Vec::new(), blocks: Vec::new(), first_block: None, len: 0 }
+        CompactWords { encoding: Encoding::Utf8, data: Slab::default(), blocks: Slab::default(), first_block: None, len: 0 }
     }
 
     /// Build from a strictly ascending sequence of strings (`a < b`).
@@ -520,7 +527,7 @@ impl CompactWords {
         } else {
             None
         };
-        CompactWords { encoding, data, blocks, first_block, len: count }
+        CompactWords { encoding, data: data.into(), blocks: blocks.into(), first_block, len: count }
     }
 
     #[must_use]
@@ -998,6 +1005,8 @@ pub struct WordList {
     offsets: Vec<u32>,
 }
 
+stored!(struct WordList { arena, offsets });
+
 impl Default for WordList {
     fn default() -> Self {
         WordList::new()
@@ -1127,11 +1136,18 @@ impl WordList {
 /// plus a small sorted overflow table (`Compact`); denser tables fall back to `i32` or `i64`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Values {
-    SparseCommon { common: i64, present: Vec<u64>, before: Vec<u32>, slots: Vec<u16>, apart: Vec<(u32, i64)> },
-    Compact { slots: Vec<u16>, common: i64, apart: Vec<(u32, i64)> },
-    Narrow(Vec<i32>),
-    Wide(Vec<i64>),
+    SparseCommon { common: i64, present: Slab<u64>, before: Slab<u32>, slots: Slab<u16>, apart: Vec<(u32, i64)> },
+    Compact { slots: Slab<u16>, common: i64, apart: Vec<(u32, i64)> },
+    Narrow(Slab<i32>),
+    Wide(Slab<i64>),
 }
+
+stored!(enum Values {
+    0u8 => SparseCommon { common, present, before, slots, apart },
+    1u8 => Compact { slots, common, apart },
+    2u8 => Narrow(values),
+    3u8 => Wide(values),
+});
 
 impl Values {
     fn new(values: Vec<i64>) -> Self {
@@ -1172,7 +1188,7 @@ impl Values {
                     }
                 }
             }
-            return Values::SparseCommon { common: majority, present, before, slots, apart };
+            return Values::SparseCommon { common: majority, present: present.into(), before: before.into(), slots: slots.into(), apart };
         }
         // Boyer-Moore majority vote over values outside `0..=VALUE_DIRECT_MAX`.
         let (mut common, mut out_votes) = (0_i64, 0_usize);
@@ -1202,14 +1218,14 @@ impl Values {
                     apart.push((index.to::<u32>(), value));
                 }
             }
-            return Values::Compact { slots, common, apart };
+            return Values::Compact { slots: slots.into(), common, apart };
         }
         if values.iter().all(|&value| i32::try_from(value).is_ok()) {
             Values::Narrow(values.into_iter().map(ks_cast::To::to::<i32>).collect())
         } else {
             let mut values = values;
             values.shrink_to_fit();
-            Values::Wide(values)
+            Values::Wide(values.into())
         }
     }
 
@@ -1258,6 +1274,8 @@ pub struct WordTable {
     /// The largest value, found once as the table is built: the engine asks for it at a word's boundary.
     maximum: Option<i64>,
 }
+
+stored!(struct WordTable { words, values, maximum });
 
 impl Default for WordTable {
     fn default() -> Self {

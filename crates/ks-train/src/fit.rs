@@ -932,7 +932,7 @@ pub fn provenance(root: &Path, recipe_path: &Path) -> Result<BTreeMap<String, St
         Ok(())
     }
     let mut paths: Vec<PathBuf> = Vec::new();
-    for crate_name in ["ks-cast", "ks-text", "ks-backend", "ks-config", "ks-lang", "ks-context", "ks-engine", "ks-replay", "ks-train", "ks-hunspell"] {
+    for crate_name in ["ks-cast", "ks-stored", "ks-text","ks-backend", "ks-config", "ks-lang", "ks-context", "ks-engine", "ks-replay", "ks-train", "ks-hunspell"] {
         walk(&root.join("crates").join(crate_name).join("src"), &mut paths)?;
     }
     for folder in ["resources/models"] {
@@ -1516,7 +1516,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         };
-        for name in ["ks-cast", "ks-text", "ks-backend", "ks-config", "ks-lang", "ks-context", "ks-engine", "ks-replay", "ks-train", "ks-hunspell"] {
+        for name in ["ks-cast", "ks-stored", "ks-text","ks-backend", "ks-config", "ks-lang", "ks-context", "ks-engine", "ks-replay", "ks-train", "ks-hunspell"] {
             write(&format!("crates/{name}/src/lib.rs"), name);
         }
         for name in [

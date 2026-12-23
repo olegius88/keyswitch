@@ -34,7 +34,9 @@ use crate::context_model::TermTables;
 use ks_backend::KeyEvent;
 use ks_lang::detector::{is_protected_token, ProtectedTokens};
 use ks_lang::identifier_lexicon::IdentifierLexicon;
+use ks_lang::packaged::packaged;
 use ks_lang::{py_sum, LanguageModel, LoadError, WordTable};
+use ks_stored::{stored, Slab};
 use ks_text::layouts::{RU_KEYS, US_KEYS};
 use ks_text::russian_text::{quantity, LETTERS};
 use ks_text::{pystr, ucd};
@@ -343,13 +345,15 @@ struct PackedWeights {
     len: usize,
     min: u8,
     bits: u8,
-    data: Vec<u8>,
+    data: Slab<u8>,
 }
+
+stored!(struct PackedWeights { len, min, bits, data });
 
 impl PackedWeights {
     fn pack(raw: &[u8]) -> Self {
         if raw.is_empty() {
-            return PackedWeights { len: 0, min: 0, bits: 1, data: Vec::new() };
+            return PackedWeights { len: 0, min: 0, bits: 1, data: Slab::default() };
         }
         let (mut min_v, mut max_v) = (u8::MAX, 0_u8);
         for &v in raw {
@@ -363,9 +367,9 @@ impl PackedWeights {
             for &v in raw {
                 writer.write(u64::from(v - min_v), u32::from(bits));
             }
-            PackedWeights { len: raw.len(), min: min_v, bits, data: writer.finish() }
+            PackedWeights { len: raw.len(), min: min_v, bits, data: writer.finish().into() }
         } else {
-            PackedWeights { len: raw.len(), min: 0, bits: 8, data: raw.to_vec() }
+            PackedWeights { len: raw.len(), min: 0, bits: 8, data: raw.to_vec().into() }
         }
     }
 
@@ -461,14 +465,16 @@ pub struct TypoLexicon {
     /// Direct codepoint-to-byte table built from `alphabet`: every valid character of `TYPO_ALPHABETS` fits below 0x500.
     fast_lut: Vec<u8>,
     code_bits: u32,
-    forms: Vec<u8>,
-    blocks: Vec<u32>,
+    forms: Slab<u8>,
+    blocks: Slab<u32>,
     weights: PackedWeights,
-    seen: Vec<u8>,
+    seen: Slab<u8>,
     seen_bits: u64,
     seen_hashes: u64,
     pub version: String,
 }
+
+stored!(struct TypoLexicon { locale, alphabet, fast_lut, code_bits, forms, blocks, weights, seen, seen_bits, seen_hashes, version });
 
 fn int_member(value: Option<&Value>) -> Option<i64> {
     match value {
@@ -702,10 +708,10 @@ impl TypoLexicon {
             fast_lut,
             alphabet,
             code_bits,
-            forms,
-            blocks,
+            forms: forms.into(),
+            blocks: blocks.into(),
             weights,
-            seen: filter_bits,
+            seen: filter_bits.into(),
             seen_bits: bits.to::<u64>(),
             seen_hashes: hashes.to::<u64>(),
             version: format!("typo-frequency-{}", version_digest.get(..VERSION_HASH_CHARACTERS).unwrap_or_default()),
@@ -727,10 +733,13 @@ pub fn occurrence_positions(form: &str, bits: u64, hashes: u64) -> impl Iterator
 #[must_use]
 pub fn packaged_lexicon(resource_dir: &Path, locale: &str) -> Option<TypoLexicon> {
     let path = typo_resource_path(resource_dir, locale);
-    if !TYPO_ALPHABETS.iter().any(|entry| entry.0 == locale) || !path.is_file() {
+    if !TYPO_ALPHABETS.iter().any(|entry| entry.0 == locale) {
         return None;
     }
-    TypoLexicon::load(&path, locale).ok()
+    match packaged(&path) {
+        Ok(None) if path.is_file() => TypoLexicon::load(&path, locale).ok(),
+        table => table.ok().flatten(),
+    }
 }
 
 /// One slip undone: the operation, where it applies in the typed word, and the letter it brings, if any.

@@ -19,6 +19,7 @@ pub mod language_model;
 pub mod lexicon_supplement;
 pub mod load_error;
 pub mod ortho_model;
+pub mod packaged;
 pub mod packed_grams;
 pub mod pysum;
 pub mod resources;
