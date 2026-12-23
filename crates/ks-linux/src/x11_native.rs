@@ -448,7 +448,10 @@ impl X11Api for XcbApi {
         let number = marker.to_ne_bytes();
         let request = [X11_NO_OPERATION_OPCODE, 0, units[0], units[1], number[0], number[1], number[2], number[3]];
         let _ = self.control.send_request_without_reply(&[IoSlice::new(&request)], Vec::new());
-        let _ = self.control.flush();
+        // The server keeps what RECORD has to tell until it has something to send to any client, and a `NoOperation` is
+        // answered with nothing: the marker lay there until the next key or the next redraw, 15 ms and more on a quiet
+        // desktop. A request with a reply sends it off at once.
+        self.sync();
     }
 
     fn marker_client(&self) -> u32 {
