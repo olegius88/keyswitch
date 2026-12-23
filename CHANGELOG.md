@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- A word of six letters or more typed right after the caret was moved with the keyboard is corrected by itself in a field that cannot be read (a remote desktop window), while it is typed or at its space: `gfhfkktkmyj` after End stayed as typed until the next word. A shorter word still waits for the next one, as the setting «Не исправлять короткое слово сразу после перемещения курсора» says: it is often the end of a word begun before.
+- A short word converted at its space is no longer converted once more at the pause after it: in a field that cannot be read (a remote desktop window), `gj ` became `по `, and a second later `по ` was erased and typed again.
+
 ## 0.86.1 — 2026-12-23
 
 - Undo no longer takes the word before the correction with it on Windows: `он Привет. ` undone by Ctrl+Alt+Z could come out as `ПРивет. `. The first Backspace overtook the key-up of Ctrl on its way to the window, which deleted a whole word for it: 3 undos of 178 in Notepad on a notebook, and 7 of 8 with another program's keyboard hook that answers in 3 ms. A correction and an abbreviation now wait until the system has Ctrl, Alt and Win up, and leave the text as it is if they stay down.

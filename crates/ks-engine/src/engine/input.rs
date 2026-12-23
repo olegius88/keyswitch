@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::shared::SETTING_FROM_CORE;
 use super::*;
-use crate::constants::{MULTI_CLICK_SECONDS, POINTER_KEY_NAME, SELECTION_MOVE_KEYS, WHEEL_KEY_NAME};
+use crate::constants::{CARET_MOVED_WORD_LETTERS, MULTI_CLICK_SECONDS, POINTER_KEY_NAME, SELECTION_MOVE_KEYS, WHEEL_KEY_NAME};
 use crate::unicode_category::category;
 use ks_config::constants::HOTKEY_SELECTION_LAYOUT;
 use serde_json::json;
@@ -980,8 +980,10 @@ impl EngineCore {
         // with that word when the model converts the pair (`wait_after_caret_move`).
         //
         // When the active field can be read, the surroundings are not a guess and the
-        // rule does not apply - the models get the real text before the caret.
-        if !self.caret_moved {
+        // rule does not apply - the models get the real text before the caret. Nor does
+        // it to a word of `CARET_MOVED_WORD_LETTERS` letters: it was held as well, and
+        // `gfhfkktkmyj` after End stayed as typed until the next word.
+        if !self.caret_moved || self.strokes.iter().filter(|stroke| Self::is_layout_letter(stroke)).count() >= CARET_MOVED_WORD_LETTERS {
             return false;
         }
         if !self.flag("detection.hold_after_caret_move", true) {
