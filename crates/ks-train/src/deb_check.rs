@@ -1,6 +1,6 @@
-//! What a Debian package has to hold before anyone installs it: the exact frozen models, the licences, the repository
-//! source and its public key, nothing enabled behind the user's back, a program that links and starts and loads the very
-//! model it carries.
+//! What a Debian package has to hold before anyone installs it: the tables made of the exact frozen models, the licences,
+//! the repository source and its public key, nothing enabled behind the user's back, a program that links and starts and
+//! loads the very model it carries.
 use ks_cast::To as _;
 use crate::corpus::checksum;
 use serde_json::Value;
@@ -75,7 +75,9 @@ fn walk(folder: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-pub fn verify(root: &Path, package: &Path) -> Result<String, String> {
+/// The package built from the tree `root`, and `tables`, the tables `ks-pack` makes of that tree: the ones the package holds
+/// must be these, to the byte.
+pub fn verify(root: &Path, tables: &Path, package: &Path) -> Result<String, String> {
     let deb = package.to_str().ok_or("a package path that is no text")?;
     let cargo = std::fs::read_to_string(root.join("Cargo.toml")).map_err(|error| error.to_string())?;
     let version = cargo.lines().find_map(|line| line.strip_prefix("version = \"").and_then(|rest| rest.strip_suffix('"'))).ok_or("no version in Cargo.toml")?;
@@ -93,30 +95,33 @@ pub fn verify(root: &Path, package: &Path) -> Result<String, String> {
     let staging = std::env::temp_dir().join(format!("keyswitch-deb-check-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
-    let result = check_extracted(root, deb, &staging, version);
+    let result = check_extracted(root, tables, deb, &staging, version);
     let _ = std::fs::remove_dir_all(&staging);
     result
 }
 
-fn check_extracted(root: &Path, deb: &str, staging: &Path, version: &str) -> Result<String, String> {
+fn check_extracted(root: &Path, tables: &Path, deb: &str, staging: &Path, version: &str) -> Result<String, String> {
     let unpacked = staging.join("root");
     let control = staging.join("control");
     let as_text = |path: &Path| path.to_str().map(str::to_owned).ok_or_else(|| "a path that is no text".to_owned());
     run("dpkg-deb", &["--extract", deb, &as_text(&unpacked)?])?;
     run("dpkg-deb", &["--control", deb, &as_text(&control)?])?;
     let (binary, resources) = (unpacked.join("usr/bin/keyswitch"), unpacked.join("usr/lib/keyswitch/resources"));
-    let frozen = root.join("model/intent_v1/sources");
-    let intent = resources.join("models/layout_intent_v1.ksm");
-    let version_of_model = kslm_version(&std::fs::read(&intent).map_err(|error| error.to_string())?)?;
+    // The model of the tree, and the table the program maps in its place.
+    let (model, intent) = (root.join("resources/models/layout_intent_v1.ksm"), resources.join("models/layout_intent_v1.kst"));
+    let version_of_model = kslm_version(&std::fs::read(&model).map_err(|error| error.to_string())?)?;
+    let mut made = Vec::new();
+    walk(tables, &mut made);
+    if made.is_empty() {
+        return Err(format!("{} holds no tables to compare the package with", tables.display()));
+    }
+    for table in made {
+        same(&table, &resources.join(table.strip_prefix(tables).unwrap_or(&table)))?;
+    }
     for (known, packed) in [
-        (root.join("resources/models/layout_intent_v1.ksm"), intent.clone()),
-        (root.join("resources/models/context_policy_v1.json"), resources.join("models/context_policy_v1.json")),
-        (root.join("resources/models/prefix_policy_v1.json"), resources.join("models/prefix_policy_v1.json")),
         (root.join("resources/models/boundary-v2.json"), resources.join("models/boundary-v2.json")),
-        (root.join("resources/models/ortho_v1.json"), resources.join("models/ortho_v1.json")),
-        (frozen.join("en_US.lm"), resources.join("models/en_US.lm")),
-        (frozen.join("ru_RU.lm"), resources.join("models/ru_RU.lm")),
-        (frozen.join("COPYRIGHT.onboard-data"), unpacked.join("usr/share/doc/keyswitch/licenses/copyright.onboard-data")),
+        (root.join("resources/protected_tokens.txt"), resources.join("protected_tokens.txt")),
+        (root.join("model/intent_v1/sources/COPYRIGHT.onboard-data"), unpacked.join("usr/share/doc/keyswitch/licenses/copyright.onboard-data")),
         (root.join("packaging/third-party-licenses/linux.txt"), unpacked.join("usr/share/doc/keyswitch/licenses/third-party-rust.txt")),
         (root.join("resources/wayland-input/60-keyswitch.rules"), resources.join("wayland-input/60-keyswitch.rules")),
         (root.join("resources/wayland-input/keyswitch.modules-load.conf"), resources.join("wayland-input/keyswitch.modules-load.conf")),
@@ -190,10 +195,10 @@ fn check_extracted(root: &Path, deb: &str, staging: &Path, version: &str) -> Res
         return Err(format!("the packaged diagnostic ended with {}: {}", diagnostic.status, String::from_utf8_lossy(&diagnostic.stderr)));
     }
     let report: Value = serde_json::from_slice(&diagnostic.stdout).map_err(|error| format!("the diagnostic: {error}"))?;
-    let model = &report["intent_model"];
-    let path = model["path"].as_str().map(Path::new).ok_or("the diagnostic names no model")?;
-    if model["available"] != Value::Bool(true) || path.canonicalize().ok() != intent.canonicalize().ok() || model["checksum"].as_str() != Some(checksum(&intent)?.as_str()) || model["version"].as_str() != Some(version_of_model.as_str()) {
-        return Err(format!("the packaged diagnostic did not load the exact bundled intent model: {model}"));
+    let loaded = &report["intent_model"];
+    let path = loaded["path"].as_str().map(Path::new).ok_or("the diagnostic names no model")?;
+    if loaded["available"] != Value::Bool(true) || path.canonicalize().ok() != intent.canonicalize().ok() || loaded["checksum"].as_str() != Some(checksum(&model)?.as_str()) || loaded["version"].as_str() != Some(version_of_model.as_str()) {
+        return Err(format!("the packaged diagnostic did not load the exact bundled intent model: {loaded}"));
     }
     Ok(format!("NATIVE_DEB_OK package={deb} elf_files={linked} intent_model={version_of_model} apt_source={uri}"))
 }

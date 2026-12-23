@@ -235,10 +235,37 @@ begin
   end;
 end;
 
+// The models and word lists as the releases up to 0.86 kept them, which the tables beside them (*.kst) replaced. They go
+// only once the new program is in its place: an installation broken off before it starts the old one, which reads them.
+procedure DeleteReplacedModels;
+var
+  Resources: String;
+begin
+  Resources := ExpandConstant('{app}\resources\');
+  DeleteFile(Resources + 'identifiers.json');
+  DeleteFile(Resources + 'lexicon-supplement-ru_RU.json');
+  DeleteFile(Resources + 'typo-frequency-en_US.bin');
+  DeleteFile(Resources + 'typo-frequency-ru_RU.bin');
+  DeleteFile(Resources + 'models\en_US.lm');
+  DeleteFile(Resources + 'models\ru_RU.lm');
+  DeleteFile(Resources + 'models\layout_intent_v1.ksm');
+  DeleteFile(Resources + 'models\ortho_v1.json');
+  DeleteFile(Resources + 'models\context_policy_v1.json');
+  DeleteFile(Resources + 'models\prefix_policy_v1.json');
+  DeleteFile(Resources + 'models\context-term-frequency.json');
+  DeleteFile(Resources + 'models\context-alnum-frequency.json');
+  DeleteFile(Resources + 'models\context-short-frequency.json');
+  DeleteFile(Resources + 'models\context-capitals-frequency.json');
+  DeleteFile(Resources + 'models\double-capitals-frequency.json');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     StoppedExe := '';
+    DeleteReplacedModels;
+  end;
 end;
 
 // An update that did not come to its end left the user without KeySwitch until the next logon, with no word of it.

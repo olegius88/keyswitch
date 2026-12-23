@@ -48,13 +48,13 @@ test_trainer() {
 
 # Every crate a release tests but ks-train, and what the groups of ks-train leave.
 rest() {
-    step cargo test --profile parity -p ks-text -p ks-lang -p ks-context -p ks-engine -p ks-config -p ks-replay -p logcourier
+    step cargo test --profile parity -p ks-stored -p ks-text-p ks-lang -p ks-context -p ks-engine -p ks-config -p ks-replay -p logcourier
     test_trainer --lib --bins "${rest_tests[@]}"
     test_trainer --doc
 }
 
 case "$part" in
-    all) step cargo test --profile parity -p ks-text -p ks-lang -p ks-context -p ks-engine -p ks-config -p ks-replay -p ks-train -p logcourier ;;
+    all) step cargo test --profile parity -p ks-stored -p ks-text-p ks-lang -p ks-context -p ks-engine -p ks-config -p ks-replay -p ks-train -p logcourier ;;
     long-1) test_trainer "${long_1[@]}" ;;
     long-2) test_trainer "${long_2[@]}" ;;
     long-3) test_trainer "${long_3[@]}" ;;

@@ -172,14 +172,14 @@ fn apt_repository() {
     assert!(!apt.verify(&folder.join("gone")).output().unwrap().status.success());
 }
 
-const PACKED: [(&str, &str); 13] = [
-    ("resources/models/layout_intent_v1.ksm", "usr/lib/keyswitch/resources/models/layout_intent_v1.ksm"),
-    ("resources/models/context_policy_v1.json", "usr/lib/keyswitch/resources/models/context_policy_v1.json"),
-    ("resources/models/prefix_policy_v1.json", "usr/lib/keyswitch/resources/models/prefix_policy_v1.json"),
+/// The model the diagnostic of the program is held to, and its table in a package. A check compares tables by their bytes
+/// alone, so the model itself stands in for its table here, and the stand-in for the program reads it there.
+const MODEL: &str = "resources/models/layout_intent_v1.ksm";
+const MODEL_TABLE: &str = "models/layout_intent_v1.kst";
+
+const PACKED: [(&str, &str); 8] = [
     ("resources/models/boundary-v2.json", "usr/lib/keyswitch/resources/models/boundary-v2.json"),
-    ("resources/models/ortho_v1.json", "usr/lib/keyswitch/resources/models/ortho_v1.json"),
-    ("model/intent_v1/sources/en_US.lm", "usr/lib/keyswitch/resources/models/en_US.lm"),
-    ("model/intent_v1/sources/ru_RU.lm", "usr/lib/keyswitch/resources/models/ru_RU.lm"),
+    ("resources/protected_tokens.txt", "usr/lib/keyswitch/resources/protected_tokens.txt"),
     ("model/intent_v1/sources/COPYRIGHT.onboard-data", "usr/share/doc/keyswitch/licenses/copyright.onboard-data"),
     ("packaging/third-party-licenses/linux.txt", "usr/share/doc/keyswitch/licenses/third-party-rust.txt"),
     ("resources/wayland-input/60-keyswitch.rules", "usr/lib/keyswitch/resources/wayland-input/60-keyswitch.rules"),
@@ -188,10 +188,15 @@ const PACKED: [(&str, &str); 13] = [
     ("packaging/gnome-shell/keyswitch@io.github.olegius88.KeySwitch/extension.js", "usr/share/gnome-shell/extensions/keyswitch@io.github.olegius88.KeySwitch/extension.js"),
 ];
 
-/// A package whose files are those of the tree, with this very program as its binary.
+/// A package whose files are those of the tree, with this very program as its binary, and beside it the tables of the tree.
 fn whole_package(folder: &Path, tree: &Path) -> PathBuf {
     let package = plain_package(folder, CONTROL);
     let root = folder.join("keyswitch_9.9.9_amd64.deb.root");
+    for resources in [folder.join("tables"), root.join("usr/lib/keyswitch/resources")] {
+        let target = resources.join(MODEL_TABLE);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::copy(tree.join(MODEL), target).unwrap();
+    }
     for (known, packed) in PACKED {
         let target = root.join(packed);
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
@@ -212,7 +217,7 @@ fn whole_package(folder: &Path, tree: &Path) -> PathBuf {
 }
 
 fn deb_check_of(tree: &Path, package: &Path, path: &std::ffi::OsString, environment: &[(&str, &str)]) -> Output {
-    trainer().arg("deb-check").arg("--tree").arg(tree).arg(package).env("PATH", path).envs(environment.iter().copied()).output().unwrap()
+    trainer().arg("deb-check").arg("--tree").arg(tree).arg("--tables").arg(package.with_file_name("tables")).arg(package).env("PATH", path).envs(environment.iter().copied()).output().unwrap()
 }
 
 fn debian_package() {
@@ -230,31 +235,36 @@ fn debian_package() {
         assert!(!answer.status.success() && said(&answer).contains(words), "{words}: {}", said(&answer));
     };
     // Each file changed, or gone.
-    let changing = |relative: &str, bytes: &[u8], words: &str| {
-        let target = root.join(relative);
+    let changing = |target: PathBuf, bytes: &[u8], words: &str| {
         let before = std::fs::read(&target).unwrap();
         std::fs::write(&target, bytes).unwrap();
         refused(words, &[]);
         std::fs::write(&target, before).unwrap();
     };
-    changing("usr/lib/keyswitch/resources/models/boundary-v2.json", b"{}", "differs from");
-    changing("usr/share/doc/keyswitch/licenses/copyright.onboard-data", b"changed", "differs from");
-    changing("etc/apt/sources.list.d/keyswitch.sources", b"changed", "differs from");
-    // The model container.
-    let model = "usr/lib/keyswitch/resources/models/layout_intent_v1.ksm";
-    changing(model, &vec![0; 15 << 20], "exceeds its packaging bound");
-    changing(model, b"short", "header is truncated");
-    changing(model, &[b'K'; 60], "header is truncated");
-    let real = std::fs::read(root.join(model)).unwrap();
+    changing(root.join("usr/lib/keyswitch/resources/models/boundary-v2.json"), b"{}", "differs from");
+    changing(root.join("usr/lib/keyswitch/resources").join(MODEL_TABLE), b"another table", "differs from");
+    changing(root.join("usr/share/doc/keyswitch/licenses/copyright.onboard-data"), b"changed", "differs from");
+    changing(root.join("etc/apt/sources.list.d/keyswitch.sources"), b"changed", "differs from");
+    // No tables to compare with.
+    let (tables, aside) = (folder.join("tables"), folder.join("tables-aside"));
+    std::fs::rename(&tables, &aside).unwrap();
+    refused("holds no tables", &[]);
+    std::fs::rename(&aside, &tables).unwrap();
+    // The model container of the tree.
+    let model = || tree.join(MODEL);
+    changing(model(), &vec![0; 15 << 20], "exceeds its packaging bound");
+    changing(model(), b"short", "header is truncated");
+    changing(model(), &[b'K'; 60], "header is truncated");
+    let real = std::fs::read(model()).unwrap();
     let mut bounds = real.clone();
     bounds[8..12].copy_from_slice(&0_u32.to_le_bytes());
-    changing(model, &bounds, "invalid bounds");
+    changing(model(), &bounds, "invalid bounds");
     let mut payload = real.clone();
     payload[12..16].copy_from_slice(&(13_u32 << 20).to_le_bytes());
-    changing(model, &payload, "invalid bounds");
+    changing(model(), &payload, "invalid bounds");
     let mut extra = real.clone();
     extra.push(0);
-    changing(model, &extra, "invalid bounds");
+    changing(model(), &extra, "invalid bounds");
     // What the program does with its files.
     for absent in ["usr/lib/udev/rules.d/60-keyswitch.rules", "usr/lib/modules-load.d/keyswitch.conf"] {
         let target = root.join(absent);
@@ -327,7 +337,7 @@ fn debian_package() {
     std::fs::write(&cargo, "[package]\n").unwrap();
     refused("no version", &[]);
     std::fs::write(&cargo, manifest).unwrap();
-    let answer = trainer().arg("deb-check").arg("--tree").arg("/nonexistent").arg(&package).env("PATH", &path).output().unwrap();
+    let answer = deb_check_of(Path::new("/nonexistent"), &package, &path, &[]);
     assert!(!answer.status.success());
 }
 
@@ -692,7 +702,7 @@ fn answer_as_the_program(arguments: &[String]) -> bool {
                 return true;
             }
             let resources = PathBuf::from(std::env::var("KEYSWITCH_RESOURCES").unwrap());
-            let intent = resources.join("models/layout_intent_v1.ksm");
+            let intent = resources.join(MODEL_TABLE);
             let bytes = std::fs::read(&intent).unwrap();
             let manifest_length = usize::try_from(u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]])).unwrap();
             let manifest: Value = serde_json::from_slice(&bytes[52..52 + manifest_length]).unwrap();
@@ -759,14 +769,15 @@ fn the_plan_of_a_run() {
     assert!(passed && decided.starts_with("mode=full\n"), "{decided}{words}");
 }
 
-/// A tree of the files a package check reads: the repository's, with the notice of the word lists and the manifest copied.
+/// A tree of the files a package check reads: the repository's, with what the test changes copied: the model, the notice of
+/// the word lists and the manifest.
 fn package_tree(name: &str) -> PathBuf {
     let root = scratch(name);
-    let linked = PACKED.iter().map(|(known, _)| *known).chain(["packaging/debian/keyswitch.sources", "packaging/keyswitch-archive-keyring.asc"]);
+    let linked = PACKED.iter().map(|(known, _)| *known).chain([MODEL, "packaging/debian/keyswitch.sources", "packaging/keyswitch-archive-keyring.asc"]);
     for relative in linked {
         let target = root.join(relative);
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-        if relative.ends_with("COPYRIGHT.onboard-data") {
+        if relative == MODEL || relative.ends_with("COPYRIGHT.onboard-data") {
             std::fs::copy(tree().join(relative), target).unwrap();
         } else {
             std::os::unix::fs::symlink(tree().join(relative), target).unwrap();
@@ -859,7 +870,7 @@ fn more_of_the_debian_package() {
     refused("differs from", &[]);
     std::fs::write(&packed_key, &key).unwrap();
     // Containers whose manifest does not describe their payload.
-    let model = root.join("usr/lib/keyswitch/resources/models/layout_intent_v1.ksm");
+    let model = tree.join(MODEL);
     let real = std::fs::read(&model).unwrap();
     for (manifest, payload, words) in [
         (json!({"supported_fingerprint_count": (1 << 20) + 1, "dimension": 1}), 10, "payload shape"),
@@ -885,7 +896,7 @@ fn answer_with_another_model(arguments: &[String]) -> bool {
         return false;
     }
     let resources = PathBuf::from(std::env::var("KEYSWITCH_RESOURCES").unwrap());
-    let intent = resources.join("models/layout_intent_v1.ksm");
+    let intent = resources.join(MODEL_TABLE);
     let bytes = std::fs::read(&intent).unwrap();
     let manifest_length = usize::try_from(u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]])).unwrap();
     let manifest: Value = serde_json::from_slice(&bytes[52..52 + manifest_length]).unwrap();

@@ -252,7 +252,7 @@ cargo run --release -p ks-win
 ```
 
 `KEYSWITCH_MODEL_PATH` points to the exact frozen `en_US.lm` and `ru_RU.lm` the model was trained with; the installer
-and the archive bundle them themselves. `packaging/build-rust.ps1` builds the installer and the ZIP (Inno Setup is
+and the archive carry them as ready dictionaries. `packaging/build-rust.ps1` builds the installer and the ZIP (Inno Setup is
 needed).
 
 **macOS.** `./packaging/build-rust-macos.sh dist` builds the application.
@@ -266,6 +266,7 @@ baseline recognizer and the KSLM model work in the [technical details](docs/tech
 - `crates/ks-engine` — the correction engine: key handling and the decisions on what to correct and when;
 - `crates/ks-lang`, `crates/ks-context`, `crates/ks-hunspell` — recognizing the language of a word, the context model
   and the Hunspell dictionaries;
+- `crates/ks-stored` — the models and word lists of a package: ready tables the program maps into memory;
 - `crates/ks-text`, `crates/ks-cast` — text operations and number conversions shared by all the crates;
 - `crates/ks-config` — settings, history, switching rules and the log;
 - `crates/ks-backend` — what the engine and the platforms share: keys, the backend contract, field readings;

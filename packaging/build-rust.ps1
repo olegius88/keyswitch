@@ -83,7 +83,7 @@ Assert-Frozen -Path (Join-Path $FrozenDirectory "COPYRIGHT.onboard-data") -Polic
 $env:RUSTFLAGS = "-C target-feature=+crt-static"
 Push-Location $ProjectDirectory
 try {
-    Invoke-NativeCommand -Command "cargo" -Arguments @("build", "--release", "-p", "ks-win", "--target", $Triple) -FailureMessage "cargo build failed"
+    Invoke-NativeCommand -Command "cargo" -Arguments @("build", "--release", "-p", "ks-win", "-p", "ks-context", "--bins", "--target", $Triple) -FailureMessage "cargo build failed"
 }
 finally {
     Pop-Location
@@ -104,22 +104,13 @@ $ModelStage = Join-Path $ResourceStage "models"
 New-Item -ItemType Directory -Force $ModelStage, (Join-Path $ResourceStage "licenses") | Out-Null
 Copy-Item -LiteralPath $Executable -Destination (Join-Path $Stage "KeySwitch.exe")
 $Source = Join-Path $ProjectDirectory "resources"
-foreach ($Name in "identifiers.json", "protected_tokens.txt", "lexicon-supplement-ru_RU.json", "typo-frequency-en_US.bin", "typo-frequency-ru_RU.bin") {
-    Copy-Item -LiteralPath (Join-Path $Source $Name) -Destination $ResourceStage
-}
-foreach ($Name in "layout_intent_v1.ksm", "context_policy_v1.json", "context-term-frequency.json", "context-alnum-frequency.json",
-                  "context-short-frequency.json", "context-capitals-frequency.json", "double-capitals-frequency.json", "prefix_policy_v1.json",
-                  "boundary-v2.json", "ortho_v1.json") {
-    Copy-Item -LiteralPath (Join-Path $Source "models\$Name") -Destination $ModelStage
-}
-Copy-Item -LiteralPath (Join-Path $FrozenDirectory "en_US.lm") -Destination $ModelStage
-Copy-Item -LiteralPath (Join-Path $FrozenDirectory "ru_RU.lm") -Destination $ModelStage
+# The models and word lists go in as the tables the program maps, made of the files of the repository on this system.
+Invoke-NativeCommand -Command (Join-Path $TargetRoot "$Triple\release\ks-pack.exe") -Arguments @($ProjectDirectory, $ResourceStage) -FailureMessage "the tables of the package were not made"
+Copy-Item -LiteralPath (Join-Path $Source "protected_tokens.txt") -Destination $ResourceStage
+Copy-Item -LiteralPath (Join-Path $Source "models\boundary-v2.json") -Destination $ModelStage
 Copy-Item -LiteralPath (Join-Path $FrozenDirectory "COPYRIGHT.onboard-data") -Destination (Join-Path $ResourceStage "licenses\COPYRIGHT.onboard-data.txt")
 Copy-Item -LiteralPath (Join-Path $ProjectDirectory "LICENSE") -Destination (Join-Path $ResourceStage "licenses\LICENSE.KeySwitch.txt")
 Copy-Item -LiteralPath (Join-Path $ProjectDirectory "packaging\third-party-licenses\windows.txt") -Destination (Join-Path $ResourceStage "licenses\third-party-rust.txt")
-# What was copied is what was checked.
-Assert-Frozen -Path (Join-Path $ModelStage "en_US.lm") -Policy $EnglishPolicy -Label "staged English language model"
-Assert-Frozen -Path (Join-Path $ModelStage "ru_RU.lm") -Policy $RussianPolicy -Label "staged Russian language model"
 $Icon = Join-Path $ResourceStage "keyswitch.ico"
 # The icon is drawn once from resources/keyswitch.svg and kept in the repository; the executable embeds the same file.
 Copy-Item -LiteralPath (Join-Path $ProjectDirectory "packaging\windows\keyswitch.ico") -Destination $Icon
