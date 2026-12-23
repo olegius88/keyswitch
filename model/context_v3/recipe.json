@@ -182,7 +182,7 @@
     "scope": "TRAIN only: the word decided at its own boundary (after_origin none). Russian abbreviations the term table counts in Russian technical text at least minimum_abbreviation_count times and abbreviation_dominance times as often as their Latin keys (`тз`, not `зк`), no lexicon word, typed as intended after the left context of a Russian row, keep; Latin terms counted at least minimum_term_count times whose Cyrillic reading is nothing, typed in the Russian layout in the same place, convert; three frames for every such term and abbreviation (the budgets cover both classes whole: a candidate that framed 800 of the 1752 terms and all 802 abbreviations kept `тз` but missed `тзь` for `npm`), the boundaries of the capital citations. Motivation: the corpus v27 candidate converted `тз` to `np` (p=0.993), `2фа`, `кз` and `ви` in the owner's typing while the token's count pulled the other way without a frame to learn from (tools/train_context_action_model.counted_token_curriculum). Not used while a frozen base is named: its frames moved the shared frequency features, and the `ша` before `hello` stayed `ша` (corpus v27 and v28 candidates)."
   },
   "frozen_base": {
-    "artifact": "model/context_v3/frozen-base-3b869ea1d416-v110.json",
+    "artifact": "model/context_v3/frozen-base-7da2fbfacec5-v111.json",
     "carried": {
       "alone": {
         "dominance": 5,
@@ -193,8 +193,8 @@
       }
     },
     "heads": {
-      "clipped": {
-        "maximum_features": 6000,
+      "signtail": {
+        "maximum_features": 3000,
         "mean_of": {
           "fits": 16,
           "share": 0.7,
@@ -208,8 +208,8 @@
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
     },
-    "scope": "Cycle v111: the final of cycle v110 (context-v3-3b869ea1d416, the heads `signkey|` and `keys|` fitted onto the final of cycle v106 without its weights below 0.001) without its head of clipped words, every weight fixed. That head is fitted onto it again, `clipped|`: it reads what the word before the token tells by itself, its frames weigh as texts mean their answers, and it is the mean of sixteen fits, each on seven families in ten. The head of cycle v110 left `by` and `cc` typed in the Russian layout after a Russian word as they were (`ин`, `сс`).",
-    "sha256": "60b6b3edb0215fb0efccd5b53cace02b595d224e990925f5204b4701d9563ee5"
+    "scope": "Cycle v112: the final of cycle v111 (context-v3-7da2fbfacec5), every weight fixed. Onto it the head `signtail|` is fitted: the keys of a Russian word typed with the English layout on and the key of a Russian sentence sign right after them (`at./` for `фею.`, `FNA/` for `АТФ.`, `etlen?` for `уедут,`), which the rest of the model left as typed. It is asked only where the rest does not convert, only converts, is not told the key, and is the mean of sixteen fits, each on seven families in ten.",
+    "sha256": "c6ab1bd7b6940e7d418942aad572dbd69cd7169fbec1f4b3202e21f46069aa76"
   },
   "letter_curriculum": {
     "term_sentences": 3000,
@@ -1968,54 +1968,6 @@
     "convert_weight": 12.0,
     "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two to five Russian letters in capitals, after Russian text or opening one, whose Russian reading is spelled in capitals at least half as often again as the Latin one, and about one a key of which types a sign in the English layout (context_action_features.upper_russian_question), the engine asked while messages of ru.stackoverflow (every developer-chat question left out) and Russian sentences of the Leipzig corpora holding a token in capitals were typed seven ways: as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, by a person who forgets both, with a Russian word in capitals typed in the English layout after a Russian word with no switch by hand, and as meant with the manual-layout protection off (ks-train select --class capitals; ks-train capture; model/context_v3/captured/manifest-upper-typed.json, schema 3). Of the Leipzig sentences those with a token met in fewer than six before are typed (ks-train spread), so that a rare abbreviation is as present as a common one. At most token_cap frames of one token, whatever their answer. A converted frame weighs convert_weight, chosen on the development sets of the cycle. The captures of the upper-case head (manifest-upper.json) give their questions of the class too, and that head answers the tokens in capitals outside it as it did. held_out is the one of upper_curriculum. Until cycle v104 the upper-case head answered these tokens beside the frozen model, or the frozen model alone."
   },
-  "clipped_curriculum": {
-    "captured": {
-      "train": [
-        [
-          "model/context_v3/captured/manifest-clipped-typed.json",
-          "so-typed-clipped-russian-train.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-clipped-typed.json",
-          "so-typed-clipped-latin-train.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-clipped-typed.json",
-          "leipzig-typed-clipped-russian-train.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-clipped-typed.json",
-          "leipzig-typed-clipped-latin-train.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-clipped-latinmore-typed.json",
-          "so-typed-clipped-latinmore-train.jsonl.xz"
-        ]
-      ],
-      "development": [
-        [
-          "model/context_v3/captured/manifest-clipped-typed.json",
-          "so-typed-clipped-russian-dev.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-clipped-typed.json",
-          "so-typed-clipped-latin-dev.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-clipped-typed.json",
-          "leipzig-typed-clipped-russian-dev.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-clipped-typed.json",
-          "leipzig-typed-clipped-latin-dev.jsonl.xz"
-        ]
-      ]
-    },
-    "sample_weight": 1.0,
-    "convert_weight": 170.0,
-    "natural_shares": true,
-    "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two or three Russian letters, not all capitals, its keys Latin letters, after Russian text, which Russian prose uses less than 1 000 times and general text spells so (context_action_features.clipped_question: `шт`, `пгт`, `утв`, `Уфе`), where the frozen model does not leave it as typed, the engine asked while messages of ru.stackoverflow (every developer-chat question left out) and Russian sentences of the Leipzig corpora holding such a Russian token or a Latin word of the same keys after a Russian one were typed six ways: as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, as meant with the manual-layout protection off and by a person who forgets both (ks-train select --class clipped-russian, clipped-latin; ks-train spread; ks-train capture; model/context_v3/captured/manifest-clipped-typed.json, schema 3). Of the messages those with a token met in fewer than eight before are typed; of the messages of ru.stackoverflow with a Latin word more (manifest-clipped-latinmore-typed.json, cycle v111). With natural_shares a frame weighs as often as texts mean its answer: the square root of the share of the answer in technical and general text over its share among the frames of the token. A converted frame weighs convert_weight, chosen on the development phrases and the regression set of the cycle. Until cycle v104 the frozen model answered these tokens, and where it doubted the detector, which knows the word of the keys."
-  },
   "common_curriculum": {
     "captured": {
       "train": [
@@ -2107,5 +2059,85 @@
     "sample_weight": 1.0,
     "held_out_file": "model/context_v3/feel-held-out.json",
     "scope": "TRAIN and DEVELOPMENT for the feel head's own epoch: real focus words of at least four letters from the split's documents that neither reading's portable lexicon, the identifier index, nor the shipped term frequency tables know, alone in a field, typed as meant (keep) and in the other layout (convert), at a space and one more boundary; frames whose decisive orthotactic per-key gap contradicts their label are left out symmetrically so the head cannot learn backwards weights; the words of model/context_v3/feel-held-out.json are excluded by digest."
+  },
+  "signtail_curriculum": {
+    "captured": {
+      "train": [
+        [
+          "model/context_v3/captured/sentences/manifest-train.json",
+          "sentences-all-ru-tat-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slip.json",
+          "tatoeba-chat-slip-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slip.json",
+          "tatoeba-slip-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slip.json",
+          "so-slip-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-second.json",
+          "sentences-second-ru-hard-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-second.json",
+          "sentences-second-ru-signs-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-second.json",
+          "sentences-second-en-hard-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-second.json",
+          "so-second-chat-train.jsonl.xz"
+        ]
+      ],
+      "development": [
+        [
+          "model/context_v3/captured/sentences/manifest-dev.json",
+          "sentences-all-ru-tat-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slip.json",
+          "tatoeba-chat-slip-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slip.json",
+          "tatoeba-slip-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slip.json",
+          "so-slip-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-second.json",
+          "sentences-second-ru-hard-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-second.json",
+          "sentences-second-ru-signs-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-second.json",
+          "sentences-second-en-hard-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-second.json",
+          "so-second-chat-dev.jsonl.xz"
+        ]
+      ]
+    },
+    "sample_weight": 1.0,
+    "token_cap": 64,
+    "kept_tails": [
+      "/",
+      "@",
+      "^"
+    ],
+    "scope": "The questions of the class among those captured for the heads of slips, of the second look and of the keys: Russian sentences typed in the other layout, names typed as meant. At most token_cap frames of one token with one answer. A name the text has before a question mark is framed once more with each of kept_tails after it: texts hardly write a name before those signs, while the Russian words of the class end with the keys of all of them."
   }
 }

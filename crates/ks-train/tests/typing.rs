@@ -490,7 +490,7 @@ fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_ag
 fn a_capture_keeps_the_questions_a_recipe_names_and_verifies_against_its_files() {
     let bench = &*BENCH;
     let folder = scratch("capture");
-    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru")];
+    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail")];
     let path = manifest(&folder, 2, &classes);
     let results = capture(&bench.resources, &path, &bench.folder, &bench.model, None, false, 2).expect("captured");
     assert_eq!(results.as_object().expect("a table").len(), classes.len());

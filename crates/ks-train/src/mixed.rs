@@ -401,6 +401,7 @@ const SECOND_QUESTIONS: &str = "second";
 /// Of the questions of the second look those about a word converted already, asked again beside a next word that went back
 /// the other way (`revert_with_next_word`).
 const SECOND_AGAIN_QUESTIONS: &str = "second-again";
+const SIGN_TAIL_QUESTIONS: &str = "signtail";
 /// The probability from which a word converts while such questions are captured. The model converts from 0.99 up, wrongly
 /// once in thousands of words, and a word it converted wrongly is what these questions are about: from 0.6 up sixty thousand
 /// pieces of English sentences gave 141 of them (cycle v106).
@@ -434,7 +435,7 @@ impl Tokens {
             Some(SERIAL_QUESTIONS) => Tokens::Serial,
             Some(UPPER_RUSSIAN_QUESTIONS) => Tokens::Capitals,
             Some(CLIPPED_QUESTIONS) => Tokens::Clipped,
-            Some(SECOND_QUESTIONS) => Tokens::Word,
+            Some(SECOND_QUESTIONS | SIGN_TAIL_QUESTIONS) => Tokens::Word,
             Some(SECOND_AGAIN_QUESTIONS) => Tokens::Converted,
             _ => Tokens::LettersAndDigits,
         }
@@ -1201,12 +1202,13 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
     // The text before and after the word follow the fields, the label is the last column; each other name asked for is a
     // field of both schemas.
     let text = |column: usize| -> &str { row[column].as_str().unwrap_or("") };
-    let at = |field: &str| -> &str { text(fields.iter().position(|name| *name == field).expect("a field of the schema")) };
+    let place = |field: &str| fields.iter().position(|name| *name == field);
+    let at = |field: &str| -> &str { text(place(field).expect("a field of the schema")) };
     let (before, after, converted) = (text(fields.len()), text(fields.len() + 1), matches!(text(row.len() - 1), "convert"));
     let origin = crate::captured::after_origin_of(at("after_origin"));
     let (original, alternative, trigger) = (at("original"), at("alternative"), at("trigger"));
     let left_field = !fields.contains(&"before_origin") || at("before_origin") == BeforeOrigin::Field.as_str();
-    let revisit = fields.iter().position(|name| *name == "revisit").is_some_and(|column| crate::artifact::typed::<bool, _>(&row[column]) == Ok(true));
+    let revisit = place("revisit").is_some_and(|column| crate::artifact::typed::<bool, _>(&row[column]) == Ok(true));
     Ok(match name {
         LETTER_QUESTIONS => features::letter_question(original, alternative, before),
         "variable" => features::variable_question(original, alternative, before, trigger),
@@ -1231,6 +1233,10 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         SECOND_QUESTIONS => features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         SECOND_AGAIN_QUESTIONS => revisit && features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
+        SIGN_TAIL_QUESTIONS => {
+            let group = row[place("source_group").expect("a field of the schema")].as_i64().unwrap_or(1);
+            features::sign_tail_question(original, alternative, group, before, features::sign_tail_keys(at("literal_tail"), at("boundary_text")), tables)
+        }
         _ => return Err(format!("no class of questions {name}")),
     })
 }

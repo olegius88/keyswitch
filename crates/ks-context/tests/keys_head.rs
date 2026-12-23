@@ -85,9 +85,9 @@ fn the_head_reads_the_counts_the_lexicons_and_what_stands_beside_the_keys() {
     assert!(["known:01", "typo:01", "previous:number:", "echo:1:0", "after:field:ru"].iter().all(|told| read.contains(*told)), "{read:?}");
     let mut item = asked("rnj", "кто", "привет, mail и ");
     "punctuation".clone_into(&mut item.trigger);
-    "? ".clone_into(&mut item.boundary_text);
+    "! ".clone_into(&mut item.boundary_text);
     let read = head(&item, &tables);
-    assert!(read.contains("among:1") && read.contains("boundary:punctuation:?") && read.contains("previous:ru:"), "{read:?}");
+    assert!(read.contains("among:1") && read.contains("boundary:punctuation:!") && read.contains("previous:ru:"), "{read:?}");
 }
 
 #[test]

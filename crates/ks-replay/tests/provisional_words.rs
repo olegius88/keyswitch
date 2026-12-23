@@ -206,13 +206,27 @@ fn asked_again_with(bundle: &mut Bundle, layout: usize, first: &str, next: &str,
 }
 
 /// A Latin name in a Russian message is followed by a Russian word as a rule: a doubt leaves its conversion, and it goes back
-/// only where the model finds the typed reading the likelier one. A word converted into Russian goes back at any doubt.
+/// only where the model finds the typed reading the likelier one. A word converted into Russian goes back only where the model is
+/// as sure of the typed reading as it has to be to convert a word (`включи adb по wifi` came out with `gj`, cycle v112).
 #[test]
 fn a_word_converted_into_latin_letters_goes_back_only_where_its_typed_reading_is_the_likelier() {
     let mut bundle = Bundle::load(None);
     assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Мгу ", "rjvgjytyn ", 0.6), "Vue компонент ");
     assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Мгу ", "rjvgjytyn ", 0.4), "Мгу компонент ");
-    assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Vs ", "сщву ", 0.6), "Vs code ");
+    for (converts, expected) in [(0.6, "Мы code "), (0.02, "Мы code "), (0.004, "Vs code ")] {
+        assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Vs ", "сщву ", converts), expected, "asked again at {converts}");
+    }
+    bundle.clean();
+}
+
+/// A short name in small letters whose keys are no Russian word is such a name too (`mr и` came out as `ьк и`, cycle v112). What
+/// Russian text writes as typed (`ге`) and a reading that is no word (`гупшуп`) go back at the same doubt.
+#[test]
+fn a_short_latin_name_whose_keys_are_no_russian_word_stays_at_a_doubt() {
+    let mut bundle = Bundle::load(None);
+    for (typed, converts, expected) in [("ьк ", 0.94, "mr если "), ("м4 ", 0.94, "v4 если "), ("з67 ", 0.94, "p67 если "), ("ьк ", 0.4, "ьк если "), ("ге ", 0.97, "ге если "), ("гупшуп ", 0.97, "гупшуп если ")] {
+        assert_eq!(asked_again_with(&mut bundle, RUSSIAN, typed, "tckb ", converts), expected, "{typed}asked again at {converts}");
+    }
     bundle.clean();
 }
 

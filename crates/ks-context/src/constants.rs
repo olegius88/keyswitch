@@ -732,6 +732,17 @@ pub const KEYS_FEATURE_PREFIX: &str = "keys|";
 // Such keys are this many letters or more: two are as often a name typed as meant.
 pub const KEYS_MIN_LETTERS: usize = 3;
 
+// The keys of a Russian word typed with the English layout on and the key of a Russian sentence sign typed right after them in
+// the same layout (`at./` for `фею.`, `FNA/` for `АТФ.`, `fzn&` for `аят?`), after Russian text or opening the field, have a head
+// of their own under this prefix (context_action_features::sign_key::sign_tail_question), with the counts and caps of the two
+// heads above. The rest of the model left them or only suggested them at p 0.64 to 0.987 in the open sets of cycle v112: its
+// corpus framed such a word with the sign its text has, never with the key a person who forgot the layout presses.
+pub const SIGN_TAIL_FEATURE_PREFIX: &str = "signtail|";
+
+// The keys of the US layout that type a sign of a sentence in the Russian one and another sign in their own: `.`, `,`, `?`, `"`,
+// `:` and `;`. `#` is `№` there and `|` is `/`: no signs of a sentence, and `C#` and `a|b` are typed as meant.
+pub const SIGN_TAIL_KEYS: &str = "/?&@^$";
+
 // The Russian reading is one that Russian text writes at least this many times.
 pub const SIGN_KEY_MIN_RUSSIAN_COUNT: u64 = 1;
 

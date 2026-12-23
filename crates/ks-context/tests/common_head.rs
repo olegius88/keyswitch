@@ -3,7 +3,7 @@
 
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::{COMMON_FEATURE_PREFIX, SHORT_FEATURE_PREFIX};
-use ks_context::context_action_features::{LinePlace, common_question, common_shape, extract_action_features, line_place, short_question};
+use ks_context::context_action_features::{LinePlace, common_question, common_shape, extract_action_features, latin_name_keys, line_place, short_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence, TermTables, SHORT_ALPHABETS, SHORT_FREQUENCY_FILE};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -163,4 +163,18 @@ fn the_head_leaves_alone_what_it_does_not_answer() {
     kept.after_origin = AfterOrigin::KeptNextWord;
     assert!(head(&kept, &tables).is_empty());
     assert!(head(&evidence("ру", "he", ""), &tables).is_empty());
+}
+
+/// What stays converted out of the Russian layout at a doubt: letters with a digit and a short word whose keys no Russian text
+/// writes and whose Latin reading technical or English text does.
+#[test]
+fn the_keys_of_a_short_latin_name_are_no_russian_word() {
+    let tables = tables();
+    for (typed, read) in [("м4", "v4"), ("з67", "p67"), ("ьк", "mr"), ("ьв", "md")] {
+        assert_eq!(latin_name_keys(typed, read, &tables), Ok(true), "{typed}");
+    }
+    // Digits and signs alone; a letter alone; a word Russian text writes; a reading no text writes; one with a sign in it.
+    for (typed, read) in [("4ю5", "4.5"), ("т", "n"), ("ге", "ut"), ("ексепшен", "trctgity"), ("гупшуп", "uegieg"), ("эе", "'t")] {
+        assert_eq!(latin_name_keys(typed, read, &tables), Ok(false), "{typed}");
+    }
 }

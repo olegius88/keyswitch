@@ -295,6 +295,9 @@ struct CapturedOptions {
     /// with (`а4` kept 172 times and converted 17 stays about ten to one), where a cap per answer leaves both at the cap.
     #[serde(default)]
     token_cap_whole: bool,
+    /// The signs a question kept as typed is asked with once more, each a question of its own (`with_other_tails`).
+    #[serde(default)]
+    kept_tails: Vec<String>,
     #[serde(default)]
     captured: BTreeMap<String, Vec<[String; 2]>>,
 }
@@ -500,6 +503,20 @@ fn framed_origin(item: &ContextEvidence) -> AfterOrigin {
     if item.after_origin == AfterOrigin::PlannedNextConversion && pystr::len(&item.original) > PLANNED_CONTEXT_WORD_MAX_CHARACTERS { AfterOrigin::Field } else { item.after_origin }
 }
 
+/// A captured question, and where a sign ended a word kept as typed, the same word asked at a pause with each of `tails` typed
+/// after it, as `question` takes it. The texts write a name before a question mark, hardly before a slash or an at sign, while
+/// the Russian words typed in the other layout end with the keys of all of them (`/` is the full stop): the head of the
+/// sign-tail class, fitted on the texts as they are, turned `CCF/` and `HCE@` beside `Kinnear?` it kept (cycle v112).
+fn with_other_tails(item: ContextEvidence, label: usize, tails: &[String], question: &dyn Fn(&ContextEvidence) -> bool) -> Vec<(ContextEvidence, usize)> {
+    let mut asked = Vec::new();
+    if ACTIONS[label] == Keep && matches!(item.trigger.as_str(), "punctuation") {
+        let paused = |tail: &String| ContextEvidence { trigger: "pause".to_owned(), literal_tail: tail.clone(), boundary_text: String::new(), ..item.clone() };
+        asked.extend(tails.iter().map(paused).filter(question).map(|item| (item, label)));
+    }
+    asked.push((item, label));
+    asked
+}
+
 /// A captured curriculum: the questions `question` takes, each framed with the action `answer` gives its label and weighing
 /// for as many questions as it says, or left out where that gives none.
 #[expect(clippy::float_cmp, reason = "the exact double is the meaning here, as it is in the Python this was checked against")]
@@ -523,10 +540,8 @@ fn captured_head_frames(
     for (manifest, name) in &named {
         let sources = captured_sources(&manifest_of(&tools.root, manifest))?;
         let source = sources.iter().find(|item| file_name(&item.path) == *name).ok_or_else(|| format!("no captured file {name}"))?;
-        for (item, label) in captured_rows(source)? {
-            if !question(&item) {
-                continue;
-            }
+        let asked = captured_rows(source)?.into_iter().filter(|(item, _)| question(item));
+        for (item, label) in asked.flat_map(|(item, label)| with_other_tails(item, label, &options.kept_tails, question)) {
             let Some((action, stands_for)) = answer(&item, ACTIONS[label]) else { continue };
             let origin = framed_origin(&item);
             if origin == AfterOrigin::KeptNextWord && !features::kept_context_reachable(&item.original, &item.trigger, &item.boundary_text, &item.field.after) {

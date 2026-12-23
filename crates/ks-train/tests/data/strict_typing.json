@@ -577,7 +577,7 @@
      "value_tokens": 64
     },
     "src/mixed.rs": {
-     "literal_compares": 18,
+     "literal_compares": 17,
      "string_key_index": 73,
      "value_tokens": 104
     },
@@ -872,7 +872,7 @@
      "value_tokens": 32
     }
    },
-   "literal_compares": 251,
+   "literal_compares": 250,
    "string_key_index": 2815,
    "value_tokens": 3708
   },

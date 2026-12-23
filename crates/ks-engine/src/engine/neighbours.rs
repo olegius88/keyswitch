@@ -2,10 +2,10 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP};
-use ks_context::context_action_features::{cyrletter_question, letter_list, second_question, sign_token_asked, term_question, variable_question};
+use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
+use ks_context::context_action_features::{cyrletter_question, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
-use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
+use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
 use ks_context::input_context::CONTEXT_TTL;
 use ks_lang::intent_model::CorrectionTrigger;
 use ks_lang::ortho_model::{shape_of, OrthoEvidence};
@@ -799,6 +799,18 @@ impl EngineCore {
             "converts": again.decision.should_convert,
             "opened_text": field.is_none_or(|field| pystr::strip(&field.before).is_empty()),
         );
+        if again.decision.should_convert {
+            return Ok(true);
+        }
+        if word.target_group == RUSSIAN_LAYOUT_GROUP {
+            // A word converted into Russian goes back only where the model is as sure of the typed reading as it was of the
+            // Russian one: a Latin name after a Russian word is what a Russian phrase holds. At any doubt, the pair of cycle v111
+            // took back 108 of 480 common words between two names (`включи adb gj wifi`), at p 0.51 to 0.99 for the Russian
+            // reading or up to 0.98 for the keys, and 15 of the 22 words it took back in developers' messages were Russian. Asked so,
+            // it takes back 1 of the 480, and 15 more of those messages come out right. The price is a name the model is unsure of:
+            // `VS Code` that opens a message still goes back (0.9976), `vcpkg integrate` and `-m uvicorn` no longer do.
+            return Ok(!again.prediction.is_some_and(|prediction| prediction.probabilities[0] >= RUSSIAN_WORD_LEAVES_PROBABILITY));
+        }
         // A name or an abbreviation typed in the Russian layout, which the second look reads, goes back only where the model
         // finds its Latin reading the less likely one. It was converted at the threshold once, and a Russian word after a Latin
         // name is what Russian text holds: a doubt leaves it. Asked to be as sure again, the model took back 29 in a hundred of
@@ -807,8 +819,11 @@ impl EngineCore {
         // layout, and as typed it is at least what was typed. A word in capitals is such an abbreviation wherever it stands,
         // read by the second look or not: an abbreviation after a Russian word, typed in the Russian layout and converted at
         // p=0.9999, went back as typed when the next `а` was converted, the model still for its Latin reading at 0.989.
+        // So is a short name in small letters whose keys are no Russian word (`latin_name_keys`): `mr и`, `v4 и` and `p67 на` went
+        // back as `ьк и`, `м4 и` and `з67 на` with the model for the Latin reading at 0.94 to 0.99, while `гупшуп`, `ге` and
+        // `ексепшен`, meant as typed, went back at 0.68 to 0.97: no probability tells the two apart, and the word itself does.
         let likelier = again.prediction.is_some_and(|prediction| prediction.probabilities[1] >= LATIN_WORD_STAYS_PROBABILITY);
-        Ok(again.decision.should_convert || (likelier && word.source_group == RUSSIAN_LAYOUT_GROUP && (in_capitals(&word.original) || self.looked_at_again(word, field, next))))
+        Ok(likelier && word.source_group == RUSSIAN_LAYOUT_GROUP && (in_capitals(&word.original) || self.looked_at_again(word, field, next) || latin_name_keys(&word.original, &word.replacement, &tables).map_err(PolicyError::from)?))
     }
 
     /// Remember the words left as typed at a space until a later word shows their layout.

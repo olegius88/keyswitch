@@ -13,7 +13,7 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
-    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
@@ -687,6 +687,9 @@ pub struct ContextModel {
     /// Whether the keys of a Russian word that are Latin letters no text writes (`keys_question`) are put to their head so too:
     /// it has weights since cycle v110.
     pub answers_keys: bool,
+    /// Whether the keys of a Russian word with the key of a Russian sentence sign typed after them (`sign_tail_question`) are
+    /// put to their head so too: it has weights since cycle v112.
+    pub answers_sign_tails: bool,
     /// Whether the second look has weights here: a word that opens with a capital letter or has a sign of a sentence at its end
     /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it surely (`looks_again`).
     pub looks_twice: bool,
@@ -727,6 +730,7 @@ impl ContextModel {
         let own_classes = weights.has_prefix(SERIAL_FEATURE_PREFIX);
         let answers_replies = weights.has_prefix(REPLY_FEATURE_PREFIX);
         let (answers_sign_keys, answers_keys) = (weights.has_prefix(SIGN_KEY_FEATURE_PREFIX), weights.has_prefix(KEYS_FEATURE_PREFIX));
+        let answers_sign_tails = weights.has_prefix(SIGN_TAIL_FEATURE_PREFIX);
         let looks_twice = weights.has_prefix(SECOND_FEATURE_PREFIX);
         ContextModel {
             weights,
@@ -739,6 +743,7 @@ impl ContextModel {
             answers_replies,
             answers_sign_keys,
             answers_keys,
+            answers_sign_tails,
             looks_twice,
             answers_variables: flags.1,
             answers_alnum: flags.2,
@@ -952,7 +957,7 @@ impl ContextModel {
                 // suggested word again, and the rest of the model waits on it, which a pause converts (`gr` for `пк` in
                 // experiment r1 of cycle v105, at p 0.959).
                 (REPLY_FEATURE_PREFIX, action) if action != ContextAction::Convert => return Ok(answer),
-                (SIGN_KEY_FEATURE_PREFIX | KEYS_FEATURE_PREFIX, action) if action != ContextAction::Convert => {}
+                (SIGN_KEY_FEATURE_PREFIX | KEYS_FEATURE_PREFIX | SIGN_TAIL_FEATURE_PREFIX, action) if action != ContextAction::Convert => {}
                 _ => return Ok(own),
             }
         }
@@ -977,6 +982,7 @@ impl ContextModel {
             REPLY_FEATURE_PREFIX => self.answers_replies,
             SIGN_KEY_FEATURE_PREFIX => self.answers_sign_keys,
             KEYS_FEATURE_PREFIX => self.answers_keys,
+            SIGN_TAIL_FEATURE_PREFIX => self.answers_sign_tails,
             _ => true,
         }
     }
@@ -989,7 +995,7 @@ impl ContextModel {
         let converts = answer.action == ContextAction::Convert;
         let asked = |class: &str| match class {
             CLIPPED_FEATURE_PREFIX => converts || answer.action == ContextAction::Suggest,
-            SIGN_KEY_FEATURE_PREFIX | KEYS_FEATURE_PREFIX => !converts,
+            SIGN_KEY_FEATURE_PREFIX | KEYS_FEATURE_PREFIX | SIGN_TAIL_FEATURE_PREFIX => !converts,
             _ => true,
         };
         Ok(own_class(item, &self.tables)?.filter(|&class| asked(class)).map(|class| (class, scores[1] - scores[0])))
@@ -1107,7 +1113,7 @@ fn looks_again(item: &ContextEvidence, answer: &ContextPrediction) -> bool {
 
 /// Whether the feature is of a head whose class may hold a reading with no letter the weights know.
 fn reads_no_letters(name: &str) -> bool {
-    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, KEYS_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
+    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
 }
 
 fn integer(value: Option<&Value>) -> Option<i64> {

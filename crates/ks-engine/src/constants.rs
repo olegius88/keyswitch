@@ -66,6 +66,9 @@ pub const RUSSIAN_LAYOUT_GROUP: i64 = 1;
 /// The probability of its Latin reading from which a word converted out of the Russian layout stays converted when the next
 /// word goes the other way (`stays_converted`): the likelier reading of the two.
 pub const LATIN_WORD_STAYS_PROBABILITY: f64 = 0.5;
+/// The probability of its typed reading from which a word converted into Russian goes back when the next word goes the other way
+/// (`stays_converted`): as sure as the model has to be to convert a word.
+pub const RUSSIAN_WORD_LEAVES_PROBABILITY: f64 = 0.99;
 /// The fewest letters of a word in capitals that stays converted out of the Russian layout on the likelier Latin reading
 /// (`stays_converted`): one capital alone is a letter, which its own rules answer.
 pub const CAPITALS_STAY_MIN_LETTERS: usize = 2;

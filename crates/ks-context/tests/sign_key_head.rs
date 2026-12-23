@@ -89,9 +89,9 @@ fn the_head_reads_the_counts_the_lexicons_the_signs_and_what_stands_beside_the_k
     // Latin words before it and a sign after it.
     let mut item = asked(".y", "юн", "привет, mail и ");
     "punctuation".clone_into(&mut item.trigger);
-    "? ".clone_into(&mut item.boundary_text);
+    "! ".clone_into(&mut item.boundary_text);
     let read = head(&item, &tables);
-    assert!(read.contains("among:1") && read.contains("boundary:punctuation:?") && read.contains("previous:ru:"), "{read:?}");
+    assert!(read.contains("among:1") && read.contains("boundary:punctuation:!") && read.contains("previous:ru:"), "{read:?}");
     // Signs alone before it are no number and no word.
     let read = head(&asked(".y", "юн", "я думаю, что это ... "), &tables);
     assert!(read.contains("previous:none:."), "{read:?}");

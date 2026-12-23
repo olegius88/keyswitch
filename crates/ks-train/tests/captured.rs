@@ -353,12 +353,14 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         // Such keys that are three Latin letters no text writes, and two.
         question(2, "gtc", "пес", 0, &[("label", "convert".into())]),
         question(2, "yf", "на", 0, &[("label", "convert".into())]),
+        // Such keys with the key of a Russian sentence sign after them (`&` is `?`).
+        question(2, "fzn", "аят", 0, &[("literal_tail", "&".into()), ("label", "convert".into())]),
     ];
     let manifest = manifest_of("planned.jsonl.xz", 2, &rows);
     let mut wanted = recipe();
     let held = ["да", "ща"];
     let mut framed = BTreeMap::new();
-    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys"] {
+    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail"] {
         let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
@@ -371,6 +373,7 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     assert_eq!(framed.get("signkey"), Some(&vec![("im.".to_owned(), "это дом ".to_owned())]));
     // Three Latin letters no text writes, `ljv` beside the planned reading among them; two are not asked about.
     assert_eq!(framed.get("keys"), Some(&vec![("ljv".to_owned(), "это дом ".to_owned()), ("gtc".to_owned(), "это дом ".to_owned())]));
+    assert_eq!(framed.get("signtail"), Some(&vec![("fzn".to_owned(), "это дом ".to_owned())]));
     // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
     let onto = |entries: Vec<(&'static str, [f64; 4])>| {
         let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
@@ -379,6 +382,34 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     };
     assert_eq!(onto(Vec::new()), 1);
     assert_eq!(onto(vec![("bias", [0.0, 30.0, 0.0, 0.0]), ("serial|bias", [1.0, 0.0, 0.0, 0.0]), ("source:char:0:2:im", [0.0; 4]), ("target:char:0:2:шь", [0.0; 4])]), 0);
+}
+
+#[test]
+fn a_name_kept_before_a_sign_is_asked_once_more_with_each_sign_the_recipe_names() {
+    // Kept before a question mark; converted before one; kept at a space and beside a sign after it: only the first is asked again,
+    // with the signs whose question is one of the head's (`!` is not).
+    let rows = [
+        question(1, "Kinnear", "Лшттуфк", 0, &[("trigger", "punctuation".into()), ("boundary_text", "?".into())]),
+        question(1, "fzn", "аят", 0, &[("trigger", "punctuation".into()), ("boundary_text", "?".into()), ("label", "convert".into())]),
+        question(1, "Kinnear", "Лшттуфк", 0, &[("literal_tail", "?".into())]),
+        question(1, "Kinnear", "Лшттуфк", 0, &[]),
+    ];
+    let manifest = manifest_of("tails.jsonl.xz", 1, &rows).display().to_string();
+    let framed = |more: &str| {
+        let options = format!(r#"{{"signtail_curriculum": {{"captured": {{"train": [[{manifest:?}, "tails.jsonl.xz"]]}}, "sample_weight": 1.0{more}}}}}"#);
+        let wanted = ks_text::json::loads(&options).expect("the options");
+        let (frames, _) = own_curriculum(&TOOLS, "signtail", "train", &[], &wanted).expect("the frames");
+        let asked: BTreeSet<(String, String, String, String)> =
+            frames.iter().map(|frame| (frame.original.clone(), frame.trigger.to_owned(), frame.literal_tail.clone(), frame.boundary_text.clone())).collect();
+        assert_eq!(asked.len(), frames.len(), "{asked:?}");
+        asked
+    };
+    let as_typed = framed("");
+    assert_eq!(as_typed.len(), 3, "{as_typed:?}");
+    let more = framed(r#", "kept_tails": ["/", "@", "!"]"#);
+    let added: Vec<_> = more.difference(&as_typed).map(|(original, trigger, tail, boundary)| (original.as_str(), trigger.as_str(), tail.as_str(), boundary.as_str())).collect();
+    assert!(as_typed.is_subset(&more), "{more:?}");
+    assert_eq!(added, [("Kinnear", "pause", "/", ""), ("Kinnear", "pause", "@", "")]);
 }
 
 #[test]
