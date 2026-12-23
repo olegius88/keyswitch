@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Undo no longer takes the word before the correction with it on Windows: `он Привет. ` undone by Ctrl+Alt+Z could come out as `ПРивет. `. The first Backspace overtook the key-up of Ctrl on its way to the window, which deleted a whole word for it: 3 undos of 178 in Notepad on a notebook, and 7 of 8 with another program's keyboard hook that answers in 3 ms. A correction and an abbreviation now wait until the system has Ctrl, Alt and Win up, and leave the text as it is if they stay down.
+
 ## 0.86.0 — 2026-12-23
 
 - A new context model: `context-v3-7da2fbfacec5` replaces `context-v3-06ca5ad8ca8f`. Tokens of two letters or more and digits have a head of their own (`numbered|`), the head of a letter alone (`letter|`) was fitted again, and seven new heads answer abbreviations in Russian capitals (`upperru|`), names and units joined by a hyphen or a slash (`serial|`), short Russian words of two or three letters (`clipped|`), a short reply sent alone (`reply|`), the keys of a Russian word with a sign among them (`signkey|`) and of a rare one (`keys|`), and look again at a word that opens with a capital letter or ends with a sign (`second|`). The other weights are those of 0.82.0 without 34 645 so small that they changed no answer, and the prefix and layout-intent models stay `prefix-v5-daeb02b15087` and `intent-v1-8bccdf50b028`.

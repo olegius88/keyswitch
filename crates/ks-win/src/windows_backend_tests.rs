@@ -110,6 +110,8 @@ struct FakeState {
     input_times: Vec<i64>,
     inactive_windows: Vec<i64>,
     released_keys: HashSet<u32>,
+    /// How many looks the system still has Ctrl, Alt or Win down for, its key-up on its way to the window.
+    shortcut_key_looks: u32,
     key_down_calls: Vec<u32>,
     on_send: Option<OnSend>,
     on_request: Option<OnRequest>,
@@ -192,6 +194,7 @@ impl FakeWindowsAPI {
                 input_times: Vec::new(),
                 inactive_windows: Vec::new(),
                 released_keys: HashSet::new(),
+                shortcut_key_looks: 0,
                 key_down_calls: Vec::new(),
                 on_send: None,
                 on_request: None,
@@ -394,6 +397,13 @@ impl WindowsAPI for FakeWindowsAPI {
         let mut state = self.state();
         state.key_down_calls.push(virtual_key);
         !state.released_keys.contains(&virtual_key)
+    }
+
+    fn shortcut_key_down(&self) -> bool {
+        let mut state = self.state();
+        let down = state.shortcut_key_looks != 0;
+        state.shortcut_key_looks = state.shortcut_key_looks.saturating_sub(1);
+        down
     }
 
     fn tick_count(&self) -> i64 {
@@ -4129,6 +4139,39 @@ fn a_hold_begun_inside_the_hooks_own_answer_does_not_wait() {
 }
 
 #[test]
+fn a_correction_waits_for_the_key_up_of_a_shortcut_to_reach_the_window() {
+    let api = FakeWindowsAPI::plain();
+    let clock = FakeClock::stepping(0.0);
+    let subject = backend_with(&api, clock.clone(), script(|_| {}));
+    let strokes = [key_event()];
+    // The hook has answered the key-up of Ctrl, and the engine heard of it there; the system has the key down for three
+    // more looks, while the hooks of other programs answer. Nothing goes out before it is up.
+    for (pressed, time) in [(true, 1), (false, 2)] {
+        assert!(!subject.handle_native(native(pressed, CTRL, SCAN_CODE_LEFT_CONTROL, false, time)));
+    }
+    api.state().shortcut_key_looks = 3;
+    subject.hold_input();
+    subject.inject_correction(injection(&strokes, 1)).unwrap();
+    let waits = clock.sleeps.lock().unwrap().iter().filter(|wait| wait.to_bits() == SHORTCUT_KEY_UP_POLL_SECONDS.to_bits()).count();
+    assert_eq!(waits, 3);
+    assert!(!api.sent().is_empty());
+}
+
+#[test]
+fn nothing_is_typed_while_the_system_keeps_a_shortcut_key_down() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend_with(&api, FakeClock::stepping(SHORTCUT_KEY_UP_WAIT_SECONDS), script(|_| {}));
+    let strokes = [key_event()];
+    // Down for the system alone, by the hook's books it is up.
+    api.state().shortcut_key_looks = u32::MAX;
+    subject.hold_input();
+    let error = subject.inject_correction(injection(&strokes, 1)).unwrap_err();
+    assert_eq!(message(&error), "Нажат Ctrl, Alt или Win; текст не изменён");
+    assert!(api.sent().is_empty());
+    assert!(!subject.inner.hold.lock().unwrap().holding);
+}
+
+#[test]
 fn a_correction_is_not_typed_under_ctrl_alt_or_win() {
     for (modifier, scan_code) in [(CTRL, SCAN_CODE_LEFT_CONTROL), (VK_LMENU, SCAN_CODE_LEFT_ALT), (VK_LWIN, SCAN_CODE_LEFT_WIN)] {
         let api = FakeWindowsAPI::plain();
@@ -5286,11 +5329,16 @@ fn nothing_is_erased_where_the_text_cannot_go_in() {
     assert!(!subject.handle_native(ctrl));
     assert_eq!(subject.inject_text_expansion(expansion(2, "a\nb", None, &[], false)), not_put_in("Нажат Ctrl, Alt или Win"));
     assert!(!subject.handle_native(NativeKeyEvent { pressed: false, ..ctrl }));
+    // The key-up of Ctrl is on its way to the window and does not come.
+    api.state().shortcut_key_looks = u32::MAX;
+    assert_eq!(subject.inject_text_expansion(expansion(2, "a\nb", None, &[], false)), not_put_in("Нажат Ctrl, Alt или Win"));
+    api.state().shortcut_key_looks = 0;
     subject.hold_input();
     api.state().foreground = WINDOWS_FAKE_HWND + 5;
     assert_eq!(subject.inject_text_expansion(expansion(2, "a\nb", None, &[], false)), not_put_in("Место ввода изменилось до вставки"));
     assert!(api.sent().is_empty());
-    assert_eq!(api.state().written, [clipboard_holding("a\r\nb"), saved_clipboard(), clipboard_holding("a\r\nb"), saved_clipboard()]);
+    let borrowed_three_times: Vec<ClipboardContents> = (0..3).flat_map(|_| [clipboard_holding("a\r\nb"), saved_clipboard()]).collect();
+    assert_eq!(api.state().written, borrowed_three_times);
     assert!(clock.sleeps.lock().unwrap().iter().all(|&slept| slept.to_bits() != TEXT_EXPANSION_PASTE_SETTLE_SECONDS.to_bits()));
 }
 
