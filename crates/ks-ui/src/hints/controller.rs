@@ -154,6 +154,7 @@ impl HintSettings {
             enabled: flag(settings, HINTS_SETTING),
             notifications: flag(settings, "general.notifications"),
             keep_history: flag(settings, "general.keep_history"),
+            rules: flag(settings, "detection.learning"),
             hotkeys: Hotkeys {
                 undo: hotkey(settings, HotkeyName::Undo),
                 convert_last: hotkey(settings, HotkeyName::ConvertLast),
@@ -872,7 +873,7 @@ mod tests {
         std::fs::write(root.join("config.json"), r#"{"general": "x", "hotkeys": {"undo": 5}}"#).unwrap();
         let settings = SettingsStore::new(Some(root.join("config.json")));
         let read = HintSettings::read(&settings);
-        assert!(read.enabled && read.notifications && read.keep_history);
+        assert!(read.enabled && read.notifications && read.keep_history && read.rules);
         let shipped = if cfg!(target_os = "macos") { "Ctrl+Alt+K" } else { "Pause" };
         assert_eq!((read.hotkeys.undo.as_str(), read.hotkeys.convert_last.as_str()), ("", shipped));
         assert_eq!(running_version().to_string(), VERSION);

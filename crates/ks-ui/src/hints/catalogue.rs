@@ -126,6 +126,8 @@ pub enum Condition {
     NoManualConversion,
     Notifications,
     KeepHistory,
+    /// The switching rules are on.
+    Rules,
 }
 
 /// What sets a hint off.
@@ -137,7 +139,8 @@ pub enum Trigger {
     LayoutCorrection,
     /// A correction of this mode.
     Mode(&'static str),
-    /// A manual conversion of a word; the hint counts as found out when a rule prompt follows it.
+    /// A manual conversion of a word while the switching rules are on: with them off the double press the hint tells of
+    /// offers no rule. The hint counts as found out when a rule prompt follows it.
     ManualConversion,
     /// The `at_least`-th automatic correction, or any after it, while `condition` holds.
     AutomaticCorrections { at_least: i64, condition: Condition },
@@ -344,7 +347,7 @@ impl Hint {
                 correction.automatic && !correction.case_fix && !NOT_LAYOUT_MODES.contains(&correction.mode)
             }
             Trigger::Mode(mode) => correction.mode == mode,
-            Trigger::ManualConversion => correction.mode == MODE_MANUAL,
+            Trigger::ManualConversion => correction.mode == MODE_MANUAL && holds(Condition::Rules),
             Trigger::AutomaticCorrections { at_least, condition } => {
                 correction.automatic && counted.automatic_corrections >= at_least && holds(condition)
             }
@@ -993,6 +996,7 @@ mod tests {
         let manual = hint(Trigger::ManualConversion);
         assert!(manual.fired_by(correction(MODE_MANUAL, false, false), none, always));
         assert!(!manual.fired_by(correction(MODE_SYMBOLS, false, false), none, always));
+        assert!(!manual.fired_by(correction(MODE_MANUAL, false, false), none, |condition| condition != Condition::Rules));
         let five = hint(Trigger::AutomaticCorrections { at_least: 5, condition: Condition::Notifications });
         let counted = |automatic_corrections: i64, manual_conversions: i64| Counted { automatic_corrections, manual_conversions };
         assert!(five.fired_by(correction("boundary", true, false), counted(5, 0), always));
