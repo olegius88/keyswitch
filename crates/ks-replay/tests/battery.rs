@@ -56,6 +56,9 @@
 //! label. The wrong ones are for the most part keys left on purpose among words of the other language (`ytttn;`, `ddjlt.`,
 //! `ljerc;`), whose reading is a Russian word, and `vs.` that opens a text, which every pair before made `мы.` of
 //! (`us vs. them` typed right became `us мы. them`).
+//! Written again on 23.12.2026, with the pair of cycle v111 (`context-v3-7da2fbfacec5`) installed, whose head of short words
+//! reads the word before the token: 3 rows differ in either mode, `шт:` after `the:`, which is `in:` now as its label has it,
+//! the word after it, and `ещ)` after a Russian word, whose label keeps the letters and which is `to)`.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

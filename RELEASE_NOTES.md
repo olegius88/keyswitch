@@ -47,8 +47,8 @@
 
 ### Модель
 
-- Новая модель выбора раскладки: `context-v3-3b869ea1d416` вместо `context-v3-06ca5ad8ca8f`. Модели раннего переключения и намерений прежние: `prefix-v5-daeb02b15087` и `intent-v1-8bccdf50b028`.
-- На закрытом тесте из 1 968 строк, которых модель раньше не видела, она не испортила ни одной верно набранной. С выключенным ранним переключением она исправила 976 слов из 982, набранных в чужой раскладке.
+- Новая модель выбора раскладки: `context-v3-7da2fbfacec5` вместо `context-v3-06ca5ad8ca8f`. Модели раннего переключения и намерений прежние: `prefix-v5-daeb02b15087` и `intent-v1-8bccdf50b028`.
+- На закрытом тесте из 1 928 строк, которых модель раньше не видела, она не испортила ни одной из 969 верно набранных. С выключенным ранним переключением она исправила 957 слов из 959, набранных в чужой раскладке. Из слов, набранных первыми в пустом поле, испорчено одно из 959.
 
 ## English
 
@@ -97,5 +97,5 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 
 ### Model
 
-- A new model of the layout choice: `context-v3-3b869ea1d416` instead of `context-v3-06ca5ad8ca8f`. The models of the early switch and of intent are the same: `prefix-v5-daeb02b15087` and `intent-v1-8bccdf50b028`.
-- On a sealed test of 1 968 rows the model had not seen it spoiled none of those typed right. With the early switch off it corrected 976 of the 982 words typed in the other layout.
+- A new model of the layout choice: `context-v3-7da2fbfacec5` instead of `context-v3-06ca5ad8ca8f`. The models of the early switch and of intent are the same: `prefix-v5-daeb02b15087` and `intent-v1-8bccdf50b028`.
+- On a sealed test of 1 928 rows the model had not seen it spoiled none of the 969 typed right. With the early switch off it corrected 957 of the 959 words typed in the other layout. Of the words typed first in an empty field it spoiled one of 959.

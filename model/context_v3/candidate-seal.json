@@ -2,10 +2,10 @@
   "abbreviation_curriculum": {
     "forms": {
       "convert": 41,
-      "keep": 1393,
-      "refused": 76
+      "keep": 1392,
+      "refused": 77
     },
-    "frames": 2868,
+    "frames": 2866,
     "frames_per_form": 2,
     "sample_weight": 1.0,
     "scope": "attested Cyrillic abbreviations of this split's share, typed as written after Russian prose, labelled by the term counts of both readings (abbreviation_curriculum)."
@@ -38,7 +38,7 @@
     "sample_weight": 1.0,
     "token_cap": 32
   },
-  "artifact_sha256": "aa3a73ae0907402af72c8291f6218b77c41ddd9c3758f490343977fb7d946018",
+  "artifact_sha256": "c6ab1bd7b6940e7d418942aad572dbd69cd7169fbec1f4b3202e21f46069aa76",
   "brief_curriculum": {
     "frames": 1914,
     "held_out": 178,
@@ -47,9 +47,9 @@
     "scope": "tokens of two or three letters alone at the start of a message, typed in the English layout, that the counts settle as the keys of a Russian word (convert, a share of the Latin count kept) (brief_curriculum).",
     "tokens": {
       "both": 31,
-      "refused": 163,
+      "refused": 164,
       "russian": 257,
-      "unsettled": 729
+      "unsettled": 728
     }
   },
   "calibration": {
@@ -58,62 +58,62 @@
     ],
     "by_profile": {
       "portable": {
-        "conversion_recall": 0.9753722390798109,
-        "convert_rows": 14171,
-        "converted_correctly": 13822,
-        "correct_classes": 41903,
-        "false_conversions": 20,
-        "rows": 42266
+        "conversion_recall": 0.9756510692356553,
+        "convert_rows": 14169,
+        "converted_correctly": 13824,
+        "correct_classes": 41845,
+        "false_conversions": 19,
+        "rows": 42209
       },
       "reference_hunspell": {
-        "conversion_recall": 0.9772069719850399,
-        "convert_rows": 14171,
-        "converted_correctly": 13848,
-        "correct_classes": 41934,
-        "false_conversions": 20,
-        "rows": 42266
+        "conversion_recall": 0.977486061119345,
+        "convert_rows": 14169,
+        "converted_correctly": 13850,
+        "correct_classes": 41876,
+        "false_conversions": 19,
+        "rows": 42209
       }
     },
-    "conversion_recall": 0.9762896055324254,
-    "convert_rows": 28342,
-    "converted_correctly": 27670,
-    "false_conversions": 40,
-    "minimum_net_benefit": 13802,
-    "net_benefit": 27630,
-    "net_benefit_ceiling": 27630,
-    "net_benefit_floor": 27353,
+    "conversion_recall": 0.9765685651775001,
+    "convert_rows": 28338,
+    "converted_correctly": 27674,
+    "false_conversions": 38,
+    "minimum_net_benefit": 13805,
+    "net_benefit": 27636,
+    "net_benefit_ceiling": 27636,
+    "net_benefit_floor": 27359,
     "outside_lone_word": {
       "by_profile": {
         "portable": {
-          "conversion_recall": 0.9790347237388076,
-          "convert_rows": 13737,
-          "converted_correctly": 13449,
-          "correct_classes": 39575,
-          "false_conversions": 20,
-          "rows": 39798
+          "conversion_recall": 0.979322897706589,
+          "convert_rows": 13735,
+          "converted_correctly": 13451,
+          "correct_classes": 39553,
+          "false_conversions": 19,
+          "rows": 39777
         },
         "reference_hunspell": {
-          "conversion_recall": 0.9801994613088738,
-          "convert_rows": 13737,
-          "converted_correctly": 13465,
-          "correct_classes": 39588,
-          "false_conversions": 20,
-          "rows": 39798
+          "conversion_recall": 0.9804878048780488,
+          "convert_rows": 13735,
+          "converted_correctly": 13467,
+          "correct_classes": 39566,
+          "false_conversions": 19,
+          "rows": 39777
         }
       },
-      "conversion_recall": 0.9796170925238408,
-      "convert_rows": 27474,
-      "converted_correctly": 26914,
-      "false_conversions": 40,
-      "rows": 79596
+      "conversion_recall": 0.9799053512923189,
+      "convert_rows": 27470,
+      "converted_correctly": 26918,
+      "false_conversions": 38,
+      "rows": 79554
     },
-    "rows": 84532
+    "rows": 84418
   },
   "capital_citation_curriculum": {
     "candidates_by_length": {
       "3": 984,
-      "4": 3961,
-      "5": 8479
+      "4": 3959,
+      "5": 8465
     },
     "frames": 800,
     "lowercase_contrast": true,
@@ -652,23 +652,21 @@
   },
   "clipped_curriculum": {
     "by_file": {
-      "after_cap:convert": 1610,
-      "after_cap:keep": 11434,
       "leipzig-typed-clipped-latin-train.jsonl.xz:convert": 677,
       "leipzig-typed-clipped-latin-train.jsonl.xz:keep": 53,
       "leipzig-typed-clipped-russian-train.jsonl.xz:convert": 11,
       "leipzig-typed-clipped-russian-train.jsonl.xz:keep": 9042,
-      "skipped_planned_without_word": 28,
+      "skipped_planned_without_word": 66,
       "so-typed-clipped-latin-train.jsonl.xz:convert": 1032,
       "so-typed-clipped-latin-train.jsonl.xz:keep": 14,
+      "so-typed-clipped-latinmore-train.jsonl.xz:convert": 3605,
+      "so-typed-clipped-latinmore-train.jsonl.xz:keep": 54,
       "so-typed-clipped-russian-train.jsonl.xz:convert": 27,
       "so-typed-clipped-russian-train.jsonl.xz:keep": 2726
     },
-    "capped": 538,
-    "convert_weight": 30.0,
-    "frames": 13044,
-    "sample_weight": 1.0,
-    "token_cap": 32
+    "convert_weight": 170.0,
+    "frames": 17241,
+    "sample_weight": 1.0
   },
   "common_curriculum": {
     "by_file": {
@@ -694,7 +692,7 @@
     "sample_weight": 1.0
   },
   "conversion_threshold": 0.99,
-  "corpus_manifest_sha256": "26371424f73e9851f87197a71c91614b24c6e61e6c3c2097a7ec2ac869757b75",
+  "corpus_manifest_sha256": "41ecc45622adc7d6e09f2dc4b25eec4a6638b8afaaa9f2aba3d4cde00fcdbcc6",
   "counted_token_curriculum": {
     "frames": 0,
     "scope": "not used"
@@ -734,1535 +732,1554 @@
   "development": {
     "history": [
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 1,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.38841809999367755,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 2,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.46943057995809606,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 3,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.4867875365658314,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 4,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.48791084596759204,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 5,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.484631433290156,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 6,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.4814317336101552,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 7,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.480166367137576,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 8,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.4810956050862938,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 9,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.4837452264428676,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 10,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.48753967329384246,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 11,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.49203121644715964,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 12,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.49691661286374217,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 13,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5020000985014472,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 14,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.507157269448683,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 15,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5123095187579069,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 16,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.517407518955812,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 17,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5224207495936147,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 18,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5273308911719548,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 19,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5321275909303799,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 20,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5368057368288413,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 21,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.541363667796263,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 22,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5458019784536483,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 23,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.550122732861515,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 24,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5543289246428831,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 25,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5584241114379592,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 26,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5624121728838655,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 27,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5662971343407512,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 28,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5700830544612883,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 29,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5737739518553913,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 30,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5773737509837006,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 31,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5808862499828741,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 32,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5843151035312647,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 33,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5876638072635824,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 34,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5909357028973753,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 35,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5941339642595569,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 36,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.5972616100282772,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 37,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6003215067159329,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 38,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6033163706547643,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 39,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6062487795632403,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 40,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6091211733006842,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 41,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.611935866616161,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 42,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6146950543473284,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 43,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6174008139023485,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 44,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6200551209408101,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 45,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.622659846235378,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 46,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6252167638267832,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 47,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6277275653880031,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 48,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6301938511017031,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 49,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6326171474075077,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       },
       {
-        "development_loss": 0.03307925267130255,
+        "development_loss": 0.033368830732091265,
         "epoch": 50,
-        "kept_development_loss": 0.008793904874818756,
-        "keys_development_loss": 0.6349989059969725,
+        "kept_development_loss": 0.008613506549030784,
         "selection": {
           "by_profile": {
             "portable": {
-              "conversion_recall": 0.9820514364873818,
-              "convert_rows": 16603,
-              "converted_correctly": 16305,
+              "conversion_recall": 0.9819287994699114,
+              "convert_rows": 16601,
+              "converted_correctly": 16301,
               "false_conversions": 48,
-              "rows": 47917
+              "rows": 47913
             },
             "reference_hunspell": {
-              "conversion_recall": 0.9824730470396916,
-              "convert_rows": 16603,
-              "converted_correctly": 16312,
-              "false_conversions": 45,
-              "rows": 47917
+              "conversion_recall": 0.9823504608156135,
+              "convert_rows": 16601,
+              "converted_correctly": 16308,
+              "false_conversions": 46,
+              "rows": 47913
             }
           },
-          "loss": 0.03307925267130255,
-          "minimum_net_benefit": 16257,
-          "minimum_recall": 0.9820514364873818,
-          "net_benefit": 32524,
-          "pooled_recall": 0.9822622417635367,
+          "loss": 0.033368830732091265,
+          "minimum_net_benefit": 16253,
+          "minimum_recall": 0.9819287994699114,
+          "net_benefit": 32515,
+          "pooled_recall": 0.9821396301427625,
           "threshold": 0.95
         }
       }
     ],
-    "kept_loss": 0.008793904874818756,
+    "kept_loss": 0.008613506549030784,
     "kept_selected_epoch": 1,
-    "keys_loss": 0.38841809999367755,
-    "keys_selected_epoch": 1,
-    "loss": 0.03307925267130255,
-    "means": {},
+    "loss": 0.033368830732091265,
+    "means": {
+      "clipped": {
+        "features": 2507,
+        "fits": [
+          {
+            "loss": 0.05623048948230128,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.057055688212898935,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.05704102035147733,
+            "selected_epoch": 3
+          },
+          {
+            "loss": 0.05795804375633507,
+            "selected_epoch": 3
+          },
+          {
+            "loss": 0.05767236210742546,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.05783118339352763,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.055160250662310686,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.05882160821411616,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.05845906193162593,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.058923382180784224,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.05770650789337763,
+            "selected_epoch": 1
+          },
+          {
+            "loss": 0.05664440478689349,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.05713109864838683,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.05780920809008209,
+            "selected_epoch": 2
+          },
+          {
+            "loss": 0.058038300715216526,
+            "selected_epoch": 3
+          },
+          {
+            "loss": 0.056941129319249134,
+            "selected_epoch": 2
+          }
+        ],
+        "loss": 0.05643311356672443
+      }
+    },
     "selected_epoch": 50,
     "selection": {
       "by_profile": {
         "portable": {
-          "conversion_recall": 0.9820514364873818,
-          "convert_rows": 16603,
-          "converted_correctly": 16305,
+          "conversion_recall": 0.9819287994699114,
+          "convert_rows": 16601,
+          "converted_correctly": 16301,
           "false_conversions": 48,
-          "rows": 47917
+          "rows": 47913
         },
         "reference_hunspell": {
-          "conversion_recall": 0.9824730470396916,
-          "convert_rows": 16603,
-          "converted_correctly": 16312,
-          "false_conversions": 45,
-          "rows": 47917
+          "conversion_recall": 0.9823504608156135,
+          "convert_rows": 16601,
+          "converted_correctly": 16308,
+          "false_conversions": 46,
+          "rows": 47913
         }
       },
-      "loss": 0.03307925267130255,
-      "minimum_net_benefit": 16257,
-      "minimum_recall": 0.9820514364873818,
-      "net_benefit": 32524,
-      "pooled_recall": 0.9822622417635367,
+      "loss": 0.033368830732091265,
+      "minimum_net_benefit": 16253,
+      "minimum_recall": 0.9819287994699114,
+      "net_benefit": 32515,
+      "pooled_recall": 0.9821396301427625,
       "threshold": 0.95
     }
   },
@@ -2291,7 +2308,7 @@
     "frames": 0,
     "scope": "not used"
   },
-  "feature_count": 115912,
+  "feature_count": 116307,
   "feel_curriculum": {
     "frames": 18754,
     "held_out": 12922,
@@ -2307,28 +2324,28 @@
     "scope": "words of four letters or more that neither reading's lexicon knows, alone in a field a reader read empty, typed as meant (keep) and in the other layout (convert), at a space and at one more boundary: the focus words of this split's documents and words made up from this split's share of the prose tables (feel_curriculum)."
   },
   "first_curriculum": {
-    "frames": 1407,
+    "frames": 1404,
     "held_out": 89,
     "items": {
-      "convert:next": 469,
-      "convert:pause": 451,
-      "convert:space": 469,
+      "convert:next": 468,
+      "convert:pause": 450,
+      "convert:space": 468,
       "keep:pause": 18,
-      "refused": 87
+      "refused": 88
     },
     "sample_weight": 1.0,
     "scope": "terms of up to three letters of the Latin table typed in the Russian layout alone in a field a reader read empty, ended by a space and by a pause, and asked again with the word after them (convert; one that many Russian words begin with is kept at the pause) (first_curriculum)."
   },
   "frozen_base": {
-    "artifact": "model/context_v3/frozen-base-b73cf78eca57-v108.json",
+    "artifact": "model/context_v3/frozen-base-3b869ea1d416-v110.json",
     "conversion_threshold": 0.99,
     "labels": {
       "artifact": "model/context_v3/frozen-base.json",
       "model_version": "context-v3-2ae75d2b9e38",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
     },
-    "model_version": "context-v3-b73cf78eca57",
-    "sha256": "c22fea5e6005c636a7096ca31fc2edb1f5c8ce9f79efbac2d1b0e3ae3a7d63f7"
+    "model_version": "context-v3-3b869ea1d416",
+    "sha256": "60b6b3edb0215fb0efccd5b53cace02b595d224e990925f5204b4701d9563ee5"
   },
   "gate_policy": {
     "minimum_calibration_conversion_recall": 0.0,
@@ -2356,25 +2373,25 @@
     "token_cap": 16
   },
   "joined_token_curriculum": {
-    "frames": 5654,
+    "frames": 5644,
     "held_out": 11,
     "item_modulus": 1,
     "items": {
       "capped": 845,
       "convert:repeat": 18,
       "convert:synthetic": 654,
-      "convert:words": 2155,
+      "convert:words": 2150,
       "keep:repeat": 18,
       "keep:synthetic": 654,
-      "keep:words": 2155,
-      "refused": 101
+      "keep:words": 2150,
+      "refused": 103
     },
     "per_token": 4,
     "repeat_minimum_count": 5,
     "repeat_words": 400,
     "sample_weight": 1.0,
     "scope": "words joined by hyphens in the text of this split's rows, and counted words of either language joined to themselves, after the text before them: typed as written (keep) and their keys in the other layout (convert) (joined_token_curriculum).",
-    "tokens": 1229
+    "tokens": 1224
   },
   "kept_neighbour_curriculum": {
     "abbreviations": [
@@ -2881,11 +2898,11 @@
     ],
     "candidates": {
       "abbreviations": 788,
-      "contexts": 20543,
-      "misspelt": 60004,
-      "natural_0": 36944,
-      "natural_1": 35769,
-      "terms": 1738
+      "contexts": 20514,
+      "misspelt": 59877,
+      "natural_0": 36943,
+      "natural_1": 35721,
+      "terms": 1737
     },
     "counts": {
       "abbreviation": 1500,
@@ -3363,7 +3380,6 @@
       "тирны",
       "чулов",
       "глики",
-      "влиок",
       "рдуе",
       "мен",
       "суумо",
@@ -3395,7 +3411,8 @@
       "коий",
       "млаию",
       "пкар",
-      "рацни"
+      "рацни",
+      "меудз"
     ],
     "sample_weight": 1.0,
     "scope": "TRAIN only: kept_next_word frames, the question a waiting word is asked again with its kept next word (kept_neighbour_curriculum).",
@@ -4629,7 +4646,6 @@
       "zero",
       "span",
       "emacs",
-      "ios",
       "csr",
       "nohup",
       "win",
@@ -4733,38 +4749,21 @@
       "world",
       "raise",
       "mm",
-      "gin"
+      "gin",
+      "too"
     ]
   },
   "keys_curriculum": {
-    "by_file": {
-      "after_cap:convert": 775,
-      "after_cap:keep": 13,
-      "sentences-all-ru-tat-train.jsonl.xz:convert": 128,
-      "so-slip-train.jsonl.xz:convert": 127,
-      "so-slip-train.jsonl.xz:keep": 1,
-      "so-typing-previous-line.jsonl.xz:convert": 207,
-      "so-typing-typos.jsonl.xz:convert": 206,
-      "so-typing-typos.jsonl.xz:keep": 3,
-      "so-typing.jsonl.xz:convert": 185,
-      "tatoeba-chat-slip-train.jsonl.xz:convert": 111,
-      "tatoeba-chat-typing.jsonl.xz:convert": 27,
-      "tatoeba-chat-typos.jsonl.xz:convert": 24,
-      "tatoeba-chat-typos.jsonl.xz:keep": 9,
-      "tatoeba-slip-train.jsonl.xz:convert": 93
-    },
-    "capped": 333,
-    "frames": 788,
-    "sample_weight": 1.0,
-    "token_cap": 64
+    "frames": 0,
+    "scope": "not used"
   },
   "latin_abbreviation_curriculum": {
     "forms": {
-      "convert": 1005,
+      "convert": 1004,
       "keep": 429,
-      "refused": 76
+      "refused": 77
     },
-    "frames": 2868,
+    "frames": 2866,
     "frames_per_form": 2,
     "sample_weight": 1.0,
     "scope": "attested Cyrillic abbreviations of this split's share, typed as written after English prose or Latin terms, labelled by the term counts of both readings (latin_abbreviation_curriculum)."
@@ -4797,10 +4796,10 @@
     "frames": 267764,
     "synthetic": {
       "candidates": {
-        "english_sentences": 47061,
-        "rare_terms": 16698,
-        "russian_sentences": 9068,
-        "terms": 3879
+        "english_sentences": 47060,
+        "rare_terms": 16695,
+        "russian_sentences": 9058,
+        "terms": 3878
       },
       "counts": {
         "english_letters": 383,
@@ -4816,19 +4815,19 @@
   "lexical_short_pair_curriculum": {
     "portable": {
       "counts": {
-        "input_anchors": 9892,
+        "input_anchors": 9884,
         "input_seeds": 138,
         "planned_convert": 133,
         "selected_families": 23,
         "selected_seeds": 138,
         "skipped_next_not_proposed": 5
       },
-      "input_mass": 206231.0,
+      "input_mass": 206221.0,
       "mass_by_origin_action": {
         "none:wait": 23.833333333333357,
         "planned_next_conversion:convert": 22.166666666666686
       },
-      "output_mass": 206277.0,
+      "output_mass": 206267.0,
       "pairs": 23,
       "pairs_by_direction": {
         "0": 10,
@@ -4863,19 +4862,19 @@
     },
     "reference_hunspell": {
       "counts": {
-        "input_anchors": 9892,
+        "input_anchors": 9884,
         "input_seeds": 138,
         "planned_convert": 132,
         "selected_families": 23,
         "selected_seeds": 138,
         "skipped_next_not_proposed": 6
       },
-      "input_mass": 206231.0,
+      "input_mass": 206221.0,
       "mass_by_origin_action": {
         "none:wait": 24.00000000000002,
         "planned_next_conversion:convert": 22.000000000000018
       },
-      "output_mass": 206277.0,
+      "output_mass": 206267.0,
       "pairs": 23,
       "pairs_by_direction": {
         "0": 10,
@@ -4915,12 +4914,12 @@
         "counts": {
           "convert": 435,
           "keep": 438,
-          "pairs": 63,
-          "refused": 12,
-          "suggest": 2252,
-          "wait": 277
+          "pairs": 62,
+          "refused": 13,
+          "suggest": 2204,
+          "wait": 271
         },
-        "frames": 3402,
+        "frames": 3348,
         "sample_weight": 1.0,
         "scope": "lone_word frames of this split: every pair of two Latin letters whose Russian keys are letters too, each reading alone in the field at a boundary other than a space (lone_word_curriculum), labelled by alone_labels with the labelling base's answer where the counts settle nothing."
       },
@@ -4939,14 +4938,14 @@
       },
       "train": {
         "counts": {
-          "convert": 3510,
-          "keep": 3505,
-          "pairs": 490,
-          "refused": 52,
-          "suggest": 17309,
-          "wait": 2136
+          "convert": 3492,
+          "keep": 3487,
+          "pairs": 489,
+          "refused": 53,
+          "suggest": 17293,
+          "wait": 2134
         },
-        "frames": 26460,
+        "frames": 26406,
         "sample_weight": 1.0,
         "scope": "lone_word frames of this split: every pair of two Latin letters whose Russian keys are letters too, each reading alone in the field at a boundary other than a space (lone_word_curriculum), labelled by alone_labels with the labelling base's answer where the counts settle nothing."
       }
@@ -4956,12 +4955,12 @@
         "counts": {
           "convert": 435,
           "keep": 438,
-          "pairs": 63,
-          "refused": 12,
-          "suggest": 2252,
-          "wait": 277
+          "pairs": 62,
+          "refused": 13,
+          "suggest": 2204,
+          "wait": 271
         },
-        "frames": 3402,
+        "frames": 3348,
         "sample_weight": 1.0,
         "scope": "lone_word frames of this split: every pair of two Latin letters whose Russian keys are letters too, each reading alone in the field at a boundary other than a space (lone_word_curriculum), labelled by alone_labels with the labelling base's answer where the counts settle nothing."
       },
@@ -4980,14 +4979,14 @@
       },
       "train": {
         "counts": {
-          "convert": 3510,
-          "keep": 3505,
-          "pairs": 490,
-          "refused": 52,
-          "suggest": 17309,
-          "wait": 2136
+          "convert": 3492,
+          "keep": 3487,
+          "pairs": 489,
+          "refused": 53,
+          "suggest": 17293,
+          "wait": 2134
         },
-        "frames": 26460,
+        "frames": 26406,
         "sample_weight": 1.0,
         "scope": "lone_word frames of this split: every pair of two Latin letters whose Russian keys are letters too, each reading alone in the field at a boundary other than a space (lone_word_curriculum), labelled by alone_labels with the labelling base's answer where the counts settle nothing."
       }
@@ -5005,7 +5004,7 @@
         "skipped_missing_anchor": 44,
         "skipped_next_not_proposed": 332
       },
-      "input_mass": 206231.0,
+      "input_mass": 206221.0,
       "mass_by_origin_action": {
         "field:convert": 86.91666666666768,
         "field:keep": 94.99999999999955,
@@ -5015,7 +5014,7 @@
         "planned_next_conversion:convert": 16.083333333333105,
         "planned_next_conversion:keep": 56.30235507246119
       },
-      "output_mass": 206231.0,
+      "output_mass": 206221.0,
       "scope": "Old TRAIN annotations and first words of their existing right contexts; no new split or candidate context-model labels."
     },
     "reference_hunspell": {
@@ -5029,7 +5028,7 @@
         "skipped_missing_anchor": 44,
         "skipped_next_not_proposed": 332
       },
-      "input_mass": 206231.0,
+      "input_mass": 206221.0,
       "mass_by_origin_action": {
         "field:convert": 86.91666666666768,
         "field:keep": 94.99999999999955,
@@ -5039,34 +5038,34 @@
         "planned_next_conversion:convert": 16.083333333333105,
         "planned_next_conversion:keep": 56.30235507246119
       },
-      "output_mass": 206231.0,
+      "output_mass": 206221.0,
       "scope": "Old TRAIN annotations and first words of their existing right contexts; no new split or candidate context-model labels."
     }
   },
-  "model_version": "context-v3-3b869ea1d416",
+  "model_version": "context-v3-7da2fbfacec5",
   "natural_lookahead_curriculum": {
     "portable": {
       "calibration": {
         "counts": {
-          "input_anchors": 1274,
+          "input_anchors": 1271,
           "input_seeds": 10,
           "selected_families": 1,
           "selected_seeds": 3,
           "skipped_missing_anchor": 2,
           "skipped_next_not_proposed": 1
         },
-        "input_mass": 38554.0,
+        "input_mass": 38551.0,
         "mass_by_origin_action": {
           "none:convert": 3.0,
           "none:keep": 3.0,
           "none:wait": 4.0
         },
-        "output_mass": 38554.0,
+        "output_mass": 38551.0,
         "scope": "Natural short typing frames of one split paired with the first word of their own sentence's continuation; no cross-split anchors and no candidate context-model labels."
       },
       "development": {
         "counts": {
-          "input_anchors": 1429,
+          "input_anchors": 1428,
           "input_seeds": 13,
           "planned_convert": 2,
           "planned_keep": 3,
@@ -5074,7 +5073,7 @@
           "selected_seeds": 9,
           "skipped_missing_anchor": 4
         },
-        "input_mass": 38534.0,
+        "input_mass": 38530.0,
         "mass_by_origin_action": {
           "none:convert": 2.5,
           "none:keep": 1.5,
@@ -5082,12 +5081,12 @@
           "planned_next_conversion:convert": 1.0,
           "planned_next_conversion:keep": 1.5
         },
-        "output_mass": 38534.0,
+        "output_mass": 38530.0,
         "scope": "Natural short typing frames of one split paired with the first word of their own sentence's continuation; no cross-split anchors and no candidate context-model labels."
       },
       "train": {
         "counts": {
-          "input_anchors": 9892,
+          "input_anchors": 9884,
           "input_seeds": 91,
           "planned_convert": 4,
           "planned_keep": 17,
@@ -5095,7 +5094,7 @@
           "selected_seeds": 61,
           "skipped_missing_anchor": 40
         },
-        "input_mass": 206231.0,
+        "input_mass": 206221.0,
         "mass_by_origin_action": {
           "none:convert": 27.0,
           "none:keep": 13.0,
@@ -5103,32 +5102,32 @@
           "planned_next_conversion:convert": 2.0,
           "planned_next_conversion:keep": 8.5
         },
-        "output_mass": 206231.0,
+        "output_mass": 206221.0,
         "scope": "Natural short typing frames of one split paired with the first word of their own sentence's continuation; no cross-split anchors and no candidate context-model labels."
       }
     },
     "reference_hunspell": {
       "calibration": {
         "counts": {
-          "input_anchors": 1274,
+          "input_anchors": 1271,
           "input_seeds": 10,
           "selected_families": 1,
           "selected_seeds": 3,
           "skipped_missing_anchor": 2,
           "skipped_next_not_proposed": 1
         },
-        "input_mass": 38554.0,
+        "input_mass": 38551.0,
         "mass_by_origin_action": {
           "none:convert": 3.0,
           "none:keep": 3.0,
           "none:wait": 4.0
         },
-        "output_mass": 38554.0,
+        "output_mass": 38551.0,
         "scope": "Natural short typing frames of one split paired with the first word of their own sentence's continuation; no cross-split anchors and no candidate context-model labels."
       },
       "development": {
         "counts": {
-          "input_anchors": 1429,
+          "input_anchors": 1428,
           "input_seeds": 13,
           "planned_convert": 2,
           "planned_keep": 3,
@@ -5136,7 +5135,7 @@
           "selected_seeds": 9,
           "skipped_missing_anchor": 4
         },
-        "input_mass": 38534.0,
+        "input_mass": 38530.0,
         "mass_by_origin_action": {
           "none:convert": 2.5,
           "none:keep": 1.5,
@@ -5144,12 +5143,12 @@
           "planned_next_conversion:convert": 1.0,
           "planned_next_conversion:keep": 1.5
         },
-        "output_mass": 38534.0,
+        "output_mass": 38530.0,
         "scope": "Natural short typing frames of one split paired with the first word of their own sentence's continuation; no cross-split anchors and no candidate context-model labels."
       },
       "train": {
         "counts": {
-          "input_anchors": 9892,
+          "input_anchors": 9884,
           "input_seeds": 91,
           "planned_convert": 4,
           "planned_keep": 17,
@@ -5157,7 +5156,7 @@
           "selected_seeds": 61,
           "skipped_missing_anchor": 40
         },
-        "input_mass": 206231.0,
+        "input_mass": 206221.0,
         "mass_by_origin_action": {
           "none:convert": 27.0,
           "none:keep": 13.0,
@@ -5165,7 +5164,7 @@
           "planned_next_conversion:convert": 2.0,
           "planned_next_conversion:keep": 8.5
         },
-        "output_mass": 206231.0,
+        "output_mass": 206221.0,
         "scope": "Natural short typing frames of one split paired with the first word of their own sentence's continuation; no cross-split anchors and no candidate context-model labels."
       }
     }
@@ -5199,7 +5198,7 @@
   },
   "planned_mass_balance": {
     "portable": {
-      "input_mass": 206277.0,
+      "input_mass": 206267.0,
       "isolated_mass": {
         "0:1": 45.5,
         "0:2": 140.5,
@@ -5208,7 +5207,7 @@
         "1:2": 262.5,
         "1:3": 46.3333
       },
-      "output_mass": 206757.28097826088,
+      "output_mass": 206747.28097826088,
       "planned_mass_before": {
         "0:1": 6.6167,
         "0:2": 28.0,
@@ -5228,7 +5227,7 @@
       }
     },
     "reference_hunspell": {
-      "input_mass": 206277.0,
+      "input_mass": 206267.0,
       "isolated_mass": {
         "0:1": 45.5,
         "0:2": 140.5,
@@ -5237,7 +5236,7 @@
         "1:2": 262.5,
         "1:3": 46.5
       },
-      "output_mass": 206757.6143115942,
+      "output_mass": 206747.6143115942,
       "planned_mass_before": {
         "0:1": 6.6167,
         "0:2": 28.0,
@@ -5285,16 +5284,16 @@
     "crates/ks-config/src/settings_diagnostics.rs": "de1dc38c796ce7ee66694145b646709aa6b3a9097d91721e53686952d3e36199",
     "crates/ks-config/src/settings_file.rs": "24a6db5e6f2d97b0748ace9d172922df2ccaf52757d6a57eb215b94b4bb065db",
     "crates/ks-config/src/snippets.rs": "c305fceeacd1482fdb263a3eb3aa4ae5ce9a062b2808e24f98166227ffaf5984",
-    "crates/ks-context/src/constants.rs": "e7e00087cb76b20f6c26b35a999bb0357e82084993ba810de39f943d8172cd01",
-    "crates/ks-context/src/context_action_features.rs": "a5b807e16c1a6faa9c146e04fdc3207126ac833dc04bd4e665ae9cabfac3f1f3",
+    "crates/ks-context/src/constants.rs": "d1ef0f2e85794779743591910cec8d973e85bb6da18b7953135dc5e07f48c1c6",
+    "crates/ks-context/src/context_action_features.rs": "46fb52aa86045af6e8450207b2492e8c127d100031297e21c266359d288defd3",
     "crates/ks-context/src/context_action_features/capitals.rs": "4ef5e99c9c9c008d44aa3c146375bf859f9243f01c9e8c5d30f342f03bdf3596",
-    "crates/ks-context/src/context_action_features/clipped.rs": "88f76419f6b07c4532b2a2b7157166333a2c32a3d2cf5dbd30029499649591f4",
+    "crates/ks-context/src/context_action_features/clipped.rs": "6e653433f869c280584809231fd5b80be13f4a09bb37c95324e93e4a0d0a28a2",
     "crates/ks-context/src/context_action_features/reply.rs": "71be7f484140cebbd1ddbfc0dd635e209d640980b63e26aea4e13ba0d8e89d53",
-    "crates/ks-context/src/context_action_features/second.rs": "bcd0356d2eb7436c7f28736a193e1a1a905b5bba1e0a8b70728bc896861a560e",
-    "crates/ks-context/src/context_action_features/serial.rs": "1f996e43174612530de9faedfd867925415fd33a567ba120dd23ddd49cc859c8",
+    "crates/ks-context/src/context_action_features/second.rs": "b7d5b64e83acfd0a4a4e5f162c67e53ffb355547c62ed0270987bcf48e7fb39b",
+    "crates/ks-context/src/context_action_features/serial.rs": "43bc5a5db16d22ca993d27bfb3e4eb50ff9c1dc4be70b5df880d6de2803e83da",
     "crates/ks-context/src/context_action_features/sign_key.rs": "2ec07e00495db0182a0e3254e28db9b81cc7df1d983324ff1383164e1871793b",
     "crates/ks-context/src/context_action_features/tail.rs": "600016e29f13bee016deaf28bc2d2d45d71209cba50f022ea948f9aaa64ade9d",
-    "crates/ks-context/src/context_model.rs": "e50de175ddd41291bb882005d870bffd0705b84f56e5921784be7102f8a970ad",
+    "crates/ks-context/src/context_model.rs": "43c7404c81cf28e2b8446726c983e668e5bc74b3fee525030b46507af47ab6ed",
     "crates/ks-context/src/context_policy.rs": "aae80a3dc9412dea4aa17bdf41b5c26318151f98455b66d7a5cfdf3f99401e60",
     "crates/ks-context/src/feature_arena.rs": "de81c8f197afba54f60ba08ba0268b714c0b029c7aa38d55f4098bebd9f2dfb4",
     "crates/ks-context/src/flat_table.rs": "17edfb0f0ea77897e94253c9bd63fb9f702f205970d2764eee4b78ef5a9cc871",
@@ -5304,7 +5303,7 @@
     "crates/ks-context/src/prefix_schema.rs": "6d4e0e4bb34d8045cff3c4c5f7a5a50fad6ce3cdbd63f5e2ee915c7e877cd645",
     "crates/ks-context/src/prefix_terms.rs": "c3d695536bc6c6eab4daa1b92b8721a5d537c38040175e1171655337a78e0c42",
     "crates/ks-context/src/typo_correction.rs": "2658ee5aed9a0c6085ef06ee6296567a8c98995e96ade6cbcefb3d76fc94cede",
-    "crates/ks-engine/src/constants.rs": "21c21c67ea679731d7053e2e2aaa8b992bc1df87863947b6f7fa224fc40ae395",
+    "crates/ks-engine/src/constants.rs": "4822ab94090e058bd9703bb3251500e7e50977d00355f81c91796b1f43bc199d",
     "crates/ks-engine/src/context_access.rs": "31fbc5a2a614e4b6ca98dc5449a81fc5412c8e0152e978a41cf7546efd3426a6",
     "crates/ks-engine/src/engine/commit.rs": "097bf377b79dea079c953730ece16dbcdded3b987d3fca6c88e7345ff0e4a585",
     "crates/ks-engine/src/engine/decide.rs": "081de298e1eea519cf26c9d337ebb499b46d882471fd02397e40e944b2ad9c7c",
@@ -5317,8 +5316,8 @@
     "crates/ks-engine/src/engine/manual.rs": "05ea628061e6f59508dff5cee5bc7945be651bc3ee31ac9f352ce8324edc46ad",
     "crates/ks-engine/src/engine/mention.rs": "7f2ecfdfed6b9959f00b4e10d34911be39fcbbd7a32e84d550f723e2fcbc87e7",
     "crates/ks-engine/src/engine/mod.rs": "10494a7d379fe54745a23555e3cde23fcd8da7fe20d632e5a116f33dfa163c10",
-    "crates/ks-engine/src/engine/neighbours.rs": "f2f88abaee301966067416abed635ca6b8e908fadebba5b2fc2bd44d53afdeac",
-    "crates/ks-engine/src/engine/pause.rs": "72c4637cfb08551cc8e14e6992fbebaba5f37b9c4d7b2b0a83c88aab90830737",
+    "crates/ks-engine/src/engine/neighbours.rs": "3c065369239be5264623ba4736d27d499500f1e446ec5d005e84339c91537ba3",
+    "crates/ks-engine/src/engine/pause.rs": "ba3143fdaec09e0a5f8fa9d6a5f5c4f55ffa64802bf0fcd3bdf046999dde8974",
     "crates/ks-engine/src/engine/retyped.rs": "40e9958c4124e9beeddde23fecd229e660e2c690f3d682bd834fd5cb55253bd2",
     "crates/ks-engine/src/engine/russian_signs.rs": "1e866b26b3cff46fc6e23d43738f7a81840c9f5cc078d857a842b044fa4bb0aa",
     "crates/ks-engine/src/engine/selection.rs": "629b58398c6849673de8b38c518f35f891164e0c76f626ec6e07519efaaa9bbc",
@@ -5327,7 +5326,7 @@
     "crates/ks-engine/src/engine/state.rs": "0f79c601f4cae2dadf8525e2833fc8eeb848929ac3df1498a18e873440c898e0",
     "crates/ks-engine/src/engine/types.rs": "e7ac9b0d12e0d516720c71928363655f7ba9e96914daa9ec83739f2a3ca626de",
     "crates/ks-engine/src/engine/unread.rs": "576b2bf7fce626301d416daeedb9f8656e2b4f7ba8438311010bc342e43ba797",
-    "crates/ks-engine/src/engine/word_parts.rs": "2627e657a69a598dedb952685c0789b95f8ee6d323ba17628168259b1ab67745",
+    "crates/ks-engine/src/engine/word_parts.rs": "d82a18fd9be979cfdb6f5bff3d029e666fbb2b27c1dc5737c89a1eeea8e68240",
     "crates/ks-engine/src/engine_loader.rs": "f2ed8e473a2a8d2705f8dbfd6ba2bdcc75c0f1e1340d77054160e26bba68b4f2",
     "crates/ks-engine/src/lib.rs": "ad01dc227b3267355daa2d74bd4836a19dd1151e83daa60a8d65fb90141faba2",
     "crates/ks-engine/src/rule_editor.rs": "a32638b546c156e439278ebccbee29e473cd021168627ce23f1b5becda501771",
@@ -5358,7 +5357,7 @@
     "crates/ks-replay/src/bin/trace/backend.rs": "804736a98baa73168678a938c44d283d2cd2aad73de8043c9159472aeaeee867",
     "crates/ks-replay/src/bin/trace/compare.rs": "4c246d433b45c9ff3f39233d6bb852b3a5c7636a50da4063180c0abbf817034f",
     "crates/ks-replay/src/bin/trace/entries.rs": "2d22e248e763325a846e061390cd73dbffff748d978ae26ca35a49bf560fee3a",
-    "crates/ks-replay/src/bin/trace/run.rs": "54bcffc9eeea11ccd596dfae49238246da9950cd66d903a00c76e48925efb065",
+    "crates/ks-replay/src/bin/trace/run.rs": "2b0206ba4554093db7d83a9e0d87dc5e38162489e09a4d48dc6e9653b0774f00",
     "crates/ks-replay/src/harness.rs": "619ca3f9520017b4bfdb7e512ec4eee90114247c6ff477754073ecfb4d138663",
     "crates/ks-replay/src/lib.rs": "189642ced2c63d7c2b213d61244560e29ecd5eb46526744cc3c29859d8c24835",
     "crates/ks-replay/src/main.rs": "3b0870c8e3f8c3cc8fd2a61a922a9072e16283942b81cd5835cd1c409271f1e0",
@@ -5381,11 +5380,11 @@
     "crates/ks-train/src/base_corpus.rs": "b9e2d040baf56ccdedd1fb356a00a9ab6110cf41f5710356b942c4a962dc3f37",
     "crates/ks-train/src/bin/ks-release.rs": "f14788f2a308fad86307d99c51acb5317757aa904653330d6a8053adcd79a289",
     "crates/ks-train/src/boundary.rs": "745d96251a7970c3ea685f0023e8b31dff07986bbc10943613cb2b6ee60de705",
-    "crates/ks-train/src/captured.rs": "546b956863889dc9c62e45992e20260ab5d70fb4edf5b569316b49a5443f940d",
+    "crates/ks-train/src/captured.rs": "fa47e5f43fc2435ad2e7a0eec42fb1cf1be9a2bcd0506b0c95aac1b882718420",
     "crates/ks-train/src/compare.rs": "162dfb732f4e87e1a678c193a9a9e8ed8d2f6cfd44a91b2e81cc9baf1416e344",
     "crates/ks-train/src/corpus.rs": "d04b82502c9ec80fc1a81bddbced3199dd7cf6ea6f677da2e65768ec3219b270",
     "crates/ks-train/src/coverage_gate.rs": "af5cc5716638a556dd41c07c3f466b6a0ecbfdafff7e94da21d3ba2daee1ae6d",
-    "crates/ks-train/src/curricula.rs": "2f4f263c2f7b4f8a1656c77734b89a96da3c476238d2d92ad01e3055a176014c",
+    "crates/ks-train/src/curricula.rs": "c929a218d5932db8572e021b750d919583fe9730ccaaf16a15262eced91f9797",
     "crates/ks-train/src/deb_check.rs": "4379174cc8f894812456bd79b538f49a213178e559594599a7c4437848501295",
     "crates/ks-train/src/detector.rs": "038a7e0b5a71c64b03afc9c5daf332d31c5eeefefce8f01cffb4e44e2de667bf",
     "crates/ks-train/src/engine_reports.rs": "14fbf87a7156ae6f0fa70c7655d83c2bfd4515afa3d48e3a36c95e019a87776b",
@@ -5394,7 +5393,7 @@
     "crates/ks-train/src/fit.rs": "388701ca0becc0b31cbace8e9eae0a54611dbb8f050251e2d46d3746b4c38524",
     "crates/ks-train/src/freeze.rs": "e5830fdaef0bdeb0d83ce9e151d4f5b3f7008e6d5f4f2aef8a1c09a608abf426",
     "crates/ks-train/src/gates.rs": "a808b1f4c544e0aab8a13532a64008fe339331fb68be7d6d0c1f0868b7c69e6e",
-    "crates/ks-train/src/heads.rs": "3a0464c2eec6ed519ac9fefc38524759c2497d47358d704db89636f2b9cdcc56",
+    "crates/ks-train/src/heads.rs": "fbd1c666787c0661e6ebcd2d8e460c8d23ef265291427dd789b20fa402b0df61",
     "crates/ks-train/src/historical.rs": "6c1a9095ba7a2e1ebfd8adaac4bdd7424eaf2ff85a397f74e54d972e4b5ddbf3",
     "crates/ks-train/src/intent/dataset.rs": "c739b43b0927e6743cbfce267499e5e511f6d03a6be28d84ee0ae8b5aca2caa9",
     "crates/ks-train/src/intent/evaluate.rs": "605189ea6367b97c6d52d2d6f4365baaf4008c665af1dd7ccf052a7024d9724c",
@@ -5410,9 +5409,9 @@
     "crates/ks-train/src/lib.rs": "7fc525c0359ac8e86f3e2bdbec6154dcedcd3ed9717bb468523d7c0357bbf055",
     "crates/ks-train/src/licenses.rs": "4cbccb5f265f5889bafb0a35299488bda602fa5ffc1d7d5c56e1b03b0ccfe33f",
     "crates/ks-train/src/lookahead.rs": "1767d43cee328637aa3675f703f3587d706af79ddb1f5f1a428f66d40f51c6d4",
-    "crates/ks-train/src/main.rs": "65284069541b7b2cea57b6aac1b4a632db19124cb3ce0f5d0a4a0706a7609ab6",
+    "crates/ks-train/src/main.rs": "4d2968a0e9321f44f85a40e92806728e53e97fe9ce2b9a5c7126c1e38dbfb22f",
     "crates/ks-train/src/mean_head.rs": "2b936f5b12d08d7df5836014bc9644d4130ae59dff8703c56763057723e95c7f",
-    "crates/ks-train/src/messages.rs": "d20b3a31df9120d72a44717e7a28e8bdcf078d4bc62233fa2c369927a0c8f906",
+    "crates/ks-train/src/messages.rs": "9a29665245540ba37136aac547cd5227e995323fc8f9a7c697552bba9d8d2126",
     "crates/ks-train/src/mixed.rs": "9be0b616679f3e02b4a812f5a9348928937e845d1c07feabb63823882d818d06",
     "crates/ks-train/src/ortho.rs": "7b3ac8550fd5b5292ca885003f705c4b132b3122e9d7522b2baf5c36c2b8bfdf",
     "crates/ks-train/src/ortho_inputs.rs": "1f2f38c805b8753468083e109e4598965cfd64b472c71eae41f654f00ac8618c",
@@ -5424,7 +5423,7 @@
     "crates/ks-train/src/prefix_derive.rs": "7e40896783e164ce0a4068a1a916fc0c13ccd003bf92898f42b32ea7d889b0c5",
     "crates/ks-train/src/prefix_words.rs": "62c541aebbc3b79633a78b96427b9742d8b57d7069698944a0dd91003424cf99",
     "crates/ks-train/src/prefix_zone.rs": "b6ad41a377b95fe85e86a66fe874dcfeb6faa93d46d0ea73c435c08d103fd4a9",
-    "crates/ks-train/src/promote.rs": "db6251c4fc61dbac467574197989b772a00c3cc8d0b5c14fe683a841031437b0",
+    "crates/ks-train/src/promote.rs": "4d51f1fb985b619f451cf0b849709b89a7f0ced787b730cb75acbb5daa290ce6",
     "crates/ks-train/src/receipt.rs": "668ee301e7325dcad82c0e8415f3b2e8eb5514816870b93f9edd304f28e107d6",
     "crates/ks-train/src/replay.rs": "2fa3a35faa20af0d7cf93482c4e15b4385f4cf03f5aa68b60f8888af498e3d97",
     "crates/ks-train/src/replay_cache.rs": "bcd8b6df08955698230a7e849692791aad25849427ac3798828dc710982099ac",
@@ -5443,14 +5442,14 @@
     "crates/ks-train/src/small_tools.rs": "870151fa3ebe5ffdbb713b26f005ee25fee93456ad7c817603fd75dd4ee7db6a",
     "crates/ks-train/src/spans.rs": "0f5bf7b342e0b7407a7a62759e4af247ebb73ee72bacc96241a3fb6a2e38c2a2",
     "crates/ks-train/src/stages.rs": "837f54687145d9c46d81674d216865105260956e6624a3f55b7e6df814d92c21",
-    "crates/ks-train/src/tools.rs": "4f830738559cf619c2fd1d638d6bf3ce59981f166692727e6065212b454475a3",
+    "crates/ks-train/src/tools.rs": "daedfda85826e8ffc248139e18e959ac4aaae6e7f5e690455c70011f67494426",
     "crates/ks-train/src/typo_evaluation.rs": "1cd0f6f70f1d36d9f41df153dda9b732cc915d130cd2a6f4ac90e7faf47a8b24",
     "crates/ks-train/src/typo_frequency.rs": "47bb8c6aeb7cc29181a195642afa5c0919c422126526ea6309a0fbbdcd93bcf8",
     "model/context_v1/captured/manifest.json": "e6356fa512203a7dddcacecd1fa935c562f6291fc3150c63964bb37adf63a91a",
     "model/context_v1/scenarios.json": "a29f3a7bc324a30ef244fee885555bab3d3547682df9942d233f0e1dd0963d12",
     "model/context_v3/baseline-context-v1.json": "121e32d42939a9be6c9e6837bb7c4a5939778fcbf0c12b248e168225dba15f47",
     "model/context_v3/captured/manifest.json": "7e533ed05b17541cbb4955ca8f3b9829e488e2ee54cc252a5ca83268cf1b5aea",
-    "model/context_v3/recipe.json": "569e6ea9e4865b06704c04837391d1e054a9de5eed3a52c1f0c0e23dbf8fb195",
+    "model/context_v3/recipe.json": "17fbf4cd9a59488c36a53ec213fe5ef7b161df66a6a21c05a6a388676f63bfc3",
     "model/intent_v1/config.json": "2026433380f1a418079c8cb60eafc64cc420fc256b3c074dbb7d6389f6b275fd",
     "model/intent_v1/sources/en_US.lm": "017a513a23bb37947a3a0e73e307066fa8ec0642075172cdcad6ea204cae68da",
     "model/intent_v1/sources/ru_RU.lm": "e57c14eec2b78e52a2125dce2b38044d8dfe480f3964b9d118614527195ceda9",
@@ -5459,7 +5458,7 @@
     "resources/models/boundary-v2.json": "c363d957cf622ee4dcee18466dd12e02a74cb072b655c12072de0dbd38ea5834",
     "resources/models/context-alnum-frequency.json": "c43ea10a908f6b0c32839cfb778a01069d6bac8a4b0a0a207a6c6961f510a5e7",
     "resources/models/context-capitals-frequency.json": "771be14f273280c44dcfaaf36be4f34752e0803000ee978b5b2f50dc506f7ee7",
-    "resources/models/context-short-frequency.json": "1c0cb07be24005b20a1d532ad7fd4326ade2c55b43614086bd41a8b05bc17440",
+    "resources/models/context-short-frequency.json": "32d819c9bda5c79082b4e81337aefd989ba2c38a3d9f0f7c9a75e9a08dc0790f",
     "resources/models/context-term-frequency.json": "4d3afe98dc9382bc6d6e541c613eecd9645f989cd51850e3218479aabbbd6db1",
     "resources/models/double-capitals-frequency.json": "c4068ea81e93bb09ab0bae1033baef05aa951c29ecd1c901cd3bd55133894403",
     "resources/models/layout_intent_v1.ksm": "504f53329f863fccecf17cedf74d91d1de36008cf50a7b79fbc34342cfce00e5",
@@ -5811,14 +5810,17 @@
           [
             "model/context_v3/captured/manifest-clipped-typed.json",
             "leipzig-typed-clipped-latin-train.jsonl.xz"
+          ],
+          [
+            "model/context_v3/captured/manifest-clipped-latinmore-typed.json",
+            "so-typed-clipped-latinmore-train.jsonl.xz"
           ]
         ]
       },
-      "convert_weight": 30.0,
+      "convert_weight": 170.0,
+      "natural_shares": true,
       "sample_weight": 1.0,
-      "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two or three Russian letters, not all capitals, its keys Latin letters, after Russian text, which Russian prose uses less than 1 000 times and general text spells so (context_action_features.clipped_question: `шт`, `пгт`, `утв`, `Уфе`), where the frozen model does not leave it as typed, the engine asked while messages of ru.stackoverflow (every developer-chat question left out) and Russian sentences of the Leipzig corpora holding such a Russian token or a Latin word of the same keys after a Russian one were typed six ways: as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, as meant with the manual-layout protection off and by a person who forgets both (ks-train select --class clipped-russian, clipped-latin; ks-train spread; ks-train capture; model/context_v3/captured/manifest-clipped-typed.json, schema 3). Of the messages those with a token met in fewer than eight before are typed. At most token_cap frames of one token, whatever their answer. A converted frame weighs convert_weight, chosen on the development sets of the cycle: the head confirms a conversion where a token typed in the other layout is the likelier by about three to one. Until cycle v104 the frozen model answered these tokens, and where it doubted the detector, which knows the word of the keys.",
-      "token_cap": 32,
-      "token_cap_whole": true
+      "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a token of two or three Russian letters, not all capitals, its keys Latin letters, after Russian text, which Russian prose uses less than 1 000 times and general text spells so (context_action_features.clipped_question: `шт`, `пгт`, `утв`, `Уфе`), where the frozen model does not leave it as typed, the engine asked while messages of ru.stackoverflow (every developer-chat question left out) and Russian sentences of the Leipzig corpora holding such a Russian token or a Latin word of the same keys after a Russian one were typed six ways: as meant with the layout switched by hand, with a switch to English or to Russian forgotten, from the start in the other layout, as meant with the manual-layout protection off and by a person who forgets both (ks-train select --class clipped-russian, clipped-latin; ks-train spread; ks-train capture; model/context_v3/captured/manifest-clipped-typed.json, schema 3). Of the messages those with a token met in fewer than eight before are typed; of the messages of ru.stackoverflow with a Latin word more (manifest-clipped-latinmore-typed.json, cycle v111). With natural_shares a frame weighs as often as texts mean its answer: the square root of the share of the answer in technical and general text over its share among the frames of the token. A converted frame weighs convert_weight, chosen on the development phrases and the regression set of the cycle. Until cycle v104 the frozen model answered these tokens, and where it doubted the detector, which knows the word of the keys."
     },
     "common_curriculum": {
       "captured": {
@@ -6176,7 +6178,7 @@
       "scope": "TRAIN, and DEVELOPMENT for the head's epoch (the term curriculum's split of terms): every term of letters of the Latin table of up to three letters whose keys in the Russian layout are a token of the term head's class, typed in the Russian layout alone in a field a field reader read empty, ended by a space (convert), by a pause (convert, unless the binary order of magnitude of the number of Russian words that begin with it reaches FIRST_PAUSE_WORD_START_MIN_BUCKET - a word stopped in the middle, `уче` of `учеб` - kept) and asked again as the engine asks it with the word after it (convert). The head is fitted on these frames alone: frames of its class other curricula framed leave TRAIN (outside_first_curriculum). The class's tokens of the owner's typing, which measure the head, are held out (tools/train_context_action_model.first_curriculum)."
     },
     "frozen_base": {
-      "artifact": "model/context_v3/frozen-base-b73cf78eca57-v108.json",
+      "artifact": "model/context_v3/frozen-base-3b869ea1d416-v110.json",
       "carried": {
         "alone": {
           "dominance": 5,
@@ -6187,19 +6189,23 @@
         }
       },
       "heads": {
-        "keys": {
-          "maximum_features": 3000
-        },
-        "signkey": {
-          "maximum_features": 3000
+        "clipped": {
+          "maximum_features": 6000,
+          "mean_of": {
+            "epochs": 20,
+            "fits": 16,
+            "learning_rate": 0.02,
+            "ranking_epochs": 1,
+            "share": 0.7
+          }
         }
       },
       "labels": {
         "artifact": "model/context_v3/frozen-base.json",
         "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
       },
-      "scope": "Cycle v108: the final of cycle v106 (context-v3-37ffc8b1b2cf, fitted onto the candidate context-v3-d5975dae3ac2 of cycle v103 with the heads `upperru|`, `serial|`, `clipped|`, `reply|` and `second|`) without its 34 645 weights whose four values are all below 0.001 in magnitude (context-v3-b73cf78eca57), every weight fixed; leaving them out changed no answer of the calibration and the barrier, and frees room for heads under the limit of features. Two heads of an own class are fitted onto it: `signkey|`, the keys of a Russian word typed with the English layout on after Russian text with a sign among them whose Russian key is a letter (`,b` for `би`, `.y` for `юн`, `im.` for `шью`). It is asked only where the rest of the model does not convert and only converts: any other answer of its leaves the rest's answer and the second look. And, since cycle v110, `keys|`: such keys that are three Latin letters or more and that no text writes (`gtc` for `пес`). Asked about two letters as well, the head converted five words of the regression set typed as meant (cycle v108).",
-      "sha256": "c22fea5e6005c636a7096ca31fc2edb1f5c8ce9f79efbac2d1b0e3ae3a7d63f7"
+      "scope": "Cycle v111: the final of cycle v110 (context-v3-3b869ea1d416, the heads `signkey|` and `keys|` fitted onto the final of cycle v106 without its weights below 0.001) without its head of clipped words, every weight fixed. That head is fitted onto it again, `clipped|`: it reads what the word before the token tells by itself, its frames weigh as texts mean their answers, and it is the mean of sixteen fits, each on seven families in ten. The head of cycle v110 left `by` and `cc` typed in the Russian layout after a Russian word as they were (`ин`, `сс`).",
+      "sha256": "60b6b3edb0215fb0efccd5b53cace02b595d224e990925f5204b4701d9563ee5"
     },
     "gate_policy": {
       "minimum_calibration_conversion_recall": 0.0,
@@ -6293,77 +6299,6 @@
       "scope": "TRAIN only: the question a waiting word is asked again beside its next word, which stayed as typed (after_origin kept_next_word, features under KEPT_FEATURE_PREFIX with their own budget). Natural short words of either language with the sentence's next word keep; Latin terms the term table counts in Russian technical text, typed in the Russian layout before the word of a Russian row, convert; frequent Russian abbreviations and misspelt Russian words in the same place keep (tools/train_context_action_model.kept_neighbour_curriculum).",
       "term_frames": 4000,
       "typo_frames": 1500
-    },
-    "keys_curriculum": {
-      "captured": {
-        "development": [
-          [
-            "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/manifest-dev.json",
-            "sentences-all-ru-tat-dev.jsonl.xz"
-          ],
-          [
-            "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/manifest-dev.json",
-            "sentences-all-en-tat-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-chat-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "so-slip-dev.jsonl.xz"
-          ]
-        ],
-        "train": [
-          [
-            "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/manifest-train.json",
-            "sentences-all-ru-tat-train.jsonl.xz"
-          ],
-          [
-            "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/manifest-train.json",
-            "sentences-all-en-tat-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-chat-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "so-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing-previous-line.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing-typos.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-chat-typing.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-chat-typos.jsonl.xz"
-          ]
-        ]
-      },
-      "sample_weight": 1.0,
-      "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions of the keys head's class (context_action_features::keys_question: Latin letters alone, three or more, that neither English nor Russian technical text writes) that the frozen base does not convert, captured while sentences of the rehearsals' text (Tatoeba and Russian Wikipedia, listed authors only, none of a rehearsal or a measure) were typed as meant, in the other layout from the start, with the layout changed unseen and with a switch forgotten (.t/v106/base2), while Russian sentences and ru.stackoverflow messages were typed with the layout slipped (manifest-slip.json), and for TRAIN while messages were typed as meant (model/context_v1/captured). At most token_cap frames of one token.",
-      "token_cap": 64
     },
     "latin_abbreviation_curriculum": {
       "dominance": 4.0,
@@ -6614,726 +6549,6 @@
       }
     },
     "schema_version": 1,
-    "second_curriculum": {
-      "captured": {
-        "development": [
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-part-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-meant-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-wrong-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-hard-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-shift-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-part-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-meant-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-wrong-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-hard-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-shift-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "so-second-chat-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-en-hard-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-ru-hard-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "so-again-chat-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-en-twin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-ru-twin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-inner-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-inner-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-en-inner-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-ru-inner-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-signs-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-signs-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "so-alnum-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "so-alnum-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "so-alnum-latin-alone-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "so-alnum-russian-alone-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "leipzig-alnum-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "leipzig-alnum-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-clipped-typed.json",
-            "so-typed-clipped-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-clipped-typed.json",
-            "so-typed-clipped-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-clipped-typed.json",
-            "leipzig-typed-clipped-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-clipped-typed.json",
-            "leipzig-typed-clipped-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-common.json",
-            "so-common-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-common.json",
-            "tatoeba-chat-common-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-common.json",
-            "taiga-chat-common-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-common.json",
-            "so-common-opening-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-cyrletter.json",
-            "tatoeba-chat-cyrletter-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-cyrletter.json",
-            "tatoeba-cyrletter-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-cyrletter.json",
-            "so-cyrletter-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-cyrletter.json",
-            "so-cyrletter-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-dash.json",
-            "so-dash-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-digitdot.json",
-            "so-digitdot-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-digitdot.json",
-            "leipzig-digitdot-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-digitdot.json",
-            "leipzig-digitdot-letter-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-hypothesis.json",
-            "tatoeba-chat-hypothesis-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-hypothesis.json",
-            "so-hypothesis-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter-list.json",
-            "so-letter-list-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter-list.json",
-            "so-letter-list-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter-list.json",
-            "so-letter-list-sign-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter.json",
-            "so-letter-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter.json",
-            "so-letter-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter.json",
-            "code-letter-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "so-numbered-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "so-numbered-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "so-numbered-latin-alone-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "so-numbered-russian-alone-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "leipzig-numbered-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "leipzig-numbered-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "leipzig-numbered-apart-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "leipzig-numbered-apart-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-quote.json",
-            "tatoeba-quote-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-quote.json",
-            "so-quote-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-quote.json",
-            "code-at-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-resume.json",
-            "so-resume-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-serial-typed.json",
-            "so-typed-serial-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-serial-typed.json",
-            "so-typed-serial-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-serial-typed.json",
-            "leipzig-typed-serial-russian-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-serial-typed.json",
-            "leipzig-typed-serial-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-short.json",
-            "so-short-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-short.json",
-            "taiga-short-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-sign.json",
-            "so-formula-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-sign.json",
-            "leipzig-formula-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-chat-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "so-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper-typed.json",
-            "so-typed-capitals-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper-typed.json",
-            "leipzig-typed-capitals-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper.json",
-            "so-upper-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper.json",
-            "leipzig-upper-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper.json",
-            "tatoeba-upper-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest.json",
-            "so-variable-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest.json",
-            "so-dotted-latin-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest.json",
-            "so-dotted-russian-dev.jsonl.xz"
-          ]
-        ],
-        "train": [
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-part-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-meant-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-wrong-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-hard-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-shift-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-part-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-meant-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-wrong-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-hard-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-shift-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "so-second-chat-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-en-hard-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-ru-hard-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "so-again-chat-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-en-twin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-ru-twin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-inner-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-inner-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-en-inner-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-again-ru-inner-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-en-signs-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-second.json",
-            "sentences-second-ru-signs-train.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing-previous-line.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing-typos.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-typing.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-chat-typing.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-chat-typos.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "taiga-typing-keep.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "taiga-chat-typing-keep.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-chat-en-wrong.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-chat-en-wrong-ru-line.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "so-alnum-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "so-alnum-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "so-alnum-latin-alone-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "so-alnum-russian-alone-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "leipzig-alnum-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-alnum.json",
-            "leipzig-alnum-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-clipped-typed.json",
-            "so-typed-clipped-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-clipped-typed.json",
-            "so-typed-clipped-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-clipped-typed.json",
-            "leipzig-typed-clipped-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-clipped-typed.json",
-            "leipzig-typed-clipped-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-common.json",
-            "so-common-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-common.json",
-            "so-common-opening-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-cyrletter.json",
-            "tatoeba-chat-cyrletter-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-cyrletter.json",
-            "tatoeba-cyrletter-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-cyrletter.json",
-            "so-cyrletter-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-cyrletter.json",
-            "so-cyrletter-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-dash.json",
-            "so-dash-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-digitdot.json",
-            "so-digitdot-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-digitdot.json",
-            "leipzig-digitdot-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-digitdot.json",
-            "leipzig-digitdot-letter-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-hypothesis.json",
-            "tatoeba-chat-hypothesis-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-hypothesis.json",
-            "so-hypothesis-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter-list.json",
-            "so-letter-list-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter-list.json",
-            "so-letter-list-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter-list.json",
-            "so-letter-list-sign-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter.json",
-            "so-letter-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter.json",
-            "so-letter-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-letter.json",
-            "code-letter-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "so-numbered-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "so-numbered-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "so-numbered-latin-alone-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "so-numbered-russian-alone-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "leipzig-numbered-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "leipzig-numbered-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "leipzig-numbered-apart-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-numbered.json",
-            "leipzig-numbered-apart-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-quote.json",
-            "tatoeba-quote-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-quote.json",
-            "so-quote-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-quote.json",
-            "code-at-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-resume.json",
-            "so-resume-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-serial-typed.json",
-            "so-typed-serial-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-serial-typed.json",
-            "so-typed-serial-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-serial-typed.json",
-            "leipzig-typed-serial-russian-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-serial-typed.json",
-            "leipzig-typed-serial-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-sign.json",
-            "so-formula-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-sign.json",
-            "leipzig-formula-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-chat-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "so-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper-typed.json",
-            "so-typed-capitals-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper-typed.json",
-            "leipzig-typed-capitals-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper.json",
-            "so-upper-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper.json",
-            "leipzig-upper-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-upper.json",
-            "tatoeba-upper-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest.json",
-            "so-variable-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest.json",
-            "so-dotted-latin-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest.json",
-            "so-dotted-russian-train.jsonl.xz"
-          ]
-        ]
-      },
-      "convert_weight": 16.0,
-      "development_convert_weight": 4.0,
-      "sample_weight": 0.25,
-      "settled_convert_share": 0.5,
-      "settled_share": 0.15,
-      "settled_weight": 3.0,
-      "token_cap": 64,
-      "wait_weight": 4.0
-    },
     "serial_curriculum": {
       "captured": {
         "development": [
@@ -7463,77 +6678,6 @@
       "convert_weight": 3.0,
       "sample_weight": 1.0,
       "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions about a letter of the sign head's class the engine asked while ru.stackoverflow messages of 2023 with a one-letter token of the variable class before a token of signs or digits (every developer-chat question left out; tools/select_capture_messages.py formula) and Russian sentences of the Leipzig corpora with a Cyrillic letter there were typed the four ways a person types them (tools/mixed_typing.py capture; model/context_v3/captured/manifest-sign.json, schema 2), by question and sentence into TRAIN and DEVELOPMENT."
-    },
-    "signkey_curriculum": {
-      "captured": {
-        "development": [
-          [
-            "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/manifest-dev.json",
-            "sentences-all-ru-tat-dev.jsonl.xz"
-          ],
-          [
-            "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/manifest-dev.json",
-            "sentences-all-en-tat-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-chat-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-slip-dev.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "so-slip-dev.jsonl.xz"
-          ]
-        ],
-        "train": [
-          [
-            "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/manifest-train.json",
-            "sentences-all-ru-tat-train.jsonl.xz"
-          ],
-          [
-            "/mnt/data2/_projects/puntoswitcher/.t/v106/base2/manifest-train.json",
-            "sentences-all-en-tat-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-chat-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "tatoeba-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v3/captured/manifest-slip.json",
-            "so-slip-train.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing-previous-line.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "so-typing-typos.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-chat-typing.jsonl.xz"
-          ],
-          [
-            "model/context_v1/captured/manifest.json",
-            "tatoeba-chat-typos.jsonl.xz"
-          ]
-        ]
-      },
-      "sample_weight": 1.0,
-      "scope": "TRAIN, and DEVELOPMENT for the head's epoch: the questions of the sign-key head's class (context_action_features::sign_key_question) that the frozen base does not convert, captured while sentences of the rehearsals' text (Tatoeba and Russian Wikipedia, listed authors only, none of a rehearsal or a measure) were typed as meant, in the other layout from the start, with the layout changed unseen and with a switch forgotten (.t/v106/base2), while Russian sentences and ru.stackoverflow messages were typed with the layout slipped (manifest-slip.json), and for TRAIN while messages were typed as meant (model/context_v1/captured). At most token_cap frames of one token.",
-      "token_cap": 64
     },
     "slip_curriculum": {
       "captured": {
@@ -8461,157 +7605,8 @@
   "schema_version": 1,
   "scope": "natural KEEP plus declared layout/mixed-context interventions; sequence evaluation required",
   "second_curriculum": {
-    "by_file": {
-      "after_cap:convert": 37432,
-      "after_cap:keep": 456127,
-      "after_cap:suggest": 386,
-      "after_cap:wait": 1400,
-      "leipzig-typed-capitals-train.jsonl.xz:keep": 10,
-      "leipzig-typed-clipped-latin-train.jsonl.xz:convert": 313,
-      "leipzig-typed-clipped-latin-train.jsonl.xz:keep": 27,
-      "leipzig-typed-clipped-russian-train.jsonl.xz:convert": 3,
-      "leipzig-typed-clipped-russian-train.jsonl.xz:keep": 6739,
-      "leipzig-upper-train.jsonl.xz:convert": 21,
-      "leipzig-upper-train.jsonl.xz:keep": 19,
-      "sentences-again-en-hard-train.jsonl.xz:convert": 14,
-      "sentences-again-en-hard-train.jsonl.xz:keep": 21,
-      "sentences-again-en-inner-train.jsonl.xz:keep": 1,
-      "sentences-again-en-twin-train.jsonl.xz:convert": 1,
-      "sentences-again-en-twin-train.jsonl.xz:keep": 144,
-      "sentences-again-ru-hard-train.jsonl.xz:convert": 139,
-      "sentences-again-ru-hard-train.jsonl.xz:keep": 71,
-      "sentences-again-ru-inner-train.jsonl.xz:convert": 239,
-      "sentences-again-ru-inner-train.jsonl.xz:keep": 25,
-      "sentences-again-ru-twin-train.jsonl.xz:convert": 2,
-      "sentences-again-ru-twin-train.jsonl.xz:keep": 615,
-      "sentences-second-en-hard-train.jsonl.xz:convert": 3219,
-      "sentences-second-en-hard-train.jsonl.xz:keep": 44761,
-      "sentences-second-en-hard-train.jsonl.xz:suggest": 14,
-      "sentences-second-en-hard-train.jsonl.xz:wait": 177,
-      "sentences-second-en-inner-train.jsonl.xz:convert": 65,
-      "sentences-second-en-inner-train.jsonl.xz:keep": 738,
-      "sentences-second-en-inner-train.jsonl.xz:wait": 7,
-      "sentences-second-en-meant-train.jsonl.xz:convert": 4,
-      "sentences-second-en-meant-train.jsonl.xz:keep": 43119,
-      "sentences-second-en-meant-train.jsonl.xz:suggest": 2,
-      "sentences-second-en-meant-train.jsonl.xz:wait": 77,
-      "sentences-second-en-part-train.jsonl.xz:convert": 1306,
-      "sentences-second-en-part-train.jsonl.xz:keep": 44636,
-      "sentences-second-en-part-train.jsonl.xz:suggest": 29,
-      "sentences-second-en-part-train.jsonl.xz:wait": 175,
-      "sentences-second-en-shift-train.jsonl.xz:convert": 443,
-      "sentences-second-en-shift-train.jsonl.xz:keep": 9354,
-      "sentences-second-en-shift-train.jsonl.xz:suggest": 14,
-      "sentences-second-en-shift-train.jsonl.xz:wait": 84,
-      "sentences-second-en-signs-train.jsonl.xz:convert": 900,
-      "sentences-second-en-signs-train.jsonl.xz:keep": 25856,
-      "sentences-second-en-signs-train.jsonl.xz:suggest": 1,
-      "sentences-second-en-signs-train.jsonl.xz:wait": 79,
-      "sentences-second-en-slip-train.jsonl.xz:convert": 150,
-      "sentences-second-en-slip-train.jsonl.xz:keep": 39858,
-      "sentences-second-en-slip-train.jsonl.xz:suggest": 3,
-      "sentences-second-en-slip-train.jsonl.xz:wait": 75,
-      "sentences-second-en-wrong-train.jsonl.xz:convert": 1032,
-      "sentences-second-en-wrong-train.jsonl.xz:keep": 34508,
-      "sentences-second-en-wrong-train.jsonl.xz:wait": 68,
-      "sentences-second-ru-hard-train.jsonl.xz:convert": 11998,
-      "sentences-second-ru-hard-train.jsonl.xz:keep": 66673,
-      "sentences-second-ru-hard-train.jsonl.xz:suggest": 57,
-      "sentences-second-ru-hard-train.jsonl.xz:wait": 99,
-      "sentences-second-ru-inner-train.jsonl.xz:convert": 1246,
-      "sentences-second-ru-inner-train.jsonl.xz:keep": 2619,
-      "sentences-second-ru-inner-train.jsonl.xz:suggest": 2,
-      "sentences-second-ru-inner-train.jsonl.xz:wait": 2,
-      "sentences-second-ru-meant-train.jsonl.xz:convert": 1,
-      "sentences-second-ru-meant-train.jsonl.xz:keep": 28485,
-      "sentences-second-ru-meant-train.jsonl.xz:suggest": 24,
-      "sentences-second-ru-meant-train.jsonl.xz:wait": 50,
-      "sentences-second-ru-part-train.jsonl.xz:convert": 2176,
-      "sentences-second-ru-part-train.jsonl.xz:keep": 26501,
-      "sentences-second-ru-part-train.jsonl.xz:suggest": 61,
-      "sentences-second-ru-part-train.jsonl.xz:wait": 106,
-      "sentences-second-ru-shift-train.jsonl.xz:convert": 1449,
-      "sentences-second-ru-shift-train.jsonl.xz:keep": 10245,
-      "sentences-second-ru-shift-train.jsonl.xz:suggest": 9,
-      "sentences-second-ru-shift-train.jsonl.xz:wait": 38,
-      "sentences-second-ru-signs-train.jsonl.xz:convert": 1927,
-      "sentences-second-ru-signs-train.jsonl.xz:keep": 30160,
-      "sentences-second-ru-signs-train.jsonl.xz:suggest": 17,
-      "sentences-second-ru-signs-train.jsonl.xz:wait": 18,
-      "sentences-second-ru-slip-train.jsonl.xz:convert": 336,
-      "sentences-second-ru-slip-train.jsonl.xz:keep": 27676,
-      "sentences-second-ru-slip-train.jsonl.xz:suggest": 23,
-      "sentences-second-ru-slip-train.jsonl.xz:wait": 46,
-      "sentences-second-ru-wrong-train.jsonl.xz:convert": 1036,
-      "sentences-second-ru-wrong-train.jsonl.xz:keep": 20348,
-      "sentences-second-ru-wrong-train.jsonl.xz:suggest": 7,
-      "sentences-second-ru-wrong-train.jsonl.xz:wait": 27,
-      "skipped_planned_without_word": 58,
-      "so-again-chat-train.jsonl.xz:convert": 339,
-      "so-again-chat-train.jsonl.xz:keep": 31,
-      "so-common-opening-train.jsonl.xz:convert": 130,
-      "so-common-opening-train.jsonl.xz:keep": 204,
-      "so-common-train.jsonl.xz:convert": 91,
-      "so-common-train.jsonl.xz:keep": 321,
-      "so-dash-train.jsonl.xz:convert": 11,
-      "so-dash-train.jsonl.xz:keep": 87,
-      "so-dotted-latin-train.jsonl.xz:keep": 16,
-      "so-dotted-russian-train.jsonl.xz:convert": 4,
-      "so-hypothesis-train.jsonl.xz:convert": 15,
-      "so-hypothesis-train.jsonl.xz:keep": 193,
-      "so-resume-train.jsonl.xz:convert": 11,
-      "so-resume-train.jsonl.xz:keep": 12,
-      "so-second-chat-train.jsonl.xz:convert": 4690,
-      "so-second-chat-train.jsonl.xz:keep": 14750,
-      "so-second-chat-train.jsonl.xz:suggest": 36,
-      "so-second-chat-train.jsonl.xz:wait": 188,
-      "so-slip-train.jsonl.xz:convert": 9,
-      "so-slip-train.jsonl.xz:keep": 2,
-      "so-typed-capitals-train.jsonl.xz:keep": 1,
-      "so-typed-clipped-latin-train.jsonl.xz:convert": 247,
-      "so-typed-clipped-latin-train.jsonl.xz:keep": 8,
-      "so-typed-clipped-russian-train.jsonl.xz:convert": 3,
-      "so-typed-clipped-russian-train.jsonl.xz:keep": 922,
-      "so-typing-previous-line.jsonl.xz:convert": 867,
-      "so-typing-previous-line.jsonl.xz:keep": 2623,
-      "so-typing-previous-line.jsonl.xz:suggest": 16,
-      "so-typing-previous-line.jsonl.xz:wait": 6,
-      "so-typing-typos.jsonl.xz:convert": 1279,
-      "so-typing-typos.jsonl.xz:keep": 3063,
-      "so-typing-typos.jsonl.xz:suggest": 15,
-      "so-typing-typos.jsonl.xz:wait": 11,
-      "so-typing.jsonl.xz:convert": 617,
-      "so-typing.jsonl.xz:keep": 2173,
-      "so-typing.jsonl.xz:suggest": 16,
-      "so-typing.jsonl.xz:wait": 16,
-      "so-upper-train.jsonl.xz:convert": 16,
-      "so-upper-train.jsonl.xz:keep": 12,
-      "taiga-chat-typing-keep.jsonl.xz:keep": 1557,
-      "taiga-chat-typing-keep.jsonl.xz:wait": 1,
-      "taiga-typing-keep.jsonl.xz:keep": 8269,
-      "taiga-typing-keep.jsonl.xz:suggest": 29,
-      "taiga-typing-keep.jsonl.xz:wait": 18,
-      "tatoeba-chat-en-wrong-ru-line.jsonl.xz:convert": 43,
-      "tatoeba-chat-en-wrong-ru-line.jsonl.xz:keep": 228,
-      "tatoeba-chat-en-wrong.jsonl.xz:convert": 27,
-      "tatoeba-chat-en-wrong.jsonl.xz:keep": 366,
-      "tatoeba-chat-hypothesis-train.jsonl.xz:keep": 111,
-      "tatoeba-chat-typing.jsonl.xz:convert": 39,
-      "tatoeba-chat-typing.jsonl.xz:keep": 985,
-      "tatoeba-chat-typing.jsonl.xz:wait": 1,
-      "tatoeba-chat-typos.jsonl.xz:convert": 64,
-      "tatoeba-chat-typos.jsonl.xz:keep": 906,
-      "tatoeba-slip-train.jsonl.xz:convert": 2,
-      "tatoeba-typing.jsonl.xz:convert": 3923,
-      "tatoeba-typing.jsonl.xz:keep": 13395,
-      "tatoeba-typing.jsonl.xz:suggest": 11,
-      "tatoeba-typing.jsonl.xz:wait": 31
-    },
-    "capped": 60332,
-    "convert_weight": 16.0,
-    "frames": 495345,
-    "sample_weight": 0.25,
-    "token_cap": 64
+    "frames": 0,
+    "scope": "not used"
   },
   "serial_curriculum": {
     "by_file": {
@@ -8670,24 +7665,8 @@
     "sample_weight": 1.0
   },
   "signkey_curriculum": {
-    "by_file": {
-      "after_cap:convert": 143,
-      "after_cap:keep": 23,
-      "sentences-all-ru-tat-train.jsonl.xz:convert": 66,
-      "so-typing-previous-line.jsonl.xz:convert": 26,
-      "so-typing-previous-line.jsonl.xz:keep": 6,
-      "so-typing-typos.jsonl.xz:convert": 19,
-      "so-typing-typos.jsonl.xz:keep": 2,
-      "so-typing.jsonl.xz:convert": 20,
-      "so-typing.jsonl.xz:keep": 13,
-      "tatoeba-chat-typing.jsonl.xz:convert": 5,
-      "tatoeba-chat-typos.jsonl.xz:convert": 7,
-      "tatoeba-chat-typos.jsonl.xz:keep": 2
-    },
-    "capped": 0,
-    "frames": 166,
-    "sample_weight": 1.0,
-    "token_cap": 64
+    "frames": 0,
+    "scope": "not used"
   },
   "slip_curriculum": {
     "by_file": {
@@ -8714,7 +7693,7 @@
         "action_keep": 178,
         "focus_calls": 435,
         "frames": 416,
-        "input_rows": 5064,
+        "input_rows": 5054,
         "no_focus_call": 74,
         "repeated_space_before": 240,
         "retained_families": 32,
@@ -8730,7 +7709,7 @@
         "action_keep": 186,
         "focus_calls": 444,
         "frames": 433,
-        "input_rows": 5586,
+        "input_rows": 5581,
         "no_focus_call": 70,
         "repeated_space_before": 253,
         "retained_families": 32,
@@ -8746,7 +7725,7 @@
         "action_keep": 764,
         "focus_calls": 1811,
         "frames": 1767,
-        "input_rows": 42392,
+        "input_rows": 42355,
         "no_focus_call": 264,
         "repeated_space_before": 1036,
         "retained_families": 128,
@@ -8764,7 +7743,7 @@
         "action_keep": 178,
         "focus_calls": 428,
         "frames": 416,
-        "input_rows": 5064,
+        "input_rows": 5054,
         "no_focus_call": 74,
         "repeated_space_before": 240,
         "retained_families": 32,
@@ -8780,7 +7759,7 @@
         "action_keep": 186,
         "focus_calls": 437,
         "frames": 433,
-        "input_rows": 5586,
+        "input_rows": 5581,
         "no_focus_call": 70,
         "repeated_space_before": 253,
         "retained_families": 32,
@@ -8796,7 +7775,7 @@
         "action_keep": 764,
         "focus_calls": 1804,
         "frames": 1767,
-        "input_rows": 42392,
+        "input_rows": 42355,
         "no_focus_call": 264,
         "repeated_space_before": 1036,
         "retained_families": 128,
@@ -8815,20 +7794,20 @@
     "scope": "not used"
   },
   "term_curriculum": {
-    "frames": 11066,
+    "frames": 11063,
     "held_out": 89,
     "item_modulus": 1,
     "items": {
-      "convert:capital": 1129,
-      "convert:plain": 3559,
-      "convert:revisit": 3559,
+      "convert:capital": 1128,
+      "convert:plain": 3558,
+      "convert:revisit": 3558,
       "convert:signed": 1096,
       "convert:start": 1120,
       "convert:upper": 209,
       "keep:piece": 159,
       "keep:piece-revisit": 159,
-      "refused": 607,
-      "skipped:row-start": 1045,
+      "refused": 608,
+      "skipped:row-start": 1043,
       "wait:alone": 71,
       "wait:start": 5
     },
