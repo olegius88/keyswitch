@@ -4,6 +4,16 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- The settings, rules, abbreviations, own words and hints survive a power cut or a reset right after they are saved. The new file took the place of the old one before its bytes were on the disk: on a Windows 11 virtual machine reset while files were saved so, 12 of 222 came back full of zeros, the old contents gone with them. The bytes are now waited for first, and own words are written by a thread of their own, so the typing does not wait for the disk.
+- Two words typed so that the second ended before the first was corrected are both corrected: `GHBDTN VBH ` typed with one Shift held is `ПРИВЕТ МИР `. A correction waits for every key to come up; it was dropped when the next word ended, and the first word stayed as typed for good.
+- A word that waits for the next one is no longer corrected over a second space: in a field that cannot be read, `ghbdtn`, two spaces and Enter could give `gпривет `, and `d`, two spaces and a pause `вв `. The word stays as typed there.
+- Windows: an Enter pressed while the Enter before it is being typed again after a correction is no longer lost.
+- Windows: an installed KeySwitch started by a program that a portable copy had started (a browser opened from its «About» page, for example) no longer takes over the portable copy's settings.
+- macOS: a layout of the pair replaced in the system settings while KeySwitch runs is found again, where every switch to it was refused until KeySwitch was started again.
+- Linux: in a Wayland session with the input access given, the settings window offers the correction at Enter and Tab, which works there; it said it did not.
+- LogCourier: a download of logs cut off while it is written leaves no partial file, which stopped every later download of the same logs.
+- For developers: a tag is published only by the workflow run its push started. A run started on it by hand built every file anew and published it over the files that had been checked, and so did a release whose plan could not read the tags of the remote. `ks-release` asks for `--field-released-speller` as it does for `--field-released`: without it the owner's typing was not replayed with Hunspell, and nothing said so.
+
 ## 0.86.1 — 2026-12-23
 
 - Undo no longer takes the word before the correction with it on Windows: `он Привет. ` undone by Ctrl+Alt+Z could come out as `ПРивет. `. The first Backspace overtook the key-up of Ctrl on its way to the window, which deleted a whole word for it: 3 undos of 178 in Notepad on a notebook, and 7 of 8 with another program's keyboard hook that answers in 3 ms. A correction and an abbreviation now wait until the system has Ctrl, Alt and Win up, and leave the text as it is if they stay down.
