@@ -49,6 +49,7 @@ fn script_before(before: &str) -> &'static str {
 
 /// The keys typed right after a token as the engine asks it: the signs it asks the token with (its literal tail), or else what
 /// ended the token, which is a sign, or nothing here where a space, Enter or a pause did.
+#[must_use]
 pub fn sign_tail_keys<'a>(literal_tail: &'a str, boundary_text: &'a str) -> &'a str {
     if literal_tail.is_empty() { pystr::strip(boundary_text) } else { literal_tail }
 }
