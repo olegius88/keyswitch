@@ -285,6 +285,9 @@ mod tests {
         let mut redactor = LogRedactor::new();
         let out = redactor.record(&object(&json!({"event": "word_evaluation", "original": "2486013", "keyswitch_version": "0.86.1", "score": 4111})));
         assert_eq!((&out["original"], &out["keyswitch_version"], &out["score"]), (&json!("0000000"), &json!("0.86.1"), &json!(4111)));
+        // Nor is what the program says a number typed: the code of a system's error, the value of a setting.
+        let told = object(&json!({"event": "action_failed", "error": "SendInput: WinError 1400", "value": "level 5"}));
+        assert_eq!(redactor.record(&told), told);
     }
 
     #[test]

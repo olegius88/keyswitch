@@ -100,10 +100,11 @@ pub const LOG_PROMPT_STARS: [char; 3] = ['*', '•', '●'];
 /// The digits of a word with letters go into the log as zeros when it has this many of them, as those of a number do.
 pub const LOG_HIDDEN_DIGITS: usize = 3;
 /// What a technical record holds besides typed text, which the masking leaves as it is: the event's name, versions,
-/// checksums, the application's name and the states of the models and the field reader.
-pub const LOG_STRUCTURE_KEYS: [&str; 10] = [
+/// checksums, the application's name, the text of an error, the value of a setting and the states of the models and the
+/// field reader.
+pub const LOG_STRUCTURE_KEYS: [&str; 12] = [
     "event", "schema", "application", "backend", "build_platform", "intent_model", "context_model_status",
-    "language_models", "field_reader_details", "field_reader_status",
+    "language_models", "field_reader_details", "field_reader_status", "error", "value",
 ];
 pub const LOG_STRUCTURE_KEY_SUFFIXES: [&str; 5] = ["version", "sha256", "checksum", "_id", "path"];
 /// The record's own word and its readings, masked when the word is a password by what stands before it.
