@@ -607,6 +607,9 @@ struct HoldState {
     /// When `deferred_action` was withheld, on the clock of `tick_count`.
     deferred_at: i64,
     action_prior_keys: KeySet,
+    /// `deferred_action` was itself a key kept back and typed again, and the user has let go of it since: its key-up is
+    /// still to be typed, and a press of the same key now is another one of the user's.
+    action_key_is_up: bool,
     /// When the engine began this hold for a correction it has not let go of since, on the clock of `tick_count`; None
     /// for a hold the hook began (`Inner::engine_holds`).
     engine_hold_at: Option<i64>,
@@ -1755,8 +1758,11 @@ impl Inner {
                     hold.let_go();
                 }
             }
-            let prior_release = !native.pressed && hold.action_prior_keys.contains(native.virtual_key);
-            let action_key = hold.deferred_action.is_some() && consumed_scan_code;
+            // An Enter typed during a correction is typed again after it, its key-down and its key-up in two calls. Pressed
+            // once more between the two, the key was taken for the first Enter held down and was lost.
+            let another_press = hold.action_key_is_up && hold.deferred_action.is_some_and(|action| action.scan_code == native.scan_code);
+            let prior_release = !native.pressed && hold.action_prior_keys.contains(native.virtual_key) && !another_press;
+            let action_key = hold.deferred_action.is_some() && consumed_scan_code && !another_press;
             // A key-up of a key never seen going down is no keystroke of the user's to keep back. Windows sends one of Ctrl
             // to the window whose layout a correction has just switched: kept back, it reached that window only after the
             // correction's keys, and a remote session (TeamViewer) then took the correction's capitals for Ctrl+Shift
@@ -1824,6 +1830,7 @@ impl Inner {
             let mut hold = lock(&self.hold);
             self.hold_input_in(&mut hold);
             hold.deferred_action = Some(native);
+            hold.action_key_is_up = native.replayed && !hold.held_down.contains(native.virtual_key);
             hold.action_state = event.state;
             hold.deferred_at = self.api.tick_count();
             hold.action_prior_keys = prior_keys;

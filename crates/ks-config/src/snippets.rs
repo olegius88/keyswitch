@@ -13,7 +13,7 @@ use crate::constants::{
 };
 use crate::history::data_dir;
 use crate::logsetup::{LocalTime, warning};
-use crate::pycompat::{create_parent, decode_text, with_name_suffix, write_text};
+use crate::pycompat::{create_parent, decode_text, replace_text, with_name_suffix};
 use ks_cast::To as _;
 use ks_text::json::{ObjectOf, Tolerant, dumps, loads_lenient};
 use ks_text::pystr::casefold;
@@ -646,8 +646,7 @@ impl SnippetStore {
         let options = JsonOptions { ensure_ascii: false, indent: Some(Indent::Spaces(USER_DATA_JSON_INDENT)), ..JsonOptions::default() };
         let encoded = format!("{}\n", dumps(&SavedSnippets { schema_version: SNIPPETS_STORE_SCHEMA_VERSION, snippets }, &options));
         let staged = with_name_suffix(&self.path, SNIPPETS_WRITE_SUFFIX);
-        write_text(&staged, &encoded)?;
-        std::fs::rename(&staged, &self.path).inspect_err(|_| drop(std::fs::remove_file(&staged)))
+        replace_text(&self.path, &staged, &encoded).inspect_err(|_| drop(std::fs::remove_file(&staged)))
     }
 
     fn notify(&self) {

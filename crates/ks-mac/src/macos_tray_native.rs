@@ -172,7 +172,7 @@ mod native {
 
         /// Shows the layout on the bar; the menu is rebuilt when it opens.
         pub fn update(&self, state: TrayState) {
-            let title = state.label().to_owned();
+            let title = state.menu_bar_title();
             let item = {
                 let mut guard = locked();
                 guard.state = state;
@@ -186,7 +186,7 @@ mod native {
                 unsafe {
                     let button: Id = msg_send![item, button];
                     if !button.is_null() {
-                        let _: () = msg_send![button, setTitle: string(&title)];
+                        let _: () = msg_send![button, setTitle: string(title)];
                     }
                 }
             });

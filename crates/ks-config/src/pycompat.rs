@@ -12,7 +12,7 @@
 //! with the tree they compare; the crates not typed yet still call them from here.
 
 pub use crate::settings_file::{as_py_int, is_py_int, json_loads, py_eq, truthy};
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 /// Whether this program writes text files with Windows newlines (what `open(..., "w")` does on Windows).
@@ -73,6 +73,21 @@ pub fn encoded_text(text: &str) -> Vec<u8> {
 /// `path.write_text(text, encoding="utf-8")`: created or truncated, then written.
 pub fn write_text(path: &Path, text: &str) -> io::Result<()> {
     std::fs::write(path, encoded_text(text))
+}
+
+/// Puts `text` in the place of a file of the user's whole: written under the name `beside`, waited for until it is on the
+/// disk, then renamed over the file.
+///
+/// A rename may reach the disk before the bytes it gives a name to. Windows 11 reset within ten seconds of a save came
+/// back with the file at its new length and nothing but zeros in it, the old one gone: 12 files of 222 (23.12.2026), and
+/// none once the bytes were waited for. The wait is of the disk, 1 ms on an SSD and 12 ms on a Mac: a file saved with
+/// the words as they are typed is saved by a thread of its own (`PersonalWords::save_locked`).
+pub fn replace_text(path: &Path, beside: &Path, text: &str) -> io::Result<()> {
+    let mut file = std::fs::File::create(beside)?;
+    file.write_all(&encoded_text(text))?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(beside, path)
 }
 
 /// `Path.with_suffix(suffix)`: the last suffix of the name (the part from its last dot, unless that dot starts the

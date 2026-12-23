@@ -12,7 +12,7 @@ use crate::constants::{
 };
 use crate::history::data_dir;
 use crate::pycompat::create_parent;
-use crate::pycompat::{decode_text, with_name_suffix, with_suffix, write_text};
+use crate::pycompat::{decode_text, replace_text, with_name_suffix, with_suffix};
 use indexmap::IndexMap;
 use ks_text::json::{dumps, loads_lenient, ObjectOf, Tolerant};
 use ks_text::pystr::{casefold, isdigit, isspace, strip};
@@ -423,8 +423,7 @@ impl LearningStore {
             JsonOptions { ensure_ascii: false, indent: Some(Indent::Spaces(USER_DATA_JSON_INDENT)), ..JsonOptions::default() };
         let mut text = dumps(&SavedRules { schema_version: LEARNING_STORE_SCHEMA_VERSION, rules }, &options);
         text.push('\n');
-        write_text(&temporary, &text)?;
-        std::fs::rename(&temporary, &self.path)
+        replace_text(&self.path, &temporary, &text)
     }
 
     pub fn save(&self) -> io::Result<()> {

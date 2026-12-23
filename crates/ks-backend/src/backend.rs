@@ -27,14 +27,19 @@ pub enum BackendError {
     /// Nothing was done, on purpose: the message says why, to the user (a text of several lines for a terminal, a
     /// clipboard that cannot be read).
     Refused(String),
+    /// Nothing was typed: input that edits reached the window after `try_hold_input`, so the text to be erased may no longer
+    /// be the last one there. After another `try_hold_input` the correction can be typed with the keys that came. The layout
+    /// may stay the correction's until `release_input`, which puts it back.
+    Overtaken(String),
 }
 
 impl std::fmt::Display for BackendError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            BackendError::Failed(message) | BackendError::LayoutSwitchUnconfirmed { message, .. } | BackendError::Refused(message) => {
-                formatter.write_str(message)
-            }
+            BackendError::Failed(message)
+            | BackendError::LayoutSwitchUnconfirmed { message, .. }
+            | BackendError::Refused(message)
+            | BackendError::Overtaken(message) => formatter.write_str(message),
         }
     }
 }
@@ -201,12 +206,14 @@ pub trait InputBackend: Send + Sync {
     }
     fn hold_input(&self);
     /// `hold_input` where it can fail: the correction then ends as any failed injection does. A backend whose hold
-    /// cannot fail has no need of it.
+    /// cannot fail has no need of it. Asked again before the release, for a correction tried again
+    /// (`BackendError::Overtaken`), it goes on holding: only what came past the hold is counted anew.
     fn try_hold_input(&self) -> Result<(), BackendError> {
         self.hold_input();
         Ok(())
     }
-    /// Types the held keys again and says how many; a failed send is an error the engine reports.
+    /// Types the held keys again and says how many, or none where each comes back to the engine as a key of its own (X11); a
+    /// failed send is an error the engine reports.
     fn release_input(&self) -> Result<i32, BackendError>;
     /// Delivers a withheld Enter/Tab, or forgets it; says how many key events it sent.
     fn complete_action(&self, deliver: bool) -> Result<i32, BackendError>;

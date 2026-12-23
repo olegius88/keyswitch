@@ -40,14 +40,16 @@ pub fn connect() -> Result<Arc<dyn X11Api>, X11Error> {
     if !used.supported {
         return Err(unavailable());
     }
-    // A change of the keyboard map makes the cached one stale (libX11 refreshes its own the same way).
+    // A change of the keyboard map makes the cached one stale (libX11 refreshes its own the same way). `MapNotify` is chosen
+    // by the parts of the map: asked for with none, it never came, and the keys `xmodmap` moved were read as before it.
+    let parts = xkb::MapPart::KEY_TYPES | xkb::MapPart::KEY_SYMS;
     let selected = control
         .xkb_select_events(
         XKB_USE_CORE_KBD,
         0u16.into(),
         xkb::EventType::NEW_KEYBOARD_NOTIFY | xkb::EventType::MAP_NOTIFY,
-        0u16.into(),
-        0u16.into(),
+        parts,
+        parts,
         &xkb::SelectEventsAux::default(),
     )
         .is_ok();
@@ -139,8 +141,10 @@ impl Grab {
     /// The keys the physical keyboards have down, by `QueryDeviceState` of XInput 1.
     fn physical_keys(&self) -> Option<Vec<u8>> {
         let mut cookies = Vec::new();
+        // The keyboards this connection has grabbed float meanwhile, and are no slave keyboards to `keyboards`.
+        let devices = self.keyboards().ok()?.into_iter().chain(self.devices.iter().copied());
         // XInput 1 names a device by a byte; a keyboard past it cannot be asked.
-        for device in self.keyboards().ok()?.into_iter().filter_map(|device| u8::try_from(device).ok()) {
+        for device in devices.filter_map(|device| u8::try_from(device).ok()) {
             cookies.push(self.connection.xinput_query_device_state(device).ok()?);
         }
         let mut down = Vec::new();
@@ -340,6 +344,11 @@ impl X11Api for XcbApi {
         let _ = self.control.xtest_grab_control(impervious);
     }
 
+    fn grab_server(&self, taken: bool) {
+        let _ = if taken { self.control.grab_server() } else { self.control.ungrab_server() };
+        let _ = self.control.flush();
+    }
+
     fn input_focus(&self) -> Option<u32> {
         Some(self.control.get_input_focus().ok()?.reply().ok()?.focus)
     }
@@ -446,7 +455,10 @@ impl X11Api for XcbApi {
         let number = marker.to_ne_bytes();
         let request = [X11_NO_OPERATION_OPCODE, 0, units[0], units[1], number[0], number[1], number[2], number[3]];
         let _ = self.control.send_request_without_reply(&[IoSlice::new(&request)], Vec::new());
-        let _ = self.control.flush();
+        // The server keeps what RECORD has to tell until it has something to send to any client, and a `NoOperation` is
+        // answered with nothing: the marker lay there until the next key or the next redraw, 15 ms and more on a quiet
+        // desktop. A request with a reply sends it off at once.
+        self.sync();
     }
 
     fn marker_client(&self) -> u32 {

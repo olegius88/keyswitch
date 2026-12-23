@@ -44,8 +44,9 @@ impl EngineCore {
         let quote = self.quote_waits();
         if self.pending.as_ref().is_some_and(|pending| pending.mode != "early") {
             self.log_pending_dropped("next_word_committed");
-            self.pending = None;
+            let dropped = self.pending.take().expect("checked above");
             self.learning_prompt_after = None;
+            self.wait_as_dropped(&dropped);
         }
         if self.field_wait.as_ref().is_some_and(|wait| matches!(wait.plan.mode, "early")) {
             // The word ended while its early switch waited for the field: it is decided whole at its boundary, as one whose

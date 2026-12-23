@@ -14,7 +14,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::constants::{
-    DOWNLOAD_CHUNK_BYTES, MAX_ASSET_BYTES, MAX_RELEASE_JSON_BYTES, MAX_RELEASE_NOTES_CHARACTERS,
+    DOWNLOAD_CHUNK_BYTES, INSTALLER_RETRY_DELAY, MAX_ASSET_BYTES,MAX_RELEASE_JSON_BYTES, MAX_RELEASE_NOTES_CHARACTERS,
     PROGRESS_COMPLETE_PERCENT, UPDATE_CHECK_INITIAL_DELAY, UPDATE_CHECK_INTERVAL, UPDATE_REQUEST_TIMEOUT,
 };
 
@@ -620,6 +620,19 @@ pub type InstallRequest = Arc<dyn Fn(&Path) -> Result<(), UpdateError> + Send + 
 /// with that message, to be installed when the user asks (a release that failed to start before, an install that
 /// needs the administrator's password).
 pub type AutomaticInstallGate = Arc<dyn Fn(&UpdateRelease) -> Option<String> + Send + Sync>;
+
+/// The gate of a build updated by an installer kept in `directory`: one still newer than the program was started and did
+/// not go in. It is not started again by itself for [`INSTALLER_RETRY_DELAY`], or a file another program holds would stop
+/// the program half a minute after each start.
+#[must_use]
+pub fn installer_gate(directory: PathBuf) -> AutomaticInstallGate {
+    Arc::new(move |release: &UpdateRelease| {
+        let started = fs::metadata(directory.join(&release.asset.name)).and_then(|file| file.modified()).ok()?;
+        started.elapsed().is_ok_and(|passed| passed < INSTALLER_RETRY_DELAY).then(|| {
+            format!("Доступна версия {}. Поставить её не удалось, попробуем ещё раз завтра: «Установить сейчас» поставит её сразу.", release.version)
+        })
+    })
+}
 
 pub fn run_in_background(action: Job) -> io::Result<()> {
     thread::Builder::new().name("keyswitch-update".into()).spawn(action).map(|_| ())

@@ -218,6 +218,7 @@ impl EngineCore {
     pub fn paste_after_mention(&mut self, event: &Stroke) {
         self.deferred_action = Some(event.clone());
         self.action_deadline = self.monotonic() + ACTION_TIMEOUT_SECONDS;
+        self.late_letters_typed = 0;
         technical_event!(self.shared, "action_deferred", "key_name": event.key_name);
         // A space or a sign typed between them says it was a quote, and its key may not be up yet: the quote waits to be
         // written back with it.

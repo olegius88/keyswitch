@@ -8,6 +8,9 @@ pub const UPDATE_CHECK_INITIAL_DELAY_SECONDS: u64 = 30;
 pub const UPDATE_CHECK_INTERVAL_SECONDS: u64 = 6 * 3600;
 pub const UPDATE_CHECK_INITIAL_DELAY: Duration = Duration::from_secs(UPDATE_CHECK_INITIAL_DELAY_SECONDS);
 pub const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(UPDATE_CHECK_INTERVAL_SECONDS);
+/// An installer started this recently is not started again by itself: the update did not go in, and starting it stops the
+/// program each time.
+pub const INSTALLER_RETRY_DELAY: Duration = Duration::from_hours(24);
 pub const MAX_RELEASE_JSON_BYTES: usize = 1_000_000;
 pub const MAX_ASSET_BYTES: u64 = 300 * 1024 * 1024;
 pub const DOWNLOAD_CHUNK_BYTES: usize = 128 * 1024;

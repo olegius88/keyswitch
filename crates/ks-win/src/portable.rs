@@ -11,7 +11,10 @@
 //! - The first start of a portable copy copies what the profile holds into its folders (an earlier version of the same
 //!   archive kept everything there), except the downloaded updates; the profile keeps its own files. A start whose folders
 //!   are empty is a first one, whoever made them.
-//! - Folders already given by the environment stay as they are.
+//! - Folders already given by the environment stay as they are, except those of a portable copy. A child process inherits
+//!   the environment of its parent: a browser a portable copy started to open a page passes them on to an installer
+//!   downloaded in it, and the installer to the program it starts at its end. A copy without the marker gives them up and
+//!   keeps the profile; a portable copy keeps its own folders and is updated by hand.
 //! - A portable copy is not updated by the installer, which would install the program into the profile and leave the
 //!   portable folder behind: it offers the release page instead, whose archive unpacked over the folder keeps `config` and
 //!   `data` (`desktop_app`).
@@ -67,20 +70,25 @@ pub struct ProfileFolders {
 static PLACEMENT: OnceLock<Placement> = OnceLock::new();
 
 /// Learns the placement of the copy in `program_folder` (None: the program's file is unknown, the profile serves), makes
-/// the folders and tells the rest of the program by `set`.
+/// the folders and tells the rest of the program by `set` (None: the variable goes).
 pub fn place(
     program_folder: Option<&Path>,
     environment: &dyn Fn(&str) -> Option<String>,
     profile: &ProfileFolders,
-    set: &mut dyn FnMut(&str, &Path),
+    set: &mut dyn FnMut(&str, Option<&Path>),
 ) -> Placement {
-    let Some(folder) = program_folder.filter(|folder| folder.join(PORTABLE_MARKER_FILE_NAME).is_file()) else {
-        return Placement::Profile;
-    };
-    let given = [CONFIG_FOLDER_VARIABLE, DATA_FOLDER_VARIABLE].iter().any(|name| environment(name).is_some_and(|value| !value.is_empty()));
+    let names = [CONFIG_FOLDER_VARIABLE, DATA_FOLDER_VARIABLE];
+    let inherited = |name: &str| environment(name).is_some_and(|value| of_a_portable_copy(name, Path::new(&value)));
+    let given = names.iter().any(|name| !inherited(name) && environment(name).is_some_and(|value| !value.is_empty()));
     if given {
         return Placement::Profile;
     }
+    let Some(folder) = program_folder.filter(|folder| folder.join(PORTABLE_MARKER_FILE_NAME).is_file()) else {
+        for name in names.into_iter().filter(|name| inherited(name)) {
+            set(name, None);
+        }
+        return Placement::Profile;
+    };
     let config = folder.join(PORTABLE_CONFIG_FOLDER_NAME);
     let data = folder.join(PORTABLE_DATA_FOLDER_NAME);
     if let Err(error) = make_writable_folders(&config, &data) {
@@ -96,9 +104,15 @@ pub fn place(
         copy_tree(&profile.config, &config, &skipped, &mut copied);
         copy_tree(&profile.data, &data, &skipped, &mut copied);
     }
-    set(CONFIG_FOLDER_VARIABLE, &config);
-    set(DATA_FOLDER_VARIABLE, &data);
+    set(CONFIG_FOLDER_VARIABLE, Some(&config));
+    set(DATA_FOLDER_VARIABLE, Some(&data));
     Placement::Portable { folder: folder.to_path_buf(), copied }
+}
+
+/// Whether `value` of the variable `name` is the folder a portable copy keeps it in: `config` or `data` beside the marker.
+fn of_a_portable_copy(name: &str, value: &Path) -> bool {
+    let own = if name == CONFIG_FOLDER_VARIABLE { PORTABLE_CONFIG_FOLDER_NAME } else { PORTABLE_DATA_FOLDER_NAME };
+    value.file_name().is_some_and(|folder| folder == own) && value.parent().is_some_and(|copy| copy.join(PORTABLE_MARKER_FILE_NAME).is_file())
 }
 
 fn make_writable_folders(config: &Path, data: &Path) -> io::Result<()> {
@@ -150,10 +164,15 @@ pub fn start(program_folder: Option<&Path>) {
 }
 
 #[expect(unsafe_code, reason = "the environment of the process is changed, which the standard library leaves to the caller")]
-fn set_environment(name: &str, value: &Path) {
+fn set_environment(name: &str, value: Option<&Path>) {
     // SAFETY: called from `start`, at the beginning of `main`, before the program starts a thread: no other thread reads
     // or writes the environment meanwhile.
-    unsafe { std::env::set_var(name, value) };
+    unsafe {
+        match value {
+            Some(value) => std::env::set_var(name, value),
+            None => std::env::remove_var(name),
+        }
+    }
 }
 
 /// What `start` found; None before it ran (a test that builds the parts of the program itself).
@@ -228,10 +247,10 @@ mod tests {
         None
     }
 
-    fn run(program: Option<&Path>, environment: &dyn Fn(&str) -> Option<String>, profile: &ProfileFolders) -> (Placement, BTreeMap<String, PathBuf>) {
+    fn run(program: Option<&Path>, environment: &dyn Fn(&str) -> Option<String>, profile: &ProfileFolders) -> (Placement, BTreeMap<String, Option<PathBuf>>) {
         let mut set = BTreeMap::new();
         let placement = place(program, environment, profile, &mut |name, value| {
-            set.insert(name.to_owned(), value.to_path_buf());
+            set.insert(name.to_owned(), value.map(Path::to_path_buf));
         });
         (placement, set)
     }
@@ -279,7 +298,7 @@ mod tests {
         let config = program.join(PORTABLE_CONFIG_FOLDER_NAME);
         let data = program.join(PORTABLE_DATA_FOLDER_NAME);
         assert_eq!(placement, Placement::Portable { folder: program.clone(), copied: Copied { files: 3, failures: vec![] } });
-        assert_eq!(set, BTreeMap::from([(CONFIG_FOLDER_VARIABLE.to_owned(), config.clone()), (DATA_FOLDER_VARIABLE.to_owned(), data.clone())]));
+        assert_eq!(set, BTreeMap::from([(CONFIG_FOLDER_VARIABLE.to_owned(), Some(config.clone())), (DATA_FOLDER_VARIABLE.to_owned(), Some(data.clone()))]));
         assert_eq!(std::fs::read_to_string(config.join("nested").join("inner.json")).unwrap(), "1");
         assert!(data.join("learning.json").is_file());
         assert!(!data.join(UPDATES_FOLDER_NAME).exists());
@@ -407,12 +426,22 @@ mod tests {
     fn the_program_learns_its_folders_from_the_start() {
         const CHILD: &str = "KS_TEST_PORTABLE_CHILD";
         const FOLDER: &str = "KS_TEST_PORTABLE_FOLDER";
+        const INSTALLED: &str = "KS_TEST_PORTABLE_INSTALLED";
         if let Some(folder) = std::env::var_os(FOLDER).filter(|_| std::env::var_os(CHILD).is_some()) {
             let folder = PathBuf::from(folder);
             assert_eq!(placement(), None);
             assert!(!updated_by_hand());
             log_placement();
             start(Some(&folder));
+            if let Some(portable) = std::env::var_os(INSTALLED).map(PathBuf::from) {
+                // The folders a portable copy passed on through the programs it started are given up.
+                assert!(!updated_by_hand());
+                assert_eq!(std::env::var_os(CONFIG_FOLDER_VARIABLE), None);
+                assert_eq!(std::env::var_os(DATA_FOLDER_VARIABLE), None);
+                assert!(!ks_config::config::config_dir().starts_with(&portable));
+                assert!(!ks_config::history::data_dir().starts_with(&portable));
+                return;
+            }
             assert!(updated_by_hand());
             assert_eq!(ks_config::config::config_dir(), folder.join(PORTABLE_CONFIG_FOLDER_NAME));
             assert_eq!(ks_config::history::data_dir(), folder.join(PORTABLE_DATA_FOLDER_NAME));
@@ -439,5 +468,64 @@ mod tests {
         };
         assert!(child(&root.0).success());
         assert!(root.0.join(PORTABLE_DATA_FOLDER_NAME).is_dir());
+        // The installed program an installer downloaded in a browser the portable copy started inherits its folders.
+        let installed = Folder::new("start-installed");
+        let inherited = std::process::Command::new(std::env::current_exe().expect("this test"))
+            .args(["--exact", name])
+            .env(CHILD, "1")
+            .env(FOLDER, &installed.0)
+            .env(INSTALLED, &root.0)
+            .env(CONFIG_FOLDER_VARIABLE, root.0.join(PORTABLE_CONFIG_FOLDER_NAME))
+            .env(DATA_FOLDER_VARIABLE, root.0.join(PORTABLE_DATA_FOLDER_NAME))
+            .env("APPDATA", unwritable.0.join("roaming"))
+            .env("LOCALAPPDATA", unwritable.0.join("local"))
+            .env("XDG_CONFIG_HOME", unwritable.0.join("roaming"))
+            .env("XDG_DATA_HOME", unwritable.0.join("local"))
+            .status()
+            .expect("started");
+        assert!(inherited.success());
+    }
+
+    /// A child process inherits the environment of its parent. A browser a portable copy started to open a page passes the
+    /// copy's folders on to an installer downloaded in it, and the installer to the program it starts at its end: that
+    /// program, installed, keeps the profile, and a portable copy started so keeps its own folders and is updated by hand.
+    #[test]
+    fn folders_a_portable_copy_passed_on_are_given_up() {
+        let root = Folder::new("passed-on");
+        let profile = profile_in(&root.0);
+        let other = root.0.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join(PORTABLE_MARKER_FILE_NAME), "").unwrap();
+        let folder_of = |copy: &Path, name: &str| {
+            Some(copy.join(if name == CONFIG_FOLDER_VARIABLE { PORTABLE_CONFIG_FOLDER_NAME } else { PORTABLE_DATA_FOLDER_NAME }).display().to_string())
+        };
+        let of_other = |name: &str| folder_of(&other, name);
+        let installed = root.0.join("installed");
+        std::fs::create_dir_all(&installed).unwrap();
+        let both_go = BTreeMap::from([(CONFIG_FOLDER_VARIABLE.to_owned(), None), (DATA_FOLDER_VARIABLE.to_owned(), None)]);
+        assert_eq!(run(Some(&installed), &of_other, &profile), (Placement::Profile, both_go.clone()));
+        assert_eq!(run(None, &of_other, &profile), (Placement::Profile, both_go));
+        // The data folder of a portable copy given as the settings folder is no folder that copy made: it is given.
+        let swapped = |name: &str| of_other(if name == CONFIG_FOLDER_VARIABLE { DATA_FOLDER_VARIABLE } else { CONFIG_FOLDER_VARIABLE });
+        assert_eq!(run(Some(&installed), &swapped, &profile), (Placement::Profile, BTreeMap::new()));
+        // Nor is a folder of that name beside no marker.
+        let unmarked = root.0.join("unmarked");
+        assert_eq!(run(Some(&installed), &|name| folder_of(&unmarked, name), &profile), (Placement::Profile, BTreeMap::new()));
+        // A portable copy started with the folders of another one, or with its own, keeps its own.
+        let portable = root.0.join("portable");
+        std::fs::create_dir_all(&portable).unwrap();
+        std::fs::write(portable.join(PORTABLE_MARKER_FILE_NAME), "").unwrap();
+        let own = BTreeMap::from([
+            (CONFIG_FOLDER_VARIABLE.to_owned(), Some(portable.join(PORTABLE_CONFIG_FOLDER_NAME))),
+            (DATA_FOLDER_VARIABLE.to_owned(), Some(portable.join(PORTABLE_DATA_FOLDER_NAME))),
+        ]);
+        let of_itself = |name: &str| folder_of(&portable, name);
+        let environments: [&dyn Fn(&str) -> Option<String>; 2] = [&of_other, &of_itself];
+        for environment in environments {
+            let (placement, set) = run(Some(&portable), environment, &profile);
+            assert!(placement.updated_by_hand(), "{placement:?}");
+            assert!(matches!(&placement, Placement::Portable { folder, .. } if *folder == portable), "{placement:?}");
+            assert_eq!(set, own);
+        }
     }
 }

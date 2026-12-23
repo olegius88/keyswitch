@@ -140,6 +140,10 @@ pub const SNIPPET_UNREAD: &str = "Выделение не прочитано · 
 /// What the status line says of a selection with no letter or digit to name an abbreviation by, or whose names are all
 /// taken (`snippets::chosen_trigger`).
 pub const SNIPPET_UNNAMED: &str = "Сокращение не добавлено: в начале выделения нет букв для имени, или все имена уже заняты";
+/// How many times a correction is tried where keys keep reaching the window ahead of it (`BackendError::Overtaken`). The first
+/// attempt takes as long as the desktop does to switch the layout, the others a few milliseconds: a person presses one key in
+/// that time, and only another program types on and on.
+pub const CORRECTION_ATTEMPTS: usize = 3;
 /// How long an Enter or Tab the hook keeps back waits behind the letters a correction types again for those letters to
 /// come back through the hook, counted from the moment the correction has typed them. On Windows and Wayland they are
 /// back by then; on macOS the event tap reports them a moment later. Letters that have not come back by then are not
@@ -201,6 +205,8 @@ pub const TYPO_PLAN_MODE: &str = "typo";
 /// The mode of the plan that converts a word together with its neighbours (`context_phrase_plan`).
 pub const CONTEXT_PHRASE_PLAN_MODE: &str = "context_phrase";
 pub const FIELD_READER_RETRY_DELAYS_SECONDS: [f64; 3] = [5.0, 15.0, 60.0];
+/// How a browser shows a space at the end of an editable element.
+pub const NO_BREAK_SPACE: char = '\u{a0}';
 pub const TYPO_ENGLISH_LOCALE: &str = "en_US";
 pub const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 

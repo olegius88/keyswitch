@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
     APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, DETECTION_BOTH_SHIFTS_TOGGLE,
-    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_REMEMBER_RETYPED, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
+    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_REMEMBER_RETYPED, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_SNIPPET, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
@@ -371,6 +371,15 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
             Bool,
         ),
     ]
+}
+
+/// `autocorrection_settings` for the macOS window: without the one about the input of other programs, which the macOS
+/// backend never marks as such (`KeyEvent::foreign`), so that the engine counts all of it whatever the setting says.
+#[must_use]
+pub fn mac_autocorrection_settings() -> Vec<SettingSpec> {
+    let mut specs = autocorrection_settings();
+    specs.retain(|spec| spec.path != DETECTION_INJECTED_INPUT.path());
+    specs
 }
 
 /// Shown on the layouts page only, under «Ручное переключение».
@@ -1957,6 +1966,15 @@ mod tests {
         assert!(!inside_any(&cards, (9, 50)));
         assert!(!inside_any(&cards, (50, 250)));
         assert!(!inside_any(&[], (0, 0)));
+    }
+
+    #[test]
+    fn the_macos_window_leaves_out_the_setting_it_cannot_follow() {
+        let paths = |specs: Vec<SettingSpec>| specs.into_iter().map(|spec| spec.path).collect::<Vec<String>>();
+        let mut shared = paths(autocorrection_settings());
+        shared.retain(|path| path != DETECTION_INJECTED_INPUT.path());
+        assert_eq!(paths(mac_autocorrection_settings()), shared);
+        assert_eq!(shared.len() + 1, autocorrection_settings().len());
     }
 
     #[test]

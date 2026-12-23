@@ -3384,7 +3384,7 @@ mod golden {
         match error {
             BackendError::Failed(message) => format!("err:{message}"),
             BackendError::LayoutSwitchUnconfirmed { message, group } => format!("err:{message}|group={group}"),
-            BackendError::Refused(message) => format!("refused:{message}"),
+            BackendError::Refused(message) | BackendError::Overtaken(message) => format!("refused:{message}"),
         }
     }
 
@@ -3993,6 +3993,43 @@ fn a_key_up_waits_behind_its_key_down_that_is_being_typed_again() {
     assert_eq!(subject.normalized_state() & CONTROL_MASK, 0);
     let hold = subject.inner.hold.lock().unwrap();
     assert!(!hold.holding && hold.held.is_empty() && hold.held_down.0.is_empty());
+}
+
+/// Two Enters typed quickly during a correction: the second one arrives while the first is typed again, after its key-down
+/// and before its key-up. Both reach the window, one after the other, and neither is taken for the other held down.
+#[test]
+fn an_enter_pressed_between_the_key_down_and_the_key_up_of_the_one_before_is_not_lost() {
+    // The second Enter is let go of after the first one's key-up, or before it as well.
+    for quick in [false, true] {
+        let api = FakeWindowsAPI::plain();
+        let subject = deferring_backend(&api);
+        let delivered = collected();
+        subject.set_listener(Some(collecting(&delivered)));
+        let pressed_again = AtomicBool::new(false);
+        the_hook_answers_what_is_sent(&api, &subject, move |inner, item| {
+            if !item.pressed && item.virtual_key == VK_RETURN && item.replayed && !pressed_again.swap(true, Ordering::Relaxed) {
+                assert!(inner.handle_native(ENTER_DOWN));
+                if quick {
+                    assert!(inner.handle_native(ENTER_UP));
+                }
+            }
+        });
+        subject.hold_input();
+        assert!(subject.handle_native(ENTER_DOWN));
+        assert!(subject.handle_native(ENTER_UP));
+        subject.release_input().unwrap();
+        if !quick {
+            // The first Enter's key-up already waits behind the second key-down, so this one may go on by itself.
+            let _ = subject.handle_native(ENTER_UP);
+        }
+        assert_eq!(subject.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT, "quick {quick}: the first Enter");
+        assert_eq!(subject.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT, "quick {quick}: the second Enter");
+        let pressed: Vec<bool> = delivered.lock().unwrap().iter().filter(|event| event.pressed).map(|event| event.deferred).collect();
+        assert_eq!(pressed, [true, true], "quick {quick}: the engine is told of both");
+        assert!(!subject.inner.hook.lock().unwrap().consumed_keys.contains(SCAN_CODE_ENTER));
+        let hold = subject.inner.hold.lock().unwrap();
+        assert!(!hold.holding && hold.held.is_empty() && hold.held_down.0.is_empty(), "quick {quick}");
+    }
 }
 
 #[test]

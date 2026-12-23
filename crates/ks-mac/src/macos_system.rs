@@ -5,10 +5,13 @@ use std::path::{Path, PathBuf};
 use ks_backend::system_model::{Application, AutostartStatus};
 use ks_text::pystr;
 
+use crate::constants::TRANSLOCATION_MARKER;
+
 /// launchd reads every property list in this directory when the user logs in.
 const LAUNCH_AGENTS_DIRECTORY: &str = "Library/LaunchAgents";
 pub const AUTOSTART_LABEL: &str = "io.github.olegius88.KeySwitch";
 const HIDDEN_ARGUMENT: &str = "--hidden";
+const TEMPORARY_COPY: &str = "macOS открыла KeySwitch из временной копии, которой после перезагрузки не будет. Перенесите приложение в папку «Программы» и запустите его оттуда.";
 const BUNDLE_SUFFIX: &str = ".app";
 /// Where programs live on macOS: the system's own and a user's private one; all are read, none is required to exist.
 const APPLICATION_DIRECTORIES: [&str; 3] = ["/Applications", "/System/Applications", "~/Applications"];
@@ -96,7 +99,8 @@ impl MacAutostartManager {
     }
 
     /// Write or remove the agent. macOS keeps no separate refusal beside the agent, so removing the file is the whole of
-    /// turning it off.
+    /// turning it off. A program opened where it was downloaded runs from a temporary copy, whose path is gone after a
+    /// restart: it writes no agent, and one that starts an installed copy stays as it is.
     pub fn set_enabled(&self, enabled: bool, start_hidden: bool) -> Result<(), String> {
         if !enabled {
             return match std::fs::remove_file(&self.path) {
@@ -104,6 +108,9 @@ impl MacAutostartManager {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
                 Err(error) => Err(format!("не удалось удалить {}: {error}", self.path.display())),
             };
+        }
+        if self.executable.to_string_lossy().contains(TRANSLOCATION_MARKER) {
+            return Err(TEMPORARY_COPY.to_owned());
         }
         let mut arguments = vec![self.executable.display().to_string()];
         if start_hidden {
@@ -284,6 +291,27 @@ mod tests {
         manager.set_enabled(false, true).unwrap();
         manager.set_enabled(false, true).unwrap();
         assert!(manager.status().command.is_none());
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// Opened where Safari unpacked it, the program runs from `…/AppTranslocation/<id>/d/KeySwitch.app`, a mount of its own:
+    /// the agent it wrote at every start named that path, and nothing started at the next login.
+    #[test]
+    fn a_temporary_copy_of_a_downloaded_program_writes_no_agent() {
+        let directory = temporary("translocated");
+        let agent = directory.join("a.plist");
+        let copy = directory.join("AppTranslocation/7D2C/d/KeySwitch.app/Contents/MacOS/KeySwitch");
+        let temporary_copy = MacAutostartManager::new(Some(agent.clone()), Some(copy));
+        assert_eq!(temporary_copy.set_enabled(true, true), Err(TEMPORARY_COPY.to_owned()));
+        assert!(!agent.exists());
+        // The installed copy's agent is left to it, and switching the start off still removes it.
+        let installed = MacAutostartManager::new(Some(agent.clone()), Some(directory.join("Applications/KeySwitch")));
+        installed.set_enabled(true, true).unwrap();
+        let written = std::fs::read_to_string(&agent).unwrap();
+        assert!(temporary_copy.set_enabled(true, false).is_err());
+        assert_eq!(std::fs::read_to_string(&agent).unwrap(), written);
+        temporary_copy.set_enabled(false, true).unwrap();
+        assert!(!agent.exists());
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

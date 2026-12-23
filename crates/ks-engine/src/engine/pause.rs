@@ -2,7 +2,7 @@
 
 use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
-use super::{Stroke, EngineCore, EngineResult, CONTEXT_PHRASE_PLAN_MODE, CONTEXT_WAIT_SETTLE_MIN_SECONDS, PAUSE_WORD_START_MAX_LETTERS, STALE_PRESS_SECONDS, KeyEvent, ms, sorted_keycodes, text_for_group, Strokes, InsertionPoint, pystr, PlanRef, DetectionDecision, Arc, KeptWord, Update};
+use super::{Stroke, EngineCore, EngineResult, CONTEXT_PHRASE_PLAN_MODE, CONTEXT_WAIT_SETTLE_MIN_SECONDS, PAUSE_WORD_START_MAX_LETTERS, STALE_PRESS_SECONDS, KeyEvent, ms, sorted_keycodes, text_for_group, Strokes, InsertionPoint, pystr, PlanRef, DetectionDecision, Arc, KeptWord, Update, WaitingContextWord};
 use ks_cast::To as _;
 use ks_context::context_policy::DecideOptions as PolicyOptions;
 use ks_lang::constants::{SYNTHETIC_FREQUENCY_DIVISOR, SYNTHETIC_FREQUENCY_FLOOR};
@@ -74,6 +74,11 @@ impl EngineCore {
         if let Some(pauses) = waiting.unread {
             return self.settle_unread_after_pause(now, waiting, pauses);
         }
+        if !self.waiting_word_at_caret(&waiting) {
+            self.log_context_wait("context_wait_cancelled", Some(&waiting), "observed_suffix_changed", &[]);
+            self.context_waiting = None;
+            return Ok(());
+        }
         let mode = self.text_setting("detection.context_policy", "assist");
         let result = self.context_policy.decide(&waiting.decision, &waiting.plan.replacement, waiting.plan.target_group, &self.detector, "pause", &mode, &PolicyOptions {
             field_override: Some(waiting.field.clone()),
@@ -92,6 +97,19 @@ impl EngineCore {
         let plan = self.attach_boundary_sign(pending_sign.as_ref(), &plan);
         self.execute_correction(plan, None);
         Ok(())
+    }
+
+    /// Whether the text observed still ends with the waiting word, as it stands now, and its space, so that its
+    /// correction, which erases the word and the space, erases them and nothing else.
+    ///
+    /// A key that starts no word does not end the wait: a second space stood between the word and the caret, and the
+    /// correction made at a pause or at Enter erased that space and left the first letters of the word: `that`, End,
+    /// `ghbdtn`, two spaces and Enter gave `that gпривет `, and `d`, converted at its space, a second space and a pause
+    /// gave `вв `. The next word was already asked only after this check (`resolve_context_wait`).
+    fn waiting_word_at_caret(&self, waiting: &WaitingContextWord) -> bool {
+        let boundary = waiting.plan.boundary.as_ref().map_or("", |boundary| boundary.character.as_str());
+        let stands = if waiting.converted { &waiting.plan.replacement } else { &waiting.plan.original };
+        self.context_policy.stream.text.ends_with(&format!("{stands}{boundary}"))
     }
 
     /// A pause that did not convert a waiting word leaves it waiting for its next word, asked no more at later pauses.
@@ -136,6 +154,11 @@ impl EngineCore {
         let trigger = Self::trigger_for_boundary(event);
         if waiting.unread.is_some() {
             return self.settle_unread_at_action(&waiting, trigger);
+        }
+        if !self.waiting_word_at_caret(&waiting) {
+            self.log_context_wait("context_wait_cancelled", Some(&waiting), "observed_suffix_changed", &[]);
+            self.context_waiting = None;
+            return Ok(());
         }
         let mode = self.text_setting("detection.context_policy", "assist");
         let result = self.context_policy.decide(&waiting.decision, &waiting.plan.replacement, waiting.plan.target_group, &self.detector, trigger.as_str(), &mode, &PolicyOptions {

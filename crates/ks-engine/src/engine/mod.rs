@@ -136,6 +136,8 @@ pub struct EngineCore {
     /// comes is still taken for one of them (`owed_late_letter`).
     pub late_letters_owed: usize,
     pub late_letters_owed_until: f64,
+    /// How many letters the last correction typed again after its word; none yet since a paste was kept back.
+    pub late_letters_typed: usize,
     pub unseen_applications: HashSet<String>,
     pub untracked_token: bool,
     pub deferred_action: Option<Stroke>,
@@ -402,6 +404,7 @@ impl EngineCore {
             behind_late_until: None,
             late_letters_owed: 0,
             late_letters_owed_until: 0.0,
+            late_letters_typed: 0,
             unseen_applications: HashSet::new(),
             untracked_token: false,
             deferred_action: None,
