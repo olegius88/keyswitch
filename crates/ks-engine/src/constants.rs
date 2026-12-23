@@ -201,6 +201,11 @@ pub const TYPO_PLAN_MODE: &str = "typo";
 /// The mode of the plan that converts a word together with its neighbours (`context_phrase_plan`).
 pub const CONTEXT_PHRASE_PLAN_MODE: &str = "context_phrase";
 pub const FIELD_READER_RETRY_DELAYS_SECONDS: [f64; 3] = [5.0, 15.0, 60.0];
+/// A word typed after the caret was moved in a field that cannot be read is decided by itself from this many letters on
+/// (`EngineCore::caret_unknown`). The caret is moved to finish a word more often than to begin one, so what counts is an
+/// end of a word typed alone: of 1 000 ends of four and five letters typed in the Russian layout 20 were converted
+/// (`егут`, `икуда`), of 1 036 longer ones of both languages none (23.12.2026).
+pub const CARET_MOVED_WORD_LETTERS: usize = 6;
 pub const TYPO_ENGLISH_LOCALE: &str = "en_US";
 pub const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 
