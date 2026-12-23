@@ -19,7 +19,9 @@
 //! What the grab cannot keep (a key another program types through XTest, a keyboard another client holds, a server without
 //! XInput 2) is looked for right before the first Backspace: input that came since the hold began stops the correction with
 //! nothing typed (`BackendError::Overtaken`), and the engine takes it along and asks again under the same hold. The layout may
-//! have been switched by then: the end of the hold puts it back where nothing was typed.
+//! have been switched by then: the end of the hold puts it back where nothing was typed. From that look to the last key of
+//! the correction the server takes no request of another program (`XGrabServer`), a key it types included, for a millisecond
+//! or a few; not where the correction itself waits for one, an input method or a desktop that keeps the layout.
 
 use ks_cast::To as _;
 use std::io;
@@ -166,6 +168,9 @@ pub trait X11Api: Send + Sync {
     fn fake_key(&self, pressed: bool, keycode: u8) -> bool;
     /// `XTestGrabControl`.
     fn grab_control(&self, impervious: bool);
+    /// `XGrabServer` and `XUngrabServer` on the connection that types, sent at once: in between the server takes no request of
+    /// any other connection, one of this program's own included (`ServerGrab`).
+    fn grab_server(&self, taken: bool);
     /// `XGetInputFocus`: the window with the focus.
     fn input_focus(&self) -> Option<u32>;
     /// `XQueryPointer` on the root window of the default screen.
@@ -364,6 +369,18 @@ enum Stall<'a> {
     Ended,
     Free(MutexGuard<'a, ()>),
     Stuck,
+}
+
+/// The server to itself (`XGrabServer`) from the last look at the keys that came to the last key of a correction. A key
+/// another program types through XTest is a request, and one that came between the Backspaces and the letters was erased for
+/// a letter of the word or stood in the middle of it; it waits for the end of the correction now. Whatever ends the
+/// correction lets the server go, a panic too: the whole desktop waits meanwhile.
+struct ServerGrab<'a>(&'a dyn X11Api);
+
+impl Drop for ServerGrab<'_> {
+    fn drop(&mut self) {
+        self.0.grab_server(false);
+    }
 }
 
 /// The markers sent through the RECORD stream and the last one it brought back.
@@ -1277,15 +1294,17 @@ impl Shared {
     /// would drop the Shift of a capital of the text, and nothing is erased once input came past the hold (`hold_lost`) or a
     /// key came after the newest one the expansion knows (`typed_after`). A key typed after the abbreviation and still down is
     /// let go (`release_lingering`): the same letter in the text, the V of the paste and the key itself were lost under it.
-    fn may_erase(&self, api: &dyn X11Api, around: &AroundText<'_>) -> Result<(), X11Error> {
+    /// Gives the server to the expansion from that look on (`server_grab`).
+    fn may_erase<'a>(&self, api: &'a dyn X11Api, around: &AroundText<'_>) -> Result<Option<ServerGrab<'a>>, X11Error> {
         self.settle_xtest(api)?;
-        self.release_lingering(api, around.typed)
-            .and_then(|_| self.hold_lost_by_now(api, "Подстановка отменена, текст не тронут"))
+        self.release_lingering(api, around.typed).map_err(|error| refused(error.to_string()))?;
+        let alone = self.server_grab(api);
+        self.hold_lost_by_now(api, "Подстановка отменена, текст не тронут")
             .map_err(|error| if matches!(error, BackendError::Overtaken(_)) { error } else { refused(error.to_string()) })?;
         if self.typed_after(around.known) {
             return Err(overtaken(X11_KEYS_TYPED_MEANWHILE));
         }
-        Ok(())
+        Ok(alone)
     }
 
     /// Takes the physical keyboards for a correction (see the module's comment) and waits for the keys typed before to reach
@@ -1457,6 +1476,16 @@ impl Shared {
             self.record_barrier(api);
         }
         self.hold_lost(what)
+    }
+
+    /// The server to this correction alone, where nothing in it waits for another program: with an input method each key has
+    /// to reach it before the next is sent, and a desktop that keeps the layout switches it with requests of its own. The
+    /// caller asks nothing over another connection of KeySwitch until the grab is dropped (`physical_keys_down`).
+    fn server_grab<'a>(&self, api: &'a dyn X11Api) -> Option<ServerGrab<'a>> {
+        (self.desktop().is_none() && lock(&self.key_gap).is_zero()).then(|| {
+            api.grab_server(true);
+            ServerGrab(api)
+        })
     }
 
     /// Ends the hold (`let_go`) and says how many events were typed for the user.
@@ -1777,6 +1806,8 @@ impl Shared {
             lock(&self.hold).layout_before.get_or_insert(i32::from(keyboard_state.group));
             self.lock_to(&*api, target_group, "Не удалось включить XKB-группу ")?;
             let lingering = self.release_lingering(&*api, late)?;
+            let late_sequence = self.keep_held(&*api, &lingering, &late_sequence);
+            let _alone = self.server_grab(&*api);
             self.hold_lost_by_now(&*api, untouched)?;
             lock(&self.hold).layout_before = None;
             self.fake(&*api, &sequence)?;
@@ -1791,7 +1822,7 @@ impl Shared {
                 self.fake(&*api, &kept_sequence)?;
                 self.fake(&*api, kept_boundary_sequence)?;
             }
-            self.fake(&*api, &self.keep_held(&*api, &lingering, &late_sequence))?;
+            self.fake(&*api, &late_sequence)?;
             api.sync();
             Ok(())
         })();
@@ -1898,7 +1929,7 @@ impl Shared {
     fn type_expansion(&self, api: &dyn X11Api, runs: &[(i32, Vec<(bool, u8)>)], around: &AroundText<'_>, original_group: i32) -> Result<i32, X11Error> {
         let typed: Vec<(bool, u8)> = runs.iter().flat_map(|(_, events)| events.iter().copied()).collect();
         let _inject_inner = lock(&self.inject_lock);
-        self.may_erase(api, around)?;
+        let _alone = self.may_erase(api, around)?;
         self.expect(&[&around.erase, &typed, &around.boundary]);
         api.grab_control(true);
         let mut group = original_group;
@@ -1953,10 +1984,13 @@ impl Shared {
         let shortcut = [(true, control_keycode), (true, v_keycode), (false, v_keycode), (false, control_keycode)];
         let _inject_inner = lock(&self.inject_lock);
         // Putting the clipboard aside may take a second, while its owner answers.
-        if let Err(error) = self.may_erase(api, around) {
-            Self::give_back_clipboard(clipboard, saved, answer_time);
-            return Err(error);
-        }
+        let alone = match self.may_erase(api, around) {
+            Ok(alone) => alone,
+            Err(error) => {
+                Self::give_back_clipboard(clipboard, saved, answer_time);
+                return Err(error);
+            }
+        };
         self.expect(&[&around.erase, &shortcut]);
         api.grab_control(true);
         let mut outcome = self.fake(api, &around.erase);
@@ -1971,16 +2005,19 @@ impl Shared {
         }
         let pasted_out = outcome.is_ok();
         let settled = Instant::now() + Duration::from_secs_f64(TEXT_EXPANSION_PASTE_SETTLE_SECONDS);
-        if pasted_out {
-            // The keys sent lie in the connection's buffer until something flushes it: the window waited for them as long as
-            // this waits for the window, and had the late keys first and the user's clipboard in place of the text.
-            api.sync();
-            Self::serve_clipboard(&mut clipboard, settled, Some(Duration::from_secs_f64(TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS)));
-            outcome = self.fake(api, &around.late);
-        } else {
+        if !pasted_out {
             outcome = self.type_after(api, outcome, erased, around);
         }
+        // The keys sent lie in the connection's buffer until something flushes it: the window waited for them as long as this
+        // waits for the window, and had the late keys first and the user's clipboard in place of the text. The window asks the
+        // server for that text, which is everyone's again.
         api.sync();
+        drop(alone);
+        if pasted_out {
+            Self::serve_clipboard(&mut clipboard, settled, Some(Duration::from_secs_f64(TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS)));
+            outcome = self.fake(api, &around.late);
+            api.sync();
+        }
         api.grab_control(false);
         api.flush();
         if pasted_out {
