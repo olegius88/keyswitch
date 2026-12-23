@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.86.2 — 2026-12-24
+
 - The settings, rules, abbreviations, own words and hints survive a power cut or a reset right after they are saved. The new file took the place of the old one before its bytes were on the disk: on a Windows 11 virtual machine reset while files were saved so, 12 of 222 came back full of zeros, the old contents gone with them. The bytes are now waited for first, and own words are written by a thread of their own, so the typing does not wait for the disk.
 - Two words typed so that the second ended before the first was corrected are both corrected: `GHBDTN VBH ` typed with one Shift held is `ПРИВЕТ МИР `. A correction waits for every key to come up; it was dropped when the next word ended, and the first word stayed as typed for good.
 - A word that waits for the next one is no longer corrected over a second space: in a field that cannot be read, `ghbdtn`, two spaces and Enter could give `gпривет `, and `d`, two spaces and a pause `вв `. The word stays as typed there.
