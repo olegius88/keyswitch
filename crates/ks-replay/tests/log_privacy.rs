@@ -240,6 +240,25 @@ fn the_log_holds_no_digits_of_a_number() {
     assert!(log.contains("\"s23\""), "a name with a digit or two is told as ever:\n{log}");
 }
 
+/// A password manager and a remote control type with keys of their own, and the log names the first of them. The names of
+/// the signs and of the keypad's digits are longer than a character, and each told the first character of a password.
+#[test]
+fn the_log_holds_no_character_typed_by_another_program() {
+    let log = log_of("another-program", |session| {
+        for (name, typed) in [("VK_61", "1"), ("semicolon", ";"), ("x", "x"), ("Up", "")] {
+            let characters = vec![typed.to_owned(); 2];
+            session.tap(KeyEvent { pressed: true, foreign: true, key_name: name.to_owned(), character: typed.to_owned(), characters, ..KeyEvent::default() });
+            // The user's own key: the next one of the other program is told of again.
+            type_keys(session, " ");
+        }
+    });
+    let named: Vec<&str> = telling(&log, &["foreign_input_observed"])
+        .into_iter()
+        .filter_map(|line| line.split_once("\"key_name\":\"").and_then(|(_, rest)| rest.split('"').next()))
+        .collect();
+    assert_eq!(named, ["character", "character", "character", "Up"], "a key that types nothing is named as ever:\n{log}");
+}
+
 #[test]
 fn the_log_holds_nothing_typed_in_an_excluded_program_and_no_password_after_its_name() {
     for how in [Left::ByAClick, Left::ForAnotherWindow, Left::ForTheTimerToFind] {
