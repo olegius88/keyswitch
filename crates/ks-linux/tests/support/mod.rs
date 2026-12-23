@@ -166,6 +166,20 @@ impl Typer {
         Ok(property.value_len != 0)
     }
 
+    /// Gives the key of `keysym` another symbol, as `xmodmap` does, and takes it back: whether a program already running, which
+    /// has read the keyboard before, finds the new symbol there.
+    pub(crate) fn moved_key_is_read(&self, keysym: u32, moved: u32) -> Result<bool, String> {
+        let keycode = self.keycode(keysym)?;
+        let give = |symbol: u32| -> Result<(), String> {
+            self.connection.change_keyboard_mapping(1, keycode, 1, &[symbol]).map_err(|error| error.to_string())?;
+            self.sync()
+        };
+        give(moved)?;
+        let read = pump_until(GRACE, || self.api.keycode_for_keysym(moved) == keycode);
+        give(keysym)?;
+        Ok(read && pump_until(GRACE, || self.api.keycode_for_keysym(keysym) == keycode))
+    }
+
     pub(crate) fn current_group(&self) -> i32 {
         self.api.xkb_state().map_or(-1, |state| i32::from(state.group))
     }

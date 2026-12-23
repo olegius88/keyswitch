@@ -32,6 +32,9 @@
 - Mac: KeySwitch работает и тогда, когда открыто одно из его окон с вопросом или ошибкой. Раньше исправления и меню останавливались, пока окно не закрывали.
 - Mac: в строке меню можно показывать флаги вместо букв, как и обещает настройка.
 - Mac: обновление скачивается и у тех, кто изменил настройки `curl`.
+- Linux, сеанс X11: пароль, набранный на экране блокировки, больше не читается. Раньше программа могла принять его за слово, исправить и записать в историю исправлений. Если вы блокируете экран в Xfce, MATE, Cinnamon, KDE или GNOME, очистите историю в настройках программы. Экраны блокировки i3lock и slock программа пока не узнаёт.
+- Linux, сеанс X11: при быстром наборе не теряются буквы, если следующее слово начато, пока исправляется предыдущее.
+- Linux, сеанс X11: слово в кавычках-ёлочках, набранных с правым Alt, при ручном переводе не портится.
 - Linux: в сеансе Wayland окно настроек показывает, что исправление по Enter и Tab работает. Раньше переключатели были серыми, хотя исправление действовало.
 
 ### Если нужно вернуться на 0.86.1
@@ -76,6 +79,9 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Mac: KeySwitch works while one of its windows with a question or an error is open. Corrections and the menu used to stop until the window was closed.
 - Mac: the menu bar can show flags instead of letters, as the setting says.
 - Mac: an update is downloaded for those who changed the settings of `curl` too.
+- Linux, an X11 session: a password typed into the lock screen is no longer read. The program could take it for a word, correct it and keep it in the history of corrections. If you lock the screen in Xfce, MATE, Cinnamon, KDE or GNOME, clear the history in the settings. The lock screens i3lock and slock are still not known to the program.
+- Linux, an X11 session: no letters are lost in fast typing when the next word is begun while the one before it is being corrected.
+- Linux, an X11 session: a word in «» signs typed with the right Alt is no longer spoiled when it is converted by hand.
 - Linux: in a Wayland session the settings window shows that the correction at Enter and Tab works. The switches used to be grey although it did.
 
 ### Going back to 0.86.1

@@ -24,7 +24,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError, Weak
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, PASTE_CHORDS, SHIFT_MASK};
+use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, PASTE_CHORDS, POINTER_KEY_NAME, SHIFT_MASK};
 use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyEvent, KeyFilter, KeyListener, ScreenAnchor, TextExpansion};
 use ks_config::logsetup;
@@ -39,7 +39,7 @@ use crate::constants::{
     DESKTOP_SWITCH_SETTLE_MS, GNOME_DESKTOP_NAME, GNOME_FLASHBACK_DESKTOP_NAME, GNOME_LAYOUTS_PER_KEYMAP, HOLD_RELEASE_ROUNDS,
     HOLD_SETTLE_POLL_MS, HOLD_SETTLE_WATCH_MS, HOLD_WATCHDOG_IDLE_MS, HOLD_WATCHDOG_RETRY_MS, HOLD_WATCHDOG_STUCK_MS,
     INJECTION_SECONDS_PER_EVENT, TAB_KEYSYM, TAB_KEY_NAME, X11_LOCK_MODIFIER, X11_MODIFIER_BITS, X11_NUM_LOCK_MODIFIER,
-    X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
+    X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, X11_SHIFT_MODIFIER, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
     KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
     MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES,
     TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
@@ -75,10 +75,12 @@ pub fn terminal_application(application: &str) -> bool {
 
 /// The keys around the text of an abbreviation: the Backspaces that erase it with the boundary and the keys after it, and
 /// those two typed again after the text.
-struct AroundText {
+struct AroundText<'a> {
     erase: Vec<(bool, u8)>,
     boundary: Vec<(bool, u8)>,
     late: Vec<(bool, u8)>,
+    /// The keys after the boundary as the user typed them: one may still be down (`Shared::release_lingering`).
+    typed: &'a [KeyEvent],
     /// The X server's time of the newest key the expansion knows: the last key typed after the boundary, or the boundary.
     known: Option<u32>,
 }
@@ -382,6 +384,8 @@ struct Shared {
     /// When the user last pressed a key, a modifier aside, or a mouse button, on the X server's clock (`decode_event`): an
     /// expansion checks it against the newest key it knows before it erases anything (`typed_after`).
     last_typed: Mutex<Option<u32>>,
+    /// Whether the desktop's lock screen is up (`X11Backend::screen_locked`).
+    screen_locked: AtomicBool,
     /// Opens a connection for the clipboard (`x11_clipboard`), one for each reading and each paste.
     clipboard: Mutex<Option<SelectionConnector>>,
     /// The least time between two keys the backend sends: none without an input method (`pace_for_input_method`).
@@ -447,6 +451,7 @@ impl X11Backend {
                 desktop: Mutex::new(None),
                 last_keys: Mutex::new(None),
                 last_typed: Mutex::new(None),
+                screen_locked: AtomicBool::new(false),
                 clipboard: Mutex::new(None),
                 key_gap: Mutex::new(Duration::ZERO),
                 hold: Mutex::new(Hold::default()),
@@ -509,6 +514,12 @@ impl X11Backend {
     pub fn process_for_window(&self) -> ProcessForWindow {
         let shared = self.shared.clone();
         Arc::new(move |window| shared.window_process_id(window))
+    }
+
+    /// Told by the desktop that its lock screen is up or gone (`lock_screen_native`): no key typed there is the engine's, and
+    /// no correction is typed.
+    pub fn screen_locked(&self, locked: bool) {
+        self.shared.screen_locked.store(locked, Ordering::SeqCst);
     }
 
     #[must_use]
@@ -670,6 +681,21 @@ impl Shared {
         }
     }
 
+    /// A press of a mouse button: it ends the word typed so far.
+    fn click(timestamp: i64) -> KeyEvent {
+        KeyEvent {
+            pressed: true,
+            keycode: 0,
+            key_name: POINTER_KEY_NAME.to_owned(),
+            character: String::new(),
+            characters: vec![String::new(), String::new()],
+            group: -1,
+            state: 0,
+            timestamp,
+            ..KeyEvent::default()
+        }
+    }
+
     /// `_decode_event` of a 32-byte core event: `=BBHIIIIhhhhHBB`.
     fn decode_event(&self, api: &dyn X11Api, payload: &[u8]) -> Option<KeyEvent> {
         let event_type = payload[0] & XRECORD_EVENT_TYPE_MASK;
@@ -688,17 +714,7 @@ impl Shared {
                 KeyEvent::wheel(timestamp)
             } else {
                 self.user_input.fetch_add(1, Ordering::SeqCst);
-                KeyEvent {
-                    pressed: true,
-                    keycode: 0,
-                    key_name: "Pointer".to_owned(),
-                    character: String::new(),
-                    characters: vec![String::new(), String::new()],
-                    group: -1,
-                    state: 0,
-                    timestamp,
-                    ..KeyEvent::default()
-                }
+                Self::click(timestamp)
             });
         }
         if event_type != X11_KEY_PRESS && event_type != X11_KEY_RELEASE {
@@ -730,6 +746,13 @@ impl Shared {
             "\t".clone_into(&mut character);
         }
         let synthetic = self.consume_expected(pressed, keycode);
+        // RECORD brings the keys typed into the lock screen too, and the window before it still has the focus: a password was
+        // converted as a word of that window, and stood in the history and the log. The engine is told of a click there and
+        // nothing of the key; of the modifiers and the releases it hears as before, or a key down as the screen locks would
+        // stay down for it.
+        if pressed && !synthetic && !MODIFIER_KEYS.contains(&key_name.as_str()) && self.screen_locked.load(Ordering::SeqCst) {
+            return Some(Self::click(timestamp));
+        }
         // A Tab the grab took never reached the window: no key typed there, and the engine answers for it.
         let deferred = !synthetic
             && if key_name == TAB_KEY_NAME { self.tab_taken(api, pressed, state) } else { self.paste_taken(api, keycode, pressed, state) };
@@ -834,6 +857,13 @@ impl Shared {
         self.paste_grabbed.store(grabbed, Ordering::SeqCst);
     }
 
+    /// Lets go of `keycode` on the core keyboard if it is among the keys `down` there: a key the grab took is down for the
+    /// server until the user lets it go, and an answer that comes before that typed it into nowhere, as the server drops a
+    /// press of a key it has down. The release is the user's own for the engine, as the one that will not come any more.
+    fn make_way(&self, api: &dyn X11Api, keycode: u8, down: &[u8]) -> Result<(), X11Error> {
+        if down.contains(&keycode) { self.fake(api, &[(false, keycode)]) } else { Ok(()) }
+    }
+
     /// `complete_action`: a paste the grab took goes to the window now (`deliver`), or is dropped. A modifier it was pressed
     /// with and let go of since goes down before it and up after it; one still down is down for the window already. Its
     /// keys come back through RECORD as the backend's.
@@ -851,6 +881,7 @@ impl Shared {
             })
             .map(|(_, keysyms)| api.keycode_for_keysym(keysyms[0]))
             .collect();
+        self.make_way(api.as_ref(), keycode, &down)?;
         let mut events: Vec<(bool, u8)> = around.iter().map(|modifier| (true, *modifier)).collect();
         events.extend([(true, keycode), (false, keycode)]);
         events.extend(around.iter().rev().map(|modifier| (false, *modifier)));
@@ -874,6 +905,7 @@ impl Shared {
         self.want_tab(false);
         let _guard = lock(&self.inject_lock);
         let keycode = api.keycode_for_keysym(TAB_KEYSYM);
+        self.make_way(api.as_ref(), keycode, &api.keys_down().unwrap_or_default())?;
         let events = [(true, keycode), (false, keycode)];
         self.expect(&[&events]);
         if let Err(error) = self.fake(api.as_ref(), &events) {
@@ -1220,13 +1252,17 @@ impl Shared {
     /// Whether an expansion may erase its abbreviation now; the caller holds `inject_lock`. It goes as a correction does: the
     /// keys an earlier hold left down on the XTEST device are let go first (`settle_xtest`), or a Shift the user let go since
     /// would drop the Shift of a capital of the text, and nothing is erased once input came past the hold (`hold_lost`) or a
-    /// key came after the newest one the expansion knows (`typed_after`).
-    fn may_erase(&self, api: &dyn X11Api, known: Option<u32>) -> Result<(), X11Error> {
+    /// key came after the newest one the expansion knows (`typed_after`). A key typed after the abbreviation and still down is
+    /// let go (`release_lingering`): the same letter in the text, the V of the paste and the key itself were lost under it.
+    fn may_erase(&self, api: &dyn X11Api, around: &AroundText<'_>) -> Result<(), X11Error> {
         self.settle_xtest(api)?;
         if let Some(reason) = self.hold_lost() {
             return Err(refused(format!("Подстановка отменена, текст не тронут: {reason}")));
         }
-        if self.typed_after(known) { Err(refused(X11_KEYS_TYPED_MEANWHILE)) } else { Ok(()) }
+        if self.typed_after(around.known) {
+            return Err(refused(X11_KEYS_TYPED_MEANWHILE));
+        }
+        self.release_lingering(api, around.typed).map(drop).map_err(|error| refused(error.to_string()))
     }
 
     /// Whether corrections hold the physical keyboards: where they take long enough for the user to type into them, with an
@@ -1503,9 +1539,11 @@ impl Shared {
     /// Lets go through XTest each key typed after the word that the core keyboard still has down: the hold has its release,
     /// or the user still holds it. The server drops a press of a key it has down, and typed again after the word the key came
     /// out as nothing (`ghbdtn,` typed fast became `привт,` on GNOME 46). The release reaches the window and the listener as
-    /// the user's own; the one the hold has is then left out of the replay.
+    /// the user's own; the one the hold has is then left out of the replay. A session that holds nothing needs it as much: the
+    /// next key is often down while the word before it is replaced, and at a quick typist's speed (a key every 115 ms) one
+    /// sentence in four lost a letter there.
     fn release_lingering(&self, api: &dyn X11Api, late: &[KeyEvent]) -> Result<Vec<u8>, X11Error> {
-        if late.is_empty() || !lock(&self.hold).guarded {
+        if late.is_empty() {
             return Ok(Vec::new());
         }
         let down = Self::core_down(api)?;
@@ -1755,7 +1793,7 @@ impl Shared {
         // The boundary and the keys after it are typed again as the user typed them, in the group the window has.
         let shifted = |stroke: &KeyEvent| stroke.shift() ^ (pystr::isalpha(stroke.character_for(original_group)) && stroke.caps_lock() != caps_lock);
         let known = late.last().or(boundary).map(|stroke| stroke.timestamp.low::<u32>());
-        let mut around = AroundText { erase: Vec::new(), boundary: Vec::new(), late: Vec::new(), known };
+        let mut around = AroundText { erase: Vec::new(), boundary: Vec::new(), late: Vec::new(), typed: late, known };
         for _ in 0..erase + usize::from(boundary.is_some()) + late.len() {
             tap(&mut around.erase, backspace_keycode, false);
         }
@@ -1796,10 +1834,10 @@ impl Shared {
     /// The text typed key by key, each run in its group, then the boundary and the keys after it in the group the window
     /// had. That group comes back on every way out, and a failure once the abbreviation is erased still types the boundary
     /// and the keys after it again (`type_after`).
-    fn type_expansion(&self, api: &dyn X11Api, runs: &[(i32, Vec<(bool, u8)>)], around: &AroundText, original_group: i32) -> Result<i32, X11Error> {
+    fn type_expansion(&self, api: &dyn X11Api, runs: &[(i32, Vec<(bool, u8)>)], around: &AroundText<'_>, original_group: i32) -> Result<i32, X11Error> {
         let typed: Vec<(bool, u8)> = runs.iter().flat_map(|(_, events)| events.iter().copied()).collect();
         let _inject_inner = lock(&self.inject_lock);
-        self.may_erase(api, around.known)?;
+        self.may_erase(api, around)?;
         self.expect(&[&around.erase, &typed, &around.boundary]);
         api.grab_control(true);
         let mut group = original_group;
@@ -1837,7 +1875,7 @@ impl Shared {
     /// (`TEXT_EXPANSION_PASTE_SETTLE_SECONDS`), unless another program took it meanwhile: what it holds then is the user's.
     /// One not given back is no failure of the text, which went in: the log says so. A key the user pressed while the
     /// clipboard was put aside is in the window already: then nothing is erased (`may_erase`).
-    fn paste_expansion(&self, api: &dyn X11Api, text: &str, boundary: Option<&KeyEvent>, around: &AroundText) -> Result<i32, X11Error> {
+    fn paste_expansion(&self, api: &dyn X11Api, text: &str, boundary: Option<&KeyEvent>, around: &AroundText<'_>) -> Result<i32, X11Error> {
         let control_keycode = api.keycode_for_keysym(CONTROL_L_KEYSYM);
         let v_keycode = api.keycode_for_keysym(V_KEYSYM);
         if control_keycode == 0 || v_keycode == 0 {
@@ -1854,7 +1892,7 @@ impl Shared {
         let shortcut = [(true, control_keycode), (true, v_keycode), (false, v_keycode), (false, control_keycode)];
         let _inject_inner = lock(&self.inject_lock);
         // Putting the clipboard aside may take a second, while its owner answers.
-        if let Err(error) = self.may_erase(api, around.known) {
+        if let Err(error) = self.may_erase(api, around) {
             Self::give_back_clipboard(clipboard, saved, answer_time);
             return Err(error);
         }
@@ -1902,7 +1940,7 @@ impl Shared {
 
     /// The boundary and the keys after it typed again after the text, and after a failure once the abbreviation was
     /// erased: what the user typed after it comes back either way. What a failure leaves expected is forgotten.
-    fn type_after(&self, api: &dyn X11Api, outcome: Result<(), X11Error>, erased: bool, around: &AroundText) -> Result<(), X11Error> {
+    fn type_after(&self, api: &dyn X11Api, outcome: Result<(), X11Error>, erased: bool, around: &AroundText<'_>) -> Result<(), X11Error> {
         if outcome.is_err() {
             self.forget_expected();
             if !erased {
@@ -2036,6 +2074,15 @@ impl InputBackend for X11Backend {
         false
     }
 
+    /// False for a sign that Shift alone does not give (the right Alt of `lv3:ralt_switch` and `misc:typo`): a correction
+    /// types a key again with Shift or without it, and `«ghbdtn»` converted by hand became `бприветю`. Its word stays as typed.
+    fn types_again(&self, stroke: &KeyEvent) -> bool {
+        let state = stroke.state.low::<u16>();
+        let again = state & ((XKB_GROUP_STATE_MASK << XKB_GROUP_STATE_SHIFT) | X11_SHIFT_MODIFIER | X11_NUM_LOCK_MODIFIER);
+        let keycode = stroke.keycode.low::<u8>();
+        self.shared.api().is_none_or(|api| api.lookup_keysym(keycode, state & !X11_LOCK_MODIFIER) == api.lookup_keysym(keycode, again))
+    }
+
     /// Takes the physical keyboards for a correction where it needs them (see the module's comment): their keys wait, and
     /// `release_input` types them again. A keyboard the server does not give is not an error: the correction then refuses to
     /// erase text once input has come past it.
@@ -2044,6 +2091,10 @@ impl InputBackend for X11Backend {
     }
 
     fn try_hold_input(&self) -> Result<(), BackendError> {
+        if self.shared.screen_locked.load(Ordering::SeqCst) {
+            // The word before the lock, decided once its pause ran out: the keys would go into the password.
+            return Err(failed("Экран заблокирован; замена отменена"));
+        }
         self.shared.hold()
     }
 

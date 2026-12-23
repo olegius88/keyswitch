@@ -430,6 +430,35 @@ fn a_key_event_carries_its_characters_in_every_group() {
     assert_eq!((second_group.character.as_str(), second_group.characters.clone()), ("Ф", vec!["A".to_owned(), "Ф".to_owned()]));
 }
 
+/// A correction types a key again with Shift or without it, and never with the right Alt (`lv3:ralt_switch`, `misc:typo`): the
+/// quote of `«ghbdtn»` came back as the comma of its key, `бприветю`. Shift, Caps Lock and Num Lock change nothing here, and
+/// neither does the right Alt with a key that has no third level.
+#[test]
+fn a_sign_typed_with_the_right_alt_is_not_typed_again_as_the_plain_key() {
+    let mut map = keymap();
+    let levels = [(0x1, 1), (0x80, 2), (0x81, 3)];
+    let entries = levels.map(|(mods_mask, level)| TypeEntry { active: true, mods_mask, level }).to_vec();
+    map.types.push(KeyType { mods_mask: 0x81, num_levels: 4, entries });
+    map.keys[usize::from(COMMA - map.min_keycode)] =
+        KeySyms { kt_index: [3; 4], group_info: 2, width: 4, syms: sym(&[0x2c, 0x3c, 0xab, 0x201e, 0x6c2, 0x6e2, 0xab, 0x201e]) };
+    let state = FakeState { down: Some(Vec::new()), ..FakeState::default() };
+    let fake = Arc::new(Fake { map, state: Mutex::new(state), wake: Condvar::new() });
+    let backend = opened(&fake);
+    let again = |keycode: u8, state: u16| {
+        let event = backend.shared.decode_event(&*fake, &payload(2, keycode, state, 1)).expect("a key");
+        backend.types_again(&event)
+    };
+    for group in [0, 1 << 13] {
+        for quote in [0x80, 0x81, 0x82, 0x90] {
+            assert!(!again(COMMA, group | quote), "{quote:#x}");
+        }
+        for plain in [0, 0x1, 0x2, 0x10, 0x13] {
+            assert!(again(COMMA, group | plain) && again(A, group | plain), "{plain:#x}");
+        }
+        assert!(again(A, group | 0x80), "no third level");
+    }
+}
+
 /// A press names the window that has the keyboard as the key is read, as `focused_window` names it: the window of the
 /// program, not the child that holds the focus. Nobody having the keyboard is no window. A release and one of
 /// KeySwitch's own keys name none, and the server is not asked for them.
@@ -452,6 +481,26 @@ fn a_press_names_the_window_that_has_the_keyboard() {
     let own = backend.shared.decode_event(&*fake, &payload(2, A, 0, 4)).expect("a key of its own");
     assert!(own.synthetic && own.window == 0);
     assert_eq!(fake.with(|state| state.focus_queries), asked, "neither asks the server");
+}
+
+/// What is typed into the lock screen is a password, though the window before it still has the focus: the engine hears of a
+/// click and nothing of the key, and types no correction there. The modifiers and the releases it hears of as before.
+#[test]
+fn a_key_typed_into_the_lock_screen_is_not_read() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    backend.screen_locked(true);
+    let key = backend.shared.decode_event(&*fake, &payload(2, A, 0, 7)).expect("an event");
+    assert_eq!((key.key_name.as_str(), key.character.as_str(), key.keycode, key.pressed, key.timestamp), ("Pointer", "", 0, true, 7));
+    assert!(key.characters.iter().all(String::is_empty));
+    assert_eq!(*lock(&backend.shared.last_typed), None, "no key of the window");
+    let released = backend.shared.decode_event(&*fake, &payload(3, A, 0, 8)).expect("a release");
+    assert_eq!((released.key_name.as_str(), released.pressed), ("a", false), "a key down as the screen locked comes up");
+    assert_eq!(backend.shared.decode_event(&*fake, &payload(2, SHIFT_L, 0, 9)).expect("a modifier").key_name, "Shift_L");
+    assert_eq!(backend.try_hold_input(), Err(failed("Экран заблокирован; замена отменена")));
+    backend.screen_locked(false);
+    assert_eq!(backend.shared.decode_event(&*fake, &payload(2, A, 0, 10)).expect("a key").character, "a");
+    assert_eq!(backend.try_hold_input(), Ok(()));
 }
 
 #[test]
@@ -2537,7 +2586,7 @@ fn a_key_typed_after_the_word_and_still_down_is_let_go_before_it_is_typed_again(
     // The release the hold has is no longer the core keyboard's: it is left out, and the release typed counts.
     assert_eq!(backend.release_input(), Ok(3));
     assert!(holding(&fake).ends_with(&[Call::Fake(true, COMMA), Call::Fake(false, COMMA), Call::LetKeyboardsGo, Call::Marker(2)]), "{:?}", holding(&fake));
-    // A key typed after the word and already up, and none at all, need nothing; nor does a session without the hold.
+    // A key typed after the word and already up, and none at all, need nothing.
     fake.with(|state| state.calls.clear());
     assert_eq!(backend.try_hold_input(), Ok(()));
     assert_eq!(backend.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }), Ok(0));
@@ -2547,7 +2596,8 @@ fn a_key_typed_after_the_word_and_still_down_is_let_go_before_it_is_typed_again(
     assert!(backend.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }).is_err(), "a server that does not answer");
     assert_eq!(backend.release_input(), Ok(0));
     let plain = opened(&fake);
-    assert_eq!(plain.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }), Ok(0));
+    assert_eq!(plain.inject_correction(injection(&strokes, 1, None)), Ok(0), "nor in a session that holds nothing");
+    assert!(plain.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }).is_err(), "which needs the keys as much");
 }
 
 #[test]
@@ -2598,6 +2648,93 @@ fn without_the_grab_a_key_typed_after_the_word_is_typed_again_whole() {
     assert_eq!(window(&fake).last(), Some(&(false, A)));
     assert!(lock(&backend.shared.hold).xtest_down.is_empty());
     assert_eq!(backend.release_input(), Ok(1), "the release typed first");
+}
+
+/// Nothing is held where a correction is typed at once, and the next key is often down as it is typed all the same: the
+/// letter after an early switch, the word after the space. The server drops a press of a key it has down.
+#[test]
+fn a_key_typed_after_the_word_and_still_down_is_typed_again_in_a_session_that_holds_nothing_too() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    fake.with(|state| state.user(true, A, false));
+    window(&fake);
+    let strokes = [stroke(false)];
+    let late = [stroke(false)];
+    assert_eq!(backend.inject_correction(Injection { late: &late, ..injection(&strokes, 1, None) }), Ok(0));
+    let typed = window(&fake);
+    assert_eq!(typed.iter().filter(|event| **event == (true, A)).count(), 2, "the word and the key after it: {typed:?}");
+    assert_eq!(typed.first(), Some(&(false, A)), "let go before anything is erased");
+    assert_eq!(expected_len(&backend), 2 * 2 + 2, "that release is the user's for the engine");
+    // The keyboard's own release finds the key up, and nothing stays down.
+    fake.with(|state| state.user(false, A, false));
+    assert!(window(&fake).is_empty());
+    fake.with(|state| assert!(state.xtest.is_empty() && state.down == Some(Vec::new())));
+}
+
+/// The text of an abbreviation goes in over a key the user still has down as a correction does: the first letter of the
+/// text that is the same key, the V of the paste and the key itself were lost.
+#[test]
+fn a_key_typed_after_an_abbreviation_and_still_down_loses_no_letter_of_its_text() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    let boundary = space();
+    let late = [stroke(false)];
+    fake.with(|state| state.user(true, A, false));
+    window(&fake);
+    assert_eq!(backend.inject_text_expansion(expansion(1, "aa", Some(&boundary), &late, false)), Ok(0));
+    let typed = window(&fake);
+    assert_eq!(typed.iter().filter(|event| **event == (true, A)).count(), 3, "two letters and the key after them: {typed:?}");
+    // Pasted, with the V of Ctrl+V down.
+    let fake = Fake::new();
+    let (backend, _, said) = pasting(&fake, copied());
+    let late = [key(V, "v", "v", 0, 0)];
+    fake.with(|state| state.user(true, V, false));
+    window(&fake);
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", Some(&boundary), &late, false)), Ok(0));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    let typed = window(&fake);
+    assert_eq!(typed.iter().filter(|event| **event == (true, V)).count(), 2, "the paste and the key after it: {typed:?}");
+    // A server that does not tell its keys: refused, with nothing erased.
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    fake.with(|state| state.down = None);
+    let refusal = backend.inject_text_expansion(expansion(1, "a", Some(&boundary), &late, false));
+    assert_eq!(refusal, Err(refused("X-сервер не сообщил нажатые клавиши")));
+    assert!(!fake.calls().iter().any(|call| matches!(call, Call::Fake(..))));
+}
+
+/// The engine may answer for a kept-back Tab or paste at its press (`action_unclaimed`), with the key still down.
+#[test]
+fn a_kept_back_key_still_down_reaches_the_window() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    let press = |keycode: u8, state: u16| backend.shared.decode_event(&*fake, &payload(2, keycode, state, 1)).expect("a key");
+    let release = |keycode: u8| backend.shared.decode_event(&*fake, &payload(3, keycode, 0, 2)).expect("a release");
+    backend.want_tab(true);
+    fake.with(|state| state.user(true, TAB, false));
+    window(&fake);
+    assert!(press(TAB, 0).deferred);
+    assert_eq!(backend.complete_action(true), Ok(2));
+    assert_eq!(window(&fake), vec![(false, TAB), (true, TAB), (false, TAB)]);
+    // The release that made way for it is the key's own, kept back as its press was; the two after it are the backend's.
+    assert!(release(TAB).deferred);
+    assert!(press(TAB, 0).synthetic && release(TAB).synthetic);
+    backend.want_paste(true);
+    fake.with(|state| {
+        state.user(true, CONTROL_L, false);
+        state.user(true, V, false);
+    });
+    window(&fake);
+    assert!(press(V, 4).deferred);
+    assert_eq!(backend.complete_action(true), Ok(2));
+    assert_eq!(window(&fake), vec![(false, V), (true, V), (false, V)], "under the Ctrl the user has down");
+    assert!(release(V).deferred);
+    // A server that refuses the release fails the answer, with nothing expected.
+    backend.want_tab(true);
+    fake.with(|state| state.user(true, TAB, false));
+    assert!(press(TAB, 0).deferred);
+    fake.with(|state| state.fail_fake = Some(state.fakes_seen));
+    assert!(backend.complete_action(true).is_err());
 }
 
 #[test]

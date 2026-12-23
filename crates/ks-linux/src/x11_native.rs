@@ -40,14 +40,16 @@ pub fn connect() -> Result<Arc<dyn X11Api>, X11Error> {
     if !used.supported {
         return Err(unavailable());
     }
-    // A change of the keyboard map makes the cached one stale (libX11 refreshes its own the same way).
+    // A change of the keyboard map makes the cached one stale (libX11 refreshes its own the same way). `MapNotify` is chosen
+    // by the parts of the map: asked for with none, it never came, and the keys `xmodmap` moved were read as before it.
+    let parts = xkb::MapPart::KEY_TYPES | xkb::MapPart::KEY_SYMS;
     let selected = control
         .xkb_select_events(
         XKB_USE_CORE_KBD,
         0u16.into(),
         xkb::EventType::NEW_KEYBOARD_NOTIFY | xkb::EventType::MAP_NOTIFY,
-        0u16.into(),
-        0u16.into(),
+        parts,
+        parts,
         &xkb::SelectEventsAux::default(),
     )
         .is_ok();
