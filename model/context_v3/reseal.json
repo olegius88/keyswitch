@@ -183,7 +183,7 @@
   },
   "crates/ks-stored/src/lib.rs": {
    "was": null,
-   "now": "583693966ca9ceef7f655f3c940ca9f65ef5668869f504bee554558205a9ff47"
+   "now": "7db05ffd1c39a1cce9c02d5a835928778bf8fd3115eb46f2fe45c822a5a5c7f1"
   },
   "crates/ks-train/src/bin/ks-release.rs": {
    "was": "f14788f2a308fad86307d99c51acb5317757aa904653330d6a8053adcd79a289",
