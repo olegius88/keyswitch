@@ -2132,12 +2132,13 @@
       ]
     },
     "sample_weight": 1.0,
+    "convert_weight": 0.5,
     "token_cap": 64,
     "kept_tails": [
       "/",
       "@",
       "^"
     ],
-    "scope": "The questions of the class among those captured for the heads of slips, of the second look and of the keys: Russian sentences typed in the other layout, names typed as meant. At most token_cap frames of one token with one answer. A name the text has before a question mark is framed once more with each of kept_tails after it: texts hardly write a name before those signs, while the Russian words of the class end with the keys of all of them."
+    "scope": "The questions of the class among those captured for the heads of slips, of the second look and of the keys: Russian sentences typed in the other layout, names typed as meant. At most token_cap frames of one token with one answer. A name the text has before a question mark is framed once more with each of kept_tails after it: texts hardly write a name before those signs, while the Russian words of the class end with the keys of all of them. A converted frame weighs convert_weight: with the answers weighing alike the head turned one name more than the model under it, `HCE?` opening a field at p 0.992."
   }
 }

@@ -2,6 +2,7 @@
 #![allow(dead_code, reason = "each test program uses what it needs of this")]
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use ks_context::constants::SIGN_TAIL_KEYS;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -265,12 +266,20 @@ pub(crate) fn corpus_of(directory: &Path, scale: usize) {
 /// half a million questions, and a fit of them alone took over three minutes, each of the dozen fits of these tests.
 const CAPTURED_QUESTIONS: usize = 150;
 
-/// `questions` lines of a captured file, spread evenly over it, packed as the file is.
-fn cut_captured(path: &Path, questions: usize) -> Vec<u8> {
+/// It keeps this many more of the questions asked with the key of a Russian sign after the word, spread as evenly: one question in
+/// thirty of a file, a quarter of them the sign-tail head's, which found none among those above.
+const CAPTURED_SIGN_TAILS: usize = 50;
+
+/// `CAPTURED_QUESTIONS` lines of a captured file and `CAPTURED_SIGN_TAILS` of those asked with such a key, packed as the file is.
+fn cut_captured(path: &Path) -> Vec<u8> {
     let file = std::fs::File::open(path).expect("a captured file");
     let lines: Vec<String> = BufReader::new(xz2::read::XzDecoder::new(file)).lines().collect::<Result<_, _>>().expect("lines");
+    let keys: Vec<String> = SIGN_TAIL_KEYS.chars().map(|key| format!("\"{key}\"")).collect();
+    let (every, asked): (Vec<usize>, Vec<usize>) = ((0..lines.len()).collect(), (0..lines.len()).filter(|&line| keys.iter().any(|key| lines[line].contains(key))).collect());
+    let spread = |of: &[usize], questions: usize| of.iter().copied().step_by(of.len().div_ceil(questions).max(1)).collect::<BTreeSet<usize>>();
     let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 1);
-    for line in lines.iter().step_by(lines.len().div_ceil(questions).max(1)) {
+    for line in &spread(&every, CAPTURED_QUESTIONS) | &spread(&asked, CAPTURED_SIGN_TAILS) {
+        let line = &lines[line];
         encoder.write_all(line.as_bytes()).expect("in memory");
         encoder.write_all(b"\n").expect("in memory");
     }
@@ -294,7 +303,7 @@ fn cut_captured_questions(recipe: &mut Value) {
         sources.retain(|source| files.contains(source["file"].as_str().expect("a file")));
         for source in sources {
             let name = source["file"].as_str().expect("a file").to_owned();
-            let cut = cut_captured(&path.with_file_name(&name), CAPTURED_QUESTIONS);
+            let cut = cut_captured(&path.with_file_name(&name));
             source["sha256"] = json!(digest(&cut));
             std::fs::write(folder.join(name), cut).expect("a file");
         }
