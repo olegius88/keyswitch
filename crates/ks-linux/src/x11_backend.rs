@@ -18,7 +18,8 @@
 //!
 //! What the grab cannot keep (a key another program types through XTest, a keyboard another client holds, a server without
 //! XInput 2) is looked for right before the first Backspace: input that came since the hold began stops the correction with
-//! nothing typed (`BackendError::Overtaken`), and the engine takes it along and asks again.
+//! nothing typed (`BackendError::Overtaken`), and the engine takes it along and asks again under the same hold. The layout may
+//! have been switched by then: the end of the hold puts it back where nothing was typed.
 
 use ks_cast::To as _;
 use std::io;
