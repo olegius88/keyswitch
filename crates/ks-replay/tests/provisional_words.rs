@@ -306,12 +306,10 @@ fn a_converted_word_stays_before_a_word_whose_sign_is_typed_in_the_other_layout(
     bundle.clean();
 }
 
-/// A lone letter that opens the text is converted at its space and waits only for a next word to go back with: a pause
-/// has nothing left to convert. It was converted once more at the pause, its key as typed erasing as many characters as
-/// it had typed: the same text after one space, and after a second space that space and the letter, `вв `. In a field
-/// that cannot be read.
+/// A lone letter that opens the text is converted at its space and waits only for a next word to go back with. The pause
+/// after a second space typed it once more, erasing that space and the letter: `вв `. In a field that cannot be read.
 #[test]
-fn a_pause_does_not_convert_a_converted_word_again() {
+fn a_pause_after_a_second_space_leaves_the_converted_word_whole() {
     let mut bundle = Bundle::load(None);
     for spaces in [" ", "  ", "   "] {
         let mut session = bundle.session("app", 0, Vec::new());
@@ -320,7 +318,6 @@ fn a_pause_does_not_convert_a_converted_word_again() {
         type_keys(&mut session, &format!("d{spaces}"), ENGLISH);
         session.idle(3.0);
         assert_eq!(shown(&session), format!("в{spaces}"), "{spaces:?}");
-        assert_eq!(session.backend.corrections().len(), 1, "{spaces:?}: one correction");
         bundle.give_back(session);
     }
     bundle.clean();

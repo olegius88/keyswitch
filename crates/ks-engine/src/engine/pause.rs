@@ -99,17 +99,17 @@ impl EngineCore {
         Ok(())
     }
 
-    /// Whether the text observed still ends with the waiting word and its space, so that its correction, which erases
-    /// the word and the space, erases them and nothing else.
+    /// Whether the text observed still ends with the waiting word, as it stands now, and its space, so that its
+    /// correction, which erases the word and the space, erases them and nothing else.
     ///
     /// A key that starts no word does not end the wait: a second space stood between the word and the caret, and the
     /// correction made at a pause or at Enter erased that space and left the first letters of the word: `that`, End,
-    /// `ghbdtn`, two spaces and Enter gave `that gпривет `. A word converted at its space no longer stands as typed, and
-    /// was converted once more: `d`, two spaces and a pause gave `вв `. The next word was already asked only after this
-    /// check (`resolve_context_wait`).
+    /// `ghbdtn`, two spaces and Enter gave `that gпривет `, and `d`, converted at its space, a second space and a pause
+    /// gave `вв `. The next word was already asked only after this check (`resolve_context_wait`).
     fn waiting_word_at_caret(&self, waiting: &WaitingContextWord) -> bool {
         let boundary = waiting.plan.boundary.as_ref().map_or("", |boundary| boundary.character.as_str());
-        self.context_policy.stream.text.ends_with(&format!("{}{boundary}", waiting.plan.original))
+        let stands = if waiting.converted { &waiting.plan.replacement } else { &waiting.plan.original };
+        self.context_policy.stream.text.ends_with(&format!("{stands}{boundary}"))
     }
 
     /// A pause that did not convert a waiting word leaves it waiting for its next word, asked no more at later pauses.
