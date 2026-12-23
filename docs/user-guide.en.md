@@ -357,7 +357,8 @@ KeySwitch, or the account has no administrator rights), macOS asks for an
 administrator's password. An automatic check then only tells of the new version,
 and the install starts with the Install now button. An application macOS runs from
 a temporary copy (as it does when it is opened right where the archive was unpacked,
-or from a disk image) does not update itself: move it to Applications.
+or from a disk image) does not update itself and does not start at login: move it
+to Applications.
 
 ## First run on Linux
 
@@ -527,13 +528,18 @@ contain typed words and application names, technical mode is disabled by
 default. Engine diagnostic events replace excluded-application text with
 `<redacted>`; this is not a general personal-data scrubber for all error messages.
 Words that look like a password go into the technical log as stars: the word
-typed right after «пароль», «пароля», «паролю», «паролем», «пароле», «password»
-or «passwd» (typed in either layout) and every token of eight characters or more
-with both letters and digits in it, in the word itself, its readings and
-replacements and the words around it; a word typed after such a marker stays
-masked in later records that name it again. A password shorter than eight
-characters, or of letters alone, typed without such a word before it, is logged
-as typed.
+typed right after «пароль», «пароля», «паролю», «паролем», «пароле», «password»,
+«passwd» or «passphrase» (typed in either layout), the word typed where the field
+asks for a password (the line before it has one of these words in it and ends with
+a colon, as `[sudo] password for user:` in a terminal) and every token of eight
+characters or more with both letters and digits in it, in the word itself, its
+readings and replacements and the words around it; a word typed after such a marker
+stays masked in later records that name it again. The digits of numbers are logged
+as zeros: the log does not hold the number of a card, a telephone or a code, only
+how long it is; in a word with letters three digits or more become zeros (`rx580`
+is `rx000`), and `s23` stays as it is. A password shorter than eight characters, or
+of letters alone, typed where nothing before it asks for a password or where the
+field cannot be read, is logged as typed.
 The ordinary log uses 1 MiB per file and two backups; technical mode uses
 5 MiB and five backups (`keyswitch.log.1` … `.5`), up to six files in total.
 Enabling technical mode rotates a nonempty current file. Disabling it does

@@ -13,7 +13,7 @@ use ks_engine::LearningPrompt;
 use ks_engine::engine::single_key_conflict;
 use ks_engine::rule_editor::{RuleDraft, build_rule, draft_from_prompt, layout_hint, prompt_word_line};
 use ks_ui::hints::{HintView, Place};
-use ks_ui::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, with_application, SnippetEditor};
+use ks_ui::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, SettingSpec, truthy, ControlKind, control_text, choice_value, parse_number, status_line, string_list, history_row, learning_count_text, rule_row, catalog_label, mac_autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, system_settings, diagnostic_settings, rule_settings, sound_file_problem, update_view, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, with_application, SnippetEditor};
 use ks_updates::UpdateSnapshot;
 use objc2::encode::{Encode, Encoding, RefEncode};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
@@ -26,7 +26,7 @@ use crate::hint_panel::{card_view, hint_target};
 use crate::hint_place::{page_slot, settings_page};
 use crate::macos_app::{PERMISSION_WAIT_STATUS, VERSION};
 use crate::macos_backend::key_name_exists;
-use crate::macos_native::run_on_main;
+use crate::macos_native::{run_dialog_on_main, run_on_main};
 use crate::macos_system::MacApplicationCatalog;
 use crate::macos_update::mac_update_settings;
 use crate::macos_objc::{Id, choose_sound_file, open_path, play_correction_sound, string, text_of};
@@ -190,7 +190,15 @@ extern "C-unwind" fn control_changed(_this: &AnyObject, _selector: Sel, sender: 
 }
 
 /// Closing the window hides it, or ends the program when the setting says so and nothing else is left to reach it.
-extern "C-unwind" fn window_will_close(_this: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+extern "C-unwind" fn window_will_close(_this: &AnyObject, _selector: Sel, notification: *mut AnyObject) {
+    // The red button leaves the field being edited as it is, and what was typed there would stay on the screen unsaved.
+    // Taking the focus from the field ends the edit, so its action puts the save ahead of the block below, which may end
+    // the program.
+    // SAFETY: AppKit passes the notification, whose object is the closing window; nil takes the focus from every control.
+    unsafe {
+        let window: Id = msg_send![notification, object];
+        let _: bool = msg_send![window, makeFirstResponder: std::ptr::null_mut::<AnyObject>()];
+    }
     run_on_main(Box::new(|| {
         // A card counts as shown once drawn: the next opening of the window does not bring it back.
         remove_hint_cards();
@@ -213,7 +221,8 @@ fn setting_is_on(ui: &Ui, path: &str) -> bool {
 extern "C-unwind" fn button_pressed(_this: &AnyObject, _selector: Sel, sender: *mut AnyObject) {
     // SAFETY: the sender is the button AppKit passes for the time of this call.
     let tag: isize = unsafe { msg_send![sender, tag] };
-    run_on_main(Box::new(move || action(tag)));
+    // Many of the buttons open a dialog.
+    run_dialog_on_main(Box::new(move || action(tag)));
 }
 
 extern "C-unwind" fn is_flipped(_this: &AnyObject, _selector: Sel) -> Bool {
@@ -501,7 +510,7 @@ impl Ui {
         });
         if let Some(value) = value
             && let Err(error) = settings.set(&spec.path, value, true) {
-                show_error(&format!("Настройка не сохранена: {error}"));
+                alert_later(format!("Настройка не сохранена: {error}"));
             }
     }
 
@@ -650,7 +659,7 @@ impl Ui {
         let settings = &self.services.settings;
         let saved = settings.set("exclusions.applications", json!(area_lines(self.applications)), true).and_then(|()| settings.set("exclusions.words", json!(area_lines(self.words)), true));
         if let Err(error) = saved {
-            show_error(&format!("Исключения не сохранены: {error}"));
+            alert_later(format!("Исключения не сохранены: {error}"));
         }
     }
 }
@@ -867,7 +876,7 @@ fn action(tag: isize) {
             if confirm("Сбросить настройки", "Вернуть все параметры KeySwitch по умолчанию?") {
                 with_ui(|ui| {
                     if let Err(error) = ui.services.settings.reset() {
-                        show_error(&format!("Настройки не сброшены: {error}"));
+                        alert_later(format!("Настройки не сброшены: {error}"));
                     }
                 });
             }
@@ -1007,7 +1016,7 @@ fn build_page(ui: &mut Ui, identifier: &str, page: Id) -> f64 {
             y += 36.0;
         }
         "autocorrection" => {
-            y = ui.add_specs(page, &autocorrection_settings(), y);
+            y = ui.add_specs(page, &mac_autocorrection_settings(), y);
             y = ui.add_specs(page, &trigger_settings(), y);
             y = ui.add_specs(page, &application_settings(), y);
         }
@@ -1266,7 +1275,7 @@ pub fn refresh_status() {
     with_ui(|ui| ui.refresh_status());
 }
 
-pub fn show_error(message: &str) {
+fn show_error(message: &str) {
     alert("KeySwitch", message);
 }
 
@@ -1398,6 +1407,7 @@ pub fn rule_editor(prompt: Option<&LearningPrompt>) {
     with_ui(|ui| ui.refresh_rules());
 }
 
-fn alert_later(message: String) {
-    run_on_main(Box::new(move || show_error(&message)));
+/// An alert of its own, once the work under way on the main thread is done.
+pub fn alert_later(message: String) {
+    run_dialog_on_main(Box::new(move || show_error(&message)));
 }

@@ -96,7 +96,7 @@ target/train/ks-train apt-verify --tree . --repository .t/apt-repo --expect-vers
 сверяет все контрольные суммы из `Release` и затем заставляет сам APT прочитать
 репозиторий по `file://` — тем же кодом, которым его читает установленная
 система. Состав пакета (conffile, источник, ключ) проверяет команда
-`ks-train deb-check --tree . пакет.deb`, её тесты — в `crates/ks-train/tests`.
+`ks-train deb-check --tree . --tables таблицы пакет.deb`, её тесты — в `crates/ks-train/tests`.
 
 ## Смена ключа
 

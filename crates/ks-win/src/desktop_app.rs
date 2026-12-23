@@ -47,7 +47,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::constants::{
     BACKEND_LABEL, ENGINE_STOP_WAIT_SECONDS, LEARNING_PROMPT_SHOW_DELAY_MS, SMOKE_UI_QUIT_AFTER_MS, UPDATE_CHECK_INITIAL_DELAY_MS,
-    UPDATE_CHECK_INTERVAL_MS, WM_APP, WM_TRAY,
+    UPDATE_CHECK_INTERVAL_MS, UPDATES_FOLDER_NAME, WM_APP, WM_TRAY,
 };
 use crate::hint_card;
 use crate::hint_layout::{Area, icon_is_on_screen};
@@ -864,19 +864,23 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
     // The update manager is the updater's; until it is wired in, nothing is ever found.
     let updates: Arc<dyn UpdateController> = match ks_updates::UpdateManager::with_opener(
         VERSION,
-        data_dir().join("updates"),
+        data_dir().join(UPDATES_FOLDER_NAME),
         Arc::new(crate::winhttp::WinHttpOpener),
     ) {
         // A portable copy is offered the release page instead: the installer would put the program into the profile and
         // leave the portable folder, with its settings, behind.
         Ok(manager) if crate::portable::updated_by_hand() => Arc::new(manager.offering_only()),
-        Ok(manager) => Arc::new(manager.with_install_request(Arc::new(|path: &std::path::Path| {
-            let path = path.to_path_buf();
-            request_install(Box::new(move || {
-                crate::winhttp::launch_windows_installer(&path).map_err(|error| error.to_string())
-            }));
-            Ok(())
-        }))),
+        Ok(manager) => {
+            let request: ks_updates::InstallRequest = Arc::new(|path: &std::path::Path| {
+                let path = path.to_path_buf();
+                request_install(Box::new(move || {
+                    crate::winhttp::launch_windows_installer(&path).map_err(|error| error.to_string())
+                }));
+                Ok(())
+            });
+            let gate = ks_updates::installer_gate(data_dir().join(UPDATES_FOLDER_NAME));
+            Arc::new(manager.with_install_request(request).with_automatic_install_gate(gate))
+        }
         Err(error) => {
             logsetup::warning(LOGGER, &format!("Обновления недоступны: {error}"));
             Arc::new(NoUpdates { version: VERSION.to_owned() })

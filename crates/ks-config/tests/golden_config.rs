@@ -407,6 +407,8 @@ fn personal() {
             f.eq(&format!("{id} {op} r"), &value, &want["r"]);
             f.eq(&format!("{id} {op} len"), &json!(words.len()), &want["len"]);
             if every || i + 1 == ops.len() {
+                // A word is saved by a thread of its own.
+                words.settle();
                 f.eq(&format!("{id} {op} file"), &file_hex(&path), &want["file"]);
             }
         }

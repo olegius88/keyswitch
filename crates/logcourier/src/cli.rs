@@ -169,7 +169,13 @@ pub fn fetch_or_list_with(client: &dyn Client, command: &str, chat_id: &str, opt
             }
             continue;
         }
-        private_new_file(&target, false)?.write_all(&data)?;
+        // A file cut off while it is written is taken away, closed first: under this name it would stand in the way of every
+        // later fetch.
+        let written = private_new_file(&target, false)?.write_all(&data);
+        if let Err(error) = written {
+            let _ = std::fs::remove_file(&target);
+            return Err(error.into());
+        }
         println!("{}", target.display());
     }
     if let Some(selection) = selection {

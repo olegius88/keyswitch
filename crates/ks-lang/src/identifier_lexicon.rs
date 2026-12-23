@@ -6,17 +6,21 @@
 
 use crate::constants::{IDENTIFIER_LEXICON_MAX_BYTES, IDENTIFIER_LEXICON_MAX_ENTRIES, VERSION_HASH_CHARACTERS};
 use crate::load_error::{json_loads, py_equals_int, read_limited, LoadError};
+use crate::packaged::packaged;
 use crate::tables::WordList;
+use ks_stored::stored;
 use ks_text::pystr;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
+pub const RESOURCE_FILE: &str = "identifiers.json";
+
 /// `RESOURCE_PATH` under the `resources` folder of the install.
 #[must_use]
 pub fn resource_path(resource_dir: &Path) -> PathBuf {
-    resource_dir.join("identifiers.json")
+    resource_dir.join(RESOURCE_FILE)
 }
 
 /// `IDENTIFIER`, `[a-z][a-z0-9]{2,63}\Z`.
@@ -33,6 +37,8 @@ pub struct IdentifierLexicon {
     pub version: String,
 }
 
+stored!(struct IdentifierLexicon { identifiers, name, version });
+
 impl IdentifierLexicon {
     #[must_use]
     pub fn normalize(token: &str) -> String {
@@ -47,6 +53,9 @@ impl IdentifierLexicon {
 
     /// `IdentifierLexicon.load(path)`; the caching of the Python lives in `Resources::identifier_lexicon`.
     pub fn load(path: &Path) -> Result<IdentifierLexicon, LoadError> {
+        if let Some(lexicon) = packaged(path)? {
+            return Ok(lexicon);
+        }
         let raw = read_limited(path, IDENTIFIER_LEXICON_MAX_BYTES)?;
         if raw.len() > IDENTIFIER_LEXICON_MAX_BYTES {
             return Err(LoadError::value("identifier lexicon is too large"));

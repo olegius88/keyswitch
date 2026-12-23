@@ -79,12 +79,25 @@ case "$ref" in
             printf 'Tag %s does not name the packaged version %s\n' "$tag" "$version" >&2
             exit 1
         fi
+        # A tag is checked and published by the run its push started, and a run started again keeps that event. A run
+        # started on the tag by hand would build every file anew and publish it over the files that were checked and tried.
+        if [[ "$event" != push ]]; then
+            printf 'Tag %s is published by the run its push started: run that one again instead\n' "$tag" >&2
+            exit 1
+        fi
         ;;
     refs/heads/*) ;;
     *) decide full "" "not a branch and not a release tag" ;;
 esac
 [[ "$event" == push ]] || decide full "" "not a push"
-here="$(tags_here)" || decide full "" "the tags of the remote could not be read"
+if ! here="$(tags_here)"; then
+    # Whether a release stands on the commit of a candidate is not known, and such a release publishes its files or nothing.
+    if [[ "$ref" == refs/tags/* && -z "$before" ]]; then
+        printf 'The tags of the remote could not be read: whether %s publishes the files of a candidate is not known\n' "$tag" >&2
+        exit 1
+    fi
+    decide full "" "the tags of the remote could not be read"
+fi
 
 if [[ "$ref" == refs/heads/* ]]; then
     while IFS= read -r tag; do

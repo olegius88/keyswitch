@@ -1,7 +1,7 @@
 //! Optional, explicitly enabled accessibility reads outside keyboard hooks.
 
 use ks_cast::To as _;
-use crate::constants::{FIELD_READER_RETRY_DELAYS_SECONDS, MILLISECONDS_PER_SECOND};
+use crate::constants::{FIELD_READER_RETRY_DELAYS_SECONDS, MILLISECONDS_PER_SECOND, NO_BREAK_SPACE};
 use ks_backend::{FieldContext, FieldReader, FieldRole, ManagedFieldReader, ReaderFailure};
 use ks_context::input_context::Clock;
 use serde_json::{json, Map, Value};
@@ -140,6 +140,18 @@ impl PlatformFieldReader {
     }
 }
 
+/// The field with its no-break spaces read as the spaces that were typed.
+///
+/// Firefox shows a space at the end of an editable element as a no-break one until a letter follows it (`vs\u{a0}` after
+/// `vs `). The field then did not end with the word and its space, and the correction made at that space was refused as
+/// one of a changed field.
+fn typed_spaces(mut field: FieldContext) -> FieldContext {
+    for text in [&mut field.before, &mut field.after] {
+        *text = text.replace(NO_BREAK_SPACE, " ");
+    }
+    field
+}
+
 impl FieldReader for PlatformFieldReader {
     fn read(&self, application: &str, window: i64) -> Option<FieldContext> {
         if application.is_empty() || window == 0 {
@@ -186,7 +198,7 @@ impl FieldReader for PlatformFieldReader {
                 state.failure_code = None;
                 state.retry_attempts = 0;
                 state.retry_after = None;
-                result.map(|field| field.bounded())
+                result.map(|field| typed_spaces(field.bounded()))
             }
         }
     }
@@ -310,6 +322,24 @@ mod tests {
         assert!(field.sensitive && field.role == FieldRole::Password && field.source == "compositor");
         assert!(reader.read("app", 6).is_none());
         assert!(!reader.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn a_no_break_space_of_the_field_is_read_as_the_space_typed() {
+        let answers: Arc<Mutex<VecDeque<Answer>>> = Arc::default();
+        let factory_answers = answers.clone();
+        let factory: ReaderFactory = Arc::new(move || {
+            let opened: Box<dyn ManagedFieldReader> = Box::new(Scripted { answers: factory_answers.clone(), closed: Arc::default() });
+            Ok(opened)
+        });
+        let reader = PlatformFieldReader::new(factory, Arc::new(|| 0.0));
+        let mut shown = FieldContext::new("app", "1");
+        "one \u{a0}two\u{a0}".clone_into(&mut shown.before);
+        "\u{a0}three".clone_into(&mut shown.after);
+        answers.lock().unwrap().push_back(Ok(Some(shown)));
+        let field = reader.read("app", 1).unwrap();
+        assert_eq!((field.before.as_str(), field.after.as_str()), ("one  two ", " three"));
+        reader.close();
     }
 
     #[test]

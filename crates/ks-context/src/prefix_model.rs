@@ -157,7 +157,7 @@ fn versioned(version: &str, namespace: &str) -> bool {
 
 /// The checks both loaders share, after the schema was accepted: version, threshold, weights, checksum.
 pub(crate) fn finish_load(artifact: Artifact, feature_version: i64, namespace: &str) -> Result<Loaded, LoadError> {
-    let payload = &artifact.payload;
+    let payload = &artifact.payload.0;
     let version = payload.get("version").and_then(Value::as_str);
     let version = match version {
         Some(version) if versioned(version, namespace) => version,

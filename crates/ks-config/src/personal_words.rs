@@ -13,7 +13,7 @@ use crate::constants::{
 };
 use crate::history::data_dir;
 use crate::pycompat::create_parent;
-use crate::pycompat::{decode_text, with_suffix, write_text};
+use crate::pycompat::{decode_text, replace_text, with_suffix};
 use indexmap::IndexMap;
 use ks_cast::To as _;
 use ks_text::json::{dumps, loads_lenient, ObjectOf, Tolerant};
@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasher, Hasher};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
+use std::thread::JoinHandle;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -170,6 +171,8 @@ pub struct PersonalWords {
     salt_source: Box<dyn Fn() -> String + Send + Sync>,
     state: Mutex<State>,
     unread: UnreadFile,
+    /// The thread that puts the last save on the disk (`save_locked`).
+    saving: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl PersonalWords {
@@ -191,6 +194,7 @@ impl PersonalWords {
             salt_source,
             state: Mutex::new(State { salt: String::new(), personal: Ordered::new(), counts: Ordered::new(), unreadable: None }),
             unread: UnreadFile::default(),
+            saving: Mutex::new(None),
         };
         words.load();
         words
@@ -209,6 +213,7 @@ impl PersonalWords {
 
     pub fn load(&self) {
         let mut state = lock(&self.state);
+        self.settle();
         state.salt = String::new();
         state.personal = Ordered::new();
         state.counts = Ordered::new();
@@ -308,11 +313,13 @@ impl PersonalWords {
         state.personal.clear();
         state.counts.clear();
         self.save_locked(&state);
+        self.settle();
     }
 
     pub fn save(&self) {
         let state = lock(&self.state);
         self.save_locked(&state);
+        self.settle();
     }
 
     fn save_locked(&self, state: &State) {
@@ -329,15 +336,25 @@ impl PersonalWords {
         let options = JsonOptions { indent: Some(Indent::Spaces(USER_DATA_JSON_INDENT)), ..JsonOptions::default() };
         let mut text = dumps(&saved, &options);
         text.push('\n');
-        let result: std::io::Result<()> = (|| {
-            self.unread.before_save(&self.path)?;
-            create_parent(&self.path)?;
-            let temporary = with_suffix(&self.path, ".json.tmp");
-            write_text(&temporary, &text)?;
-            std::fs::rename(&temporary, &self.path)
-        })();
-        // The words stay the user's for this session; the next change tries again.
-        let _ = result;
+        // One save after another. One that fails leaves the words the user's for this session, and the next change tries
+        // again.
+        self.settle();
+        if self.unread.before_save(&self.path).and_then(|()| create_parent(&self.path)).is_err() {
+            return;
+        }
+        let (path, temporary) = (self.path.clone(), with_suffix(&self.path, ".json.tmp"));
+        // The engine saves here with nearly every word no dictionary knows, and the keys behind that word do not wait for
+        // the disk: a thread does.
+        let save = move || drop(replace_text(&path, &temporary, &text));
+        *lock(&self.saving) = std::thread::Builder::new().name("keyswitch-words".to_owned()).spawn(save).ok();
+    }
+
+    /// Waits until the last save is over: the file is in its place, whole and on the disk.
+    pub fn settle(&self) {
+        let last = lock(&self.saving).take();
+        if let Some(last) = last {
+            let _ = last.join();
+        }
     }
 }
 
@@ -376,6 +393,8 @@ mod tests {
         assert!(words.contains("МИТАП") && words.len() == 1);
         words.add("иишка");
         assert!(words.contains("иишка") && words.keep("иишка"));
+        words.settle();
+        assert!(!with_suffix(&file, ".json.tmp").exists());
         let text = std::fs::read_to_string(&file).unwrap().replace("\r\n", "\n");
         assert!(text.starts_with("{\n  \"schema_version\": 1,\n  \"salt\": \""));
         assert!(!text.contains("митап"));
@@ -383,6 +402,22 @@ mod tests {
         assert!(again.contains("митап") && again.contains("иишка") && again.len() == 2);
         again.clear();
         assert!(!again.contains("митап") && again.is_empty());
+    }
+
+    #[test]
+    fn words_saved_one_after_another_are_all_in_the_file_and_one_that_cannot_be_saved_stays_for_the_session() {
+        let file = path("in-turn");
+        let words = PersonalWords::always_persisting(Some(file.clone()));
+        for index in 0..20 {
+            words.add(&format!("слово{index}"));
+        }
+        words.settle();
+        assert_eq!(PersonalWords::always_persisting(Some(file.clone())).len(), 20);
+        // A file where the folder should be: nothing is written, and the words are known on.
+        let blocked = PersonalWords::always_persisting(Some(file.join("personal-words.json")));
+        blocked.add("слово");
+        blocked.settle();
+        assert!(blocked.contains("слово") && file.is_file());
     }
 
     #[test]
@@ -433,6 +468,7 @@ mod tests {
         let words = PersonalWords::with_salt_source(Some(file.clone()), Box::new(|| true), Box::new(|| "abc".to_owned()));
         words.add("Слово");
         assert!(!words.keep("другое"));
+        words.settle();
         let hash = |word: &str| hex(&Sha256::digest(format!("abc{word}").as_bytes())).get(..PERSONAL_WORD_HASH_HEX_CHARACTERS).unwrap().to_owned();
         assert_eq!(
             std::fs::read_to_string(&file).unwrap().replace("\r\n", "\n"),

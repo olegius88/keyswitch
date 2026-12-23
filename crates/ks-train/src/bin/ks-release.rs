@@ -52,7 +52,7 @@ const ASSETS: [&str; 9] = [
     "KeySwitch-{version}-macos-arm64.zip",
     "KeySwitch-{version}-macos-x86_64.zip",
 ];
-const TESTED_CRATES: [&str; 8] = ["ks-text", "ks-lang", "ks-context", "ks-engine", "ks-config", "ks-replay", "ks-train", "logcourier"];
+const TESTED_CRATES: [&str; 9] = ["ks-stored", "ks-text", "ks-lang", "ks-context", "ks-engine", "ks-config", "ks-replay", "ks-train", "logcourier"];
 
 #[derive(Default)]
 struct Options {
@@ -349,8 +349,9 @@ fn check_release_notes(root: &Path, version: &str) -> Result<(), String> {
 /// program, which the release commits, and the owner's typing against the last release, which never leaves this machine.
 /// The reports come first, so every check after them holds the tree that is committed.
 fn own_checks(root: &Path, options: &Options) -> Result<(), String> {
-    let (Some(field_root), Some(released)) = (&options.field_root, &options.field_released) else {
-        return Err(fail("--field-root and --field-released name the owner's typing and the last release's reports; a release does not skip them"));
+    // Both ways the last release is replayed: without Hunspell, and with it, as the installed program runs.
+    let (Some(field_root), Some(released), Some(spelled)) = (&options.field_root, &options.field_released, &options.field_released_speller) else {
+        return Err(fail("--field-root, --field-released and --field-released-speller name the owner's typing and the last release's reports without Hunspell and with it; a release does not skip them"));
     };
     let tree = root.to_string_lossy().into_owned();
     run(root, "the trainer", "cargo", &["build", "--profile", "train", "-p", "ks-train"])?;
@@ -363,10 +364,7 @@ fn own_checks(root: &Path, options: &Options) -> Result<(), String> {
     run(root, "the replay tools", "cargo", &["build", "--profile", "parity", "-p", "ks-replay", "--bins"])?;
     let gate = root.join("target/parity/field-gate").to_string_lossy().into_owned();
     run(root, "the owner's typing against the last release", &gate, &["--root", &field_root, "--released", &released])?;
-    if let Some(spelled) = &options.field_released_speller {
-        run(root, "the owner's typing with Hunspell against the last release", &gate, &["--root", &field_root, "--released", &spelled.to_string_lossy(), "--speller"])?;
-    }
-    Ok(())
+    run(root, "the owner's typing with Hunspell against the last release", &gate, &["--root", &field_root, "--released", &spelled.to_string_lossy(), "--speller"])
 }
 
 /// The checks the workflow run of a tag repeats on every system, made here for a release whose tag no run has checked

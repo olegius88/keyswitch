@@ -8,8 +8,10 @@
 
 use ks_cast::To as _;
 use crate::constants::{WEIGHT_STEPS_KEPT_APART, WEIGHT_STEPS_NEGATIVE_ZERO, WEIGHT_STEPS_PER_UNIT};
+use ks_lang::packaged::{packaged, write_table, AsJson};
 use ks_lang::tables::{CompactIter, CompactWords};
 use ks_lang::LoadError;
+use ks_stored::{stored, Slab};
 use serde::de::{self, DeserializeSeed, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer as _};
 use sha2::{Digest, Sha256};
@@ -42,8 +44,10 @@ fn row_payload_bytes(tag: u8) -> usize {
 #[derive(Default)]
 pub struct NameIndex {
     words: CompactWords,
-    hints: Option<Vec<u16>>,
+    hints: Option<Slab<u16>>,
 }
+
+stored!(struct NameIndex { words, hints });
 
 impl NameIndex {
     /// How many names the table holds (`len(dict)`).
@@ -139,7 +143,7 @@ impl Names {
         if self.strictly_sorted {
             let words = CompactWords::from_sorted((0..self.len()).map(|entry| self.name(entry)));
             drop(self);
-            let hints = if with_hints { words.build_block_hints() } else { None };
+            let hints = if with_hints { words.build_block_hints().map(Slab::from) } else { None };
             return (NameIndex { words, hints }, None);
         }
         // Sorted by the number of the first sixteen bytes, and only names of one number compared whole: the Russian term
@@ -157,7 +161,7 @@ impl Names {
         drop(order);
         let words = CompactWords::from_sorted(kept.iter().map(|&entry| self.name(entry.to::<usize>())));
         drop(self);
-        let hints = if with_hints { words.build_block_hints() } else { None };
+        let hints = if with_hints { words.build_block_hints().map(Slab::from) } else { None };
         (NameIndex { words, hints }, Some(kept))
     }
 }
@@ -167,22 +171,24 @@ impl Names {
 /// Compact `u32` word counts: 99.9%+ fit in `0..=65_534`, stored in `u16`, with rare larger counts in a sorted table.
 #[derive(Default)]
 struct CompactCounts {
-    slots: Vec<u16>,
+    slots: Slab<u16>,
     apart: Vec<(u32, u32)>,
 }
+
+stored!(struct CompactCounts { slots, apart });
 
 impl CompactCounts {
     fn push(&mut self, count: u32) {
         if count < u32::from(COUNT_APART_SENTINEL) {
-            self.slots.push(count.to::<u16>());
+            self.slots.to_mut().push(count.to::<u16>());
         } else {
             self.apart.push((self.slots.len().to::<u32>(), count));
-            self.slots.push(COUNT_APART_SENTINEL);
+            self.slots.to_mut().push(COUNT_APART_SENTINEL);
         }
     }
 
     fn reorder(&self, places: &[u32]) -> Self {
-        let mut out = CompactCounts { slots: Vec::with_capacity(places.len()), apart: Vec::new() };
+        let mut out = CompactCounts { slots: Vec::with_capacity(places.len()).into(), apart: Vec::new() };
         for &place in places {
             out.push(self.get(place.to::<usize>()).to::<u32>());
         }
@@ -191,7 +197,7 @@ impl CompactCounts {
     }
 
     fn shrink_to_fit(&mut self) {
-        self.slots.shrink_to_fit();
+        self.slots.to_mut().shrink_to_fit();
         self.apart.shrink_to_fit();
     }
 
@@ -213,7 +219,30 @@ pub struct CountTable {
     counts: CompactCounts,
 }
 
+stored!(struct CountTable { index, counts });
+
 impl CountTable {
+    /// The table of words and their counts, in any order.
+    pub(crate) fn of(counted: impl IntoIterator<Item = (String, u32)>) -> CountTable {
+        let (mut names, mut counts) = (Names::default(), CompactCounts::default());
+        for (name, count) in counted {
+            names.push(&name);
+            counts.push(count);
+        }
+        CountTable::indexed(names, counts)
+    }
+
+    /// The table of names as they were read and the count of each.
+    fn indexed(names: Names, counts: CompactCounts) -> CountTable {
+        let (index, places) = names.index(false);
+        let mut counts = match places {
+            Some(places) => counts.reorder(&places),
+            None => counts,
+        };
+        counts.shrink_to_fit();
+        CountTable { index, counts }
+    }
+
     /// `table.get(word, 0)`.
     #[must_use]
     pub fn count(&self, word: &str) -> u64 {
@@ -362,13 +391,7 @@ impl<'de> Deserialize<'de> for Counts {
                         }
                     }
                 }
-                let (index, places) = builder.names.index(false);
-                let mut counts = match places {
-                    Some(places) => builder.counts.reorder(&places),
-                    None => builder.counts,
-                };
-                counts.shrink_to_fit();
-                Ok(Counts(Some((CountTable { index, counts }, builder.valid))))
+                Ok(Counts(Some((CountTable::indexed(builder.names, builder.counts), builder.valid))))
             }
             fn visit_unit<E: de::Error>(self) -> Result<Counts, E> {
                 Ok(Counts(None))
@@ -401,6 +424,8 @@ impl<'de> Deserialize<'de> for Counts {
 pub struct CountTables {
     tables: Vec<(String, CountTable)>,
 }
+
+stored!(struct CountTables { tables });
 
 impl CountTables {
     /// The table of an alphabet (`table[alphabet]`); every alphabet the file was checked for is there.
@@ -522,12 +547,14 @@ pub struct WeightSpec {
 /// parsed from the file, bit for bit.
 #[derive(Default)]
 struct WeightValues {
-    row_blocks: Vec<u32>,
-    data: Vec<u8>,
+    row_blocks: Slab<u32>,
+    data: Slab<u8>,
     /// The weights kept apart, `(position, weight)` by flat position (`ACTION_COUNT * entry + action`).
     apart: Vec<(u32, f64)>,
     rows: usize,
 }
+
+stored!(struct WeightValues { row_blocks, data, apart, rows });
 
 impl WeightValues {
     fn quantize(value: f64, position: usize, apart: &mut Vec<(u32, f64)>) -> i32 {
@@ -547,10 +574,11 @@ impl WeightValues {
     fn push_row(&mut self, row: [f64; ACTION_COUNT]) {
         let entry = self.rows;
         if entry.is_multiple_of(WEIGHT_ROW_BLOCK) {
-            self.row_blocks.push(self.data.len().to::<u32>());
+            self.row_blocks.to_mut().push(self.data.len().to::<u32>());
         }
-        let tag_at = self.data.len();
-        self.data.push(0);
+        let data = self.data.to_mut();
+        let tag_at = data.len();
+        data.push(0);
         let mut tag = 0_u8;
         for (action, value) in row.into_iter().enumerate() {
             let code = if value.to_bits() == 0 {
@@ -558,20 +586,20 @@ impl WeightValues {
             } else {
                 let step = Self::quantize(value, ACTION_COUNT * entry + action, &mut self.apart);
                 if let Ok(small) = i16::try_from(step) {
-                    self.data.extend_from_slice(&small.to_le_bytes());
+                    data.extend_from_slice(&small.to_le_bytes());
                     1_u8
                 } else if (I24_MIN..=I24_MAX).contains(&step) {
                     let bytes = step.to_le_bytes();
-                    self.data.extend_from_slice(&bytes[..3]);
+                    data.extend_from_slice(&bytes[..3]);
                     2_u8
                 } else {
-                    self.data.extend_from_slice(&step.to_le_bytes());
+                    data.extend_from_slice(&step.to_le_bytes());
                     3_u8
                 }
             };
             tag |= code << (action * 2);
         }
-        self.data[tag_at] = tag;
+        data[tag_at] = tag;
         self.rows += 1;
     }
 
@@ -585,8 +613,8 @@ impl WeightValues {
     }
 
     fn shrink_to_fit(&mut self) {
-        self.row_blocks.shrink_to_fit();
-        self.data.shrink_to_fit();
+        self.row_blocks.to_mut().shrink_to_fit();
+        self.data.to_mut().shrink_to_fit();
         self.apart.shrink_to_fit();
     }
 
@@ -640,6 +668,8 @@ pub struct WeightTable {
     index: Arc<NameIndex>,
     values: Arc<WeightValues>,
 }
+
+stored!(struct WeightTable { index, values });
 
 impl WeightTable {
     /// A table with no features: a model whose answers come from elsewhere.
@@ -812,6 +842,9 @@ pub struct Weights {
     pub entries: usize,
 }
 
+// Only an artifact a model loads from is packaged, and its entries were all accepted.
+stored!(struct Weights { table, digest, entries; refusal = None });
+
 struct WeightsSeed<'a>(&'a WeightSpec);
 
 impl<'de> DeserializeSeed<'de> for WeightsSeed<'_> {
@@ -966,9 +999,11 @@ fn checksum(index: &NameIndex, values: &WeightValues, integers: &[u8]) -> String
 
 /// An artifact: the members the loaders read, and the weights.
 pub struct Artifact {
-    pub payload: serde_json::Map<String, serde_json::Value>,
+    pub payload: AsJson<serde_json::Map<String, serde_json::Value>>,
     pub weights: Option<Weights>,
 }
+
+stored!(struct Artifact { payload, weights });
 
 struct ArtifactSeed<'a>(&'a WeightSpec);
 
@@ -997,7 +1032,7 @@ impl<'de> DeserializeSeed<'de> for ArtifactSeed<'_> {
                         payload.insert(key, value);
                     }
                 }
-                Ok(Some(Artifact { payload, weights }))
+                Ok(Some(Artifact { payload: AsJson(payload), weights }))
             }
             fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
                 Ok(None)
@@ -1026,11 +1061,31 @@ impl<'de> DeserializeSeed<'de> for ArtifactSeed<'_> {
     }
 }
 
-/// Reads an artifact file of at most `limit` bytes: `None` where the JSON is no object. The size check is the file's
-/// length, made before it is read.
 const UTF8_BOM: &[u8] = b"\xef\xbb\xbf";
 
+/// The artifact at `path` and the length of its file: the mapped table a package carries in its place, which has no file to
+/// be too long, or the file read (`read_artifact`).
 pub fn load_artifact(path: &Path, limit: usize, too_large: &str, spec: &WeightSpec) -> Result<(Option<Artifact>, u64), LoadError> {
+    match packaged(path)? {
+        Some(artifact) => Ok((Some(artifact), 0)),
+        None => read_artifact(path, limit, too_large, spec),
+    }
+}
+
+/// Writes the table a package carries in `folder` in the place of the artifact `name` of `models_dir`, whose entries must
+/// all be ones a model accepts. What else a model asks of an artifact it asks of its table too.
+pub fn write_artifact_table(models_dir: &Path, name: &str, folder: &Path, limit: usize, spec: &WeightSpec) -> Result<(), LoadError> {
+    let (artifact, _) = read_artifact(&models_dir.join(name), limit, "the artifact is too large", spec)?;
+    match artifact {
+        Some(Artifact { weights: Some(Weights { refusal: Some(refusal), .. }), .. }) => Err(LoadError::value(refusal)),
+        Some(artifact) => write_table(folder, name, &artifact),
+        None => Err(LoadError::value("the artifact is no object")),
+    }
+}
+
+/// Reads an artifact file of at most `limit` bytes: `None` where the JSON is no object. The size check is the file's
+/// length, made before it is read.
+fn read_artifact(path: &Path, limit: usize, too_large: &str, spec: &WeightSpec) -> Result<(Option<Artifact>, u64), LoadError> {
     let (reader, length) = open_json_reader(path, limit, too_large)?;
     let mut deserializer = serde_json::Deserializer::from_reader(reader);
     let artifact = ArtifactSeed(spec).deserialize(&mut deserializer).map_err(|error| json_error(&error))?;

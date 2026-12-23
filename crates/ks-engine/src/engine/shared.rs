@@ -1009,7 +1009,21 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         self.settings.with_value("diagnostics.technical_logging", |value| value.is_some_and(truthy))
     }
 
-    /// The technical record, after its words that look like a password went into stars (`log_privacy`).
+    /// Tells the filter of the technical log that a word begins, of whose place it knows nothing yet (`log_field`).
+    pub(crate) fn log_word_begins(&self) {
+        locked(&self.log_redactor).word_begins();
+    }
+
+    /// Tells the filter of the technical log what stands before the word being typed, so that a word typed where the field
+    /// asks for a password is told as stars (`log_privacy`).
+    pub(crate) fn log_field(&self, before: &str) {
+        if self.technical_logging() {
+            locked(&self.log_redactor).field(before);
+        }
+    }
+
+    /// The technical record, after its words that look like a password went into stars and the digits of its numbers into
+    /// zeros (`log_privacy`).
     pub fn emit_technical(&self, payload: Map<String, Value>) {
         let record = locked(&self.log_redactor).record(&payload);
         let options = ks_text::JsonOptions {

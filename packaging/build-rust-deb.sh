@@ -16,7 +16,7 @@ gnome_uuid="keyswitch@io.github.olegius88.KeySwitch"
 
 # No package without the evidence of its models, and never with a rejected one.
 cargo run --release --quiet -p ks-train --bin ks-train --manifest-path "$project_dir/Cargo.toml" -- gates --tree "$project_dir" > /dev/null
-cargo build --release -p ks-linux --manifest-path "$project_dir/Cargo.toml"
+cargo build --release -p ks-linux -p ks-context --bins --manifest-path "$project_dir/Cargo.toml"
 
 package_root="$(mktemp -d)"
 trap 'rm -rf -- "$package_root"' EXIT
@@ -35,13 +35,13 @@ install -m 0644 "$apt_sources" "$package_root$apt_sources_path"
 install -m 0644 "$apt_keyring" "$package_root$apt_keyring_path"
 
 install -m 0755 "$target_dir/release/keyswitch" "$package_root/usr/bin/keyswitch"
-for name in identifiers.json protected_tokens.txt lexicon-supplement-ru_RU.json typo-frequency-en_US.bin \
-    typo-frequency-ru_RU.bin style.css; do
+# The models and word lists go in as the tables the program maps, made of the files of the repository.
+"$target_dir/release/ks-pack" "$project_dir" "$resources"
+find "$resources" -name '*.kst' -exec chmod 0644 {} +
+for name in protected_tokens.txt style.css models/boundary-v2.json; do
     install -m 0644 "$project_dir/resources/$name" "$resources/$name"
 done
-install -m 0644 "$project_dir"/resources/models/* "$resources/models/"
 install -m 0644 "$project_dir"/resources/wayland-input/* "$resources/wayland-input/"
-install -m 0644 "$project_dir"/model/intent_v1/sources/{en_US,ru_RU}.lm "$resources/models/"
 install -m 0644 "$project_dir"/resources/keyswitch*.svg "$package_root/usr/share/icons/hicolor/scalable/apps/"
 install -m 0644 "$project_dir/packaging/io.github.olegius88.KeySwitch.desktop" "$package_root/usr/share/applications/"
 install -m 0644 "$project_dir/packaging/gnome-shell/$gnome_uuid/metadata.json" "$project_dir/packaging/gnome-shell/$gnome_uuid/extension.js" \

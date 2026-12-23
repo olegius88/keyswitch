@@ -168,6 +168,11 @@ pub const TERMINAL_APPLICATION_PARTS: [&str; 21] = [
 ];
 pub const TERMINAL_APPLICATION_NAMES: [&str; 5] = ["st", "st-256color", "foot", "footclient", "warp"];
 
+/// What the lock screen of a desktop says on the session bus as it comes up and goes (`org.xfce.ScreenSaver`,
+/// `org.gnome.ScreenSaver`, `org.kde.screensaver` and the like: the last part of the interface, its case aside).
+pub const LOCK_SCREEN_SIGNAL: &str = "ActiveChanged";
+pub const LOCK_SCREEN_INTERFACE_SUFFIX: &str = ".screensaver";
+
 /// Cinnamon keeps the layout group itself and switches it through its own service.
 pub const CINNAMON_DESKTOP_NAMES: [&str; 2] = ["X-Cinnamon", "Cinnamon"];
 pub const CINNAMON_BUS_NAME: &str = "org.Cinnamon";

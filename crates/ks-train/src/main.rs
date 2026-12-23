@@ -31,7 +31,7 @@
 //! `ks-train prefix-corpus --tree <root> [--config <file> --base <frozen base> [--hold-out <development.jsonl.gz>...]] [--freeze <folder>|--rebuild <folder>]`, `ks-train archive --tree <root> [--write]`
 //! `ks-train prefix-zone-words --tree <root> --corpus <word corpus> --base <frozen base> --list <file> --minimum N --maximum N [--layout latin|cyrillic] --source <name> --output <rows.jsonl.gz>`
 //! `ks-train prefix-derive --from <word corpus> --namespace <name> --cut-per-mille N [--add <rows> --add-class <class>... --add-source <source>... [--add-words N]] [--exclude <file>]... --output <folder>`
-//! `ks-train gates --tree <root>`, `ks-train licenses --tree <root> [--verify]`, `ks-train deb-check --tree <root> <package>`
+//! `ks-train gates --tree <root>`, `ks-train licenses --tree <root> [--verify]`, `ks-train deb-check --tree <root> --tables <folder ks-pack made of the tree> <package>`
 //! `ks-train retired boundary-v1|context-v2|ortho-v2|prefix-v1 --tree <root> [--replay]`, `retired context-corpus --tree <root>`, `retired context-engine --tree <root> [--output <file>]`
 //! `ks-train detector --tree <root> [--sample N] [--dictionary-sample N] [--strict]`
 //! `ks-train fitting --tree <root> --base <folder> --output <folder> --namespace <text> --tatoeba-directory <folder> --tatoeba-language <code>... ...`
@@ -195,7 +195,8 @@ fn main() {
     }
     if arguments.first().map(String::as_str) == Some("deb-check") {
         let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));
-        match ks_train::deb_check::verify(&root, Path::new(arguments.last().expect("the package"))) {
+        let tables = PathBuf::from(option(&arguments, "--tables").expect("--tables is required"));
+        match ks_train::deb_check::verify(&root, &tables, Path::new(arguments.last().expect("the package"))) {
             Ok(line) => println!("{line}"),
             Err(error) => {
                 eprintln!("{error}");

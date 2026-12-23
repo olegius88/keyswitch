@@ -227,6 +227,16 @@ pub(crate) fn general(path: &str) -> String {
 /// selects (`reported_selection_probed`; the Python's Pause never looked).
 const RUST_ONLY_EVENTS: &[&str] = &["mention_head_place", "mention_head_left", "converted_word_revisited", "reported_selection_probed"];
 
+/// What the log tells of a key another program typed a character with, in place of the key's name.
+const MASKED_KEY_NAME: &str = "character";
+
+/// Whether the log tells `written` for the text `recorded`: a zero for a digit and, with `stars`, a star for any character,
+/// each in its own place, or a key without its name.
+fn masks(recorded: &str, written: &str, stars: bool) -> bool {
+    let masked = |(was, now): (char, char)| was == now || (now == '0' && was.is_ascii_digit()) || (now == '*' && stars);
+    written == MASKED_KEY_NAME || (recorded.chars().count() == written.chars().count() && recorded.chars().zip(written.chars()).all(masked))
+}
+
 fn compare_logs(expected: &[Value], actual: &[String]) -> Option<Difference> {
     let actual: Vec<String> = actual.iter().filter(|line| !RUST_ONLY_EVENTS.contains(&event_name(line).as_str())).cloned().collect();
     for (index, expected_line) in expected.iter().enumerate() {
@@ -271,6 +281,16 @@ fn compare_logs(expected: &[Value], actual: &[String]) -> Option<Difference> {
             for side in [&mut left, &mut right] {
                 side.as_object_mut().map(|object| object.remove("paced"));
             }
+        }
+        // The Python told the numbers typed, the letters of a word its field was not asked about and the name of a key another
+        // program typed a sign with; the port masks them (`log_privacy`, `foreign_input_observed`).
+        let stars = matches!(event_name(expected_line).as_str(), "early_switch_evaluation" | "word_discarded");
+        while let Some((path, recorded, written)) = first_difference(&left, &right, "")
+            && let (Some(told), Some(masked)) = (recorded.as_str(), written.as_str())
+            && masks(told, masked, stars)
+            && let Some(text) = right.pointer_mut(&path.replace(['.', '['], "/").replace(']', ""))
+        {
+            *text = recorded;
         }
         // An exception's class is the Python's; the port has its own names for the same failure.
         if left["event"] == "history_write_failed" {
@@ -794,6 +814,26 @@ mod tests {
         assert!(compare_logs(&expected, &[line("mention_head_place"), line("word_kept"), line("mention_head_left")]).is_none());
         assert!(compare_logs(&expected, &[line("converted_word_revisited"), line("word_kept")]).is_none());
         assert!(compare_logs(&expected, &[line("word_kept"), line("word_dropped")]).is_some());
+    }
+
+    #[test]
+    fn a_text_masked_in_the_log_is_the_recorded_one_and_no_other() {
+        let same = |event: &str, recorded: &str, written: &str| {
+            let line = |text: &str| format!(r#"TECHNICAL {{"event": "{event}", "original": "{text}", "alternatives": [{{"text": "{text}"}}], "score": 1}}"#);
+            compare_logs(&[line(recorded).into()], &[line(written)]).is_none()
+        };
+        for event in ["word_discarded", "early_switch_evaluation"] {
+            assert!(same(event, "ghbdtn", "******") && same(event, "12.5", "00.0"), "{event}");
+            assert!(!same(event, "ghbdtn", "*****") && !same(event, "ghbdtn", "ghbdty") && !same(event, "ghbdtn", "000000"), "{event}");
+        }
+        assert!(same("word_evaluation", "12.5", "00.0") && !same("word_evaluation", "ghbdtn", "******"));
+        let line = |rest: &str| format!(r#"TECHNICAL {{"event": "foreign_input_observed", {rest}}}"#);
+        let same = |recorded: &str, written: &str| compare_logs(&[line(recorded).into()], &[line(written)]).is_none();
+        assert!(same(r#""key_name": "semicolon""#, r#""key_name": "character""#));
+        assert!(!same(r#""key_name": "semicolon""#, r#""key_name": "comma""#));
+        assert!(!same(r#""word_length": 1"#, r#""word_length": 2"#) && !same(r#""word_length": 1"#, r#""word_length": null"#));
+        // A name with a dot in it is no path to the text: it is told as different rather than passed over.
+        assert!(same(r#""typed": "12""#, r#""typed": "00""#) && !same(r#""typed.before": "12""#, r#""typed.before": "00""#));
     }
 }
 

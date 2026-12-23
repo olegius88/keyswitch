@@ -6,8 +6,18 @@
 //! keep the commonest layout mistakes. Such tokens are left out, the same way where the model is trained and where it runs.
 use crate::constants::PREFIX_TERM_MIN_CHARACTERS;
 use crate::flat_table::CountTable;
+use ks_lang::packaged::packaged;
+use ks_lang::tables::CompactWords;
+use ks_lang::LoadError;
+use ks_stored::{stored, Slab};
 use ks_text::layouts::LayoutPair;
 use ks_text::pystr;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// The name the lists have in the `models` folder of a package: they are made of several files and stand in the place of
+/// none.
+pub const PREFIX_TERMS_FILE: &str = "prefix-terms";
 
 /// What the lists say of a term.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,18 +46,53 @@ pub struct TermMatch {
     pub begins: Option<TermEvidence>,
 }
 
-/// The terms of each script, sorted, each once, with O(1) prefix summaries for 2- and 3-character prefixes so
-/// incremental keystroke lookups do not scan thousands of terms.
+/// The bits of `TermList::evidence` below the count: in the identifier lexicon, a protected token.
+const IDENTIFIER_BIT: u64 = 1;
+const PROTECTED_BIT: u64 = 2;
+const FLAG_BITS: u32 = 2;
+
+/// Texts, sorted, each once, and what the lists say of each as one number (`evidence_number`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PrefixTerms {
-    latin: Vec<(String, TermEvidence)>,
-    cyrillic: Vec<(String, TermEvidence)>,
-    latin_begins_short: std::collections::HashMap<String, TermEvidence>,
-    cyrillic_begins_short: std::collections::HashMap<String, TermEvidence>,
+struct TermList {
+    texts: CompactWords,
+    evidence: Slab<u64>,
 }
 
-fn short_begins_index(terms: &[(String, TermEvidence)]) -> std::collections::HashMap<String, TermEvidence> {
-    let mut index: std::collections::HashMap<String, TermEvidence> = std::collections::HashMap::new();
+stored!(struct TermList { texts, evidence });
+
+fn evidence_number(evidence: TermEvidence) -> u64 {
+    (evidence.count << FLAG_BITS) | (u64::from(evidence.identifier) * IDENTIFIER_BIT) | (u64::from(evidence.protected) * PROTECTED_BIT)
+}
+
+impl TermList {
+    fn of(sorted: &BTreeMap<String, TermEvidence>) -> TermList {
+        TermList { texts: CompactWords::from_sorted(sorted.keys().map(String::as_str)), evidence: sorted.values().map(|&evidence| evidence_number(evidence)).collect() }
+    }
+
+    fn at(&self, index: usize) -> TermEvidence {
+        let number = self.evidence[index];
+        TermEvidence { count: number >> FLAG_BITS, identifier: number & IDENTIFIER_BIT != 0, protected: number & PROTECTED_BIT != 0 }
+    }
+
+    fn get(&self, text: &str) -> Option<TermEvidence> {
+        self.texts.find(text).map(|index| self.at(index))
+    }
+}
+
+/// The terms of each script, sorted, each once, with prefix summaries for 2- and 3-character prefixes so incremental
+/// keystroke lookups do not scan thousands of terms.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PrefixTerms {
+    latin: TermList,
+    cyrillic: TermList,
+    latin_begins_short: TermList,
+    cyrillic_begins_short: TermList,
+}
+
+stored!(struct PrefixTerms { latin, cyrillic, latin_begins_short, cyrillic_begins_short });
+
+fn short_begins_index(terms: &BTreeMap<String, TermEvidence>) -> BTreeMap<String, TermEvidence> {
+    let mut index: BTreeMap<String, TermEvidence> = BTreeMap::new();
     for (term, evidence) in terms {
         let mut chars = term.char_indices();
         let _ = chars.next();
@@ -64,21 +109,30 @@ fn short_begins_index(terms: &[(String, TermEvidence)]) -> std::collections::Has
     index
 }
 
-fn from_sorted(latin: Vec<(String, TermEvidence)>, cyrillic: Vec<(String, TermEvidence)>) -> PrefixTerms {
-    let latin_begins_short = short_begins_index(&latin);
-    let cyrillic_begins_short = short_begins_index(&cyrillic);
-    PrefixTerms { latin, cyrillic, latin_begins_short, cyrillic_begins_short }
+fn from_sorted(latin: &BTreeMap<String, TermEvidence>, cyrillic: &BTreeMap<String, TermEvidence>) -> PrefixTerms {
+    PrefixTerms {
+        latin: TermList::of(latin),
+        cyrillic: TermList::of(cyrillic),
+        latin_begins_short: TermList::of(&short_begins_index(latin)),
+        cyrillic_begins_short: TermList::of(&short_begins_index(cyrillic)),
+    }
 }
 
-fn sorted(entries: Vec<(String, TermEvidence)>) -> Vec<(String, TermEvidence)> {
-    let mut merged: std::collections::BTreeMap<String, TermEvidence> = std::collections::BTreeMap::new();
+fn sorted(entries: Vec<(String, TermEvidence)>) -> BTreeMap<String, TermEvidence> {
+    let mut merged: BTreeMap<String, TermEvidence> = BTreeMap::new();
     for (term, evidence) in entries {
         merged.entry(term).or_default().merge(evidence);
     }
-    merged.into_iter().collect()
+    merged
 }
 
 impl PrefixTerms {
+    /// The lists a package carries in `models_dir`; None in a tree. They are those of the packaged dictionaries and tables,
+    /// so only an engine that holds these may take them (`LanguageModel::is_packaged`).
+    pub fn packaged(models_dir: &Path) -> Result<Option<PrefixTerms>, LoadError> {
+        packaged(&models_dir.join(PREFIX_TERMS_FILE))
+    }
+
     /// The lists, case-folded, without the tokens whose keys read as a word of the other layout's lexicon
     /// (`known_word(reading, group)`).
     pub fn build<'a>(
@@ -103,20 +157,20 @@ impl PrefixTerms {
                 cyrillic_terms.push((folded, TermEvidence { count, ..TermEvidence::default() }));
             }
         });
-        from_sorted(sorted(latin_terms), sorted(cyrillic_terms))
+        from_sorted(&sorted(latin_terms), &sorted(cyrillic_terms))
     }
 
     /// The lists without these tokens, given case-folded: what a model reads of a token no list holds.
     #[must_use]
     pub fn without(&self, tokens: &std::collections::BTreeSet<String>) -> PrefixTerms {
-        let kept = |terms: &[(String, TermEvidence)]| terms.iter().filter(|(term, _)| !tokens.contains(term)).cloned().collect();
-        from_sorted(kept(&self.latin), kept(&self.cyrillic))
+        let kept = |terms: &TermList| terms.texts.iter().enumerate().filter(|(_, term)| !tokens.contains(term)).map(|(index, term)| (term, terms.at(index))).collect();
+        from_sorted(&kept(&self.latin), &kept(&self.cyrillic))
     }
 
     /// How many terms each script holds.
     #[must_use]
     pub fn len(&self) -> [usize; 2] {
-        [self.latin.len(), self.cyrillic.len()]
+        [self.latin.texts.len(), self.cyrillic.texts.len()]
     }
 
     /// What the lists of a reading's script say of it, from `PREFIX_TERM_MIN_CHARACTERS` letters: shorter readings begin
@@ -139,19 +193,14 @@ impl PrefixTerms {
         } else {
             (&self.latin, &self.latin_begins_short)
         };
-        let start = terms.partition_point(|(term, _)| term.as_str() < key.as_str());
         if key_chars == 2 || key_chars == 3 {
-            let exact = terms.get(start).filter(|(term, _)| *term == key).map(|(_, evidence)| *evidence);
-            let begins = short_begins.get(&key).copied();
-            return TermMatch { exact, begins };
+            return TermMatch { exact: terms.get(&key), begins: short_begins.get(&key) };
         }
-        let mut found = TermMatch::default();
-        for (term, evidence) in terms[start..].iter().take_while(|(term, _)| term.starts_with(&key)) {
-            if *term == key {
-                found.exact = Some(*evidence);
-            } else {
-                found.begins.get_or_insert_with(TermEvidence::default).merge(*evidence);
-            }
+        // Of the terms that begin with the key, sorted, the one that is the key itself comes first.
+        let (start, stop, is_term) = terms.texts.prefix_range_and_exact(&key);
+        let mut found = TermMatch { exact: is_term.then(|| terms.at(start)), begins: None };
+        for index in start + usize::from(is_term)..stop {
+            found.begins.get_or_insert_with(TermEvidence::default).merge(terms.at(index));
         }
         found
     }

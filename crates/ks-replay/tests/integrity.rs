@@ -175,6 +175,15 @@ struct DeskState {
     presses_behind: usize,
     /// The hook can keep keys from the window (Windows, macOS, Wayland); false is X11, which only watches.
     holds: bool,
+    /// The person's next keys may reach the window while a correction is made ready, ahead of its first Backspace.
+    overtaken: bool,
+    /// The keys pressed so far that edit, and how many they were as the correction under way began (`X11Backend`, `hold`).
+    edits: usize,
+    edits_at_hold: usize,
+    /// The desktop keeps the layout: switched for a correction that such a key came ahead of, it stays so until the release.
+    keeps_layout: bool,
+    /// The layout as the hold under way began, and what had been typed for the person by then (`typed_for_person`).
+    before_hold: Option<(i32, usize)>,
     holding: bool,
     held: VecDeque<Raw>,
     deferred: Option<Raw>,
@@ -239,6 +248,8 @@ struct DeskState {
     untypable: Option<u32>,
     /// When the Enter or Tab now kept back was kept back.
     deferred_at: f64,
+    /// When the person last let a key go (`complete_action` counts the wait for an answer from then).
+    released_at: f64,
 }
 
 impl DeskState {
@@ -453,9 +464,13 @@ impl DeskState {
         }
         if raw.pressed {
             self.down.insert(raw.keycode);
+            self.edits += usize::from(!raw.name.contains('_') && raw.keycode != PAUSE_KEYCODE);
         } else {
             self.down.remove(&raw.keycode);
             self.action_prior.remove(&raw.keycode);
+            if !replayed {
+                self.released_at = self.clock.now();
+            }
         }
         let (mut event, typed) = self.event(raw);
         event.window = self.window_of_key(raw.pressed);
@@ -544,6 +559,38 @@ impl DeskState {
         count
     }
 
+    /// The person's next key reaches the window ahead of the correction being made ready, with the keys let go before it and
+    /// the modifiers pressed: nothing keeps them back on X11. One key: it takes a few milliseconds.
+    fn overtake(&mut self) {
+        if !self.overtaken || !self.dice.one_in(4) {
+            return;
+        }
+        let edits = self.edits;
+        while self.edits == edits {
+            let Some(Act::Key(raw)) = self.acts.front().copied() else {
+                return;
+            };
+            self.acts.pop_front();
+            self.rushed_keys += 1;
+            self.hook(raw, false);
+        }
+    }
+
+    /// The corrections, abbreviations and selections typed so far.
+    fn typed_for_person(&self) -> usize {
+        self.injections + self.expansions + self.selections
+    }
+
+    /// What the backend of X11 answers to a correction that a key came past: nothing is typed.
+    fn came_past(&mut self) -> Result<(), BackendError> {
+        self.overtake();
+        if !self.overtaken || self.edits == self.edits_at_hold {
+            return Ok(());
+        }
+        self.note("a key reached the window ahead of the correction, which types nothing".to_owned());
+        Err(BackendError::Overtaken("a key came first".to_owned()))
+    }
+
     /// The person goes on typing while a correction is typed: the next keys of the walk are pressed now, and the hook
     /// keeps them back.
     fn rush(&mut self) {
@@ -573,6 +620,12 @@ impl Desk {
                 cells: Vec::new(),
                 caret: 0,
                 wide: mode.wide,
+                overtaken: mode.overtaken,
+                edits: 0,
+                edits_at_hold: 0,
+                // The seeds are odd.
+                keeps_layout: mode.overtaken && seed % 4 == 1,
+                before_hold: None,
                 anchor: None,
                 tab_wanted: false,
                 paste_wanted: false,
@@ -635,6 +688,7 @@ impl Desk {
                 application: "editor",
                 untypable: None,
                 deferred_at: 0.0,
+                released_at: 0.0,
             }),
         })
     }
@@ -682,10 +736,19 @@ impl InputBackend for Desk {
         if state.holds {
             state.holding = true;
         }
+        state.edits_at_hold = state.edits;
+        let now = (state.group, state.typed_for_person());
+        state.before_hold.get_or_insert(now);
+        state.overtake();
     }
 
     fn release_input(&self) -> Result<i32, BackendError> {
         let mut state = self.lock();
+        if let Some((layout, typed)) = state.before_hold.take()
+            && typed == state.typed_for_person()
+        {
+            state.group = layout;
+        }
         let count = state.release_held();
         for raw in std::mem::take(&mut state.after_correction) {
             state.hook(raw, false);
@@ -700,8 +763,11 @@ impl InputBackend for Desk {
         };
         state.action_prior.clear();
         // The hook holds every key behind an Enter kept back. The engine answers it once the keys are up and its
-        // correction is made or given up, and a correction waits for its field for a fraction of a second at most.
-        let waited = state.clock.now() - state.deferred_at;
+        // correction is made or given up, and a correction waits for its field for a fraction of a second at most. The wait
+        // is counted from the last key the person let go: counted from the Enter, the time Shift was held after Shift+Enter,
+        // keys typed on behind a Tab a watching hook does not keep, or an Enter held down through a pause were taken for an
+        // Enter left unanswered (walks 100220 and 102351 of the holding hook, 101809, 102355 and 102475 of the wide ones).
+        let waited = state.clock.now() - state.deferred_at.max(state.released_at);
         if waited >= SLOW_ANSWER_SECONDS && state.down.is_empty() {
             let text = format!("{} waited {waited:.2} s for its answer with every key up", action.name);
             state.violation(text);
@@ -834,6 +900,7 @@ impl InputBackend for Desk {
             state.release_held();
             return Err(BackendError::Refused("the window is gone".to_owned()));
         }
+        state.came_past()?;
         let count = erase + usize::from(boundary.is_some()) + late.len();
         let expected: String = typed.chars().chain(boundary.iter().chain(&late.iter().collect::<Vec<_>>()).flat_map(|key| key.character.chars())).collect();
         if (state.masked && state.read) || state.excluded() {
@@ -919,6 +986,10 @@ impl InputBackend for Desk {
             state.release_held();
             return Err(BackendError::Failed("the window is gone".to_owned()));
         }
+        if state.keeps_layout {
+            state.group = target_group;
+        }
+        state.came_past()?;
         let final_group = if kept_tail == 0 { target_group } else { source_group.unwrap_or_else(|| strokes[0].group) };
         let converted = strokes.len() - kept_tail;
         // What is typed, in the order it is typed: the characters and the key.
@@ -1332,6 +1403,8 @@ struct Walk {
     unnamed: bool,
     /// Abbreviations, keys tapped alone, Enter with modifiers, selections, other programs' input, Telegram.
     wide: bool,
+    /// Keys may reach the window between the engine's look at the keys typed and its correction.
+    overtaken: bool,
 }
 
 fn walk(bundle: &mut Bundle, seed: u64, mode: Walk, verbose: bool) -> Outcome {
@@ -1807,7 +1880,7 @@ fn walks(mode: Walk, name: &str) {
 
 /// `KS_INTEGRITY_WALK=<mode letters>:<seed>` walks one seed with every key in the journal and prints it; the letters are
 /// h (the hook keeps keys back), f (the field is read), t (typo corrections), s (the engine may stall anywhere), u (the
-/// hook names no window for a key). With
+/// hook names no window for a key), w (`Walk::wide`), o (`Walk::overtaken`). With
 /// `KS_INTEGRITY_LOG=<file>` the engine's technical log goes to that file.
 #[test]
 fn one_walk_looked_at_closely() {
@@ -1816,7 +1889,7 @@ fn one_walk_looked_at_closely() {
     };
     let asked = asked.to_string_lossy().into_owned();
     let (letters, seed) = asked.split_once(':').expect("<mode letters>:<seed>");
-    let mode = Walk { holds: letters.contains('h'), reads_field: letters.contains('f'), typos: letters.contains('t'), stalls: letters.contains('s'), unnamed: letters.contains('u'), wide: letters.contains('w') };
+    let mode = Walk { holds: letters.contains('h'), reads_field: letters.contains('f'), typos: letters.contains('t'), stalls: letters.contains('s'), unnamed: letters.contains('u'), wide: letters.contains('w'), overtaken: letters.contains('o') };
     let log = std::env::var_os("KS_INTEGRITY_LOG").map(std::path::PathBuf::from);
     let mut bundle = Bundle::load(log.as_deref());
     let outcome = walk(&mut bundle, seed.parse().expect("a seed"), mode, true);
@@ -1833,7 +1906,7 @@ fn one_walk_looked_at_closely() {
 #[test]
 fn naming_the_window_of_a_key_changes_nothing_while_the_engine_keeps_up() {
     let mut bundle = Bundle::load(None);
-    let named = Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false };
+    let named = Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false };
     for seed in 1..=NAMED_WALKS {
         let with = walk(&mut bundle, seed, named, false);
         let without = walk(&mut bundle, seed, Walk { unnamed: true, ..named }, false);
@@ -1847,52 +1920,65 @@ const NAMED_WALKS: u64 = 80;
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_only_watches() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false }, "watching hook");
+    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false }, "watching hook");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_only_watches_and_the_field_is_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false }, "watching hook, field read, typos");
+    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false }, "watching hook, field read, typos");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_keeps_keys_back() {
-    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false }, "holding hook");
+    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false }, "holding hook");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_keeps_keys_back_and_the_field_is_read() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false }, "holding hook, field read, typos");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false }, "holding hook, field read, typos");
 }
 
 #[test]
 fn wide_holding_hook() {
-    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true }, "wide, holding hook");
+    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false }, "wide, holding hook");
 }
 
 #[test]
 fn wide_holding_hook_field_read() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true }, "wide, holding hook, field read, typos");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: false }, "wide, holding hook, field read, typos");
 }
 
 #[test]
 fn wide_watching_hook() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true }, "wide, watching hook");
+    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false }, "wide, watching hook");
 }
 
 #[test]
 fn wide_watching_hook_field_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true }, "wide, watching hook, field read, typos");
+    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: false }, "wide, watching hook, field read, typos");
+}
+
+/// Nothing keeps a key back on X11, and one pressed in the milliseconds between the engine's look at the keys typed and the
+/// first Backspace stood after the word unknown to the correction, which erased it for a letter of the word: `hellсловов`
+/// for `hello слово`.
+#[test]
+fn the_text_stays_the_users_where_keys_come_ahead_of_a_correction() {
+    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: true }, "keys ahead of a correction");
+}
+
+#[test]
+fn wide_keys_ahead_of_a_correction_field_read() {
+    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: true }, "wide, keys ahead of a correction, field read, typos");
 }
 
 #[test]
 fn wide_stalling() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, unnamed: false, wide: true }, "wide, holding hook, field read, a stalling engine");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, unnamed: false, wide: true, overtaken: false }, "wide, holding hook, field read, a stalling engine");
 }
 
 #[test]
 fn the_text_stays_the_users_when_the_engine_stalls() {
-    walks(Walk { holds: true, reads_field: true, typos: false, stalls: true, unnamed: false, wide: false }, "holding hook, field read, a stalling engine");
+    walks(Walk { holds: true, reads_field: true, typos: false, stalls: true, unnamed: false, wide: false, overtaken: false }, "holding hook, field read, a stalling engine");
 }
 
 /// One desk and its engine for a scene typed by hand: every key finds the engine caught up, unless the scene says otherwise.
@@ -1905,7 +1991,7 @@ struct Scene {
 impl Scene {
     fn new(bundle: &mut Bundle, holds: bool, reads_field: bool) -> Scene {
         let clock = FakeClock::new();
-        let mode = Walk { holds, reads_field, typos: false, stalls: false, unnamed: false, wide: false };
+        let mode = Walk { holds, reads_field, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false };
         let desk = Desk::new(mode, 0, Vec::new(), 1, &clock, true);
         let core = engine_over(bundle, &desk, mode, &clock);
         Scene { desk, core, clock }

@@ -1893,7 +1893,7 @@ pub fn russian_ending_bucket(token: &str, tables: &TermTables) -> String {
     if !TERM_HEAD_ENDING_LETTERS.contains(&count(&word)) {
         return "na".to_string();
     }
-    bit_length(tables.russian_endings().get(&word)).min(TERM_HEAD_ENDING_BUCKET_MAX.to::<i64>()).to_string()
+    bit_length(tables.russian_endings().count(&word)).min(TERM_HEAD_ENDING_BUCKET_MAX.to::<i64>()).to_string()
 }
 
 /// How many words of Russian prose begin with the token, as the binary order of magnitude of their number
@@ -1903,7 +1903,7 @@ pub fn russian_start_bucket(token: &str, tables: &TermTables) -> String {
     if !TERM_HEAD_ENDING_LETTERS.contains(&count(&word)) {
         return "na".to_string();
     }
-    bit_length(tables.russian_starts().get(&word)).min(TERM_HEAD_ENDING_BUCKET_MAX.to::<i64>()).to_string()
+    bit_length(tables.russian_starts().count(&word)).min(TERM_HEAD_ENDING_BUCKET_MAX.to::<i64>()).to_string()
 }
 
 /// Whether a token ends as many Russian words as a tail the term head keeps does (`TERM_FRAGMENT_MIN_ENDING_BUCKET`).

@@ -22,8 +22,10 @@ use crate::constants::{
 use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, letter_question, letter_question_legacy, resume_question_for, second_question, FeatureMap};
 use crate::feature_arena::FeatureArena;
 use crate::flat_table::{load_artifact, load_term_frequency, CountTable, CountTables, WeightSpec, WeightTable, ACTION_COUNT};
+use ks_lang::packaged::{packaged, write_table};
 use ks_lang::tables::{WordList, WordTable};
 use ks_lang::{py_sum, LanguageModel, LoadError, WordScore};
+use ks_stored::stored;
 use ks_text::{pystr, ucd};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -353,39 +355,25 @@ pub fn one_typo_from_word(text: &str, model: &LanguageModel) -> bool {
 // ---------------------------------------------------------------- the count tables
 
 /// The endings (or beginnings) of two and three letters of the words of Russian prose, with how many words have each.
-#[derive(Default)]
-pub struct AffixCounts {
-    entries: Vec<(String, u32)>,
-}
-
-impl AffixCounts {
-    #[must_use]
-    pub fn get(&self, affix: &str) -> u64 {
-        self.entries.binary_search_by(|entry| entry.0.as_str().cmp(affix)).map_or(0, |found| u64::from(self.entries[found].1))
-    }
-
-    fn build(table: &CountTable, ending: bool) -> Self {
-        let mut counts: HashMap<String, u32> = HashMap::new();
-        // Built on the first word that asks, which then waited for it: a text for every affix of every word was half a
-        // million allocations. An affix is copied once, when it is first met; the letters' places reuse one buffer.
-        let mut chars: Vec<(usize, char)> = Vec::new();
-        table.for_each(|word, _| {
-            chars.clear();
-            chars.extend(word.char_indices());
-            for size in crate::constants::TERM_HEAD_ENDING_LETTERS {
-                if chars.len() > *size {
-                    let affix = if ending { word.get(chars[chars.len() - size].0..).unwrap_or_default() } else { word.get(..chars[*size].0).unwrap_or_default() };
-                    match counts.get_mut(affix) {
-                        Some(count) => *count += 1,
-                        None => drop(counts.insert(affix.to_owned(), 1)),
-                    }
+fn affix_counts(table: &CountTable, ending: bool) -> CountTable {
+    let mut counts: HashMap<String, u32> = HashMap::new();
+    // Built on the first word that asks, which then waited for it: a text for every affix of every word was half a
+    // million allocations. An affix is copied once, when it is first met; the letters' places reuse one buffer.
+    let mut chars: Vec<(usize, char)> = Vec::new();
+    table.for_each(|word, _| {
+        chars.clear();
+        chars.extend(word.char_indices());
+        for size in crate::constants::TERM_HEAD_ENDING_LETTERS {
+            if chars.len() > *size {
+                let affix = if ending { word.get(chars[chars.len() - size].0..).unwrap_or_default() } else { word.get(..chars[*size].0).unwrap_or_default() };
+                match counts.get_mut(affix) {
+                    Some(count) => *count += 1,
+                    None => drop(counts.insert(affix.to_owned(), 1)),
                 }
             }
-        });
-        let mut entries: Vec<(String, u32)> = counts.into_iter().collect();
-        entries.sort_unstable();
-        AffixCounts { entries }
-    }
+        }
+    });
+    CountTable::of(counts)
 }
 
 /// The file of tokens spelled in capitals (`CAPITALS_FREQUENCY_FILE`), as `ks-train capitals` writes it: each source apart,
@@ -418,6 +406,8 @@ pub struct CapitalCounts {
     currencies: WordList,
     lexicon: WordList,
 }
+
+stored!(struct CapitalCounts { web, technical, currencies, lexicon });
 
 impl CapitalCounts {
     /// How often Russian web and news text spells the token so.
@@ -515,6 +505,8 @@ pub struct WrittenCapitals {
     words: WordList,
 }
 
+stored!(struct WrittenCapitals { words });
+
 impl WrittenCapitals {
     /// Whether Russian text writes `word`, as it stands, with its two capitals on purpose.
     #[must_use]
@@ -554,17 +546,56 @@ pub struct TermTables {
     short: OnceLock<Result<CountTables, LoadError>>,
     capitals: OnceLock<Result<CapitalCounts, LoadError>>,
     written: OnceLock<Result<WrittenCapitals, LoadError>>,
-    endings: OnceLock<AffixCounts>,
-    starts: OnceLock<AffixCounts>,
+    endings: OnceLock<CountTable>,
+    starts: OnceLock<CountTable>,
+}
+
+/// The tables of `TermTables` as a package holds them, all in one file in the place of `TERM_FREQUENCY_FILE`. A package
+/// opens them together: a table looked for on the word that first asks could by then be of the version that replaced the
+/// running program.
+struct PackagedTerms {
+    term: CountTables,
+    alnum: CountTables,
+    short: CountTables,
+    capitals: CapitalCounts,
+    written: WrittenCapitals,
+    endings: CountTable,
+    starts: CountTable,
+}
+
+stored!(struct PackagedTerms { term, alnum, short, capitals, written, endings, starts });
+
+fn read_term(dir: &Path) -> Result<CountTables, LoadError> {
+    load_term_frequency(&dir.join(TERM_FREQUENCY_FILE), &TERM_ALPHABETS, MAX_CONTEXT_TERM_FREQUENCY_BYTES)
+}
+
+fn read_alnum(dir: &Path) -> Result<CountTables, LoadError> {
+    load_term_frequency(&dir.join(ALNUM_FREQUENCY_FILE), &ALNUM_ALPHABETS, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES)
+}
+
+fn read_short(dir: &Path) -> Result<CountTables, LoadError> {
+    load_term_frequency(&dir.join(SHORT_FREQUENCY_FILE), &SHORT_ALPHABETS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES)
 }
 
 impl TermTables {
     /// `term_frequency()`: read at once, before the keyboard hook starts.
     pub fn load(models_dir: &Path) -> Result<TermTables, LoadError> {
-        let term = load_term_frequency(&models_dir.join(TERM_FREQUENCY_FILE), &TERM_ALPHABETS, MAX_CONTEXT_TERM_FREQUENCY_BYTES)?;
+        let dir = models_dir.to_path_buf();
+        if let Some(PackagedTerms { term, alnum, short, capitals, written, endings, starts }) = packaged(&dir.join(TERM_FREQUENCY_FILE))? {
+            return Ok(TermTables {
+                dir,
+                term,
+                alnum: Ok(alnum).into(),
+                short: Ok(short).into(),
+                capitals: Ok(capitals).into(),
+                written: Ok(written).into(),
+                endings: endings.into(),
+                starts: starts.into(),
+            });
+        }
         Ok(TermTables {
-            dir: models_dir.to_path_buf(),
-            term,
+            term: read_term(&dir)?,
+            dir,
             alnum: OnceLock::new(),
             short: OnceLock::new(),
             capitals: OnceLock::new(),
@@ -574,6 +605,24 @@ impl TermTables {
         })
     }
 
+    /// Writes the table a package carries in `folder` in the place of the count tables of `models_dir`, all of which must
+    /// read.
+    pub fn write_table(models_dir: &Path, folder: &Path) -> Result<(), LoadError> {
+        let term = read_term(models_dir)?;
+        let russian = term.alphabet("russian");
+        let (endings, starts) = (affix_counts(russian, true), affix_counts(russian, false));
+        let tables = PackagedTerms {
+            term,
+            alnum: read_alnum(models_dir)?,
+            short: read_short(models_dir)?,
+            capitals: CapitalCounts::load(&models_dir.join(CAPITALS_FREQUENCY_FILE))?,
+            written: WrittenCapitals::load(&models_dir.join(DOUBLE_CAPITALS_FREQUENCY_FILE))?,
+            endings,
+            starts,
+        };
+        write_table(folder, TERM_FREQUENCY_FILE, &tables)
+    }
+
     /// `term_frequency()[alphabet]`.
     pub fn term(&self, alphabet: &str) -> &CountTable {
         self.term.alphabet(alphabet)
@@ -581,18 +630,12 @@ impl TermTables {
 
     /// `_alnum_frequency()`; a table that does not load is a `ValueError` where the Python reads it.
     pub fn alnum(&self) -> Result<&CountTables, LoadError> {
-        self.alnum
-            .get_or_init(|| load_term_frequency(&self.dir.join(ALNUM_FREQUENCY_FILE), &ALNUM_ALPHABETS, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES))
-            .as_ref()
-            .map_err(Clone::clone)
+        self.alnum.get_or_init(|| read_alnum(&self.dir)).as_ref().map_err(Clone::clone)
     }
 
     /// `_short_frequency()`.
     pub fn short(&self) -> Result<&CountTables, LoadError> {
-        self.short
-            .get_or_init(|| load_term_frequency(&self.dir.join(SHORT_FREQUENCY_FILE), &SHORT_ALPHABETS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES))
-            .as_ref()
-            .map_err(Clone::clone)
+        self.short.get_or_init(|| read_short(&self.dir)).as_ref().map_err(Clone::clone)
     }
 
     /// The capitals table (`CAPITALS_FREQUENCY_FILE`), read on the first token in capitals the upper-case head is asked about.
@@ -607,13 +650,13 @@ impl TermTables {
     }
 
     /// `_russian_endings()`: built on the first term the head is asked about.
-    pub fn russian_endings(&self) -> &AffixCounts {
-        self.endings.get_or_init(|| AffixCounts::build(self.term("russian"), true))
+    pub fn russian_endings(&self) -> &CountTable {
+        self.endings.get_or_init(|| affix_counts(self.term("russian"), true))
     }
 
     /// `_russian_starts()`.
-    pub fn russian_starts(&self) -> &AffixCounts {
-        self.starts.get_or_init(|| AffixCounts::build(self.term("russian"), false))
+    pub fn russian_starts(&self) -> &CountTable {
+        self.starts.get_or_init(|| affix_counts(self.term("russian"), false))
     }
 
 }
@@ -712,6 +755,19 @@ pub struct ContextModel {
     pub answer: Option<PredictAnswer>,
 }
 
+/// What the loader checks of each weight of an artifact.
+pub(crate) fn weight_spec() -> WeightSpec {
+    WeightSpec {
+        max_entries: MAX_CONTEXT_ACTION_MODEL_FEATURES,
+        max_name_characters: MAX_CONTEXT_FEATURE_NAME_CHARACTERS,
+        name_required: false,
+        max_magnitude: Some(MAX_CONTEXT_WEIGHT_MAGNITUDE.to::<f64>()),
+        entry_error: "invalid context feature",
+        weight_error: "invalid context weight",
+        table_error: "invalid context weights",
+    }
+}
+
 /// What stands in for `predict` when the answers come from elsewhere.
 pub type PredictAnswer = std::sync::Arc<dyn Fn(&ContextEvidence) -> ContextPrediction + Send + Sync>;
 
@@ -761,15 +817,7 @@ impl ContextModel {
     }
 
     pub fn load_artifact(path: &Path, models_dir: &Path) -> Result<ContextModel, LoadError> {
-        let spec = WeightSpec {
-            max_entries: MAX_CONTEXT_ACTION_MODEL_FEATURES,
-            max_name_characters: MAX_CONTEXT_FEATURE_NAME_CHARACTERS,
-            name_required: false,
-            max_magnitude: Some(MAX_CONTEXT_WEIGHT_MAGNITUDE.to::<f64>()),
-            entry_error: "invalid context feature",
-            weight_error: "invalid context weight",
-            table_error: "invalid context weights",
-        };
+        let spec = weight_spec();
         let (loaded_artifact, loaded_tables) = std::thread::scope(|scope| {
             let tables_handle = scope.spawn(|| TermTables::load(models_dir));
             let artifact_result = load_artifact(path, MAX_CONTEXT_ACTION_MODEL_BYTES, "context model is too large", &spec);
@@ -778,7 +826,7 @@ impl ContextModel {
         });
         let (artifact, length) = loaded_artifact?;
         let artifact = artifact.ok_or_else(|| LoadError::value("context model must be an object"))?;
-        let payload = &artifact.payload;
+        let payload = &artifact.payload.0;
         // An action model (schema 3) is written one feature to a line and may be larger; every other schema keeps its limit.
         let feature_version = integer(payload.get("feature_version"));
         if length > MAX_CONTEXT_MODEL_BYTES.to::<u64>() && feature_version != Some(CONTEXT_ACTION_FEATURE_VERSION.to::<i64>()) {

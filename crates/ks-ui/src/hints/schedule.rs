@@ -48,6 +48,8 @@ pub struct HintSettings {
     /// `general.notifications` and `general.keep_history`: the hints about them wait for them to be on.
     pub notifications: bool,
     pub keep_history: bool,
+    /// `detection.learning`: with the rules off the double press of the conversion hotkey offers none.
+    pub rules: bool,
     pub hotkeys: Hotkeys,
 }
 
@@ -276,6 +278,7 @@ impl<A: Clone> Scheduler<A> {
             Condition::NoManualConversion => self.state.counter(Counter::ManualConversions) == 0,
             Condition::Notifications => self.settings.notifications,
             Condition::KeepHistory => self.settings.keep_history,
+            Condition::Rules => self.settings.rules,
         }
     }
 
@@ -672,7 +675,7 @@ mod tests {
     }
 
     fn on() -> HintSettings {
-        HintSettings { enabled: true, notifications: true, keep_history: true, hotkeys: hotkeys() }
+        HintSettings { enabled: true, notifications: true, keep_history: true, rules: true, hotkeys: hotkeys() }
     }
 
     fn started(startup: Startup) -> HintState {
@@ -900,6 +903,18 @@ mod tests {
             scheduler.correction(correction, Some(AT), &at(0.0));
             assert!(!scheduler.needs_tick(), "{correction:?}");
         }
+    }
+
+    /// The engine offers no rule at a double press while the rules are off, so nothing tells of it.
+    #[test]
+    fn the_double_press_is_not_told_of_while_the_rules_are_off() {
+        let mut scheduler = with(only(&["double_pause_rule"]));
+        scheduler.set_settings(HintSettings { rules: false, ..on() });
+        scheduler.correction(info(MODE_MANUAL, false), Some(AT), &at(0.0));
+        assert_eq!(show(&mut scheduler, &at(1.0)), "none");
+        scheduler.set_settings(on());
+        scheduler.correction(info(MODE_MANUAL, false), Some(AT), &at(2.0));
+        assert_eq!(show(&mut scheduler, &at(3.0)), "caret double_pause_rule");
     }
 
     #[test]

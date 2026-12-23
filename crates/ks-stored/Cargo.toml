@@ -1,0 +1,13 @@
+[package]
+name = "ks-stored"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ks-cast.workspace = true
+# mmap and MapViewOfFile behind one call.
+memmap2 = "0.9"
+
+[lints]
+workspace = true

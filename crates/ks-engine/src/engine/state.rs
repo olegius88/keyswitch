@@ -20,6 +20,10 @@ impl EngineCore {
 
     pub fn complete_deferred_action(&mut self, deliver: bool, reason: &str) {
         let action = self.deferred_action.take();
+        let paste = deliver && action.as_ref().is_some_and(|action| !is_action_boundary_key(&action.key_name));
+        if paste {
+            self.owe_letters_before_paste();
+        }
         if !deliver {
             self.paste_tail = None;
         }
@@ -33,7 +37,7 @@ impl EngineCore {
                     "key_name": action.as_ref().map_or("unknown", |action| action.key_name.as_str()), "reason": reason,
                     "text_verified": false,
                 );
-                if deliver && action.as_ref().is_some_and(|action| !is_action_boundary_key(&action.key_name)) {
+                if paste {
                     // A paste kept back for the `@` shown for a quote (`paste_after_mention`): the window has it now, and
                     // what stands before the caret is not known key by key, as after any shortcut.
                     self.snippet_reset(false);
@@ -58,6 +62,18 @@ impl EngineCore {
                     ..Update::default()
                 });
             }
+        }
+    }
+
+    /// The letters the quote was written back with before a paste (`paste_after_mention`) are typed again and come back as
+    /// keys just typed, and on X11, which keeps back the paste alone, the keys typed since are in the window already: they
+    /// stand before the pasted text, and are no start of the word or of the abbreviation typed after it
+    /// (`owed_late_letter`). Counted as the paste goes on: one may have come while the quote was written back.
+    fn owe_letters_before_paste(&mut self) {
+        let letters = self.late_letters_typed.max(pystr::len(&self.typed_ahead(&self.strokes)));
+        if letters != 0 {
+            self.late_letters_owed = letters;
+            self.late_letters_owed_until = self.monotonic() + LATE_KEYS_OWED_SECONDS;
         }
     }
 

@@ -2027,3 +2027,109 @@ fn early_switch_v5_supports_two_letter_prefixes_and_clamps_legacy_models() {
     bundle.give_back(session);
     bundle.clean();
 }
+
+/// X11: a correction that a key came ahead of (`BackendError::Overtaken`) is tried again under the same hold, with that key
+/// among those typed after the word. Given up, it leaves the word and the layout as the person typed them, and the layout's
+/// coming back is not taken for the person's own choice, which would keep the next word from correction.
+#[test]
+fn a_correction_keys_came_ahead_of_is_tried_again_under_its_hold() {
+    use ks_backend::backend::InputBackend;
+    use ks_backend::{BackendError, BackendProbe, FocusInfo, Injection, KeyListener};
+    use ks_replay::harness::Backend;
+    use std::collections::VecDeque;
+
+    struct Desktop {
+        inner: Arc<Backend>,
+        shared: Arc<Shared>,
+        /// The keys that come ahead of the attempts, one of each.
+        ahead: Mutex<VecDeque<KeyEvent>>,
+        /// The layout switched for a correction that has typed nothing yet.
+        before: Mutex<Option<i32>>,
+        done: Mutex<Vec<&'static str>>,
+    }
+    impl Desktop {
+        fn note(&self, what: &'static str) {
+            self.done.lock().expect("not poisoned").push(what);
+        }
+    }
+    impl InputBackend for Desktop {
+        fn start(&self, listener: KeyListener) -> Result<(), BackendError> { self.inner.start(listener) }
+        fn set_key_filter(&self, filter: Option<ks_backend::KeyFilter>) { self.inner.set_key_filter(filter); }
+        fn hold_input(&self) { self.note("held"); }
+        fn release_input(&self) -> Result<i32, BackendError> {
+            self.note("let go");
+            if let Some(group) = self.before.lock().expect("not poisoned").take() {
+                self.inner.set_group(group);
+            }
+            self.inner.release_input()
+        }
+        fn complete_action(&self, deliver: bool) -> Result<i32, BackendError> { self.inner.complete_action(deliver) }
+        fn stop(&self) { self.inner.stop(); }
+        fn close(&self) { self.inner.close(); }
+        fn current_group(&self) -> Result<i32, BackendError> { self.inner.current_group() }
+        fn switch_group(&self, group: i32) -> Result<(), BackendError> { self.inner.switch_group(group) }
+        fn active_application(&self) -> String { self.inner.active_application() }
+        fn focused_window(&self) -> Option<FocusInfo> { self.inner.focused_window() }
+        fn probe(&self) -> BackendProbe { self.inner.probe() }
+        fn inject_correction(&self, injection: Injection<'_>) -> Result<i32, BackendError> {
+            let Some(event) = self.ahead.lock().expect("not poisoned").pop_front() else {
+                self.note("typed");
+                *self.before.lock().expect("not poisoned") = None;
+                return self.inner.inject_correction(injection);
+            };
+            self.note("overtaken");
+            let mut text = self.inner.text();
+            text.extend(event.character.chars());
+            self.inner.set_caret(text.len());
+            self.inner.set_text(text);
+            self.before.lock().expect("not poisoned").get_or_insert(self.inner.group());
+            self.inner.set_group(injection.target_group);
+            self.shared.put_nowait(QueueItem::Key(Arc::new(event)));
+            Err(BackendError::Overtaken("a key came first".to_owned()))
+        }
+    }
+
+    let mut bundle = Bundle::load(None);
+    let mut session = session(&mut bundle);
+    let own = session.core.backend.clone();
+    let editor = session.backend.clone();
+    let core = &mut session.core;
+    let letter = |character: char| (*key(character)).clone();
+    let tried = |core: &mut EngineCore, ahead: Vec<KeyEvent>| {
+        editor.set_text("ghbdtn ".chars().collect());
+        editor.set_caret(7);
+        editor.set_group(0);
+        let desktop = Arc::new(Desktop { inner: editor.clone(), shared: core.shared.clone(), ahead: Mutex::new(ahead.into()), before: Mutex::new(None), done: Mutex::new(Vec::new()) });
+        core.backend = desktop.clone();
+        core.shared.update(ks_engine::engine::Update { current_group: Some(0), ..ks_engine::engine::Update::default() });
+        let typed = core.execute_correction(plan("ghbdtn", "привет", Some(' ')), None);
+        let done = desktop.done.lock().expect("not poisoned").join(", ");
+        (typed, done, editor.text().into_iter().collect::<String>(), editor.group())
+    };
+
+    // One key ahead of the first attempt: the second types it after the word, under the same hold.
+    let outcome = tried(core, vec![letter('x')]);
+    assert_eq!(outcome, (true, "held, overtaken, held, typed, let go".to_owned(), "привет ч".to_owned(), 1));
+    assert!(core.shared.get_nowait().is_none());
+
+    // Keys ahead of every attempt, the first typed before the desktop had switched the layout: the word is given up.
+    core.clear_word(None, "test");
+    core.manual_layout_group = None;
+    let outcome = tried(core, vec![letter('x'), letter('ч'), letter('ч')]);
+    assert_eq!(outcome, (false, "held, overtaken, held, overtaken, held, overtaken, let go".to_owned(), "ghbdtn xчч".to_owned(), 0));
+    for event in std::iter::from_fn(|| core.shared.get_nowait()).filter_map(|item| if let QueueItem::Key(event) = item { Some(event) } else { None }).collect::<Vec<_>>() {
+        core.handle_inner(event).expect("no failure");
+    }
+    core.handle_inner(key('d')).expect("no failure");
+    assert_ne!(core.manual_layout_group, Some(0), "the person chose no layout");
+
+    // A key no correction can take along came ahead: the second attempt is not made.
+    core.clear_word(None, "test");
+    let outcome = tried(core, vec![named("Left")]);
+    assert_eq!(outcome, (false, "held, overtaken, held, let go".to_owned(), "ghbdtn ".to_owned(), 0));
+    while core.shared.get_nowait().is_some() {}
+
+    core.backend = own;
+    bundle.give_back(session);
+    bundle.clean();
+}

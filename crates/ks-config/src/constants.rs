@@ -87,23 +87,34 @@ pub const DEFAULT_LOG_ROTATION: (u64, u64) = (BYTES_PER_MEBIBYTE, 2);
 /// The diagnostics mode keeps more and larger files because a busy hour of typing fills megabytes.
 pub const TECHNICAL_LOG_ROTATION: (u64, u64) = (5 * BYTES_PER_MEBIBYTE, 5);
 /// Words that look like a password go into the log as stars (`log_privacy)`: a token of at least this many characters,
-/// edge signs aside, that mixes letters and digits, and the word right after one of these words in either layout. The
+/// edge signs aside, that mixes letters and digits, the word right after one of these words in either layout, and the word
+/// typed where the field asks for one: its last line has one of these words in it and ends with `LOG_PROMPT_END`. The
 /// last few such words are remembered for the records that name them again (a correction, an edit).
 pub const LOG_SECRET_MIN_CHARACTERS: usize = 8;
 pub const LOG_SECRET_REMEMBERED_WORDS: usize = 16;
-pub const LOG_SECRET_MARKERS: [&str; 7] =
-    ["пароль", "пароля", "паролю", "паролем", "пароле", "password", "passwd"];
+pub const LOG_SECRET_MARKERS: [&str; 8] =
+    ["пароль", "пароля", "паролю", "паролем", "пароле", "password", "passwd", "passphrase"];
+pub const LOG_PROMPT_END: char = ':';
+/// What a field shows for each letter of a password typed into it.
+pub const LOG_PROMPT_STARS: [char; 3] = ['*', '•', '●'];
+/// The digits of a word with letters go into the log as zeros when it has this many of them, as those of a number do.
+pub const LOG_HIDDEN_DIGITS: usize = 3;
 /// What a technical record holds besides typed text, which the masking leaves as it is: the event's name, versions,
-/// checksums, the application's name and the states of the models and the field reader.
-pub const LOG_STRUCTURE_KEYS: [&str; 10] = [
+/// checksums, the application's name, the text of an error, the value of a setting and the states of the models and the
+/// field reader.
+pub const LOG_STRUCTURE_KEYS: [&str; 12] = [
     "event", "schema", "application", "backend", "build_platform", "intent_model", "context_model_status",
-    "language_models", "field_reader_details", "field_reader_status",
+    "language_models", "field_reader_details", "field_reader_status", "error", "value",
 ];
 pub const LOG_STRUCTURE_KEY_SUFFIXES: [&str; 5] = ["version", "sha256", "checksum", "_id", "path"];
-/// The record's own word and its readings, masked when the word before it was one of `LOG_SECRET_MARKERS`.
-pub const LOG_WORD_KEYS: [&str; 5] = ["original", "replacement", "literal_head", "alternatives", "word"];
+/// The record's own word and its readings, masked when the word is a password by what stands before it.
+pub const LOG_WORD_KEYS: [&str; 6] = ["original", "replacement", "literal_head", "alternatives", "word", "typed"];
 /// The record of a finished word: after one that was a marker every record is of the password, until the next such record.
 pub const LOG_WORD_EVALUATION_EVENT: &str = "word_evaluation";
+/// The record of a word let go before it was finished.
+pub const LOG_WORD_DISCARDED_EVENT: &str = "word_discarded";
+/// The record of a word's first letters.
+pub const LOG_EARLY_SWITCH_EVENT: &str = "early_switch_evaluation";
 
 // ---- constants/text.py
 /// The engine backs up simple single-key text edits; anything above the Basic Multilingual Plane is

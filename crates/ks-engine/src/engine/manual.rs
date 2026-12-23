@@ -444,9 +444,13 @@ impl EngineCore {
             self.foreign_input_active = true;
             technical_event!(
                 self.shared, "foreign_input_observed",
-                // Only a key with a name of its own: a password manager types its text so, and the first character of a
-                // password went into the log.
-                "key_name": if pystr::len(&event.key_name) == 1 { "character" } else { event.key_name.as_str() },
+                // Only a key that types nothing: a password manager types its text so, and the first character of a
+                // password went into the log. A sign and a digit of the keypad have names longer than one character.
+                "key_name": if pystr::len(&event.key_name) == 1 || event.characters.iter().any(|typed| !typed.is_empty()) {
+                    "character"
+                } else {
+                    event.key_name.as_str()
+                },
                 "application": self.backend.active_application(),
                 "word_length": self.strokes.len(),
                 "action_waiting": self.deferred_action.is_some(),

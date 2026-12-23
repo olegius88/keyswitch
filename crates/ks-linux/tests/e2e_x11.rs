@@ -74,6 +74,9 @@ const HINT_APPEARS: u64 = 3000;
 /// How long a window manager takes to focus a window.
 const FOCUS_ARRIVES: u64 = 3000;
 const HINT_WINDOW_TITLE: &str = ks_linux::gtk_model::HINT_WINDOW_TITLE;
+/// A key no test types, and a letter no key of `us,ru` has.
+const SCROLL_LOCK_KEYSYM: u32 = 0xff14;
+const SSHARP_KEYSYM: u32 = 0xdf;
 /// The private screen, and how far from its place a window manager may leave a window it has moved.
 const SCREEN_WIDTH: i32 = 1280;
 const SCREEN_HEIGHT: i32 = 800;
@@ -436,6 +439,10 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
         set("detection.double_tap_converts", json!(false))?;
         set("detection.both_shifts_toggle", json!(false))?;
         println!("SHIFT_KEYS_E2E_OK");
+        if !typer.moved_key_is_read(SCROLL_LOCK_KEYSYM, SSHARP_KEYSYM)? {
+            return Err("a key given another symbol is read as before it".to_owned());
+        }
+        println!("KEYMAP_CHANGE_E2E_OK");
         let names = dbus_call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames", &[])?;
         if names.contains("org.freedesktop.portal.Desktop") || names.contains("org.freedesktop.portal.Documents") {
             return Err("GUI tests unexpectedly activated a desktop or document portal".to_owned());

@@ -120,6 +120,9 @@ struct FakeState {
     window: Vec<(bool, u8)>,
     /// The XTEST device: the keys pressed through XTest and not let go. A press of a modifier it has down goes nowhere.
     xtest: Vec<u8>,
+    /// The keys sent through XTest that lie in the buffer of their connection yet: the next flush or question on it takes
+    /// them to the server, and what goes over the connection of the grab does not.
+    unsent: Vec<(bool, u8)>,
     /// The physical keyboards: the keys the user has down (None: the server does not answer), whether they are grabbed, the
     /// keys they sent into the grab, and what the user does right after they are let go.
     physical: Option<Vec<u8>>,
@@ -128,6 +131,12 @@ struct FakeState {
     after_ungrab: Vec<(bool, u8)>,
     /// Whether the RECORD stream brings markers back.
     echo_markers: bool,
+    /// What the RECORD stream brings right behind the next marker; the backend goes on once the stream has handed over both.
+    behind_marker: Option<Vec<u8>>,
+    /// Whether the RECORD stream is handing chunks over.
+    handing: bool,
+    /// What is looked at as the keyboards go.
+    as_ungrabbed: Option<Box<dyn FnOnce() + Send>>,
     /// Whether another client grabs Tab already, or that one key with those modifiers.
     key_taken: bool,
     refused_grab: Option<(u8, u16)>,
@@ -145,6 +154,20 @@ impl FakeState {
             down.push(keycode);
         }
         self.window.push((pressed, keycode));
+    }
+
+    /// The buffer of the connection that types reaches the server.
+    fn sent(&mut self) {
+        for (pressed, keycode) in std::mem::take(&mut self.unsent) {
+            if pressed && keycode == SHIFT_L && self.xtest.contains(&keycode) {
+                continue;
+            }
+            self.xtest.retain(|key| *key != keycode);
+            if pressed {
+                self.xtest.push(keycode);
+            }
+            self.core(pressed, keycode);
+        }
     }
 
     /// The user presses or lets go of a key on the keyboard itself, or the keyboard repeats it.
@@ -204,10 +227,15 @@ impl X11Api for Fake {
     }
     fn record_enable(&self, _context: u32, sink: &mut dyn FnMut(RecordChunk)) -> Result<(), String> {
         loop {
-            for chunk in self.with(|state| std::mem::take(&mut state.chunks)) {
+            let chunks = self.with(|state| {
+                state.handing = true;
+                std::mem::take(&mut state.chunks)
+            });
+            for chunk in chunks {
                 sink(chunk);
             }
             let mut state = lock(&self.state);
+            state.handing = false;
             if !state.block_record || state.disabled {
                 return if state.record_error { Err("broken".to_owned()) } else { Ok(()) };
             }
@@ -223,10 +251,16 @@ impl X11Api for Fake {
     }
     fn record_free(&self, _context: u32) {}
     fn sync(&self) {
-        self.with(|state| state.calls.push(Call::Sync));
+        self.with(|state| {
+            state.calls.push(Call::Sync);
+            state.sent();
+        });
     }
     fn flush(&self) {
-        self.with(|state| state.calls.push(Call::Flush));
+        self.with(|state| {
+            state.calls.push(Call::Flush);
+            state.sent();
+        });
     }
     fn keysym(&self, keycode: u8, group: u8, level: u8) -> u32 {
         self.map.keysym(keycode, group, level)
@@ -244,12 +278,16 @@ impl X11Api for Fake {
         if self.with(|state| state.no_keyboard_state) {
             return None;
         }
-        self.with(|state| Some(XkbState { group: state.group, locked_mods: state.locked_mods }))
+        self.with(|state| {
+            state.sent();
+            Some(XkbState { group: state.group, locked_mods: state.locked_mods })
+        })
     }
     fn lock_group(&self, group: u8) -> bool {
         self.with(|state| {
             let index = state.locks_seen;
             state.locks_seen += 1;
+            state.sent();
             state.calls.push(Call::Lock(group));
             state.group = group;
             state.fail_lock != Some(index)
@@ -263,14 +301,7 @@ impl X11Api for Fake {
             if state.fail_fake == Some(index) {
                 return false;
             }
-            if pressed && keycode == SHIFT_L && state.xtest.contains(&keycode) {
-                return true;
-            }
-            state.xtest.retain(|key| *key != keycode);
-            if pressed {
-                state.xtest.push(keycode);
-            }
-            state.core(pressed, keycode);
+            state.unsent.push((pressed, keycode));
             true
         })
     }
@@ -279,6 +310,7 @@ impl X11Api for Fake {
     }
     fn input_focus(&self) -> Option<u32> {
         self.with(|state| {
+            state.sent();
             state.focus_queries += 1;
             state.focus
         })
@@ -314,28 +346,42 @@ impl X11Api for Fake {
         self.with(|state| {
             state.calls.push(Call::LetKeyboardsGo);
             state.grabbed = false;
+            if let Some(look) = state.as_ungrabbed.take() {
+                look();
+            }
             for (pressed, keycode) in std::mem::take(&mut state.after_ungrab) {
                 state.user(pressed, keycode, false);
             }
         });
     }
     fn send_marker(&self, marker: u32) {
-        self.with(|state| {
+        let more = self.with(|state| {
             state.calls.push(Call::Marker(marker));
+            state.sent();
             if state.echo_markers {
                 let mut request = vec![X11_NO_OPERATION_OPCODE, 0];
                 request.extend(2u16.to_ne_bytes());
                 request.extend(marker.to_ne_bytes());
                 state.chunks.push(RecordChunk { category: XRECORD_FROM_CLIENT, client_swapped: false, client: MARKER_CLIENT, data: request });
             }
+            let behind = state.behind_marker.take();
+            let more = behind.is_some();
+            state.chunks.extend(behind.map(|data| chunk(XRECORD_FROM_SERVER, data)));
+            more
         });
         self.wake.notify_all();
+        if more {
+            until(|| self.with(|state| state.chunks.is_empty() && !state.handing));
+        }
     }
     fn marker_client(&self) -> u32 {
         MARKER_CLIENT
     }
     fn keys_down(&self) -> Option<Vec<u8>> {
-        self.with(|state| state.down.clone())
+        self.with(|state| {
+            state.sent();
+            state.down.clone()
+        })
     }
     fn physical_keys_down(&self) -> Option<Vec<u8>> {
         self.with(|state| state.physical.clone())
@@ -430,6 +476,35 @@ fn a_key_event_carries_its_characters_in_every_group() {
     assert_eq!((second_group.character.as_str(), second_group.characters.clone()), ("Ф", vec!["A".to_owned(), "Ф".to_owned()]));
 }
 
+/// A correction types a key again with Shift or without it, and never with the right Alt (`lv3:ralt_switch`, `misc:typo`): the
+/// quote of `«ghbdtn»` came back as the comma of its key, `бприветю`. Shift, Caps Lock and Num Lock change nothing here, and
+/// neither does the right Alt with a key that has no third level.
+#[test]
+fn a_sign_typed_with_the_right_alt_is_not_typed_again_as_the_plain_key() {
+    let mut map = keymap();
+    let levels = [(0x1, 1), (0x80, 2), (0x81, 3)];
+    let entries = levels.map(|(mods_mask, level)| TypeEntry { active: true, mods_mask, level }).to_vec();
+    map.types.push(KeyType { mods_mask: 0x81, num_levels: 4, entries });
+    map.keys[usize::from(COMMA - map.min_keycode)] =
+        KeySyms { kt_index: [3; 4], group_info: 2, width: 4, syms: sym(&[0x2c, 0x3c, 0xab, 0x201e, 0x6c2, 0x6e2, 0xab, 0x201e]) };
+    let state = FakeState { down: Some(Vec::new()), ..FakeState::default() };
+    let fake = Arc::new(Fake { map, state: Mutex::new(state), wake: Condvar::new() });
+    let backend = opened(&fake);
+    let again = |keycode: u8, state: u16| {
+        let event = backend.shared.decode_event(&*fake, &payload(2, keycode, state, 1)).expect("a key");
+        backend.types_again(&event)
+    };
+    for group in [0, 1 << 13] {
+        for quote in [0x80, 0x81, 0x82, 0x90] {
+            assert!(!again(COMMA, group | quote), "{quote:#x}");
+        }
+        for plain in [0, 0x1, 0x2, 0x10, 0x13] {
+            assert!(again(COMMA, group | plain) && again(A, group | plain), "{plain:#x}");
+        }
+        assert!(again(A, group | 0x80), "no third level");
+    }
+}
+
 /// A press names the window that has the keyboard as the key is read, as `focused_window` names it: the window of the
 /// program, not the child that holds the focus. Nobody having the keyboard is no window. A release and one of
 /// KeySwitch's own keys name none, and the server is not asked for them.
@@ -452,6 +527,26 @@ fn a_press_names_the_window_that_has_the_keyboard() {
     let own = backend.shared.decode_event(&*fake, &payload(2, A, 0, 4)).expect("a key of its own");
     assert!(own.synthetic && own.window == 0);
     assert_eq!(fake.with(|state| state.focus_queries), asked, "neither asks the server");
+}
+
+/// What is typed into the lock screen is a password, though the window before it still has the focus: the engine hears of a
+/// click and nothing of the key, and types no correction there. The modifiers and the releases it hears of as before.
+#[test]
+fn a_key_typed_into_the_lock_screen_is_not_read() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    backend.screen_locked(true);
+    let key = backend.shared.decode_event(&*fake, &payload(2, A, 0, 7)).expect("an event");
+    assert_eq!((key.key_name.as_str(), key.character.as_str(), key.keycode, key.pressed, key.timestamp), ("Pointer", "", 0, true, 7));
+    assert!(key.characters.iter().all(String::is_empty));
+    assert_eq!(*lock(&backend.shared.last_typed), None, "no key of the window");
+    let released = backend.shared.decode_event(&*fake, &payload(3, A, 0, 8)).expect("a release");
+    assert_eq!((released.key_name.as_str(), released.pressed), ("a", false), "a key down as the screen locked comes up");
+    assert_eq!(backend.shared.decode_event(&*fake, &payload(2, SHIFT_L, 0, 9)).expect("a modifier").key_name, "Shift_L");
+    assert_eq!(backend.try_hold_input(), Err(failed("Экран заблокирован; замена отменена")));
+    backend.screen_locked(false);
+    assert_eq!(backend.shared.decode_event(&*fake, &payload(2, A, 0, 10)).expect("a key").character, "a");
+    assert_eq!(backend.try_hold_input(), Ok(()));
 }
 
 #[test]
@@ -1826,7 +1921,7 @@ fn the_clipboard_text_and_characters_no_layout_has_are_pasted_too() {
         let (backend, server, said) = pasting(&fake, copied());
         assert_eq!(backend.inject_text_expansion(expansion(1, text, None, &[], paste)), Ok(0));
         said.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(fake.calls(), grabbed(&[&backspaces(1), &ctrl_v()]));
+        assert_eq!(fake.calls(), grabbed(&[&backspaces(1), &ctrl_v(), &[Call::Sync]]));
         assert!(clipboard_calls(&server).starts_with(&LENT.map(str::to_owned)));
     }
 }
@@ -1838,10 +1933,39 @@ fn a_copy_made_while_the_window_reads_the_text_is_left_alone() {
     let boundary = space();
     assert_eq!(backend.inject_text_expansion(expansion(2, "a\nb", Some(&boundary), &[], false)), Ok(0));
     said.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(fake.calls(), grabbed(&[&backspaces(3), &ctrl_v()]));
+    assert_eq!(fake.calls(), grabbed(&[&backspaces(3), &ctrl_v(), &[Call::Sync]]));
     let mut calls = LENT.map(str::to_owned).to_vec();
     calls.push("wait".to_owned());
     assert_eq!(clipboard_calls(&server), calls, "nothing is given back over the copy");
+}
+
+/// The keys typed on while a text is pasted wait until the window has asked for it, and no longer: held until the clipboard
+/// was given back, they came to the window half a second late.
+#[test]
+fn the_keyboards_go_once_the_window_has_asked_for_the_pasted_text() {
+    let fake = Fake::new();
+    let asked = vec![SelectionEvent::Requested(clipboard_fake::request("UTF8_STRING", 0))];
+    let (backend, server, said) = pasting(&fake, Server { on_own: [asked].into(), ..copied() });
+    let by_then = Arc::new(Mutex::new(Vec::new()));
+    let (clipboard, looked) = (server.clone(), by_then.clone());
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(true, A, false);
+        state.user(false, A, false);
+        state.as_ungrabbed = Some(Box::new(move || *lock(&looked) = clipboard_calls(&clipboard)));
+    });
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)), Ok(0));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    let mut calls = LENT.map(str::to_owned).to_vec();
+    calls.extend(["wait", "answer UTF8_STRING", "wait"].map(str::to_owned));
+    assert_eq!(*lock(&by_then), calls, "the window has the text, and the clipboard is not given back yet");
+    calls.extend(["wait", "stamp", "wait", "own 1000", "wait forever"].map(str::to_owned));
+    assert_eq!(clipboard_calls(&server), calls);
+    let paste = [(true, CONTROL_L), (true, V), (false, V), (false, CONTROL_L)];
+    assert_eq!(window(&fake), [vec![(true, BACKSPACE), (false, BACKSPACE)], paste.to_vec(), vec![(true, A), (false, A)]].concat());
+    // The engine's release finds the hold over.
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(fake.calls().iter().filter(|call| **call == Call::LetKeyboardsGo).count(), 1);
 }
 
 #[test]
@@ -1850,7 +1974,7 @@ fn an_empty_clipboard_is_left_empty() {
     let (backend, server, said) = pasting(&fake, Server { owner: 0, ..Server::new() });
     assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)), Ok(0));
     said.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(clipboard_calls(&server), ["owner", "stamp", "wait", "own 1000", "wait"], "the connection closes, and the clipboard with it");
+    assert_eq!(clipboard_calls(&server), ["owner", "stamp", "wait", "own 1000", "wait", "wait"], "the connection closes, and the clipboard with it");
 }
 
 #[test]
@@ -1934,14 +2058,14 @@ fn a_key_typed_while_the_clipboard_is_put_aside_leaves_the_abbreviation_as_typed
         said.recv_timeout(Duration::from_secs(5)).unwrap();
         let mut calls = LENT.map(str::to_owned).to_vec();
         if typed {
-            assert_eq!(outcome, Err(refused(X11_KEYS_TYPED_MEANWHILE)), "{kind} {code}");
+            assert_eq!(outcome, Err(overtaken(X11_KEYS_TYPED_MEANWHILE)), "{kind} {code}");
             assert!(fake.calls().is_empty(), "nothing erased");
             assert_eq!(expected_len(&backend), 0);
             calls.extend(["stamp", "wait", "own 1000", "wait forever"].map(str::to_owned));
             assert_eq!(clipboard_calls(&server), calls, "the clipboard given back at once");
         } else {
             assert_eq!(outcome, Ok(0), "{kind} {code}");
-            assert_eq!(fake.calls(), grabbed(&[&backspaces(3), &ctrl_v()]));
+            assert_eq!(fake.calls(), grabbed(&[&backspaces(3), &ctrl_v(), &[Call::Sync]]));
         }
     }
     // A line typed key by key: a key heard before the expansion began and not given to it.
@@ -1949,14 +2073,14 @@ fn a_key_typed_while_the_clipboard_is_put_aside_leaves_the_abbreviation_as_typed
     let backend = ready(&fake);
     heard(&backend.shared, X11_KEY_PRESS, A, 7);
     let (boundary, late) = (space(), [KeyEvent { timestamp: 5, ..stroke(false) }]);
-    assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Err(refused(X11_KEYS_TYPED_MEANWHILE)));
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Err(overtaken(X11_KEYS_TYPED_MEANWHILE)));
     assert!(fake.calls().is_empty());
     let late = [KeyEvent { timestamp: 7, ..stroke(false) }];
     assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Ok(0), "the last key it knows is the last heard");
     // The server's clock went round: a time just past zero is newer than one just before the end.
     heard(&backend.shared, X11_KEY_PRESS, A, 3);
     let late = [KeyEvent { timestamp: i64::from(u32::MAX), ..stroke(false) }];
-    assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Err(refused(X11_KEYS_TYPED_MEANWHILE)));
+    assert_eq!(backend.inject_text_expansion(expansion(2, "a", Some(&boundary), &late, false)), Err(overtaken(X11_KEYS_TYPED_MEANWHILE)));
 }
 
 #[test]
@@ -1968,7 +2092,7 @@ fn an_expansion_in_a_hold_lets_a_shift_left_down_go_first_and_erases_nothing_onc
     *lock(&backend.shared.hold_settle_watch) = Duration::ZERO;
     assert_eq!(backend.try_hold_input(), Ok(()));
     fake.with(|state| state.user(true, SHIFT_L, false));
-    assert_eq!(backend.release_input(), Ok(1));
+    assert_eq!(backend.shared.release_hold(), Ok(1));
     fake.with(|state| state.user(false, SHIFT_L, false));
     assert_eq!(lock(&backend.shared.hold).xtest_down, vec![SHIFT_L]);
     window(&fake);
@@ -1989,7 +2113,7 @@ fn an_expansion_in_a_hold_lets_a_shift_left_down_go_first_and_erases_nothing_onc
         backend.shared.user_input.fetch_add(1, Ordering::SeqCst);
         fake.with(|state| state.calls.clear());
         let refusal = backend.inject_text_expansion(expansion(1, text, None, &[], paste)).expect_err("input came past the hold");
-        assert_eq!(refusal, refused("Подстановка отменена, текст не тронут: пришёл ввод, который нельзя придержать"));
+        assert_eq!(refusal, overtaken("Подстановка отменена, текст не тронут: пришёл ввод, который нельзя придержать"));
         assert!(!fake.calls().iter().any(|call| matches!(call, Call::Fake(..))), "nothing erased: {:?}", fake.calls());
         assert_eq!(backend.release_input(), Ok(0));
         if paste {
@@ -1997,6 +2121,14 @@ fn an_expansion_in_a_hold_lets_a_shift_left_down_go_first_and_erases_nothing_onc
             assert!(clipboard_calls(&server).ends_with(&["stamp", "wait", "own 1000", "wait forever"].map(str::to_owned)), "given back");
         }
     }
+    // Keyboards the watchdog let go leave the abbreviation for good: that is a refusal, and nothing to ask again.
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    lock(&backend.shared.hold).broken = true;
+    let refusal = backend.inject_text_expansion(expansion(1, "a", None, &[], false)).expect_err("the watchdog was there first");
+    assert_eq!(refusal, refused("Подстановка отменена, текст не тронут: клавиатуры отпущены сторожем"));
 }
 
 #[test]
@@ -2074,15 +2206,20 @@ fn with_an_input_method_each_key_waits_for_the_one_before() {
 
 // ------------------------------------------------------------------------------------------------------------ hold
 
-/// A backend whose RECORD stream runs, in a session that holds the keyboards (an input method paces the keys); the listener
-/// notes each key as (pressed, keycode, synthetic).
+/// `watched` in a session whose input method paces the keys of a correction.
 fn held(fake: &Arc<Fake>) -> (X11Backend, Arc<Mutex<Vec<(bool, u32, bool)>>>) {
+    let (backend, seen) = watched(fake);
+    backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+    (backend, seen)
+}
+
+/// A backend whose RECORD stream runs; the listener notes each key as (pressed, keycode, synthetic).
+fn watched(fake: &Arc<Fake>) -> (X11Backend, Arc<Mutex<Vec<(bool, u32, bool)>>>) {
     fake.with(|state| {
         state.block_record = true;
         state.chunks = vec![chunk(XRECORD_START_OF_DATA, vec![])];
     });
     let backend = fake.backend();
-    backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
     backend.start(Arc::new(move |event| lock(&sink).push((event.pressed, event.keycode, event.synthetic)))).expect("starts");
@@ -2126,17 +2263,21 @@ fn window(fake: &Fake) -> Vec<(bool, u8)> {
     fake.with(|state| std::mem::take(&mut state.window))
 }
 
+/// A correction typed at once takes a few milliseconds, and a key pressed within them went for a letter of the word: the
+/// keyboards are held there too, not only where an input method or the desktop makes it long.
 #[test]
-fn without_an_input_method_or_a_desktop_that_keeps_the_layout_nothing_is_held() {
+fn every_correction_holds_the_keyboards_and_nothing_is_held_before_the_backend_is_open() {
     let fake = Fake::new();
-    let backend = opened(&fake);
-    backend.hold_input();
+    let (backend, _seen) = watched(&fake);
+    fake.with(|state| state.held = [vec![press(COMMA, false), release(COMMA)]].into());
     assert_eq!(backend.try_hold_input(), Ok(()));
     let strokes = [stroke(false)];
     assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
-    assert_eq!(backend.release_input(), Ok(0));
-    assert!(!fake.calls().iter().any(|call| matches!(call, Call::TakeKeyboards | Call::LetKeyboardsGo | Call::Marker(_))), "{:?}", fake.calls());
-    // Nor before the backend is open.
+    assert_eq!(backend.release_input(), Ok(0), "no key is counted: each comes back as one of its own");
+    let calls = holding(&fake);
+    assert_eq!(calls[..2], [Call::TakeKeyboards, Call::Marker(1)], "{calls:?}");
+    assert!(calls.ends_with(&[Call::Fake(true, COMMA), Call::Fake(false, COMMA), Call::LetKeyboardsGo, Call::Marker(3)]), "{calls:?}");
+    // Not before the backend is open.
     let closed = fake.backend();
     closed.pace_for_input_method(|variable: &str| (variable == "XMODIFIERS").then(|| "@im=ibus".to_owned()));
     assert_eq!(closed.try_hold_input(), Ok(()));
@@ -2161,14 +2302,14 @@ fn keys_typed_in_the_hold_come_out_after_the_correction_in_order_and_a_repeat_as
     let strokes = [stroke(false)];
     assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
     // A repeat goes as a release and a press, as the server delivers one; two presses in a row would give one.
-    assert_eq!(backend.release_input(), Ok(7));
+    assert_eq!(backend.shared.release_hold(), Ok(7));
     let mut want = vec![(true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A), (false, SHIFT_L)];
     want.extend([(true, A), (false, A), (true, A), (false, A), (true, A), (false, A)]);
     assert_eq!(window(&fake), want);
     let calls = holding(&fake);
     let gone = calls.iter().position(|call| *call == Call::LetKeyboardsGo).expect("let go");
     assert_eq!(calls[gone - 1], Call::Fake(false, A), "the keyboards go once their keys are typed: {calls:?}");
-    assert_eq!(calls.last(), Some(&Call::Marker(2)));
+    assert_eq!(calls.last(), Some(&Call::Marker(3)));
     fake.with(|state| assert!(state.xtest.is_empty() && state.down.as_ref().is_some_and(Vec::is_empty)));
     assert_eq!(backend.release_input(), Ok(0), "the hold is over");
     backend.close();
@@ -2194,7 +2335,7 @@ fn a_key_held_since_before_the_hold_repeats_through_it_and_is_let_go_where_the_k
     });
     window(&fake);
     // Still held when the keyboards go: each repeat is typed, and the key stays down on the XTEST device as on the keyboard.
-    assert_eq!(backend.release_input(), Ok(4));
+    assert_eq!(backend.shared.release_hold(), Ok(4));
     assert_eq!(window(&fake), vec![(false, COMMA), (true, COMMA), (false, COMMA), (true, COMMA)]);
     assert_eq!(lock(&backend.shared.hold).xtest_down, vec![COMMA]);
     fake.with(|state| state.user(false, COMMA, false));
@@ -2212,7 +2353,7 @@ fn a_key_let_go_right_after_the_keyboards_go_is_not_left_down() {
         state.user(true, A, false);
         state.after_ungrab = vec![(false, A)];
     });
-    assert_eq!(backend.release_input(), Ok(1));
+    assert_eq!(backend.shared.release_hold(), Ok(1));
     assert_eq!(window(&fake), vec![(true, A), (false, A)]);
     fake.with(|state| assert!(state.xtest.is_empty() && state.down.as_ref().is_some_and(Vec::is_empty), "{:?}", state.down));
     // Pressed between the last round and the release, let go right after it: the server dropped that release, and the
@@ -2223,9 +2364,41 @@ fn a_key_let_go_right_after_the_keyboards_go_is_not_left_down() {
         state.held = VecDeque::from([Vec::new(), vec![press(A, false)]]);
         state.after_ungrab = vec![(false, A)];
     });
-    assert_eq!(backend.release_input(), Ok(2));
+    assert_eq!(backend.shared.release_hold(), Ok(2));
     assert_eq!(window(&fake), vec![(true, A), (false, A)]);
     fake.with(|state| assert!(state.xtest.is_empty() && state.down.as_ref().is_some_and(Vec::is_empty)));
+}
+
+/// The keys are typed over one connection and the keyboards let go over another: the first has to reach the server before
+/// the second does, or the next key of the user came to the window ahead of the ones typed before it.
+#[test]
+fn a_key_typed_as_the_keyboards_go_comes_after_the_held_ones() {
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(true, A, false);
+        state.user(false, A, false);
+        state.after_ungrab = vec![(true, COMMA), (false, COMMA)];
+    });
+    assert_eq!(backend.shared.release_hold(), Ok(2));
+    assert_eq!(window(&fake), vec![(true, A), (false, A), (true, COMMA), (false, COMMA)]);
+}
+
+/// A key held on through a correction is let go on the XTEST device once the keyboard has it up, and at once: with nothing
+/// else to send, the release lay in the buffer and the key stayed down until the next correction.
+#[test]
+fn a_key_let_go_after_the_hold_does_not_stay_down() {
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, A, false));
+    assert_eq!(backend.shared.release_hold(), Ok(1));
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![A]);
+    fake.with(|state| state.user(false, A, false));
+    until(|| lock(&backend.shared.hold).xtest_down.is_empty());
+    until(|| fake.with(|state| state.xtest.is_empty()));
+    fake.with(|state| assert!(state.xtest.is_empty() && state.unsent.is_empty(), "{:?} {:?}", state.xtest, state.unsent));
 }
 
 #[test]
@@ -2236,7 +2409,7 @@ fn a_user_who_types_on_and_on_has_the_keyboards_let_go_after_a_few_rounds() {
     fake.with(|state| state.held = (0..rounds).map(|_| vec![press(A, false), release(A)]).collect());
     assert_eq!(backend.try_hold_input(), Ok(()));
     let typed = i32::try_from(2 * (HOLD_RELEASE_ROUNDS + 1)).expect("few keys");
-    assert_eq!(backend.release_input(), Ok(typed), "the rounds and the last keys after the keyboards were let go");
+    assert_eq!(backend.shared.release_hold(), Ok(typed), "the rounds and the last keys after the keyboards were let go");
     assert_eq!(fake.with(|state| state.held.len()), 1, "a batch came after");
 }
 
@@ -2267,6 +2440,10 @@ fn input_that_comes_past_the_hold_keeps_the_correction_from_erasing_text() {
     let refused = backend.replace_selection(&selected, "a", None).expect_err("a click came past the hold");
     assert!(format!("{refused:?}").contains("нельзя придержать"), "{refused:?}");
     assert_eq!(backend.release_input(), Ok(0));
+    // Why the server gives no keyboard is said once, however many corrections it answers so.
+    assert_eq!(*lock(&backend.shared.grab_refusal), "AlreadyGrabbed");
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.release_input(), Ok(0));
     // A key typed before the hold is no reason: it is collected with the word.
     fake.with(|state| state.grab_error = None);
     arrive(&fake, payload(2, A, 0, 10), &seen);
@@ -2275,44 +2452,123 @@ fn input_that_comes_past_the_hold_keeps_the_correction_from_erasing_text() {
     assert_eq!(backend.release_input(), Ok(0));
 }
 
+/// A key another program types right behind the marker of the hold is counted a moment before the listener has it, and the
+/// engine may look for the keys typed in that moment: it came past the hold. Taken for one the engine knew of, it was erased
+/// for a letter of the word.
 #[test]
-fn a_cancelled_correction_leaves_the_layout_where_the_held_keys_were_typed() {
+fn a_key_right_behind_the_marker_of_the_hold_came_past_it() {
+    let fake = Fake::new();
+    let (backend, seen) = watched(&fake);
+    fake.with(|state| state.behind_marker = Some(payload(X11_KEY_PRESS, A, 0, 10)));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(*lock(&seen), [(true, u32::from(A), false)], "the stream has brought it by now");
+    let strokes = [stroke(false)];
+    let correction = || backend.inject_correction(injection(&strokes, 1, None));
+    assert!(matches!(correction(), Err(BackendError::Overtaken(_))));
+    // The engine looks again under the hold, and knows of it then.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(correction(), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+}
+
+/// A correction that input came past is tried again under the same hold: let go in between, the keyboards gave the window
+/// what the user had typed into the hold, in the layout the desktop had just been switched to.
+#[test]
+fn a_correction_tried_again_stays_in_its_hold() {
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(true, COMMA, false);
+        state.user(false, COMMA, false);
+    });
+    backend.shared.user_input.fetch_add(1, Ordering::SeqCst);
+    let strokes = [stroke(false)];
+    let correction = || backend.inject_correction(injection(&strokes, 1, None));
+    assert!(matches!(correction(), Err(BackendError::Overtaken(_))));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(window(&fake), [], "the keys wait on");
+    assert_eq!(correction(), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(window(&fake), [(true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A), (true, COMMA), (false, COMMA)]);
+    let keyboards: Vec<Call> = fake.calls().into_iter().filter(|call| matches!(call, Call::TakeKeyboards | Call::LetKeyboardsGo)).collect();
+    assert_eq!(keyboards, [Call::TakeKeyboards, Call::LetKeyboardsGo]);
+}
+
+/// A correction given up before its first Backspace leaves the layout to the end of its hold. Put back at once by a desktop
+/// that takes tenths of a second for each switch, it gave another program's keys the time to come ahead of every attempt, some
+/// of them in each layout.
+#[test]
+fn a_correction_given_up_leaves_the_layout_where_the_held_keys_were_typed() {
+    let strokes = [stroke(false)];
+    let correction = |backend: &X11Backend| backend.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1, None) });
+    // Input came while the layout was switched: the stream has the key as the marker of the last look wakes it. The key held
+    // meanwhile is typed again in the layout it was typed in.
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(true, COMMA, false);
+        state.user(false, COMMA, false);
+        state.chunks.push(chunk(XRECORD_FROM_SERVER, payload(X11_KEY_PRESS, A, 0, 10)));
+    });
+    assert!(matches!(correction(&backend), Err(BackendError::Overtaken(_))), "asked again, it may be typed");
+    assert_eq!(typing(&fake), [Call::Lock(1)], "nothing is erased");
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(typing(&fake), [Call::Lock(1), Call::Lock(0), Call::Fake(true, COMMA), Call::Fake(false, COMMA)]);
+
+    // A desktop that keeps the layout. Input came before the switch: it is not asked.
     let fake = Fake::new();
     let (backend, desktop) = with_desktop(&fake, true, true);
-    let strokes = [stroke(false)];
-    let correction = || backend.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1, None) });
-    // Input came past the hold before the switch: the desktop is not asked.
+    fake.with(|state| state.keyboards = 0);
     assert_eq!(backend.try_hold_input(), Ok(()));
     backend.shared.user_input.fetch_add(1, Ordering::SeqCst);
-    assert!(correction().expect_err("cancelled").to_string().contains("текст не тронут"));
+    assert!(correction(&backend).expect_err("cancelled").to_string().contains("текст не тронут"));
     assert!(lock(&desktop.asked).is_empty());
     assert_eq!(backend.release_input(), Ok(0));
-    // It came while the desktop switched: the layout goes back.
+    // It came during the switch: the next attempt has nothing to wait for, and once it has typed, the layout stays.
+    let shared = backend.shared.clone();
+    *lock(&desktop.while_asked) = Some(Box::new(move || {
+        shared.user_input.fetch_add(1, Ordering::SeqCst);
+    }));
     assert_eq!(backend.try_hold_input(), Ok(()));
-    let shared = backend.shared.clone();
-    *lock(&desktop.while_asked) = Some(Box::new(move || {
-        shared.user_input.fetch_add(1, Ordering::SeqCst);
-    }));
-    assert!(correction().is_err());
-    assert_eq!(*lock(&desktop.asked), vec![1, 0]);
+    assert!(matches!(correction(&backend), Err(BackendError::Overtaken(_))));
     assert!(!typing(&fake).contains(&Call::Fake(true, BACKSPACE)), "nothing is erased");
-    assert_eq!(backend.current_group(), Ok(0));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(correction(&backend), Ok(0));
     assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(*lock(&desktop.asked), vec![1]);
+    // No other attempt is made, or the watchdog let the keyboards go meanwhile: the layout goes back at the end.
+    for broken in [false, true] {
+        *lock(&desktop.while_asked) = None;
+        assert_eq!(backend.switch_group(0), Ok(()));
+        lock(&desktop.asked).clear();
+        let shared = backend.shared.clone();
+        *lock(&desktop.while_asked) = Some(Box::new(move || {
+            shared.user_input.fetch_add(1, Ordering::SeqCst);
+            lock(&shared.hold).broken = broken;
+        }));
+        assert_eq!(backend.try_hold_input(), Ok(()));
+        let error = correction(&backend).expect_err("cancelled");
+        assert_eq!(matches!(&error, BackendError::Failed(message) if message.contains("клавиатуры отпущены сторожем")), broken, "{error:?}");
+        assert_eq!(*lock(&desktop.asked), vec![1]);
+        assert_eq!(backend.release_input().is_err(), broken);
+        assert_eq!(*lock(&desktop.asked), vec![1, 0]);
+        assert_eq!(backend.current_group(), Ok(0));
+    }
     // A layout that does not go back is said.
-    let refusing = desktop.clone();
     let shared = backend.shared.clone();
     *lock(&desktop.while_asked) = Some(Box::new(move || {
         shared.user_input.fetch_add(1, Ordering::SeqCst);
-        refusing.takes.store(false, Ordering::SeqCst);
     }));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert!(matches!(correction(&backend), Err(BackendError::Overtaken(_))));
+    desktop.takes.store(false, Ordering::SeqCst);
     fake.with(|state| {
         state.locks_seen = 0;
         state.fail_lock = Some(0);
     });
-    assert_eq!(backend.try_hold_input(), Ok(()));
-    let error = correction().expect_err("cancelled");
-    assert!(error.to_string().contains("Не удалось вернуть XKB-группу 0"), "{error}");
-    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(backend.release_input(), Err(failed("Не удалось вернуть XKB-группу 0")));
 }
 
 #[test]
@@ -2363,7 +2619,7 @@ fn the_watchdog_waits_while_the_correction_is_inside_the_backend() {
     let strokes = [stroke(false)];
     assert_eq!(backend.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1, None) }), Ok(0));
     assert!(!fake.calls().contains(&Call::LetKeyboardsGo), "the keyboards stayed taken through the correction");
-    assert_eq!(backend.release_input(), Ok(1));
+    assert_eq!(backend.shared.release_hold(), Ok(1));
     assert!(!lock(&backend.shared.hold).broken);
     // The user still holds the key: it stays down until the keyboard lets it go, then goes on the XTEST device too.
     fake.with(|state| assert_eq!(state.xtest, vec![A]));
@@ -2380,12 +2636,13 @@ fn a_shift_held_past_the_hold_is_let_go_on_the_xtest_device_soon_after_the_keybo
     let (backend, _seen) = held(&fake);
     assert_eq!(backend.try_hold_input(), Ok(()));
     fake.with(|state| state.user(true, SHIFT_L, false));
-    assert_eq!(backend.release_input(), Ok(1));
+    assert_eq!(backend.shared.release_hold(), Ok(1));
     fake.with(|state| assert_eq!(state.xtest, vec![SHIFT_L], "held still"));
     fake.with(|state| state.user(false, SHIFT_L, false));
     until(|| fake.with(|state| state.xtest.is_empty()));
     // Without a correction in between, a Shift typed through XTest by another program goes through again.
     assert!(fake.fake_key(true, SHIFT_L));
+    fake.sync();
     assert_eq!(window(&fake).last(), Some(&(true, SHIFT_L)));
     assert!(fake.fake_key(false, SHIFT_L));
 }
@@ -2397,7 +2654,7 @@ fn the_keys_left_down_after_a_hold_are_looked_after_only_so_long_and_only_by_the
     let left_down = |backend: &X11Backend| {
         assert_eq!(backend.try_hold_input(), Ok(()));
         fake.with(|state| state.user(true, A, false));
-        assert_eq!(backend.release_input(), Ok(1));
+        assert_eq!(backend.shared.release_hold(), Ok(1));
     };
     // Past its time the hold no longer looks; the next correction lets the key go.
     *lock(&backend.shared.hold_settle_watch) = Duration::from_millis(20);
@@ -2535,9 +2792,9 @@ fn a_key_typed_after_the_word_and_still_down_is_let_go_before_it_is_typed_again(
     assert_eq!(typed[..2], [Call::Lock(1), Call::Fake(false, A)], "one release for the key, before the word is erased");
     assert_eq!(window(&fake).iter().filter(|event| **event == (true, A)).count(), 3, "the word and the two keys after it");
     // The release the hold has is no longer the core keyboard's: it is left out, and the release typed counts.
-    assert_eq!(backend.release_input(), Ok(3));
-    assert!(holding(&fake).ends_with(&[Call::Fake(true, COMMA), Call::Fake(false, COMMA), Call::LetKeyboardsGo, Call::Marker(2)]), "{:?}", holding(&fake));
-    // A key typed after the word and already up, and none at all, need nothing; nor does a session without the hold.
+    assert_eq!(backend.shared.release_hold(), Ok(3));
+    assert!(holding(&fake).ends_with(&[Call::Fake(true, COMMA), Call::Fake(false, COMMA), Call::LetKeyboardsGo, Call::Marker(3)]), "{:?}", holding(&fake));
+    // A key typed after the word and already up, and none at all, need nothing.
     fake.with(|state| state.calls.clear());
     assert_eq!(backend.try_hold_input(), Ok(()));
     assert_eq!(backend.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }), Ok(0));
@@ -2546,8 +2803,6 @@ fn a_key_typed_after_the_word_and_still_down_is_let_go_before_it_is_typed_again(
     assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0), "no keys asked of the server");
     assert!(backend.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }).is_err(), "a server that does not answer");
     assert_eq!(backend.release_input(), Ok(0));
-    let plain = opened(&fake);
-    assert_eq!(plain.inject_correction(Injection { late: &late[..1], ..injection(&strokes, 1, None) }), Ok(0));
 }
 
 #[test]
@@ -2566,7 +2821,7 @@ fn a_key_typed_after_the_word_and_still_held_goes_on_repeating_after_the_correct
     assert_eq!(lock(&backend.shared.hold).xtest_down, vec![A]);
     // The keyboard's repeats of it reach the window, and its release; then the XTEST device lets it go too.
     fake.with(|state| state.user(true, A, true));
-    assert_eq!(backend.release_input(), Ok(3));
+    assert_eq!(backend.shared.release_hold(), Ok(3));
     fake.with(|state| state.user(false, A, false));
     until(|| lock(&backend.shared.hold).xtest_down.is_empty());
     assert_eq!(window(&fake), vec![(false, A), (true, A), (false, A)]);
@@ -2597,7 +2852,126 @@ fn without_the_grab_a_key_typed_after_the_word_is_typed_again_whole() {
     assert_eq!(backend.inject_correction(Injection { late: &late, ..injection(&strokes, 1, None) }), Ok(0));
     assert_eq!(window(&fake).last(), Some(&(false, A)));
     assert!(lock(&backend.shared.hold).xtest_down.is_empty());
-    assert_eq!(backend.release_input(), Ok(1), "the release typed first");
+    assert_eq!(backend.shared.release_hold(), Ok(1), "the release typed first");
+}
+
+/// A key the hold cannot keep (another program types it through XTest, another client has the keyboard) may reach the window
+/// between the engine's look at the keys typed and the first Backspace. It went for a letter of the word: `hello слово`
+/// came out as `hellсловов`. The keys are looked at once more, those still on their way to the listener too.
+#[test]
+fn a_key_that_comes_ahead_of_a_correction_stops_it() {
+    let fake = Fake::new();
+    fake.with(|state| state.keyboards = 0);
+    let (backend, seen) = watched(&fake);
+    let strokes = [stroke(false)];
+    let late = [stroke(false)];
+    let correction = |late: &[KeyEvent]| backend.inject_correction(Injection { source_group: Some(0), late, ..injection(&strokes, 1, None) });
+    let selected = SelectedText { text: "ghbdtn".to_owned(), source: "atspi".to_owned() };
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    window(&fake);
+    fake.with(|state| state.chunks.push(chunk(XRECORD_FROM_SERVER, payload(2, A, 0, 7))));
+    fake.wake.notify_all();
+    assert_eq!(correction(&[]), Err(overtaken("Замена отменена, текст не тронут: пришёл ввод, который нельзя придержать")));
+    assert!(window(&fake).is_empty(), "nothing is typed");
+    assert_eq!(expected_len(&backend), 0);
+    let refusal = backend.replace_selection(&selected, "a", None).expect_err("nor is a selection typed over");
+    assert!(format!("{refusal:?}").contains("нельзя придержать"), "{refusal:?}");
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(backend.current_group(), Ok(0), "the layout is the one the key was typed in");
+    // Asked again with that key among those typed after the word, it goes in; a key let go and a modifier are no reason.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    arrive(&fake, payload(3, A, 0, 8), &seen);
+    arrive(&fake, payload(2, SHIFT_L, 0, 9), &seen);
+    assert_eq!(correction(&late), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(window(&fake).iter().filter(|event| **event == (true, A)).count(), 2, "the word and the key after it");
+}
+
+/// The next key is often down as a correction is typed: the letter after an early switch, the word after the space. The
+/// server drops a press of a key it has down, held keyboards or not.
+#[test]
+fn a_key_typed_after_the_word_and_still_down_is_typed_again_without_a_hold_too() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    fake.with(|state| state.user(true, A, false));
+    window(&fake);
+    let strokes = [stroke(false)];
+    let late = [stroke(false)];
+    assert_eq!(backend.inject_correction(Injection { late: &late, ..injection(&strokes, 1, None) }), Ok(0));
+    let typed = window(&fake);
+    assert_eq!(typed.iter().filter(|event| **event == (true, A)).count(), 2, "the word and the key after it: {typed:?}");
+    assert_eq!(typed.first(), Some(&(false, A)), "let go before anything is erased");
+    assert_eq!(expected_len(&backend), 2 * 2 + 2, "that release is the user's for the engine");
+    // The keyboard's own release finds the key up, and nothing stays down.
+    fake.with(|state| state.user(false, A, false));
+    assert!(window(&fake).is_empty());
+    fake.with(|state| assert!(state.xtest.is_empty() && state.down == Some(Vec::new())));
+}
+
+/// The text of an abbreviation goes in over a key the user still has down as a correction does: the first letter of the
+/// text that is the same key, the V of the paste and the key itself were lost.
+#[test]
+fn a_key_typed_after_an_abbreviation_and_still_down_loses_no_letter_of_its_text() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    let boundary = space();
+    let late = [stroke(false)];
+    fake.with(|state| state.user(true, A, false));
+    window(&fake);
+    assert_eq!(backend.inject_text_expansion(expansion(1, "aa", Some(&boundary), &late, false)), Ok(0));
+    let typed = window(&fake);
+    assert_eq!(typed.iter().filter(|event| **event == (true, A)).count(), 3, "two letters and the key after them: {typed:?}");
+    // Pasted, with the V of Ctrl+V down.
+    let fake = Fake::new();
+    let (backend, _, said) = pasting(&fake, copied());
+    let late = [key(V, "v", "v", 0, 0)];
+    fake.with(|state| state.user(true, V, false));
+    window(&fake);
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", Some(&boundary), &late, false)), Ok(0));
+    said.recv_timeout(Duration::from_secs(5)).unwrap();
+    let typed = window(&fake);
+    assert_eq!(typed.iter().filter(|event| **event == (true, V)).count(), 2, "the paste and the key after it: {typed:?}");
+    // A server that does not tell its keys: refused, with nothing erased.
+    let fake = Fake::new();
+    let backend = ready(&fake);
+    fake.with(|state| state.down = None);
+    let refusal = backend.inject_text_expansion(expansion(1, "a", Some(&boundary), &late, false));
+    assert_eq!(refusal, Err(refused("X-сервер не сообщил нажатые клавиши")));
+    assert!(!fake.calls().iter().any(|call| matches!(call, Call::Fake(..))));
+}
+
+/// The engine may answer for a kept-back Tab or paste at its press (`action_unclaimed`), with the key still down.
+#[test]
+fn a_kept_back_key_still_down_reaches_the_window() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    let press = |keycode: u8, state: u16| backend.shared.decode_event(&*fake, &payload(2, keycode, state, 1)).expect("a key");
+    let release = |keycode: u8| backend.shared.decode_event(&*fake, &payload(3, keycode, 0, 2)).expect("a release");
+    backend.want_tab(true);
+    fake.with(|state| state.user(true, TAB, false));
+    window(&fake);
+    assert!(press(TAB, 0).deferred);
+    assert_eq!(backend.complete_action(true), Ok(2));
+    assert_eq!(window(&fake), vec![(false, TAB), (true, TAB), (false, TAB)]);
+    // The release that made way for it is the key's own, kept back as its press was; the two after it are the backend's.
+    assert!(release(TAB).deferred);
+    assert!(press(TAB, 0).synthetic && release(TAB).synthetic);
+    backend.want_paste(true);
+    fake.with(|state| {
+        state.user(true, CONTROL_L, false);
+        state.user(true, V, false);
+    });
+    window(&fake);
+    assert!(press(V, 4).deferred);
+    assert_eq!(backend.complete_action(true), Ok(2));
+    assert_eq!(window(&fake), vec![(false, V), (true, V), (false, V)], "under the Ctrl the user has down");
+    assert!(release(V).deferred);
+    // A server that refuses the release fails the answer, with nothing expected.
+    backend.want_tab(true);
+    fake.with(|state| state.user(true, TAB, false));
+    assert!(press(TAB, 0).deferred);
+    fake.with(|state| state.fail_fake = Some(state.fakes_seen));
+    assert!(backend.complete_action(true).is_err());
 }
 
 #[test]

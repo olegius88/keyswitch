@@ -380,3 +380,38 @@ fn moving_right_to_the_end_lets_the_next_word_convert() {
     assert_eq!(shown(&mut bundle, &[Keys("vs dpzkb redis "), Click, Tap("Right"), Keys(" gjrf ")]), "мы взяли redis  пока ");
     bundle.clean();
 }
+
+/// A second space after the word that waits stands between the word and the caret. Its correction erases the word and
+/// one space: made at Enter, it erased the second space and the last letter of the word and left the first one,
+/// `мы взяли redis gпока `. The word stays as typed, as it does beside a next word after that space. Four letters: a word
+/// of six is decided by itself (`CARET_MOVED_WORD_LETTERS`).
+#[test]
+fn a_second_space_after_the_waiting_word_keeps_the_word_whole() {
+    let mut bundle = Bundle::load(None);
+    for spaces in [" ", "  ", "   "] {
+        let mut session = bundle.session("remote desktop", RUSSIAN, Vec::new());
+        session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
+        play(&mut session, &TERM_THEN_CARET);
+        for character in format!("gjrf{spaces}").chars() {
+            press(&mut session, character);
+            session.idle(0.1);
+        }
+        assert!(session.core.context_waiting.is_some(), "{spaces:?}: the word waits");
+        let enter = KeyEvent {
+            pressed: true,
+            deferred: true,
+            key_name: "Return".to_owned(),
+            characters: vec![String::new(), String::new()],
+            group: session.backend.group(),
+            ..KeyEvent::default()
+        };
+        session.backend.watch_enter(enter.clone());
+        session.handle(enter.clone());
+        session.idle(0.2);
+        session.handle(KeyEvent { pressed: false, deferred: false, ..enter });
+        let word = if spaces.len() == 1 { "пока" } else { "gjrf" };
+        assert_eq!(session.backend.stop_watching_enter(), Some(format!("мы взяли redis {word}{spaces}")), "{spaces:?}");
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
