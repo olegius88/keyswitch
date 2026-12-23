@@ -43,6 +43,12 @@ fn arguments(request: &UpdateRequest, timeout: Duration) -> Vec<String> {
         "-",
         // The answer of a proxy to CONNECT is not a response of the server: it would read as the final one.
         "--suppress-connect-headers",
+        // `~/.curlrc` of the user is read before these arguments and stays in force: it is where a proxy or a
+        // certificate of a company is named. What it may add to the body or take from it is taken back here.
+        "--write-out",
+        "",
+        "--no-include",
+        "--no-remote-name-all",
     ]
     .iter()
     .map(|argument| (*argument).to_owned())
@@ -234,9 +240,12 @@ mod tests {
         let arguments = arguments(&request, Duration::from_secs(15));
         let joined = arguments.join(" ");
         assert!(
-            joined.contains("--proto =https --proto-redir =https --max-redirs 10 --dump-header - --suppress-connect-headers --connect-timeout 15 --speed-limit 1 --speed-time 15 --header Accept: a/b -- https://api.github.com/x"),
+            joined.contains("--proto =https --proto-redir =https --max-redirs 10 --dump-header - --suppress-connect-headers --write-out  --no-include --no-remote-name-all --connect-timeout 15 --speed-limit 1 --speed-time 15 --header Accept: a/b -- https://api.github.com/x"),
             "{joined}"
         );
+        // An empty text: a `write-out` of the user's own `~/.curlrc` would come after the last byte of the archive.
+        let position = arguments.iter().position(|argument| argument == "--write-out").expect("named above");
+        assert_eq!(arguments.get(position + 1).map(String::as_str), Some(""));
         // A download of any length goes on while bytes come.
         assert!(!joined.contains("--max-time"), "{joined}");
     }
