@@ -507,7 +507,7 @@ fn the_release_command() {
     // The whole way of a release no candidate went before: every check here, the workflow polled until it ends, the assets.
     let names: Vec<Value> = notes("1.3.0").split(": ").nth(1).unwrap().trim_end().trim_end_matches('.').split(", ").map(|name| json!({"name": name})).collect();
     let tree = project("release-whole");
-    let whole_arguments = ["--version", "1.3.0", "--field-root", ".", "--field-released", ".", "--poll-seconds", "0", "--timeout-seconds", "60"];
+    let whole_arguments = ["--version", "1.3.0", "--field-root", ".", "--field-released", ".", "--field-released-speller", ".", "--poll-seconds", "0", "--timeout-seconds", "60"];
     // The commit it starts from is still being checked before the checks made here and after them, then is; the run of
     // the tag is not there yet, cannot be read twice (which is said once), goes on, and ends.
     tree.answers(&[
@@ -582,11 +582,13 @@ fn the_release_command() {
     failing("KS_FAIL_CARGO", "test", "the tests of the engine");
     failing("KS_FAIL_CARGO", "build", "the trainer failed");
     failing("KS_FAIL_GATE", "plain", "the owner's typing against");
-    // With the reports of the last release replayed with Hunspell, that gate runs too.
-    let tree = project("release-check-speller");
-    let mut spelled: Vec<&str> = whole_arguments.to_vec();
-    spelled.extend(["--field-released-speller", "."]);
-    refused(&tree.release_with(&spelled, &[("KS_FAIL_GATE", "speller")]), "with Hunspell");
+    // The owner's typing with Hunspell, as the installed program runs, is a gate of every release as well.
+    failing("KS_FAIL_GATE", "speller", "with Hunspell");
+    let tree = project("release-check-no-speller");
+    let unspelled = ["--version", "1.3.0", "--field-root", ".", "--field-released", ".", "--poll-seconds", "0", "--timeout-seconds", "60"];
+    let answer = tree.release(&unspelled);
+    refused(&answer, "a release does not skip them");
+    assert!(!said(&answer).contains("$ the trainer"), "refused before anything runs: {}", said(&answer));
     failing("KS_FAIL_STEP", "gates", "the evidence");
     failing("KS_FAIL_STEP", "retired", "rejected or retired");
     failing("KS_FAIL_STEP", "engine", "the boundary regressions");
@@ -709,11 +711,52 @@ fn main() {
     }
     let _ = tree();
     the_release_command();
+    the_plan_of_a_run();
     apt_repository();
     apt_landing_page();
     debian_package();
     more_of_the_debian_package();
     println!("the release tools answer as they should");
+}
+
+/// The plan of a workflow run (`packaging/ci-plan.sh`) where it decides before it asks GitHub anything: the remote whose
+/// tags it reads is not there.
+fn the_plan_of_a_run() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    let version = manifest.lines().find_map(|line| line.strip_prefix("version = \"")).unwrap().trim_end_matches('"').to_owned();
+    let folder = scratch("ci-plan");
+    let plan = |reference: &str, event: &str| {
+        let decided = folder.join("output");
+        let _ = std::fs::remove_file(&decided);
+        let done = Command::new("bash")
+            .arg(root.join("packaging/ci-plan.sh"))
+            .env("GITHUB_REF", reference)
+            .env("GITHUB_SHA", "0".repeat(40))
+            .env("GITHUB_REPOSITORY", "owner/keyswitch")
+            .env("GITHUB_EVENT_NAME", event)
+            .env("GITHUB_WORKFLOW", "CI and release")
+            .env("GITHUB_OUTPUT", &decided)
+            .env("KS_PLAN_REMOTE", folder.join("no-remote"))
+            .output()
+            .unwrap();
+        (done.status.success(), std::fs::read_to_string(&decided).unwrap_or_default(), said(&done))
+    };
+    // Started by hand on a tag, a run would build every file anew and publish it over the files checked and tried: it stops.
+    let release = format!("refs/tags/v{version}");
+    let candidate = format!("{release}-rc1");
+    for reference in [&release, &candidate] {
+        let (passed, decided, words) = plan(reference, "workflow_dispatch");
+        assert!(!passed && decided.is_empty() && words.contains("run that one again"), "{reference}: {words}");
+    }
+    // A release that cannot tell whether it stands on the commit of a candidate publishes nothing; a candidate is checked whole.
+    let (passed, decided, words) = plan(&release, "push");
+    assert!(!passed && decided.is_empty() && words.contains("could not be read"), "{words}");
+    let (passed, decided, words) = plan(&candidate, "push");
+    assert!(passed && decided.starts_with("mode=full\n"), "{decided}{words}");
+    // A branch is checked whole, however it was started.
+    let (passed, decided, words) = plan("refs/heads/main", "workflow_dispatch");
+    assert!(passed && decided.starts_with("mode=full\n"), "{decided}{words}");
 }
 
 /// A tree of the files a package check reads: the repository's, with the notice of the word lists and the manifest copied.
