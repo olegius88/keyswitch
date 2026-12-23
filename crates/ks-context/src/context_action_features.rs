@@ -514,12 +514,13 @@ pub(crate) enum OwnClasses {
     /// By all the rest of the model, as the models before v104 answer them, and as the lean below is read.
     Shared,
     /// By their heads alone, which read how far the rest of the model leans to the other reading (`Shared`), where that is
-    /// known: converting against keeping, in the exponent.
-    Alone(Option<f64>),
+    /// known (`lean`): converting against keeping, in the exponent. Without `sign_tails` a question of the sign-tail head is one
+    /// of the class it was of before that head.
+    Alone { lean: Option<f64>, sign_tails: bool },
 }
 
 impl FittedHeads {
-    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone(None), second: None };
+    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone { lean: None, sign_tails: true }, second: None };
 }
 
 /// Extract action features as the heads of a model were fitted to read them.
@@ -527,8 +528,8 @@ pub(crate) fn extract_action_features_for<R>(
     item: &ContextEvidence, tables: &TermTables, heads: FittedHeads, consume: impl FnOnce(&FeatureArena) -> R,
 ) -> Checked<R> {
     with_two_arenas(|features, kept| {
-        if let OwnClasses::Alone(lean) = heads.own_classes
-            && let Some(evidence) = own_class_evidence(item, tables, lean)?
+        if let OwnClasses::Alone { lean, sign_tails } = heads.own_classes
+            && let Some(evidence) = own_class_evidence(item, tables, lean, sign_tails)?
         {
             features.extend_pairs(evidence);
             return Ok(consume(features));
@@ -572,6 +573,12 @@ fn reachable_direction(item: &ContextEvidence) -> Checked<&'static str> {
 
 /// The prefix of the head of the own class (`OwnClasses`) a question is of, None outside them.
 pub fn own_class(item: &ContextEvidence, tables: &TermTables) -> Result<Option<&'static str>, FeatureError> {
+    own_class_among(item, tables, true)
+}
+
+/// `own_class`, the sign-tail head's class among them or not (`sign_tails`): what it does not convert is of the class it was of
+/// before that head.
+pub(crate) fn own_class_among(item: &ContextEvidence, tables: &TermTables, sign_tails: bool) -> Result<Option<&'static str>, FeatureError> {
     let (original, alternative, before) = (&item.original, &item.alternative, &item.field.before);
     Ok(if upper_russian_question(original, alternative, before, tables)? {
         Some(UPPER_RUSSIAN_FEATURE_PREFIX)
@@ -581,7 +588,7 @@ pub fn own_class(item: &ContextEvidence, tables: &TermTables) -> Result<Option<&
         Some(SERIAL_FEATURE_PREFIX)
     } else if reply_question(original, alternative, before, &item.field.after, &item.trigger, &item.literal_tail, tables)? {
         Some(REPLY_FEATURE_PREFIX)
-    } else if sign_tail_question(original, alternative, item.source_group, before, sign_tail_keys(&item.literal_tail, &item.boundary_text), tables) {
+    } else if sign_tails && sign_tail_question(original, alternative, item.source_group, before, sign_tail_keys(&item.literal_tail, &item.boundary_text), tables) {
         Some(SIGN_TAIL_FEATURE_PREFIX)
     } else if sign_key_question(original, alternative, before, tables) {
         Some(SIGN_KEY_FEATURE_PREFIX)
@@ -596,8 +603,8 @@ pub fn own_class(item: &ContextEvidence, tables: &TermTables) -> Result<Option<&
 /// outvote weights that know words by their letters and not abbreviations: `президент ФК` and `страны ЕС` leaned to `AR` and
 /// `TC` by 11 in the exponent, `в США` to `США` by 6, and weights that outvoted the one turned the other. The lean is a piece
 /// of evidence instead, worth what the counts beside it say it is.
-fn own_class_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Option<Pairs>> {
-    let evidence = match own_class(item, tables)? {
+fn own_class_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>, sign_tails: bool) -> Checked<Option<Pairs>> {
+    let evidence = match own_class_among(item, tables, sign_tails)? {
         Some(UPPER_RUSSIAN_FEATURE_PREFIX) => capitals_evidence,
         // The head of clipped words answers after the rest of the model, which it takes back: with no lean there is nothing to.
         Some(CLIPPED_FEATURE_PREFIX) if lean.is_none() => return Ok(None),

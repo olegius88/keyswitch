@@ -19,7 +19,7 @@ use crate::constants::{
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
     SHORT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX,
 };
-use crate::context_action_features::{extract_action_features_for, own_class, FeatureError, FittedHeads, OwnClasses, letter_question, letter_question_legacy, resume_question_for, second_question, FeatureMap};
+use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, letter_question, letter_question_legacy, resume_question_for, second_question, FeatureMap};
 use crate::feature_arena::FeatureArena;
 use crate::flat_table::{load_artifact, load_term_frequency, CountTable, CountTables, WeightSpec, WeightTable, ACTION_COUNT};
 use ks_lang::tables::{WordList, WordTable};
@@ -939,16 +939,18 @@ impl ContextModel {
     /// The answer of the whole model, and to a question of an own class that of its head (`leaning`). The head of clipped words
     /// only takes a leaning to the other layout back: one it confirms stands as the rest of the model gave it. The reply head
     /// only converts: any other answer of its leaves the rest's. So does the head of the keys of signs, and the rest's answer is
-    /// then weighed again as that of a question of no own class. A question of no own class is
-    /// weighed again with the second look at it, where it is one of its class and the rest does not convert it surely
+    /// then weighed again as that of a question of no own class. The sign-tail head only converts too, and a question it does not
+    /// convert is asked of the head that answered it before: `leif&` for `душа?` is one the keys head converts. A question of no
+    /// own class is weighed again with the second look at it, where it is one of its class and the rest does not convert it surely
     /// (`looks_again`).
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let asked = |own_classes, second| extract_action_features_for(item, &self.tables, self.heads(own_classes, second), |features| self.weighed(features));
         let shared = asked(OwnClasses::Shared, None)?;
         let answer = self.finish_prediction(&shared.0, shared.1);
-        let leaning = if self.own_classes { self.leaning(item, &shared.0, &answer)? } else { None };
-        if let Some((class, lean)) = leaning.filter(|&(class, _)| self.answers_alone(class)) {
-            let (scores, supported) = asked(OwnClasses::Alone(Some(lean)), None)?;
+        for sign_tails in [self.answers_sign_tails, false] {
+            let leaning = if self.own_classes { self.leaning(item, &shared.0, &answer, sign_tails)? } else { None };
+            let Some((class, lean)) = leaning.filter(|&(class, _)| self.answers_alone(class)) else { break };
+            let (scores, supported) = asked(OwnClasses::Alone { lean: Some(lean), sign_tails }, None)?;
             let own = self.finish_prediction(&scores, supported);
             match (class, own.action) {
                 (CLIPPED_FEATURE_PREFIX, ContextAction::Convert) => return Ok(answer),
@@ -957,7 +959,8 @@ impl ContextModel {
                 // suggested word again, and the rest of the model waits on it, which a pause converts (`gr` for `пк` in
                 // experiment r1 of cycle v105, at p 0.959).
                 (REPLY_FEATURE_PREFIX, action) if action != ContextAction::Convert => return Ok(answer),
-                (SIGN_KEY_FEATURE_PREFIX | KEYS_FEATURE_PREFIX | SIGN_TAIL_FEATURE_PREFIX, action) if action != ContextAction::Convert => {}
+                (SIGN_TAIL_FEATURE_PREFIX, action) if action != ContextAction::Convert => {}
+                (SIGN_KEY_FEATURE_PREFIX | KEYS_FEATURE_PREFIX, action) if action != ContextAction::Convert => break,
                 _ => return Ok(own),
             }
         }
@@ -982,7 +985,6 @@ impl ContextModel {
             REPLY_FEATURE_PREFIX => self.answers_replies,
             SIGN_KEY_FEATURE_PREFIX => self.answers_sign_keys,
             KEYS_FEATURE_PREFIX => self.answers_keys,
-            SIGN_TAIL_FEATURE_PREFIX => self.answers_sign_tails,
             _ => true,
         }
     }
@@ -990,15 +992,15 @@ impl ContextModel {
     /// The head that answers a question alone and how far the rest of the model, whose scores and answer are given, leans to
     /// the other reading in it; None in a question the rest answers itself. The head of clipped words is asked where the rest
     /// of the model converts or suggests it: what the rest leaves as typed stays so. The head of the keys of signs is asked where
-    /// it does not convert.
-    fn leaning(&self, item: &ContextEvidence, scores: &[f64; ACTION_COUNT], answer: &ContextPrediction) -> Result<Option<(&'static str, f64)>, FeatureError> {
+    /// it does not convert. The sign-tail head is among the heads where `sign_tails` says so (`own_class_among`).
+    fn leaning(&self, item: &ContextEvidence, scores: &[f64; ACTION_COUNT], answer: &ContextPrediction, sign_tails: bool) -> Result<Option<(&'static str, f64)>, FeatureError> {
         let converts = answer.action == ContextAction::Convert;
         let asked = |class: &str| match class {
             CLIPPED_FEATURE_PREFIX => converts || answer.action == ContextAction::Suggest,
             SIGN_KEY_FEATURE_PREFIX | KEYS_FEATURE_PREFIX | SIGN_TAIL_FEATURE_PREFIX => !converts,
             _ => true,
         };
-        Ok(own_class(item, &self.tables)?.filter(|&class| asked(class)).map(|class| (class, scores[1] - scores[0])))
+        Ok(own_class_among(item, &self.tables, sign_tails)?.filter(|&class| asked(class)).map(|class| (class, scores[1] - scores[0])))
     }
 
     /// The scores the weights give the features, and whether they know the letters of both readings.
@@ -1051,7 +1053,7 @@ impl ContextModel {
     fn leanings_fitted_onto(&self, item: &ContextEvidence) -> Result<(Option<f64>, f64, bool), FeatureError> {
         let (scores, supported) = extract_action_features_for(item, &self.tables, self.heads(OwnClasses::Shared, None), |features| self.weighed(features))?;
         let answer = self.finish_prediction(&scores, supported);
-        let own = self.leaning(item, &scores, &answer)?.map(|(_, lean)| lean);
+        let own = self.leaning(item, &scores, &answer, true)?.map(|(_, lean)| lean);
         Ok((own, scores[1] - scores[0], own.is_none() && looks_again(item, &answer)))
     }
 
@@ -1066,7 +1068,7 @@ impl ContextModel {
     pub fn features_fitted_onto(&self, item: &ContextEvidence) -> Result<FeatureMap, FeatureError> {
         let (own, lean, again) = self.leanings_fitted_onto(item)?;
         let second = again.then_some(lean);
-        let own_classes = own.map_or(OwnClasses::Shared, |lean| OwnClasses::Alone(Some(lean)));
+        let own_classes = own.map_or(OwnClasses::Shared, |lean| OwnClasses::Alone { lean: Some(lean), sign_tails: true });
         extract_action_features_for(item, &self.tables, self.heads(own_classes, second), FeatureArena::to_index_map)
     }
 

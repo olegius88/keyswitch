@@ -124,6 +124,12 @@ fn the_head_only_converts_and_otherwise_leaves_the_rest_of_the_model() {
     // heads of the other keys say.
     assert_eq!(answer(convert, &[keeps]), ContextAction::Convert);
     assert_eq!(answer(leave, &[("signkey|bias", [0.0, 9.0, 0.0, 0.0]), ("keys|bias", [0.0, 9.0, 0.0, 0.0])]), ContextAction::Keep);
+    // A question it does not convert is asked of the head that answered it before, and so is every one where it has no weights.
+    let soul = asked("leif", "душа", RUSSIAN, "&");
+    assert_eq!(own_class(&soul, &tables), Ok(Some(SIGN_TAIL_FEATURE_PREFIX)));
+    let converts = |heads: &[(&'static str, [f64; 4])]| model(&tables, leave, heads).predict(&soul).action == ContextAction::Convert;
+    let (keys_turn, keys_keep) = (("keys|bias", [0.0, 9.0, 0.0, 0.0]), ("keys|bias", [9.0, 0.0, 0.0, 0.0]));
+    assert!(converts(&[keeps, keys_turn]) && converts(&[keys_turn]) && converts(&[turns, keys_keep]) && !converts(&[keeps, keys_keep]));
     assert_eq!(model(&tables, convert, &[]).leaning_fitted_onto(&keys), Ok(None));
     assert_eq!(model(&tables, leave, &[]).leaning_fitted_onto(&keys), Ok(Some(-3.0)));
 }
