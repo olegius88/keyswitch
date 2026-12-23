@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.86.1 — 2026-12-23
+
 - Undo no longer takes the word before the correction with it on Windows: `он Привет. ` undone by Ctrl+Alt+Z could come out as `ПРивет. `. The first Backspace overtook the key-up of Ctrl on its way to the window, which deleted a whole word for it: 3 undos of 178 in Notepad on a notebook, and 7 of 8 with another program's keyboard hook that answers in 3 ms. A correction and an abbreviation now wait until the system has Ctrl, Alt and Win up, and leave the text as it is if they stay down.
 
 ## 0.86.0 — 2026-12-23
