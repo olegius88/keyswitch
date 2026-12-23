@@ -362,3 +362,44 @@ fn a_switch_the_model_doubts_at_the_end_of_the_word_is_taken_back_where_the_type
     assert_eq!(doubted_after_a_switch(&mut bundle, "кгыеды"), "rustls ");
     bundle.clean();
 }
+
+/// Two words in capitals under one Shift: the correction of the first waits for the Shift to come up, and the second ends
+/// before that. The first is settled with the second: it was left as typed, `GHBDTN `, and the second beside it.
+#[test]
+fn two_words_under_one_shift_are_both_corrected() {
+    let mut bundle = Bundle::load(None);
+    for (keys, expected) in [("GHBDTN VBH ", "ПРИВЕТ МИР "), ("GHBDTN ", "ПРИВЕТ "), ("HELLO WORLD ", "HELLO WORLD ")] {
+        for read in [true, false] {
+            let mut session = bundle.session("editor", 0, Vec::new());
+            session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, read, false).expect("in memory");
+            under_one_shift(&mut session, keys);
+            assert_eq!(shown(&session), expected, "{keys:?}, the field read: {read}");
+            bundle.give_back(session);
+        }
+    }
+    bundle.clean();
+}
+
+/// Every key of `text` typed in English with one Shift held from before the first to after the last.
+fn under_one_shift(session: &mut Session, text: &str) {
+    let shift = KeyEvent { pressed: true, keycode: 50, key_name: "Shift_L".to_owned(), ..KeyEvent::default() };
+    session.handle(shift.clone());
+    for character in text.chars() {
+        let key = KEYS.iter().find(|key| key.characters[ENGLISH] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
+        let strings = key.strings();
+        let group = session.backend.group();
+        session.tap(KeyEvent {
+            pressed: true,
+            keycode: key.keycode,
+            key_name: key.characters[0].to_string(),
+            character: strings[usize::try_from(group).expect("a layout")].clone(),
+            characters: strings,
+            group,
+            state: SHIFT_MASK,
+            ..KeyEvent::default()
+        });
+        session.idle(0.1);
+    }
+    session.handle(KeyEvent { pressed: false, state: SHIFT_MASK, ..shift });
+    session.idle(2.0);
+}

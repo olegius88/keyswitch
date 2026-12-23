@@ -125,6 +125,44 @@ impl EngineCore {
         Ok(())
     }
 
+    /// Let a word whose correction was not typed in time be settled with the next word, which has just ended.
+    ///
+    /// A correction waits for every key to come up, and the next word may end before that: two short words typed with the
+    /// keys overlapping, or two words in capitals under one Shift. The correction was dropped and the word stayed as typed
+    /// for good, and the next one, judged after it, often stayed too: `GHBDTN VBH ` for `ПРИВЕТ МИР `. The word stands as
+    /// typed, so it is what a word that waits for its neighbour is (`resolve_context_wait`), only that its own question
+    /// has converted it already.
+    pub(super) fn wait_as_dropped(&mut self, dropped: &PlanRef) {
+        let Some(revisit) = dropped.revisit.as_ref().filter(|_| dropped.mode == "boundary" && self.context_waiting.is_none()) else {
+            return;
+        };
+        let (baseline, Some(field)) = (revisit.0.clone(), revisit.1.clone()) else {
+            return;
+        };
+        self.context_wait_sequence += 1;
+        self.context_waiting = Some(WaitingContextWord {
+            plan: dropped.clone(),
+            decision: DetectionDecision {
+                should_convert: true,
+                target_group: dropped.target_group,
+                replacement: dropped.replacement.clone(),
+                confidence: dropped.confidence,
+                ..baseline.clone()
+            },
+            field,
+            window: self.focus_or_zero(),
+            deadline: self.monotonic() + CONTEXT_TTL,
+            diagnostic_id: self.context_wait_sequence,
+            settles_on_pause: true,
+            baseline: Some(baseline),
+            converted: false,
+            asked_at_pause: false,
+            after_caret_move: false,
+            unread: None,
+        });
+        self.log_context_wait("context_wait_started", self.context_waiting.as_ref(), "correction_not_in_time", &[]);
+    }
+
     /// Whether the context model may settle words with their neighbours (`detection.context_policy` is `assist`).
     #[must_use]
     pub fn context_assists(&self) -> bool {
