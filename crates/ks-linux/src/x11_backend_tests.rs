@@ -135,8 +135,16 @@ struct FakeState {
     behind_marker: Option<Vec<u8>>,
     /// Whether the RECORD stream is handing chunks over.
     handing: bool,
-    /// What is looked at as the keyboards go.
+    /// What is looked at as the keyboards go, and as the server is let go.
     as_ungrabbed: Option<Box<dyn FnOnce() + Send>>,
+    as_server_goes: Option<Box<dyn FnOnce() + Send>>,
+    /// How often the connection that types took the server, whether it has it, and the keys of another program that wait
+    /// for it meanwhile.
+    server_grabs: usize,
+    server_taken: bool,
+    waiting: Vec<(bool, u8)>,
+    /// Another program types through XTest: these keys, once the backend has sent that many.
+    others: Option<(usize, Vec<(bool, u8)>)>,
     /// Whether another client grabs Tab already, or that one key with those modifiers.
     key_taken: bool,
     refused_grab: Option<(u8, u16)>,
@@ -166,6 +174,23 @@ impl FakeState {
             if pressed {
                 self.xtest.push(keycode);
             }
+            self.core(pressed, keycode);
+        }
+    }
+
+    /// A request over another connection than the one that types: no answer comes while that one has the server, and the
+    /// correction waits for it with the whole desktop.
+    fn asked_elsewhere(&self) {
+        assert!(!self.server_taken, "the desktop stands still");
+    }
+
+    /// Keys another program types through XTest.
+    fn typed_by_another(&mut self, keys: Vec<(bool, u8)>) {
+        if self.server_taken {
+            self.waiting.extend(keys);
+            return;
+        }
+        for (pressed, keycode) in keys {
             self.core(pressed, keycode);
         }
     }
@@ -302,11 +327,30 @@ impl X11Api for Fake {
                 return false;
             }
             state.unsent.push((pressed, keycode));
+            if let Some((_, keys)) = state.others.take_if(|(sent, _)| *sent == state.fakes_seen) {
+                state.sent();
+                state.typed_by_another(keys);
+            }
             true
         })
     }
     fn grab_control(&self, impervious: bool) {
         self.with(|state| state.calls.push(Call::Grab(impervious)));
+    }
+    fn grab_server(&self, taken: bool) {
+        self.with(|state| {
+            state.sent();
+            state.server_grabs += usize::from(taken);
+            state.server_taken = taken;
+            if taken {
+                return;
+            }
+            let keys = std::mem::take(&mut state.waiting);
+            state.typed_by_another(keys);
+            if let Some(look) = state.as_server_goes.take() {
+                look();
+            }
+        });
     }
     fn input_focus(&self) -> Option<u32> {
         self.with(|state| {
@@ -334,16 +378,21 @@ impl X11Api for Fake {
     fn move_raise(&self, _window: u32, _x: i32, _y: i32) {}
     fn grab_keyboards(&self) -> Result<usize, String> {
         self.with(|state| {
+            state.asked_elsewhere();
             state.calls.push(Call::TakeKeyboards);
             state.grabbed = state.grab_error.is_none() && state.keyboards > 0;
             state.grab_error.clone().map_or(Ok(state.keyboards), Err)
         })
     }
     fn held_keys(&self) -> Vec<HeldKey> {
-        self.with(|state| state.held.pop_front().unwrap_or_else(|| std::mem::take(&mut state.typed_in_grab)))
+        self.with(|state| {
+            state.asked_elsewhere();
+            state.held.pop_front().unwrap_or_else(|| std::mem::take(&mut state.typed_in_grab))
+        })
     }
     fn ungrab_keyboards(&self) {
         self.with(|state| {
+            state.asked_elsewhere();
             state.calls.push(Call::LetKeyboardsGo);
             state.grabbed = false;
             if let Some(look) = state.as_ungrabbed.take() {
@@ -384,7 +433,10 @@ impl X11Api for Fake {
         })
     }
     fn physical_keys_down(&self) -> Option<Vec<u8>> {
-        self.with(|state| state.physical.clone())
+        self.with(|state| {
+            state.asked_elsewhere();
+            state.physical.clone()
+        })
     }
     fn grab_key(&self, keycode: u8, modifiers: u16) -> bool {
         self.with(|state| {
@@ -1037,6 +1089,7 @@ fn an_injection_needs_an_open_backend_and_the_keys_it_types() {
         fn lock_group(&self, group: u8) -> bool { self.0.lock_group(group) }
         fn fake_key(&self, pressed: bool, keycode: u8) -> bool { self.0.fake_key(pressed, keycode) }
         fn grab_control(&self, impervious: bool) { self.0.grab_control(impervious) }
+        fn grab_server(&self, taken: bool) { self.0.grab_server(taken) }
         fn input_focus(&self) -> Option<u32> { self.0.input_focus() }
         fn pointer(&self) -> Option<(i32, i32)> { self.0.pointer() }
         fn parent_window(&self, window: u32) -> Option<u32> { self.0.parent_window(window) }
@@ -1946,17 +1999,23 @@ fn the_keyboards_go_once_the_window_has_asked_for_the_pasted_text() {
     let fake = Fake::new();
     let asked = vec![SelectionEvent::Requested(clipboard_fake::request("UTF8_STRING", 0))];
     let (backend, server, said) = pasting(&fake, Server { on_own: [asked].into(), ..copied() });
-    let by_then = Arc::new(Mutex::new(Vec::new()));
-    let (clipboard, looked) = (server.clone(), by_then.clone());
+    let (by_then, alone) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+    let look = |at: &Arc<Mutex<Vec<String>>>| -> Box<dyn FnOnce() + Send> {
+        let (clipboard, at) = (server.clone(), at.clone());
+        Box::new(move || *lock(&at) = clipboard_calls(&clipboard))
+    };
+    let (going, server_goes) = (look(&by_then), look(&alone));
     assert_eq!(backend.try_hold_input(), Ok(()));
     fake.with(|state| {
         state.user(true, A, false);
         state.user(false, A, false);
-        state.as_ungrabbed = Some(Box::new(move || *lock(&looked) = clipboard_calls(&clipboard)));
+        state.as_ungrabbed = Some(going);
+        state.as_server_goes = Some(server_goes);
     });
     assert_eq!(backend.inject_text_expansion(expansion(1, "a\nb", None, &[], false)), Ok(0));
     said.recv_timeout(Duration::from_secs(5)).unwrap();
     let mut calls = LENT.map(str::to_owned).to_vec();
+    assert_eq!(*lock(&alone), calls, "the server is everyone's before the window asks it for the text");
     calls.extend(["wait", "answer UTF8_STRING", "wait"].map(str::to_owned));
     assert_eq!(*lock(&by_then), calls, "the window has the text, and the clipboard is not given back yet");
     calls.extend(["wait", "stamp", "wait", "own 1000", "wait forever"].map(str::to_owned));
@@ -2060,6 +2119,7 @@ fn a_key_typed_while_the_clipboard_is_put_aside_leaves_the_abbreviation_as_typed
         if typed {
             assert_eq!(outcome, Err(overtaken(X11_KEYS_TYPED_MEANWHILE)), "{kind} {code}");
             assert!(fake.calls().is_empty(), "nothing erased");
+            assert!(!fake.with(|state| state.server_taken));
             assert_eq!(expected_len(&backend), 0);
             calls.extend(["stamp", "wait", "own 1000", "wait forever"].map(str::to_owned));
             assert_eq!(clipboard_calls(&server), calls, "the clipboard given back at once");
@@ -2469,6 +2529,51 @@ fn a_key_right_behind_the_marker_of_the_hold_came_past_it() {
     assert_eq!(backend.try_hold_input(), Ok(()));
     assert_eq!(correction(), Ok(0));
     assert_eq!(backend.release_input(), Ok(0));
+}
+
+/// What another program types through XTest while a correction is typed waits for its end: a key that came between the
+/// Backspaces and the letters was erased for a letter of the word, or stood in the middle of it (`vмир` for `мир`).
+#[test]
+fn a_key_another_program_types_in_the_middle_of_a_correction_comes_after_it() {
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    let strokes = [stroke(false)];
+    let correction = || backend.inject_correction(injection(&strokes, 1, None));
+    let expansion = || backend.inject_text_expansion(expansion(1, "a", None, &[], false));
+    let typings: [&dyn Fn() -> Result<i32, BackendError>; 2] = [&correction, &expansion];
+    for (typing, sent) in typings.into_iter().flat_map(|typing| (1..=4).map(move |sent| (typing, sent))) {
+        fake.with(|state| state.others = Some((state.fakes_seen + sent, vec![(true, COMMA), (false, COMMA)])));
+        assert_eq!(backend.try_hold_input(), Ok(()));
+        assert_eq!(typing(), Ok(0));
+        assert_eq!(backend.release_input(), Ok(0));
+        assert_eq!(window(&fake), [(true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A), (true, COMMA), (false, COMMA)], "after {sent} keys");
+    }
+    assert_eq!(fake.with(|state| state.server_grabs), 8);
+    // The server is let go where the correction types nothing and where it fails in the middle.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.chunks.push(chunk(XRECORD_FROM_SERVER, payload(X11_KEY_PRESS, A, 0, 10))));
+    assert!(matches!(correction(), Err(BackendError::Overtaken(_))));
+    assert_eq!(fake.with(|state| (state.server_grabs, state.server_taken)), (9, false));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.fail_fake = Some(state.fakes_seen + 1));
+    assert_eq!(correction(), Err(failed("XTest отклонил keycode 22")));
+    assert_eq!(fake.with(|state| (state.server_grabs, state.server_taken)), (10, false));
+    assert_eq!(backend.release_input(), Ok(0));
+}
+
+/// A correction that waits for another program in its middle leaves the server to all: an input method takes each key before
+/// the next is sent, and a desktop that keeps the layout switches it with requests of its own.
+#[test]
+fn a_correction_that_waits_for_another_program_does_not_take_the_server() {
+    let strokes = [stroke(false)];
+    let fake = Fake::new();
+    let (paced, _seen) = held(&fake);
+    assert_eq!(paced.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert_eq!(fake.with(|state| state.server_grabs), 0);
+    let fake = Fake::new();
+    let (switched, _desktop) = with_desktop(&fake, true, true);
+    assert_eq!(switched.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert_eq!(fake.with(|state| state.server_grabs), 0);
 }
 
 /// A correction that input came past is tried again under the same hold: let go in between, the keyboards gave the window

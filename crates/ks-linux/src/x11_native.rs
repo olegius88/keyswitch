@@ -344,6 +344,11 @@ impl X11Api for XcbApi {
         let _ = self.control.xtest_grab_control(impervious);
     }
 
+    fn grab_server(&self, taken: bool) {
+        let _ = if taken { self.control.grab_server() } else { self.control.ungrab_server() };
+        let _ = self.control.flush();
+    }
+
     fn input_focus(&self) -> Option<u32> {
         Some(self.control.get_input_focus().ok()?.reply().ok()?.focus)
     }
