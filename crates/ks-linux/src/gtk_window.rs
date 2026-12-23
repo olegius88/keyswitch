@@ -1689,9 +1689,25 @@ impl Builder<'_> {
             DEFAULT_PAUSE_DELAY_SECONDS,
         ));
         triggers.add(&self.switch_row("detection.correct_on_space", "Пробела", "Основной и самый предсказуемый триггер"));
-        for (path, title) in [("detection.correct_on_enter", "Enter"), ("detection.correct_on_tab", "Tab")] {
-            let row = self.switch_row(path, title, "Замена после отправки или перехода небезопасна. Используйте пробел, паузу или Pause заранее.");
-            row.set_sensitive(false);
+        // On X11 the hook only watches: Enter and Tab have reached the window before the word could be corrected. On Wayland
+        // it keeps them back and the word goes first, the chords of the engine's key filter with them (Ctrl or Shift with
+        // Enter, `KEPT_ENTER_CHORD_KEYS`; Tab with none), and the switches act.
+        let action_triggers = if self.wayland {
+            [
+                (
+                    "detection.correct_on_enter",
+                    "Enter",
+                    "Сначала исправить слово, затем передать Enter приложению один раз, вместе с Ctrl или Shift, если он нажат с ними. Alt+Enter не перехватывается.",
+                ),
+                ("detection.correct_on_tab", "Tab", "Сначала исправить слово, затем перейти к следующему полю. Shift+Tab не перехватывается."),
+            ]
+        } else {
+            let unsafe_there = "Замена после отправки или перехода небезопасна. Используйте пробел, паузу или Pause заранее.";
+            [("detection.correct_on_enter", "Enter", unsafe_there), ("detection.correct_on_tab", "Tab", unsafe_there)]
+        };
+        for (path, title, subtitle) in action_triggers {
+            let row = self.switch_row(path, title, subtitle);
+            row.set_sensitive(self.wayland);
             triggers.add(&row);
         }
         triggers.add(&self.switch_row("detection.correct_on_punctuation", "Знака препинания", "Точка, запятая, вопросительный знак и другие границы слова"));
