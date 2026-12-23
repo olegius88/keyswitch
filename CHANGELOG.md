@@ -18,6 +18,7 @@ All notable changes to KeySwitch are documented in this file.
 - Linux: in a Wayland session with the input access given, the settings window offers the correction at Enter and Tab, which works there; it said it did not.
 - LogCourier: a download of logs cut off while it is written leaves no partial file, which stopped every later download of the same logs.
 - For developers: a tag is published only by the workflow run its push started. A run started on it by hand built every file anew and published it over the files that had been checked, and so did a release whose plan could not read the tags of the remote. `ks-release` asks for `--field-released-speller` as it does for `--field-released`: without it the owner's typing was not replayed with Hunspell, and nothing said so.
+- The technical log, which is off by default, holds no digits of a number any more: a card, its code, a telephone or a password of digits typed anywhere went into it as typed, and is zeros there now (`4111 1111` is `0000 0000`; a name like `s23` stays). Nor does it hold a password typed where a terminal asks for one (`Password: `, `[sudo] password for user: `): the terminal shows nothing of it, so its field is no password field, and the whole word went into the log as any other. The first letters of a word the field was not asked about, and such a word let go by a click, are stars as well.
 
 ## 0.86.1 — 2026-12-23
 

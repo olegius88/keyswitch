@@ -106,6 +106,7 @@ impl EngineCore {
         let mut protection = self.early_prefix_protection(&original, source_group, decision.target_group);
         if !excluded && protection.is_empty() {
             let (found, refused) = self.early_prefix_field(&original, &application);
+            self.shared.log_field(&found.before);
             field = Some(found);
             protection = refused;
             excluded = self.application_excluded(&application);

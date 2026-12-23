@@ -25,6 +25,7 @@
 - Два слова, набранные без отпускания клавиш, исправляются оба: `GHBDTN VBH ` с зажатым `Shift` становится `ПРИВЕТ МИР `. Раньше первое слово оставалось как набрано.
 - Слово больше не портится, если после него стоит второй пробел. В полях, текст которых программа не может прочитать, `ghbdtn`, два пробела и Enter могли дать `gпривет `.
 - Firefox: слова исправляются по пробелу в чатах, почте и других полях с оформлением. Раньше `tcnm ` там могло остаться как набрано.
+- Технический журнал, который по умолчанию выключен, больше не хранит цифры чисел и пароль, набранный по запросу программы в терминале: вместо них нули и звёздочки. Если этот журнал у вас был включён, прежние файлы `keyswitch.log` можно удалить.
 - Windows: второй быстрый Enter больше не теряется, когда первый ждал исправления слова.
 - Windows: установленная программа больше не берёт настройки переносимой копии, если установщик запустили из браузера, который открыла эта копия.
 - Mac: если заменить русскую или английскую раскладку в системных настройках, KeySwitch находит новую сразу, без перезапуска.
@@ -68,6 +69,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Two words typed without letting the keys go are both corrected: `GHBDTN VBH ` with `Shift` held becomes `ПРИВЕТ МИР `. The first word used to stay as typed.
 - A word is no longer spoilt when a second space stands after it. In fields whose text the program cannot read, `ghbdtn`, two spaces and Enter could give `gпривет `.
 - Firefox: words are corrected at the space in chats, mail and other fields with formatting. `tcnm ` could stay there as typed.
+- The technical log, which is off by default, no longer holds the digits of numbers or a password typed where a program asks for it in a terminal: zeros and stars stand in their place. If you had this log on, its earlier `keyswitch.log` files can be deleted.
 - Windows: a quick second Enter is no longer lost while the first one waits for a word to be corrected.
 - Windows: an installed program no longer takes the settings of a portable copy when its installer was started from a browser that copy had opened.
 - Mac: when the Russian or the English layout is replaced in the system settings, KeySwitch finds the new one at once, without a restart.

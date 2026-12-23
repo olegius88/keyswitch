@@ -563,6 +563,9 @@ impl EngineCore {
         };
         let result = Arc::new(result);
         self.context_result = Some(result.clone());
+        if let Some(field) = &result.field {
+            self.shared.log_field(&field.before);
+        }
         if let Some(field) = result.field.as_ref().filter(|_| result.fallback_reason == "field_changed") {
             // Where the typed word stands against the caret the field reported: the shape tells a lagging caret from a
             // field that really changed. And the text on either side of the caret beside the word the engine kept, as the
