@@ -27,14 +27,18 @@ pub enum BackendError {
     /// Nothing was done, on purpose: the message says why, to the user (a text of several lines for a terminal, a
     /// clipboard that cannot be read).
     Refused(String),
+    /// Nothing was done: input that edits reached the window after `try_hold_input`, so the text to be erased may no longer
+    /// be the last one there. Held anew, the correction can be typed with the keys that came.
+    Overtaken(String),
 }
 
 impl std::fmt::Display for BackendError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            BackendError::Failed(message) | BackendError::LayoutSwitchUnconfirmed { message, .. } | BackendError::Refused(message) => {
-                formatter.write_str(message)
-            }
+            BackendError::Failed(message)
+            | BackendError::LayoutSwitchUnconfirmed { message, .. }
+            | BackendError::Refused(message)
+            | BackendError::Overtaken(message) => formatter.write_str(message),
         }
     }
 }
@@ -206,7 +210,8 @@ pub trait InputBackend: Send + Sync {
         self.hold_input();
         Ok(())
     }
-    /// Types the held keys again and says how many; a failed send is an error the engine reports.
+    /// Types the held keys again and says how many, or none where each comes back to the engine as a key of its own (X11); a
+    /// failed send is an error the engine reports.
     fn release_input(&self) -> Result<i32, BackendError>;
     /// Delivers a withheld Enter/Tab, or forgets it; says how many key events it sent.
     fn complete_action(&self, deliver: bool) -> Result<i32, BackendError>;

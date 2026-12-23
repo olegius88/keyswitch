@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::shared::QueueItem;
 use super::*;
-use crate::constants::{LATE_STROKE_COMMIT_MODE, SNIPPET_PLAN_MODE};
+use crate::constants::{CORRECTION_ATTEMPTS, LATE_STROKE_COMMIT_MODE, SNIPPET_PLAN_MODE};
 use ks_backend::constants::CHORD_MODIFIERS_MASK;
 use ks_backend::{BackendError, Injection, TextExpansion};
 use ks_context::context_policy::{caret_lag, ends_with_typed, typed_short_of};
@@ -376,6 +376,38 @@ impl EngineCore {
         Some(late)
     }
 
+    /// Holds the keyboard and types the plan with the keys typed after its word (`collect_late_input`), which it gives with
+    /// the outcome: None, with nothing typed, where one of them lets no correction be made. `begun` are the letters of the
+    /// next word among them that the engine has taken already.
+    ///
+    /// X11 keeps no key back, and one may reach the window between that look and the first Backspace: `hello слово` became
+    /// `hellсловов`. The backend types nothing then (`BackendError::Overtaken`). The keys looked at go back where they were,
+    /// and the plan is typed under a new hold, with that key among them.
+    fn type_with_late(&mut self, plan: &CorrectionPlan, begun: &[Stroke]) -> (Option<Strokes>, Result<i32, BackendError>) {
+        let source_group = self.source_group;
+        for attempt in 1..=CORRECTION_ATTEMPTS {
+            let let_go = if attempt == 1 { Ok(0) } else { self.backend.release_input() };
+            if let Err(error) = let_go.and_then(|_| self.backend.try_hold_input()) {
+                return (Some(Vec::new()), Err(error));
+            }
+            let Some(late) = self.collect_late_input(plan) else {
+                return (None, Ok(0));
+            };
+            let typed = self.inject_inner(plan, &late);
+            let Err(BackendError::Overtaken(_)) = typed else {
+                return (Some(late), typed);
+            };
+            technical_event!(self.shared, "correction_overtaken", "correction_id": self.correction_sequence, "attempt": attempt, "late_keys": late.len());
+            // An Enter kept back behind these letters stands behind them again.
+            self.shared.release_behind();
+            self.shared.put_back(late.into_iter().skip(begun.len()).map(QueueItem::Key).collect());
+            self.strokes.extend(begun.iter().cloned());
+            self.source_group = source_group;
+        }
+        "overtaken".clone_into(&mut self.late_refusal);
+        (None, Ok(0))
+    }
+
     pub fn maybe_execute_pending(&mut self, event: &KeyEvent) -> EngineResult<()> {
         if self.selection_pending.is_some() {
             self.advance_selection_command();
@@ -406,12 +438,6 @@ impl EngineCore {
                     );
                 }
             }
-            // The letters the quote is written back with before a paste (`paste_after_mention`) are typed again and come back
-            // as keys just typed, and on X11 the keys typed since are in the window already: they stand before the pasted
-            // text, and are no start of the word or of the abbreviation typed after it (`owed_late_letter`).
-            let paste = self.deferred_action.as_ref().is_some_and(|action| !is_action_boundary_key(&action.key_name));
-            let queued = if paste { pystr::len(&self.typed_ahead(&self.strokes)) } else { 0 };
-            let rolled = plan.as_ref().filter(|_| paste).map_or(0, |plan| self.rolled_after(plan));
             let corrected = plan.is_some();
             let takes_action = plan.as_ref().is_some_and(|plan| plan.takes_action);
             let succeeded = match plan {
@@ -433,11 +459,6 @@ impl EngineCore {
             self.clear_word(None, "action_completed");
             self.contexts.clear();
             self.context_policy.stream.clear();
-            let before_paste = queued + if succeeded { rolled } else { 0 };
-            if before_paste != 0 {
-                self.late_letters_owed = before_paste;
-                self.late_letters_owed_until = self.monotonic() + LATE_KEYS_OWED_SECONDS;
-            }
             return Ok(());
         }
         if self.pending.is_none() {
@@ -637,37 +658,32 @@ impl EngineCore {
         let mut held: i64 = 0;
         let mut failure: Option<BackendError> = None;
         let mut unsafe_input = false;
-        if let Err(error) = self.backend.try_hold_input() {
-            failure = Some(error);
-        }
         let planned: Vec<*const KeyEvent> = plan.strokes.iter().chain(plan.trailing.iter()).map(Arc::as_ptr).collect();
         // Letters of the next word the engine has taken already, and so the observed text too.
-        let rolled: String = self.strokes.iter().filter(|stroke| !is_planned(&planned, stroke)).map(|stroke| stroke.character.as_str()).collect();
-        let late = if failure.is_some() { Some(Vec::new()) } else { self.collect_late_input(&plan) };
-        match late.as_ref() {
-            _ if failure.is_some() => {}
-            None => {
-                if plan.mode == "early" {
-                    // The keys stay queued with the word, and its boundary decides it: each of the 14 early
-                    // switches field logs showed given up this way (01-26.10.2026) was followed by the
-                    // correction at its space within 0.2 s. Logged as a correction lost, they read as 14 losses.
-                    technical_event!(
-                        self.shared, "early_switch_dropped", "reason": "unsafe_input_after_word", "unsafe_key": self.late_refusal,
-                        "current_word_length": self.strokes.len(),
-                    );
-                } else {
-                    technical_event!(
-                        self.shared, "correction_aborted", "correction_id": correction_id,
-                        "mode": plan.mode, "reason": "unsafe_input_after_word", "unsafe_key": self.late_refusal,
-                    );
-                }
-                self.last_committed_stale = true;
-                unsafe_input = true;
+        let begun: Strokes = self.strokes.iter().filter(|stroke| !is_planned(&planned, stroke)).cloned().collect();
+        let rolled: String = begun.iter().map(|stroke| stroke.character.as_str()).collect();
+        let (late, typed) = self.type_with_late(&plan, &begun);
+        match typed {
+            Ok(count) => held = i64::from(count),
+            Err(error) => failure = Some(error),
+        }
+        if late.is_none() {
+            if plan.mode == "early" {
+                // The keys stay queued with the word, and its boundary decides it: each of the 14 early
+                // switches field logs showed given up this way (01-26.10.2026) was followed by the
+                // correction at its space within 0.2 s. Logged as a correction lost, they read as 14 losses.
+                technical_event!(
+                    self.shared, "early_switch_dropped", "reason": "unsafe_input_after_word", "unsafe_key": self.late_refusal,
+                    "current_word_length": self.strokes.len(),
+                );
+            } else {
+                technical_event!(
+                    self.shared, "correction_aborted", "correction_id": correction_id,
+                    "mode": plan.mode, "reason": "unsafe_input_after_word", "unsafe_key": self.late_refusal,
+                );
             }
-            Some(late) => match self.inject_inner(&plan, late) {
-                Ok(count) => held = i64::from(count),
-                Err(error) => failure = Some(error),
-            },
+            self.last_committed_stale = true;
+            unsafe_input = true;
         }
         match self.backend.release_input() {
             Ok(count) => held += i64::from(count),
@@ -716,6 +732,7 @@ impl EngineCore {
             return false;
         }
         let late = late.unwrap_or_default();
+        self.late_letters_typed = late.len();
         self.snippet_after_injection(&plan);
         if self.shared.waits_behind() {
             // The letters are typed: the time they have to come back starts now, not while the layout was switched.
