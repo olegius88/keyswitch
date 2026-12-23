@@ -141,8 +141,10 @@ impl Grab {
     /// The keys the physical keyboards have down, by `QueryDeviceState` of XInput 1.
     fn physical_keys(&self) -> Option<Vec<u8>> {
         let mut cookies = Vec::new();
+        // The keyboards this connection has grabbed float meanwhile, and are no slave keyboards to `keyboards`.
+        let devices = self.keyboards().ok()?.into_iter().chain(self.devices.iter().copied());
         // XInput 1 names a device by a byte; a keyboard past it cannot be asked.
-        for device in self.keyboards().ok()?.into_iter().filter_map(|device| u8::try_from(device).ok()) {
+        for device in devices.filter_map(|device| u8::try_from(device).ok()) {
             cookies.push(self.connection.xinput_query_device_state(device).ok()?);
         }
         let mut down = Vec::new();

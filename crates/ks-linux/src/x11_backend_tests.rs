@@ -120,6 +120,9 @@ struct FakeState {
     window: Vec<(bool, u8)>,
     /// The XTEST device: the keys pressed through XTest and not let go. A press of a modifier it has down goes nowhere.
     xtest: Vec<u8>,
+    /// The keys sent through XTest that lie in the buffer of their connection yet: the next flush or question on it takes
+    /// them to the server, and what goes over the connection of the grab does not.
+    unsent: Vec<(bool, u8)>,
     /// The physical keyboards: the keys the user has down (None: the server does not answer), whether they are grabbed, the
     /// keys they sent into the grab, and what the user does right after they are let go.
     physical: Option<Vec<u8>>,
@@ -145,6 +148,20 @@ impl FakeState {
             down.push(keycode);
         }
         self.window.push((pressed, keycode));
+    }
+
+    /// The buffer of the connection that types reaches the server.
+    fn sent(&mut self) {
+        for (pressed, keycode) in std::mem::take(&mut self.unsent) {
+            if pressed && keycode == SHIFT_L && self.xtest.contains(&keycode) {
+                continue;
+            }
+            self.xtest.retain(|key| *key != keycode);
+            if pressed {
+                self.xtest.push(keycode);
+            }
+            self.core(pressed, keycode);
+        }
     }
 
     /// The user presses or lets go of a key on the keyboard itself, or the keyboard repeats it.
@@ -223,10 +240,16 @@ impl X11Api for Fake {
     }
     fn record_free(&self, _context: u32) {}
     fn sync(&self) {
-        self.with(|state| state.calls.push(Call::Sync));
+        self.with(|state| {
+            state.calls.push(Call::Sync);
+            state.sent();
+        });
     }
     fn flush(&self) {
-        self.with(|state| state.calls.push(Call::Flush));
+        self.with(|state| {
+            state.calls.push(Call::Flush);
+            state.sent();
+        });
     }
     fn keysym(&self, keycode: u8, group: u8, level: u8) -> u32 {
         self.map.keysym(keycode, group, level)
@@ -244,12 +267,16 @@ impl X11Api for Fake {
         if self.with(|state| state.no_keyboard_state) {
             return None;
         }
-        self.with(|state| Some(XkbState { group: state.group, locked_mods: state.locked_mods }))
+        self.with(|state| {
+            state.sent();
+            Some(XkbState { group: state.group, locked_mods: state.locked_mods })
+        })
     }
     fn lock_group(&self, group: u8) -> bool {
         self.with(|state| {
             let index = state.locks_seen;
             state.locks_seen += 1;
+            state.sent();
             state.calls.push(Call::Lock(group));
             state.group = group;
             state.fail_lock != Some(index)
@@ -263,14 +290,7 @@ impl X11Api for Fake {
             if state.fail_fake == Some(index) {
                 return false;
             }
-            if pressed && keycode == SHIFT_L && state.xtest.contains(&keycode) {
-                return true;
-            }
-            state.xtest.retain(|key| *key != keycode);
-            if pressed {
-                state.xtest.push(keycode);
-            }
-            state.core(pressed, keycode);
+            state.unsent.push((pressed, keycode));
             true
         })
     }
@@ -279,6 +299,7 @@ impl X11Api for Fake {
     }
     fn input_focus(&self) -> Option<u32> {
         self.with(|state| {
+            state.sent();
             state.focus_queries += 1;
             state.focus
         })
@@ -322,6 +343,7 @@ impl X11Api for Fake {
     fn send_marker(&self, marker: u32) {
         self.with(|state| {
             state.calls.push(Call::Marker(marker));
+            state.sent();
             if state.echo_markers {
                 let mut request = vec![X11_NO_OPERATION_OPCODE, 0];
                 request.extend(2u16.to_ne_bytes());
@@ -335,7 +357,10 @@ impl X11Api for Fake {
         MARKER_CLIENT
     }
     fn keys_down(&self) -> Option<Vec<u8>> {
-        self.with(|state| state.down.clone())
+        self.with(|state| {
+            state.sent();
+            state.down.clone()
+        })
     }
     fn physical_keys_down(&self) -> Option<Vec<u8>> {
         self.with(|state| state.physical.clone())
@@ -2294,6 +2319,38 @@ fn a_key_let_go_right_after_the_keyboards_go_is_not_left_down() {
     fake.with(|state| assert!(state.xtest.is_empty() && state.down.as_ref().is_some_and(Vec::is_empty)));
 }
 
+/// The keys are typed over one connection and the keyboards let go over another: the first has to reach the server before
+/// the second does, or the next key of the user came to the window ahead of the ones typed before it.
+#[test]
+fn a_key_typed_as_the_keyboards_go_comes_after_the_held_ones() {
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        state.user(true, A, false);
+        state.user(false, A, false);
+        state.after_ungrab = vec![(true, COMMA), (false, COMMA)];
+    });
+    assert_eq!(backend.shared.release_hold(), Ok(2));
+    assert_eq!(window(&fake), vec![(true, A), (false, A), (true, COMMA), (false, COMMA)]);
+}
+
+/// A key held on through a correction is let go on the XTEST device once the keyboard has it up, and at once: with nothing
+/// else to send, the release lay in the buffer and the key stayed down until the next correction.
+#[test]
+fn a_key_let_go_after_the_hold_does_not_stay_down() {
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, A, false));
+    assert_eq!(backend.shared.release_hold(), Ok(1));
+    assert_eq!(lock(&backend.shared.hold).xtest_down, vec![A]);
+    fake.with(|state| state.user(false, A, false));
+    until(|| lock(&backend.shared.hold).xtest_down.is_empty());
+    until(|| fake.with(|state| state.xtest.is_empty()));
+    fake.with(|state| assert!(state.xtest.is_empty() && state.unsent.is_empty(), "{:?} {:?}", state.xtest, state.unsent));
+}
+
 #[test]
 fn a_user_who_types_on_and_on_has_the_keyboards_let_go_after_a_few_rounds() {
     let fake = Fake::new();
@@ -2456,6 +2513,7 @@ fn a_shift_held_past_the_hold_is_let_go_on_the_xtest_device_soon_after_the_keybo
     until(|| fake.with(|state| state.xtest.is_empty()));
     // Without a correction in between, a Shift typed through XTest by another program goes through again.
     assert!(fake.fake_key(true, SHIFT_L));
+    fake.sync();
     assert_eq!(window(&fake).last(), Some(&(true, SHIFT_L)));
     assert!(fake.fake_key(false, SHIFT_L));
 }

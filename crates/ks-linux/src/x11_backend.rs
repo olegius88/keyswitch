@@ -1476,6 +1476,9 @@ impl Shared {
             }
             outcome = outcome.and_then(|typed| self.replay(api, &keys).map(|count| typed + count));
         }
+        // The keys typed again wait in the buffer of the connection that types them, and the keyboards go on another: they
+        // reach the server first, or the user's next key came to the window ahead of them.
+        api.sync();
         // An injection failure must never leave the keyboards taken.
         lock(&self.hold).grabbed = false;
         self.hold_changed.notify_all();
@@ -1551,6 +1554,8 @@ impl Shared {
         lock(&self.hold).xtest_down.retain(|keycode| !stale.contains(keycode));
         let releases: Vec<(bool, u8)> = stale.iter().map(|keycode| (false, *keycode)).collect();
         self.fake(api, &releases)?;
+        // Sent now: after a hold nothing else is (`settle_after`), and the key stayed down until the next correction.
+        api.flush();
         Ok(stale.iter().filter(|keycode| core.contains(keycode)).count().to::<i32>())
     }
 
