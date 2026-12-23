@@ -239,6 +239,8 @@ struct DeskState {
     untypable: Option<u32>,
     /// When the Enter or Tab now kept back was kept back.
     deferred_at: f64,
+    /// When the person last let a key go (`complete_action` counts the wait for an answer from then).
+    released_at: f64,
 }
 
 impl DeskState {
@@ -456,6 +458,9 @@ impl DeskState {
         } else {
             self.down.remove(&raw.keycode);
             self.action_prior.remove(&raw.keycode);
+            if !replayed {
+                self.released_at = self.clock.now();
+            }
         }
         let (mut event, typed) = self.event(raw);
         event.window = self.window_of_key(raw.pressed);
@@ -635,6 +640,7 @@ impl Desk {
                 application: "editor",
                 untypable: None,
                 deferred_at: 0.0,
+                released_at: 0.0,
             }),
         })
     }
@@ -700,8 +706,11 @@ impl InputBackend for Desk {
         };
         state.action_prior.clear();
         // The hook holds every key behind an Enter kept back. The engine answers it once the keys are up and its
-        // correction is made or given up, and a correction waits for its field for a fraction of a second at most.
-        let waited = state.clock.now() - state.deferred_at;
+        // correction is made or given up, and a correction waits for its field for a fraction of a second at most. The wait
+        // is counted from the last key the person let go: counted from the Enter, the time Shift was held after Shift+Enter,
+        // keys typed on behind a Tab a watching hook does not keep, or an Enter held down through a pause were taken for an
+        // Enter left unanswered (walks 100220 and 102351 of the holding hook, 101809, 102355 and 102475 of the wide ones).
+        let waited = state.clock.now() - state.deferred_at.max(state.released_at);
         if waited >= SLOW_ANSWER_SECONDS && state.down.is_empty() {
             let text = format!("{} waited {waited:.2} s for its answer with every key up", action.name);
             state.violation(text);

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
-use ks_config::constants::DETECTION_EARLY_SWITCH;
+use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH};
 use ks_context::{ContextAction, ContextPrediction};
 use ks_replay::harness::{Bundle, KEYS, Session};
 
@@ -303,6 +303,26 @@ fn a_converted_word_stays_before_a_word_whose_sign_is_typed_in_the_other_layout(
     let model = core.context_policy.model.as_mut().expect("a model");
     (model.answer, model.looks_twice) = (None, shipped);
     bundle.give_back(session);
+    bundle.clean();
+}
+
+/// A lone letter that opens the text is converted at its space and waits only for a next word to go back with: a pause
+/// has nothing left to convert. It was converted once more at the pause, its key as typed erasing as many characters as
+/// it had typed: the same text after one space, and after a second space that space and the letter, `вв `. In a field
+/// that cannot be read.
+#[test]
+fn a_pause_does_not_convert_a_converted_word_again() {
+    let mut bundle = Bundle::load(None);
+    for spaces in [" ", "  ", "   "] {
+        let mut session = bundle.session("app", 0, Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+        session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
+        type_keys(&mut session, &format!("d{spaces}"), ENGLISH);
+        session.idle(3.0);
+        assert_eq!(shown(&session), format!("в{spaces}"), "{spaces:?}");
+        assert_eq!(session.backend.corrections().len(), 1, "{spaces:?}: one correction");
+        bundle.give_back(session);
+    }
     bundle.clean();
 }
 
