@@ -4020,7 +4020,7 @@ fn an_enter_pressed_between_the_key_down_and_the_key_up_of_the_one_before_is_not
         subject.release_input().unwrap();
         if !quick {
             // The first Enter's key-up already waits behind the second key-down, so this one may go on by itself.
-            subject.handle_native(ENTER_UP);
+            let _ = subject.handle_native(ENTER_UP);
         }
         assert_eq!(subject.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT, "quick {quick}: the first Enter");
         assert_eq!(subject.complete_action(true).unwrap(), COMPLETED_ACTION_EVENT_COUNT, "quick {quick}: the second Enter");
