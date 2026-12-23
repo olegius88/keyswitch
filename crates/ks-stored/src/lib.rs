@@ -335,9 +335,10 @@ pub fn open<T: Stored>(path: &Path) -> io::Result<T> {
 /// program.
 #[expect(unsafe_code, reason = "a file is mapped only so")]
 fn mapped(file: &File) -> io::Result<&'static [u8]> {
-    // SAFETY: nobody writes into the file while it is mapped. It belongs to the installed program: dpkg and the update of
-    // the macOS bundle put a new file in its place by renaming, which leaves the mapped one as it was, and Windows refuses
-    // to write to a mapped file.
+    // SAFETY: nobody changes the bytes of the file while it is mapped. It belongs to the installed program, and what puts a
+    // new one there leaves the mapped one as it was: dpkg and the update of the macOS bundle rename the new file into its
+    // place, the Windows installer ends the program before it touches its files, and Windows refuses to cut a mapped file or
+    // to copy another over it. One that is deleted stays mapped.
     let map = unsafe { memmap2::Mmap::map(file) }?;
     Ok(Box::leak(Box::new(map)))
 }
