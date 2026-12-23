@@ -3384,7 +3384,7 @@ mod golden {
         match error {
             BackendError::Failed(message) => format!("err:{message}"),
             BackendError::LayoutSwitchUnconfirmed { message, group } => format!("err:{message}|group={group}"),
-            BackendError::Refused(message) => format!("refused:{message}"),
+            BackendError::Refused(message) | BackendError::Overtaken(message) => format!("refused:{message}"),
         }
     }
 
