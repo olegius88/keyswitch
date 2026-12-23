@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.86.0 — 2026-12-23
+
 - A new context model: `context-v3-7da2fbfacec5` replaces `context-v3-06ca5ad8ca8f`. Tokens of two letters or more and digits have a head of their own (`numbered|`), the head of a letter alone (`letter|`) was fitted again, and seven new heads answer abbreviations in Russian capitals (`upperru|`), names and units joined by a hyphen or a slash (`serial|`), short Russian words of two or three letters (`clipped|`), a short reply sent alone (`reply|`), the keys of a Russian word with a sign among them (`signkey|`) and of a rare one (`keys|`), and look again at a word that opens with a capital letter or ends with a sign (`second|`). The other weights are those of 0.82.0 without 34 645 so small that they changed no answer, and the prefix and layout-intent models stay `prefix-v5-daeb02b15087` and `intent-v1-8bccdf50b028`.
 - A Russian word with digits typed right stays as typed more often: `рост 172см вес 70кг` no longer becomes `рост 172cv dtc 70ru`, `груз 450кг на прицепе` `груз 450ru на прицепе`, `через 1ч30м буду дома` `через 1x30v буду дома`, `рейс су100 задержали` `рейс ce100 задержали`, `автомат ак47 и всё` `автомат fr47 и всё`, nor `на ЧМ2026 поедем` `на XV2026 поедем`.
 - A Latin name with digits typed in the Russian layout is converted more often: `обжал кабель rj45 криво` (it stayed `ко45`), `модель gpt4 врёт` (`пзе4`), `приставка ps5? дорого` (`зы5?`), and, in Telegram, `видеокарта rx580 старая` (`кч580`).
