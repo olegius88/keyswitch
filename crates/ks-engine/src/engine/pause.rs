@@ -74,6 +74,13 @@ impl EngineCore {
         if let Some(pauses) = waiting.unread {
             return self.settle_unread_after_pause(now, waiting, pauses);
         }
+        // A word converted at its space has nothing left to convert when no next word comes, as at Enter
+        // (`settle_context_wait_at_action`): `gj ` became `по `, and a second later `по ` was erased and typed again.
+        if waiting.converted {
+            self.log_context_wait("context_wait_cancelled", Some(&waiting), "already_converted", &[]);
+            self.context_waiting = None;
+            return Ok(());
+        }
         let mode = self.text_setting("detection.context_policy", "assist");
         let result = self.context_policy.decide(&waiting.decision, &waiting.plan.replacement, waiting.plan.target_group, &self.detector, "pause", &mode, &PolicyOptions {
             field_override: Some(waiting.field.clone()),

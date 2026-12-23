@@ -5,6 +5,7 @@ All notable changes to KeySwitch are documented in this file.
 ## Unreleased
 
 - A word of six letters or more typed right after the caret was moved with the keyboard is corrected by itself in a field that cannot be read (a remote desktop window), while it is typed or at its space: `gfhfkktkmyj` after End stayed as typed until the next word. A shorter word still waits for the next one, as the setting «Не исправлять короткое слово сразу после перемещения курсора» says: it is often the end of a word begun before.
+- A short word converted at its space is no longer converted once more at the pause after it: in a field that cannot be read (a remote desktop window), `gj ` became `по `, and a second later `по ` was erased and typed again.
 
 ## 0.86.1 — 2026-12-23
 
