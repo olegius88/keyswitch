@@ -56,7 +56,7 @@ use crate::constants::{
     REMOTE_KEY_INTERVAL_MAX_MS, TRANSLATIONS_KEPT_MAX,
     KEYPAD_SLASH_KEY_NAME, KEYS_TYPED_BY_VIRTUAL_KEY, PRIMARY_LANGID_MASK, SCAN_CODE_LEFT_SHIFT, SCAN_CODE_RIGHT_SHIFT, SELECTION_ACCESSIBILITY_POLL_SECONDS, SELECTION_ACCESSIBILITY_WAIT_SECONDS, SELECTION_CLIPBOARD_POLL_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS,
     SELECTION_COMMAND_MAX_CHARACTERS, SELECTION_PASTE_CONFIRM_SECONDS, SHELL_TRAY_WINDOW_CLASSES, SHIFT_KEYS, SLOW_FIELD_POLL_SECONDS,
-    SLOW_FIELD_MAX_TEXT_UNITS, SLOW_FIELD_WAIT_PER_KEY_SECONDS, SLOW_FIELD_WAIT_SECONDS, SLOW_INPUT_FIELD_CLASSES, SUPER_KEYS,
+    SHORTCUT_KEY_UP_POLL_SECONDS, SHORTCUT_KEY_UP_WAIT_SECONDS, SLOW_FIELD_MAX_TEXT_UNITS, SLOW_FIELD_WAIT_PER_KEY_SECONDS, SLOW_FIELD_WAIT_SECONDS, SLOW_INPUT_FIELD_CLASSES, SUPER_KEYS,
     TEXT_EXPANSION_PASTE_SETTLE_SECONDS, TEXT_EXPANSION_REMOTE_MAX_KEYS,
     UNOWNED_HOLD_MAX_MS, UNSEEN_INPUT_MIN_TIMES, VK_0, VK_9, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F24,
     VK_HOME, VK_INSERT, VK_LAST, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_MENU_MASK, VK_NEXT, VK_OEM_1,
@@ -190,6 +190,8 @@ pub trait WindowsAPI: Send + Sync {
     fn caps_lock_enabled(&self) -> bool;
     /// `GetAsyncKeyState`: whether the key is down on the keyboard right now.
     fn key_down(&self, virtual_key: u32) -> bool;
+    /// `GetAsyncKeyState`: whether the system has Ctrl, Alt or Win down right now, whatever the hook has seen.
+    fn shortcut_key_down(&self) -> bool;
     /// `GetTickCount`: milliseconds since boot, the clock of a hook's key time.
     fn tick_count(&self) -> i64;
     /// `GetLastInputInfo`: the time of the newest key or pointer event of the session, on the clock of `tick_count`.
@@ -1845,6 +1847,27 @@ impl Inner {
         self.alt_or_super_down() || lock(&self.hook).pressed.intersects(&CONTROL_KEYS)
     }
 
+    /// Whether Ctrl, Alt and Win are up for the window as well as by the hook's books, a key-up on its way waited for.
+    ///
+    /// The engine hears of a key-up from inside the hook's answer, and the window gets it only after that answer and those
+    /// of the other programs' hooks. The undo typed meanwhile overtook it: a window that wrote down its messages got the
+    /// first Backspace, then the key-up of Ctrl, and Notepad deleted a whole word for that Backspace, so that the others
+    /// took the word before the correction (`он Привет. ` undone to `ПРивет. `). On a Windows 10 laptop 3 undos of 178 came
+    /// out so, and 7 of 8 with another program's hook that answers in 3 ms (23.12.2026).
+    fn shortcut_keys_are_up(&self) -> bool {
+        if self.shortcut_modifier_down() {
+            return false;
+        }
+        let deadline = self.clock.monotonic() + SHORTCUT_KEY_UP_WAIT_SECONDS;
+        while self.api.shortcut_key_down() {
+            if self.clock.monotonic() >= deadline {
+                return false;
+            }
+            self.clock.sleep(SHORTCUT_KEY_UP_POLL_SECONDS);
+        }
+        true
+    }
+
     /// Forget a modifier whose release went where the hook does not reach.
     ///
     /// A UAC prompt, the Ctrl+Alt+Del screen or an elevated window takes the key-up of a modifier held when it appeared,
@@ -2010,7 +2033,7 @@ impl Inner {
                 // pressed when the function is called might interfere with the events that this function generates",
                 // SendInput, Microsoft Learn). The engine waits for every key to come up, but by its own books: a
                 // modifier whose key-down the hook has passed on and the engine has not taken yet is down all the same.
-                if self.shortcut_modifier_down() {
+                if !self.shortcut_keys_are_up() {
                     return Err(failed("Нажат Ctrl, Alt или Win; текст не изменён"));
                 }
                 // The layout is switched first so that the deletion and the replacement travel in one SendInput call:
@@ -2254,7 +2277,7 @@ impl Inner {
         let _inject_inner = lock(&self.inject_lock);
         // As for a correction: under Ctrl the Backspaces delete whole words, and the keys belong to the place they were
         // typed in.
-        if self.shortcut_modifier_down() {
+        if !self.shortcut_keys_are_up() {
             return Err(not_expanded("Нажат Ctrl, Alt или Win"));
         }
         if self.typing_place_left() {
