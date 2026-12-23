@@ -133,7 +133,7 @@ impl EngineCore {
     /// typed, so it is what a word that waits for its neighbour is (`resolve_context_wait`), only that its own question
     /// has converted it already.
     pub(super) fn wait_as_dropped(&mut self, dropped: &PlanRef) {
-        let Some(revisit) = dropped.revisit.as_ref().filter(|_| dropped.mode == "boundary" && self.context_waiting.is_none()) else {
+        let Some(revisit) = dropped.revisit.as_ref().filter(|_| self.context_waiting.is_none()) else {
             return;
         };
         let (baseline, Some(field)) = (revisit.0.clone(), revisit.1.clone()) else {

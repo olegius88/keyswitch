@@ -1,13 +1,15 @@
 //! The field an early switch keeps for the later letters of a word (`EarlyField`): a field that changed after it was kept
-//! leaves the word to its later letters and its boundary, as a read at that letter did.
+//! leaves the word to its later letters and its boundary, as a read at that letter did. And a field that shows the space
+//! typed after a word as a browser does.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use ks_backend::constants::SHIFT_MASK;
-use ks_backend::{FieldContext, FieldReader, KeyEvent};
+use ks_backend::{FieldContext, FieldReader, KeyEvent, ManagedFieldReader, ReaderFailure};
 use ks_config::constants::DETECTION_CONTEXT_READ_FIELD;
+use ks_engine::context_access::{PlatformFieldReader, ReaderFactory};
 use ks_replay::harness::{Bundle, CaretReader, KEYS, Session};
 
 /// The field as the editor holds it, under another field's name once `moved` is set: the focus went to another field
@@ -138,5 +140,48 @@ fn a_field_read_empty_at_a_word_stands_for_its_later_letters_and_the_next_word_r
     }
     assert!(reads.load(Ordering::Relaxed) > before, "the next word reads the field");
     bundle.give_back(session);
+    bundle.clean();
+}
+
+/// A browser's editable element: the space at the end of its text is a no-break one until a letter follows it (Firefox).
+struct BrowserField(CaretReader);
+
+impl ManagedFieldReader for BrowserField {
+    fn read(&self, application: &str, window: i64) -> Result<Option<FieldContext>, ReaderFailure> {
+        let mut field = self.0.read(application, window).expect("the harness reads its field");
+        if field.before.ends_with(' ') {
+            field.before.pop();
+            field.before.push('\u{a0}');
+        }
+        Ok(Some(field))
+    }
+
+    fn close(&mut self) {}
+}
+
+/// The correction made at a space is checked against the field, which ends with the word and that space. A browser shows
+/// the space as a no-break one, and `tcnm ` stayed as typed.
+#[test]
+fn a_word_is_corrected_at_its_space_where_a_browser_shows_a_no_break_one() {
+    let mut bundle = Bundle::load(None);
+    for (typed, meant) in [("tcnm ", "есть "), ("gjxtve ", "почему "), ("vs lj cb[ gjh ", "мы до сих пор ")] {
+        let mut session = bundle.session("firefox", 0, Vec::new());
+        session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+        let backend = session.backend.clone();
+        let factory: ReaderFactory = Arc::new(move || {
+            let opened: Box<dyn ManagedFieldReader> = Box::new(BrowserField(CaretReader { backend: backend.clone() }));
+            Ok(opened)
+        });
+        let reader = Arc::new(PlatformFieldReader::new(factory, session.core.clock.clone()));
+        session.core.context_policy.reader = Some(reader.clone());
+        for english in typed.chars() {
+            press(&mut session, english);
+            session.idle(0.12);
+        }
+        session.idle(1.0);
+        assert_eq!(session.backend.text().iter().collect::<String>(), meant, "{typed:?}");
+        reader.close();
+        bundle.give_back(session);
+    }
     bundle.clean();
 }

@@ -24,6 +24,8 @@
 - Настройки, правила, сокращения, свои слова и подсказки не пропадают, если питание отключилось сразу после сохранения. Раньше новый файл вставал на место старого до того, как его содержимое оказывалось на диске: при проверке на Windows 11 со сбросом машины 12 файлов из 222 вернулись заполненными нулями.
 - Два слова, набранные без отпускания клавиш, исправляются оба: `GHBDTN VBH ` с зажатым `Shift` становится `ПРИВЕТ МИР `. Раньше первое слово оставалось как набрано.
 - Слово больше не портится, если после него стоит второй пробел. В полях, текст которых программа не может прочитать, `ghbdtn`, два пробела и Enter могли дать `gпривет `.
+- Firefox: слова исправляются по пробелу в чатах, почте и других полях с оформлением. Раньше `tcnm ` там могло остаться как набрано.
+- Короткое слово, исправленное по пробелу, больше не набирается заново после паузы в окнах удалённого доступа.
 - Windows: второй быстрый Enter больше не теряется, когда первый ждал исправления слова.
 - Windows: установленная программа больше не берёт настройки переносимой копии, если установщик запустили из браузера, который открыла эта копия.
 - Mac: если заменить русскую или английскую раскладку в системных настройках, KeySwitch находит новую сразу, без перезапуска.
@@ -63,6 +65,8 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - The settings, rules, abbreviations, own words and hints are not lost when the power goes right after they are saved. The new file used to take the place of the old one before its contents were on the disk: on a Windows 11 machine reset during saves 12 files of 222 came back full of zeros.
 - Two words typed without letting the keys go are both corrected: `GHBDTN VBH ` with `Shift` held becomes `ПРИВЕТ МИР `. The first word used to stay as typed.
 - A word is no longer spoilt when a second space stands after it. In fields whose text the program cannot read, `ghbdtn`, two spaces and Enter could give `gпривет `.
+- Firefox: words are corrected at the space in chats, mail and other fields with formatting. `tcnm ` could stay there as typed.
+- A short word corrected at its space is no longer typed again after a pause in remote desktop windows.
 - Windows: a quick second Enter is no longer lost while the first one waits for a word to be corrected.
 - Windows: an installed program no longer takes the settings of a portable copy when its installer was started from a browser that copy had opened.
 - Mac: when the Russian or the English layout is replaced in the system settings, KeySwitch finds the new one at once, without a restart.
