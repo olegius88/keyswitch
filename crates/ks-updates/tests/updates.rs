@@ -11,9 +11,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
-use ks_updates::constants::MAX_ASSET_BYTES;
+use ks_updates::constants::{INSTALLER_RETRY_DELAY, MAX_ASSET_BYTES};
 use ks_updates::*;
 use sha2::{Digest, Sha256};
 
@@ -1061,6 +1061,35 @@ fn a_gate_keeps_an_automatic_install_for_the_user() {
         assert!(free.check(true, true));
         assert_eq!(free.snapshot().phase, UpdatePhase::Installing);
     }
+}
+
+/// An update that did not go in starts the old program again, and half a minute later that one finds the same release: it
+/// is not stopped for it over and over. The user's own «Установить сейчас» goes by the gate.
+#[test]
+fn an_installer_that_did_not_go_in_is_not_started_again_by_itself_for_a_day() {
+    let directory = temp_dir("gate");
+    std::fs::create_dir_all(&directory).unwrap();
+    let release = checked_release("1.0.0", UpdateTarget::WindowsX64, b"installer");
+    let installer = directory.join(&release.asset.name);
+    let gate = installer_gate(directory);
+    assert_eq!(gate(&release), None, "never downloaded");
+    std::fs::write(&installer, b"installer").unwrap();
+    let kept = gate(&release).unwrap();
+    assert!(kept.contains("1.0.0") && kept.contains("«Установить сейчас»"), "{kept}");
+    let dated = |time: SystemTime| std::fs::File::options().write(true).open(&installer).unwrap().set_modified(time).unwrap();
+    dated(SystemTime::now() - INSTALLER_RETRY_DELAY - Duration::from_secs(60));
+    assert_eq!(gate(&release), None, "tried again a day later");
+    dated(SystemTime::now() + INSTALLER_RETRY_DELAY);
+    assert_eq!(gate(&release), None, "a clock set back does not keep an update away");
+    dated(SystemTime::now());
+    let client = FakeReleaseClient::new(release);
+    let (request, installed) = recording_installer();
+    let update = manager("0.4.0", client.clone(), UpdateTarget::WindowsX64).with_install_request(request).with_automatic_install_gate(gate);
+    assert!(update.check(true, true));
+    assert_eq!((update.snapshot().phase, update.snapshot().message), (UpdatePhase::Available, kept));
+    assert_eq!(client.downloads.load(Ordering::SeqCst), 0);
+    assert!(update.install_available());
+    assert_eq!(installed.lock().unwrap().len(), 1);
 }
 
 #[test]

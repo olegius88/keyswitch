@@ -28,6 +28,8 @@
 - Технический журнал, который по умолчанию выключен, больше не хранит цифры чисел и пароль, набранный по запросу программы в терминале: вместо них нули и звёздочки. Если этот журнал у вас был включён, прежние файлы `keyswitch.log` можно удалить.
 - Windows: второй быстрый Enter больше не теряется, когда первый ждал исправления слова.
 - Windows: установленная программа больше не берёт настройки переносимой копии, если установщик запустили из браузера, который открыла эта копия.
+- Windows: если автоматическому обновлению мешает файл, занятый другой программой (антивирусом, резервным копированием), KeySwitch больше не остаётся закрытым. Прежняя версия запускается снова, а обновление повторится через день или сразу по кнопке «Установить сейчас».
+- Windows: удаление установленной программы больше не отключает автозапуск переносимой копии.
 - Mac: если заменить русскую или английскую раскладку в системных настройках, KeySwitch находит новую сразу, без перезапуска.
 - Mac: KeySwitch работает и тогда, когда открыто одно из его окон с вопросом или ошибкой. Раньше исправления и меню останавливались, пока окно не закрывали.
 - Mac: если открыть KeySwitch прямо из «Загрузок», программа попросит перенести её в «Программы». Раньше она записывала в автозапуск временный путь и после перезагрузки сама не запускалась.
@@ -76,6 +78,8 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - The technical log, which is off by default, no longer holds the digits of numbers or a password typed where a program asks for it in a terminal: zeros and stars stand in their place. If you had this log on, its earlier `keyswitch.log` files can be deleted.
 - Windows: a quick second Enter is no longer lost while the first one waits for a word to be corrected.
 - Windows: an installed program no longer takes the settings of a portable copy when its installer was started from a browser that copy had opened.
+- Windows: when an automatic update is stopped by a file another program holds (an antivirus, a backup), KeySwitch is no longer left closed. The old version starts again, and the update is tried again a day later, or at once with the «Установить сейчас» (install now) button.
+- Windows: removing the installed program no longer switches off the start with Windows of a portable copy.
 - Mac: when the Russian or the English layout is replaced in the system settings, KeySwitch finds the new one at once, without a restart.
 - Mac: KeySwitch works while one of its windows with a question or an error is open. Corrections and the menu used to stop until the window was closed.
 - Mac: KeySwitch opened right from Downloads asks to be moved to Applications. It used to write a temporary path as its start at login and did not start by itself after a restart.

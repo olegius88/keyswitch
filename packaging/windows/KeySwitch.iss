@@ -77,9 +77,11 @@ Type: files; Name: "{app}\*.pyd"; Check: HoldsPythonRelease
 Type: files; Name: "{app}\*.zip"; Check: HoldsPythonRelease
 Type: files; Name: "{app}\*.md"; Check: HoldsPythonRelease
 
+; The program goes last: an installation broken off before it leaves the old one, which finds the update again. The new one
+; beside old resources took itself for updated.
 [Files]
-Source: "{#SourceDir}\KeySwitch.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\resources\*"; DestDir: "{app}\resources"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\KeySwitch.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"
@@ -93,6 +95,8 @@ Filename: "{app}\KeySwitch.exe"; Parameters: "--hidden"; Flags: nowait skipifnot
 const
   // The single-instance mutex of the running application (constants::MUTEX_NAME of ks-win).
   KeySwitchMutex = 'Local\io.github.olegius88.KeySwitch';
+  // The programs that start with Windows for this user.
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   // An update is installed by the application, which shuts itself down after starting it.
   UpdateExitGraceMilliseconds = 10000;
   ForcedExitWaitMilliseconds = 5000;
@@ -102,10 +106,15 @@ const
   ExeReleaseTries = 40;
   ExeReleasePollMilliseconds = 250;
   PollMilliseconds = 100;
+  // How long a silent update waits for a file another program holds.
+  HeldFilesWaitMilliseconds = 30000;
+  HeldFilesPollMilliseconds = 1000;
 
 var
   // Whether the install folder holds a Python release: looked up once, before the first file of it is deleted.
   PythonReleaseFound: Boolean;
+  // The program a silent update stopped, until its files are in place: started again if they never are.
+  StoppedExe: String;
 
 function HoldsPythonRelease: Boolean;
 begin
@@ -159,6 +168,57 @@ begin
   Sleep(FileReleaseMilliseconds);
 end;
 
+// Whether no other program holds a file of the folder: one held (by a backup, an antivirus) cannot be replaced.
+function FilesAreFree(Folder, Mask: String): Boolean;
+var
+  Found: TFindRec;
+  Stream: TFileStream;
+begin
+  Result := True;
+  if not FindFirst(Folder + '\' + Mask, Found) then
+    Exit;
+  try
+    repeat
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+      begin
+        if (Found.Name <> '.') and (Found.Name <> '..') then
+          Result := FilesAreFree(Folder + '\' + Found.Name, Mask);
+      end
+      else
+        try
+          Stream := TFileStream.Create(Folder + '\' + Found.Name, fmOpenReadWrite or fmShareExclusive);
+          Stream.Free;
+        except
+          Log('In use: ' + Folder + '\' + Found.Name + ': ' + GetExceptionMessage);
+          Result := False;
+        end;
+    until not Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// The files of [Files]; the others of the folder the person picked are not ours.
+function KeySwitchFilesAreFree: Boolean;
+begin
+  Result := FilesAreFree(ExpandConstant('{app}'), 'KeySwitch.exe') and FilesAreFree(ExpandConstant('{app}\resources'), '*');
+end;
+
+// Nobody answers "try again" for a silent update: it waits for the files itself, before it touches any of them.
+function WaitForFiles: Boolean;
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  Result := KeySwitchFilesAreFree;
+  while not Result and (Waited < HeldFilesWaitMilliseconds) do
+  begin
+    Sleep(HeldFilesPollMilliseconds);
+    Waited := Waited + HeldFilesPollMilliseconds;
+    Result := KeySwitchFilesAreFree;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   if IsKeySwitchAutoUpdate then
@@ -167,6 +227,27 @@ begin
     StopKeySwitch(0);
   PythonReleaseFound := FindPythonRelease;
   Result := '';
+  if IsKeySwitchAutoUpdate then
+  begin
+    StoppedExe := ExpandConstant('{app}\KeySwitch.exe');
+    if not WaitForFiles then
+      Result := 'Файлы KeySwitch заняты другой программой';
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    StoppedExe := '';
+end;
+
+// An update that did not come to its end left the user without KeySwitch until the next logon, with no word of it.
+procedure DeinitializeSetup;
+var
+  ResultCode: Integer;
+begin
+  if (StoppedExe <> '') and FileExists(StoppedExe) then
+    Exec(StoppedExe, '--hidden', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
 // Right after the program is killed its file can still be in use; an uninstaller that tried to delete it then left
@@ -186,15 +267,39 @@ begin
   end;
 end;
 
+// The program that starts with Windows: its path is quoted where it has a space.
+function AutostartProgram: String;
+var
+  Command: String;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKEY_CURRENT_USER, RunKey, 'KeySwitch', Command) then
+    Exit;
+  if Copy(Command, 1, 1) = '"' then
+  begin
+    Delete(Command, 1, 1);
+    Result := Copy(Command, 1, Pos('"', Command) - 1);
+  end
+  else
+    Result := Copy(Command, 1, Pos(' ', Command + ' ') - 1);
+end;
+
+// A portable copy the user made start with Windows goes on starting when the installed one is removed.
+procedure RemoveAutostart;
+var
+  Started: String;
+begin
+  Started := AutostartProgram;
+  if (CompareText(Started, ExpandConstant('{app}\KeySwitch.exe')) = 0) or not FileExists(Started) then
+    RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'KeySwitch');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
   begin
     StopKeySwitch(0);
     DeleteKeySwitchExe;
-    RegDeleteValue(
-      HKEY_CURRENT_USER,
-      'Software\Microsoft\Windows\CurrentVersion\Run',
-      'KeySwitch');
+    RemoveAutostart;
   end;
 end;
