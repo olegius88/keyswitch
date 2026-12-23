@@ -335,6 +335,47 @@ fn list_and_fetch_save_what_the_catalog_names_and_nothing_else() {
     assert!(fetch_or_list_with(&group, "fetch", CHAT, options(all)).is_err());
 }
 
+/// A fetch whose write is cut off leaves no file under the archive's name: such a file stands in the way of every later
+/// fetch, which never writes over a file. The probe runs in a process of its own, where a file that would grow past its
+/// limit fails to be written instead of ending the process.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_fetch_cut_off_while_it_writes_leaves_no_file_in_the_way() {
+    use logcourier::cli::{fetch_or_list_with, parse};
+    const NAME: &str = "a_fetch_cut_off_while_it_writes_leaves_no_file_in_the_way";
+    if std::env::var_os("LC_FETCH_CUT_OFF").is_none() {
+        let probe = std::process::Command::new("sh")
+            .args(["-c", "trap '' XFSZ; exec \"$0\" --exact \"$1\" --test-threads=1 --nocapture"])
+            .arg(std::env::current_exe().unwrap())
+            .arg(NAME)
+            .env("LC_FETCH_CUT_OFF", "1")
+            .status()
+            .unwrap();
+        assert!(probe.success());
+        return;
+    }
+    let dir = Dir::new();
+    let log = dir.0.join("app.log");
+    let mut config = config(&log);
+    config.sources[0].include_existing = true;
+    // Lines an archive does not pack small: it comes out larger than the limit set below.
+    let lines: String = (0..400u64).map(|line| format!("2026-11-04 12:00:00,000 0.66.1 INFO keyswitch: {}\n", sha256_hex(&line.to_le_bytes()))).collect();
+    append(&log, &lines);
+    let store = Store::open(&dir.0.join("data")).unwrap();
+    Collector::new(&store).scan(&config).unwrap();
+    let group = Group::default();
+    deliver(&store, &config, &group, &never()).unwrap();
+    let output = dir.0.join("out");
+    let options = parse(&["--all-versions".to_owned(), "--output".to_owned(), output.display().to_string()]).unwrap();
+    let limit = |size: &str| assert!(std::process::Command::new("prlimit").arg(format!("--pid={}", std::process::id())).arg(format!("--fsize={size}")).status().unwrap().success());
+    limit("4096:unlimited");
+    let fetched = fetch_or_list_with(&group, "fetch", CHAT, options);
+    limit("unlimited:unlimited");
+    assert!(fetched.is_err(), "the write was cut off");
+    let left: Vec<_> = std::fs::read_dir(&output).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
 /// The scripted group for the service's thread.
 #[derive(Clone)]
 struct SharedGroup(Arc<std::sync::Mutex<Group>>);
