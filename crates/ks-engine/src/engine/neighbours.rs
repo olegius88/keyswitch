@@ -826,7 +826,7 @@ impl EngineCore {
         // back as `ьк и`, `м4 и` and `з67 на` with the model for the Latin reading at 0.94 to 0.99, while `гупшуп`, `ге` and
         // `ексепшен`, meant as typed, went back at 0.68 to 0.97: no probability tells the two apart, and the word itself does.
         let likelier = again.prediction.is_some_and(|prediction| prediction.probabilities[1] >= LATIN_WORD_STAYS_PROBABILITY);
-        Ok(likelier && word.source_group == RUSSIAN_LAYOUT_GROUP && (in_capitals(&word.original) || self.looked_at_again(word, field, next) || latin_name_keys(&word.original, &word.replacement, &tables).map_err(PolicyError::from)?))
+        Ok(likelier && (in_capitals(&word.original) || self.looked_at_again(word, field, next) || latin_name_keys(&word.original, &word.replacement, &tables).map_err(PolicyError::from)?))
     }
 
     /// Remember the words left as typed at a space until a later word shows their layout.
