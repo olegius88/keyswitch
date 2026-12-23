@@ -27,8 +27,9 @@ pub enum BackendError {
     /// Nothing was done, on purpose: the message says why, to the user (a text of several lines for a terminal, a
     /// clipboard that cannot be read).
     Refused(String),
-    /// Nothing was done: input that edits reached the window after `try_hold_input`, so the text to be erased may no longer
-    /// be the last one there. Held anew, the correction can be typed with the keys that came.
+    /// Nothing was typed: input that edits reached the window after `try_hold_input`, so the text to be erased may no longer
+    /// be the last one there. After another `try_hold_input` the correction can be typed with the keys that came. The layout
+    /// may stay the correction's until `release_input`, which puts it back.
     Overtaken(String),
 }
 
@@ -205,7 +206,8 @@ pub trait InputBackend: Send + Sync {
     }
     fn hold_input(&self);
     /// `hold_input` where it can fail: the correction then ends as any failed injection does. A backend whose hold
-    /// cannot fail has no need of it.
+    /// cannot fail has no need of it. Asked again before the release, for a correction tried again
+    /// (`BackendError::Overtaken`), it goes on holding: only what came past the hold is counted anew.
     fn try_hold_input(&self) -> Result<(), BackendError> {
         self.hold_input();
         Ok(())

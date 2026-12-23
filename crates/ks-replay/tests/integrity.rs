@@ -180,6 +180,10 @@ struct DeskState {
     /// The keys pressed so far that edit, and how many they were as the correction under way began (`X11Backend`, `hold`).
     edits: usize,
     edits_at_hold: usize,
+    /// The desktop keeps the layout: switched for a correction that such a key came ahead of, it stays so until the release.
+    keeps_layout: bool,
+    /// The layout as the hold under way began, and what had been typed for the person by then (`typed_for_person`).
+    before_hold: Option<(i32, usize)>,
     holding: bool,
     held: VecDeque<Raw>,
     deferred: Option<Raw>,
@@ -572,6 +576,11 @@ impl DeskState {
         }
     }
 
+    /// The corrections, abbreviations and selections typed so far.
+    fn typed_for_person(&self) -> usize {
+        self.injections + self.expansions + self.selections
+    }
+
     /// What the backend of X11 answers to a correction that a key came past: nothing is typed.
     fn came_past(&mut self) -> Result<(), BackendError> {
         self.overtake();
@@ -614,6 +623,9 @@ impl Desk {
                 overtaken: mode.overtaken,
                 edits: 0,
                 edits_at_hold: 0,
+                // The seeds are odd.
+                keeps_layout: mode.overtaken && seed % 4 == 1,
+                before_hold: None,
                 anchor: None,
                 tab_wanted: false,
                 paste_wanted: false,
@@ -725,11 +737,18 @@ impl InputBackend for Desk {
             state.holding = true;
         }
         state.edits_at_hold = state.edits;
+        let now = (state.group, state.typed_for_person());
+        state.before_hold.get_or_insert(now);
         state.overtake();
     }
 
     fn release_input(&self) -> Result<i32, BackendError> {
         let mut state = self.lock();
+        if let Some((layout, typed)) = state.before_hold.take()
+            && typed == state.typed_for_person()
+        {
+            state.group = layout;
+        }
         let count = state.release_held();
         for raw in std::mem::take(&mut state.after_correction) {
             state.hook(raw, false);
@@ -966,6 +985,9 @@ impl InputBackend for Desk {
             state.rush();
             state.release_held();
             return Err(BackendError::Failed("the window is gone".to_owned()));
+        }
+        if state.keeps_layout {
+            state.group = target_group;
         }
         state.came_past()?;
         let final_group = if kept_tail == 0 { target_group } else { source_group.unwrap_or_else(|| strokes[0].group) };
