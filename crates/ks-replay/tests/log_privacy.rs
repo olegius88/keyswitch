@@ -1,11 +1,17 @@
-//! What the technical log may not hold, though it is on: the letters typed in a program the user excluded, and those of a
-//! password typed after the word for it.
+//! What the technical log may not hold, though it is on: the letters typed in a program the user excluded, those of a
+//! password typed after the word for it or where the field asks for one, and the digits of a number.
 #![cfg(any(not(debug_assertions), coverage))]
 
-use ks_backend::KeyEvent;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use ks_backend::constants::SHIFT_MASK;
-use ks_config::constants::DIAGNOSTICS_TECHNICAL_LOGGING;
-use ks_replay::harness::{Bundle, KEYS, Session};
+use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
+use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DIAGNOSTICS_TECHNICAL_LOGGING};
+use ks_replay::harness::{Backend, Bundle, CaretReader, KEYS, Session};
+use ks_text::layouts::LayoutPair;
+
+/// The technical log is one for the whole process: a scene has it to itself.
+static LOG: Mutex<()> = Mutex::new(());
 
 /// A program of the user's exclusions, and the window it is in.
 const EXCLUDED: &str = "KeePassXC";
@@ -40,6 +46,7 @@ fn type_keys(session: &mut Session, english: &str) {
 
 /// The technical log of what `scene` types.
 fn log_of(name: &str, scene: impl Fn(&mut Session)) -> String {
+    let _alone = LOG.lock().unwrap_or_else(PoisonError::into_inner);
     let path = std::env::temp_dir().join(format!("ks-log-privacy-{}-{name}.log", std::process::id()));
     let mut bundle = Bundle::load(Some(&path));
     let mut session = bundle.session("editor", 0, Vec::new());
@@ -85,7 +92,154 @@ fn leave(session: &mut Session, how: Left) {
     }
 }
 
-/// One test: the technical log is one for the whole process, and each scene reads it whole.
+/// A terminal at its prompt: of the letters typed there it shows nothing, or a star for each.
+struct Prompt {
+    asks: &'static str,
+    stars: bool,
+    window: Arc<Backend>,
+    /// The letters the window held as the prompt came.
+    typed_from: usize,
+}
+
+impl FieldReader for Prompt {
+    fn read(&self, application: &str, _window: i64) -> Option<FieldContext> {
+        let mut field = FieldContext::new(application, "1");
+        self.asks.clone_into(&mut field.before);
+        if self.stars {
+            field.before.extend(std::iter::repeat_n('*', self.window.text().len().saturating_sub(self.typed_from)));
+        }
+        "uia".clone_into(&mut field.source);
+        field.role = FieldRole::Text;
+        Some(field)
+    }
+
+    fn status(&self) -> String {
+        "available".to_owned()
+    }
+}
+
+fn prompt(session: &mut Session, asks: &'static str, stars: bool) {
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.select_layout(0);
+    session.pointer();
+    let window = session.backend.clone();
+    let typed_from = window.text().len();
+    session.core.context_policy.reader = Some(Arc::new(Prompt { asks, stars, window, typed_from }));
+}
+
+/// The field shows `text` and every letter typed after it.
+fn open_field(session: &mut Session, text: &str) {
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.select_layout(0);
+    session.pointer();
+    session.backend.set_text(text.chars().collect());
+    session.backend.set_caret(text.chars().count());
+    session.core.context_policy.reader = Some(Arc::new(CaretReader { backend: session.backend.clone() }));
+}
+
+fn enter(session: &mut Session) {
+    let group = session.backend.group();
+    let enter = KeyEvent { pressed: true, deferred: true, key_name: "Return".to_owned(), characters: vec![String::new(), String::new()], group, ..KeyEvent::default() };
+    session.backend.watch_enter(enter.clone());
+    session.handle(enter.clone());
+    session.handle(KeyEvent { pressed: false, deferred: false, ..enter });
+    session.idle(1.0);
+}
+
+/// Where the log's texts hold `typed`, in either layout, or its first letters from the second on: the event and the piece.
+fn pieces_of(log: &str, typed: &str) -> Vec<String> {
+    let layouts = LayoutPair::default();
+    let readings = [typed.to_owned(), layouts.translate(typed, "us", "ru").expect("the two layouts")];
+    let pieces: Vec<String> = readings
+        .iter()
+        .flat_map(|reading| (2..=reading.chars().count()).map(|length| reading.chars().take(length).collect()))
+        .collect();
+    let mut found = Vec::new();
+    for line in log.lines() {
+        let event = line.split_once("\"event\":\"").and_then(|(_, rest)| rest.split('"').next()).unwrap_or_default();
+        // The texts of a record: what stands between its quotes.
+        for word in line.split('"').skip(1).step_by(2).flat_map(str::split_whitespace) {
+            if pieces.iter().any(|piece| piece == word) {
+                found.push(format!("{event}: {word}"));
+            }
+        }
+    }
+    found.dedup();
+    found
+}
+
+/// A terminal shows nothing of a password typed at its prompt, so its field is no password field to the reader. The log held
+/// the letters: all of them in the records of the word, the first ones in that of the early switch.
+#[test]
+fn the_log_holds_no_password_typed_where_the_field_asks_for_one() {
+    let prompts = [
+        ("Password: ", false),
+        ("Password: ", true),
+        ("root@192.0.2.1's password: ", false),
+        ("Last login: today\r\n[sudo] password for user: ", false),
+        ("[sudo] пароль для user: ", false),
+        ("Enter passphrase for key '/home/user/.ssh/id': ", false),
+    ];
+    let log = log_of("prompts", |session| {
+        for (asks, stars) in prompts {
+            prompt(session, asks, stars);
+            type_keys(session, "hunterkey");
+            enter(session);
+            // Letters and digits: no early switch is asked about a name like this.
+            prompt(session, asks, stars);
+            type_keys(session, "k7v2x9");
+            enter(session);
+            // Let go by a click, typed in the layout its user chose.
+            prompt(session, asks, stars);
+            session.select_layout(1);
+            type_keys(session, "wormhole");
+            session.pointer();
+            // One that begins with a sign, after a word the field was asked about.
+            prompt(session, "user@host:~$ ", false);
+            type_keys(session, "ghbdtn ");
+            prompt(session, asks, stars);
+            session.select_layout(1);
+            session.select_layout(0);
+            type_keys(session, "@wormhole");
+            session.pointer();
+        }
+        // A field that shows what is typed asks for a password too.
+        open_field(session, "Почта и пароль от неё: ");
+        type_keys(session, "sunflower ");
+        prompt(session, "user@host:~$ ", false);
+        type_keys(session, "ghbdtn ");
+    });
+    let held: Vec<String> = ["hunterkey", "k7v2x9", "wormhole", "@wormhole", "sunflower"].iter().flat_map(|typed| pieces_of(&log, typed)).collect();
+    assert_eq!(held, Vec::<String>::new());
+    assert!(!pieces_of(&log, TYPED).is_empty(), "a word typed at another prompt is told as ever:\n{log}");
+}
+
+/// A number may be a card, its code, a telephone or a password, and its digits say nothing of the layout.
+#[test]
+fn the_log_holds_no_digits_of_a_number() {
+    let numbers = ["4111111111111111", "4111", "1111", "12/29", "737", "2486013"];
+    let log = log_of("numbers", |session| {
+        for shown in [true, false] {
+            if shown {
+                open_field(session, "");
+            } else {
+                prompt(session, "Enter the code: ", false);
+            }
+            for number in numbers {
+                type_keys(session, number);
+                type_keys(session, " ");
+            }
+            type_keys(session, "s23 ");
+        }
+    });
+    let held: Vec<String> = numbers.iter().flat_map(|number| pieces_of(&log, number)).collect();
+    assert_eq!(held, Vec::<String>::new());
+    for told in ["0000000000000000", "00/00", "000"] {
+        assert!(log.contains(&format!("\"{told}\"")), "{told}: how long a number is stays:\n{log}");
+    }
+    assert!(log.contains("\"s23\""), "a name with a digit or two is told as ever:\n{log}");
+}
+
 #[test]
 fn the_log_holds_nothing_typed_in_an_excluded_program_and_no_password_after_its_name() {
     for how in [Left::ByAClick, Left::ForAnotherWindow, Left::ForTheTimerToFind] {

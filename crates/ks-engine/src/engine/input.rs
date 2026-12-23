@@ -570,6 +570,9 @@ impl EngineCore {
             self.untracked_token = !Self::is_boundary(&event);
             return Ok(());
         }
+        if self.strokes.is_empty() {
+            self.shared.log_word_begins();
+        }
         self.note_text_key(&event);
         self.note_caret_text(&event);
         if self.russian_sign_follows(&event) {

@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- The technical log, which is off by default, holds no digits of a number any more: a card, its code, a telephone or a password of digits typed anywhere went into it as typed, and is zeros there now (`4111 1111` is `0000 0000`; a name like `s23` stays). Nor does it hold a password typed where a terminal asks for one (`Password: `, `[sudo] password for user: `): the terminal shows nothing of it, so its field is no password field, and the whole word went into the log as any other. The first letters of a word the field was not asked about, and such a word let go by a click, are stars as well.
+
 ## 0.86.1 — 2026-12-23
 
 - Undo no longer takes the word before the correction with it on Windows: `он Привет. ` undone by Ctrl+Alt+Z could come out as `ПРивет. `. The first Backspace overtook the key-up of Ctrl on its way to the window, which deleted a whole word for it: 3 undos of 178 in Notepad on a notebook, and 7 of 8 with another program's keyboard hook that answers in 3 ms. A correction and an abbreviation now wait until the system has Ctrl, Alt and Win up, and leave the text as it is if they stay down.
