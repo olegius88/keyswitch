@@ -752,10 +752,22 @@ impl Inner {
         if let Some(pair) = lock(&self.sources).clone() {
             return Ok(pair);
         }
+        self.look_for_sources()
+    }
+
+    /// The pair in the system's list as it is now, remembered from here on. The user may take a layout of the pair out of
+    /// the list while the program runs and put another in its place (Russian – PC for Russian), and macOS selects no layout
+    /// that is not enabled (`TISSelectInputSource`): the pair named once at the start failed every switch to it after that.
+    /// The groups of the other layouts were found against the pair, so they are found again.
+    fn look_for_sources(&self) -> Result<(String, String), MacBackendError> {
         let listed = self.api.input_sources()?;
         let api = self.api.clone();
         let pair = select_source_pair(&listed, &move |keycode, state, source| api.translate_key(keycode, state, source))?;
-        *lock(&self.sources) = Some(pair.clone());
+        let mut known = lock(&self.sources);
+        if known.as_ref() != Some(&pair) {
+            lock(&self.other_groups).clear();
+            *known = Some(pair.clone());
+        }
         Ok(pair)
     }
 
@@ -764,11 +776,11 @@ impl Inner {
     /// engine leaves it as typed; taken for English, `сіль` of a Ukrainian layout was judged by the letters its keys type
     /// in English.
     fn group_for_source(&self, source: &str) -> Result<i32, MacBackendError> {
-        let (english, russian) = self.sources()?;
-        if source == english {
+        let pair = self.sources()?;
+        if source == pair.0 {
             return Ok(0);
         }
-        if source == russian {
+        if source == pair.1 {
             return Ok(1);
         }
         if source.is_empty() {
@@ -778,6 +790,15 @@ impl Inner {
         let known = lock(&self.other_groups).iter().find(|(name, _)| name == source).map(|(_, group)| *group);
         if let Some(group) = known {
             return Ok(group);
+        }
+        // A layout not seen before may be one the user put in place of a layout of the pair (`look_for_sources`); where the
+        // list has no pair now, the pair known stands.
+        let (english, russian) = self.look_for_sources().unwrap_or(pair);
+        if source == english {
+            return Ok(0);
+        }
+        if source == russian {
+            return Ok(1);
         }
         // Read without the lock: a layout added since the start is looked up on the main thread.
         let group = [&english, &russian].iter().position(|member| same_letters(&*self.api, member, source)).map_or(-1, To::to::<i32>);
@@ -888,13 +909,18 @@ impl Inner {
     }
 
     fn switch_group(&self, group: i32) -> Result<(), MacBackendError> {
-        let (english, russian) = self.sources()?;
-        let source = match group {
-            0 => english,
-            1 => russian,
-            _ => return Err(failed(format!("Неизвестная группа раскладки: {group}"))),
+        let member = |(english, russian): (String, String)| match group {
+            0 => Ok(english),
+            1 => Ok(russian),
+            _ => Err(failed(format!("Неизвестная группа раскладки: {group}"))),
         };
-        if !self.api.select_input_source(&source) {
+        let source = member(self.sources()?)?;
+        if self.api.select_input_source(&source) {
+            return Ok(());
+        }
+        // A layout taken out of the list while the program runs is not selected: the pair is looked for again.
+        let again = member(self.look_for_sources()?)?;
+        if again == source || !self.api.select_input_source(&again) {
             return Err(failed("macOS отказалась переключить раскладку"));
         }
         Ok(())

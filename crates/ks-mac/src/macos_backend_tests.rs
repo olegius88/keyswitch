@@ -75,6 +75,10 @@ impl MacPasteboardAPI for Board {
 
 struct FakeMac {
     sources: Vec<String>,
+    /// Layouts the user put in the list while the program runs.
+    added: Mutex<Vec<&'static str>>,
+    /// Layouts the user took out of the list while the program runs: macOS no longer selects them, and they type nothing.
+    gone: Mutex<Vec<&'static str>>,
     current: Mutex<String>,
     /// A switch the system accepts but never confirms.
     switch_ignored: AtomicBool,
@@ -102,6 +106,8 @@ impl FakeMac {
     fn new() -> Arc<FakeMac> {
         Arc::new(FakeMac {
             sources: vec![ABC.into(), RUSSIAN.into()],
+            added: Mutex::new(Vec::new()),
+            gone: Mutex::new(Vec::new()),
             current: Mutex::new(ABC.into()),
             switch_ignored: AtomicBool::new(false),
             posted: Mutex::new(Vec::new()),
@@ -129,13 +135,16 @@ impl FakeMac {
 
 impl MacAPI for FakeMac {
     fn input_sources(&self) -> Result<Vec<String>, MacBackendError> {
-        Ok(self.sources.clone())
+        let gone = self.gone.lock().unwrap().clone();
+        let added = self.added.lock().unwrap().iter().map(|source| (*source).to_owned()).collect::<Vec<_>>();
+        Ok(self.sources.iter().cloned().chain(added).filter(|source| !gone.contains(&source.as_str())).collect())
     }
     fn current_input_source(&self) -> String {
         self.current.lock().unwrap().clone()
     }
     fn select_input_source(&self, identifier: &str) -> bool {
-        if self.refuses_switch.load(Ordering::SeqCst) {
+        // `TISSelectInputSource`: "the input source must be enabled".
+        if self.refuses_switch.load(Ordering::SeqCst) || self.gone.lock().unwrap().contains(&identifier) {
             return false;
         }
         if !self.switch_ignored.load(Ordering::SeqCst) {
@@ -144,6 +153,9 @@ impl MacAPI for FakeMac {
         true
     }
     fn translate_key(&self, keycode: u32, state: u32, source: &str) -> String {
+        if self.gone.lock().unwrap().contains(&source) {
+            return String::new();
+        }
         let letter = match (keycode, source) {
             (0x31, _) => " ",
             (KEY_Z, ABC | BRITISH) => "z",
@@ -355,6 +367,56 @@ fn a_layout_beside_the_pair_is_of_no_group_unless_it_types_the_same_letters() {
         assert!(!backend.handle_native(native(true, KEY_B)));
         assert_eq!(events.lock().unwrap().last().map(|event| event.group), Some(group), "{source}");
     }
+}
+
+/// A layout of the pair taken out of the list while the program runs, the Russian one put away for Russian – PC: macOS
+/// selects no layout that is not enabled (`TISSelectInputSource`), the pair was named once at the start, and every word
+/// typed after that kept its English letters, as typed, until a restart.
+#[test]
+fn a_layout_of_the_pair_replaced_while_the_program_runs_is_found_again() {
+    let api = FakeMac::new();
+    let typed = backend(&api);
+    let (listener, events) = collector();
+    typed.set_listener(Some(listener));
+    assert_eq!(typed.sources(), Ok((ABC.to_owned(), RUSSIAN.to_owned())));
+    api.added.lock().unwrap().push(RUSSIAN_PC);
+    api.gone.lock().unwrap().push(RUSSIAN);
+    // Typed on in English: a word converted goes to the Russian layout there is now.
+    assert_eq!(typed.switch_group(1), Ok(()));
+    assert_eq!(*api.current.lock().unwrap(), RUSSIAN_PC);
+    assert_eq!(typed.current_group(), Ok(1));
+    assert!(!typed.handle_native(native(true, KEY_B)));
+    assert_eq!(events.lock().unwrap().last().map(|event| event.characters.clone()), Some(vec!["b".to_owned(), "и".to_owned()]));
+    // Picked by the user before any word: the same.
+    let api = FakeMac::new();
+    let picked = backend(&api);
+    picked.set_listener(Some(collector().0));
+    assert_eq!(picked.current_group(), Ok(0));
+    api.added.lock().unwrap().push(RUSSIAN_PC);
+    api.gone.lock().unwrap().push(RUSSIAN);
+    RUSSIAN_PC.clone_into(&mut api.current.lock().unwrap());
+    assert_eq!(picked.current_group(), Ok(1));
+    assert_eq!(picked.sources(), Ok((ABC.to_owned(), RUSSIAN_PC.to_owned())));
+    assert_eq!((picked.switch_group(0), picked.switch_group(1)), (Ok(()), Ok(())));
+    assert_eq!(*api.current.lock().unwrap(), RUSSIAN_PC);
+    // The English one the same way.
+    api.added.lock().unwrap().push(BRITISH);
+    api.gone.lock().unwrap().push(ABC);
+    BRITISH.clone_into(&mut api.current.lock().unwrap());
+    assert_eq!(picked.current_group(), Ok(0));
+    // Taken away with none in its place: the pair known stands, and the switch fails as it did.
+    api.gone.lock().unwrap().push(RUSSIAN_PC);
+    assert!(picked.switch_group(1).is_err());
+    assert_eq!(picked.sources(), Ok((BRITISH.to_owned(), RUSSIAN_PC.to_owned())));
+    // One macOS refuses all the same is an error, the pair there is now remembered.
+    let api = FakeMac::new();
+    let refused = backend(&api);
+    assert_eq!(refused.sources(), Ok((ABC.to_owned(), RUSSIAN.to_owned())));
+    api.added.lock().unwrap().push(RUSSIAN_PC);
+    api.gone.lock().unwrap().push(RUSSIAN);
+    api.refuses_switch.store(true, Ordering::SeqCst);
+    assert!(refused.switch_group(1).is_err());
+    assert_eq!(refused.sources(), Ok((ABC.to_owned(), RUSSIAN_PC.to_owned())));
 }
 
 #[test]
