@@ -41,12 +41,12 @@ use windows_sys::Win32::UI::Controls::{
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BS_OWNERDRAW, BS_PUSHBUTTON, BeginDeferWindowPos, CBN_SELCHANGE, CBS_DROPDOWNLIST, CW_USEDEFAULT, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS, SIF_RANGE,
+    BS_OWNERDRAW, BS_PUSHBUTTON, BeginDeferWindowPos, CBN_SELCHANGE, CBS_DROPDOWNLIST, CW_USEDEFAULT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SIF_TRACKPOS,
     DefWindowProcW, DeferWindowPos, EN_KILLFOCUS, EN_SETFOCUS, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, ES_WANTRETURN,
-    EndDeferWindowPos, GetWindowRect, IDC_ARROW, IsWindowVisible, IsZoomed, KillTimer, LBS_NOTIFY, LoadCursorW, LoadIconW,
-    MINMAXINFO, MoveWindow, RegisterClassW, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBTRACK, SB_TOP, SB_VERT,
-    SW_HIDE, SW_SCROLLCHILDREN, SW_SHOW,
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, ScrollWindowEx, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
+    EndDeferWindowPos, GetScrollInfo, GetWindowRect, IDC_ARROW, IsWindowVisible, IsZoomed, KillTimer, LBS_NOTIFY, LoadCursorW, LoadIconW,
+    MINMAXINFO, MoveWindow, RegisterClassW, SB_BOTTOM, SB_CTL, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBTRACK, SB_TOP, SBS_VERT,
+    SW_HIDE, SW_SHOW,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
     WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETMINMAXINFO,
     WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     WM_TIMER, WM_VSCROLL, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_BORDER, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_EX_LAYERED,
@@ -60,7 +60,7 @@ use crate::win32_controls::{self as w32, Brushes, Fonts, MessageKind, Themed, sc
 use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
-use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, ShowMessage, WindowBackdrop, builds_on, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
+use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, ShowMessage, WindowBackdrop, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
 use crate::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, window_scale_factor, window_scaled_dpi, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
@@ -287,6 +287,8 @@ struct Ui {
     /// The sidebar's own window while the window shows a material; null with the solid background, where the sidebar is
     /// painted on the frame.
     sidebar: Cell<HWND>,
+    /// The scroll bar of the page that is open, at the right edge of the window: the pages are moved under it.
+    scroll_bar: Cell<HWND>,
     /// The DPI the contents are laid out and drawn at (`contents_dpi`): the monitor's, grown by `text_scale` and the size
     /// chosen in the settings. The frame stays at the monitor's (`GetDpiForWindow`).
     dpi: Cell<i32>,
@@ -304,6 +306,8 @@ struct Ui {
     built: Cell<bool>,
     /// The window was opened and is not hidden since: the steps of an opening are done once for each.
     opened: Cell<bool>,
+    /// The controls were made while the window was hidden: its layers are painted once it is on the screen.
+    unpainted: Cell<bool>,
     test_focused: Cell<bool>,
 }
 
@@ -429,6 +433,7 @@ pub fn create(services: Services) -> Option<HWND> {
         backdrop: Cell::new(WindowBackdrop::Solid),
         dwm: Cell::new(DwmBackdrop::Untouched),
         sidebar: Cell::new(null_mut()),
+        scroll_bar: Cell::new(null_mut()),
         dpi: Cell::new(layout_dpi),
         text_scale: Cell::new(text_scale),
         active: Cell::new(0),
@@ -440,6 +445,7 @@ pub fn create(services: Services) -> Option<HWND> {
         state: RefCell::new(state),
         built: Cell::new(false),
         opened: Cell::new(false),
+        unpainted: Cell::new(false),
         test_focused: Cell::new(false),
     });
     UI.with(|slot| *slot.borrow_mut() = Some(instance.clone()));
@@ -702,11 +708,16 @@ impl Ui {
                 self.refresh_backdrop();
                 None
             }
-            WM_MOUSEWHEEL if self.has_backdrop() => {
-                // The page's background lets the mouse through to the frame along with the material: the wheel over it
-                // still scrolls the page.
-                let panel = self.pages.borrow().get(self.active.get()).and_then(|page| page.as_ref().map(|page| page.panel))?;
-                w32::screen_point_over(panel, lparam).then(|| w32::send(panel, message, wparam, lparam))
+            WM_VSCROLL if lparam.pointer_mut::<std::ffi::c_void>() == self.scroll_bar.get() => {
+                self.scroll_by_bar(low_word(wparam).low::<i32>());
+                Some(0)
+            }
+            WM_MOUSEWHEEL => {
+                // The page's background lets the mouse through to the frame along with the material, and the scroll bar hands
+                // the wheel to the frame: over both it still scrolls the page.
+                let panel = self.open_page()?.panel;
+                let over = w32::screen_point_over(panel, lparam) || w32::screen_point_over(self.scroll_bar.get(), lparam);
+                over.then(|| w32::send(panel, message, wparam, lparam))
             }
             WM_LBUTTONDOWN if self.has_backdrop() => {
                 // A layered window takes the mouse only where it is not the colour key: a click beside the letters of a
@@ -762,7 +773,9 @@ impl Ui {
                 self.erase_frame(wparam.pointer_mut::<std::ffi::c_void>());
                 Some(1)
             }
-            WM_CTLCOLORSTATIC => self.frame_ctlcolor(wparam.pointer_mut::<std::ffi::c_void>(), lparam.pointer_mut::<std::ffi::c_void>()),
+            // A drawn button is filled with this brush before it is drawn: with none given it blinked in the light grey of the
+            // system.
+            WM_CTLCOLORSTATIC | WM_CTLCOLORBTN => self.frame_ctlcolor(wparam.pointer_mut::<std::ffi::c_void>(), lparam.pointer_mut::<std::ffi::c_void>()),
             WM_DRAWITEM => {
                 // SAFETY: for this message `lparam` points at the structure the system gave.
                 let item = unsafe { &*lparam.pointer::<DRAWITEMSTRUCT>() };
@@ -818,9 +831,30 @@ impl Ui {
             self.apply_theme(&theme, true);
         }
         // After the scheme, which may have changed the background.
-        if builds_on(message, self.has_backdrop()) {
+        if message == ShowMessage::ShowWindow(true) {
+            // The controls are made before the window appears, but its layers keep nothing of what is painted in a hidden
+            // window (Windows 11 build 26200): it stays out of sight on the screen until they are painted there.
+            w32::set_cloaked(self.window, true);
+            self.build();
+            self.unpainted.set(true);
+        } else if self.unpainted.replace(false) {
+            self.paint_layers();
+            w32::set_cloaked(self.window, false);
+        } else {
+            // Windows did not say it was coming (#81). A window that has its controls keeps them.
             self.build();
         }
+    }
+
+    /// Paints the layers of the window, and what is still to be painted of the rest of it.
+    fn paint_layers(&self) {
+        let page = self.open_page().map_or(null_mut(), |page| page.panel);
+        for layer in [self.sidebar.get(), page, self.scroll_bar.get()] {
+            if !layer.is_null() {
+                w32::paint_now(layer);
+            }
+        }
+        w32::update_now(self.window);
     }
 
     /// The contents follow what they are grown by (`contents_dpi`): the text size of Windows, which may have changed while
@@ -885,7 +919,7 @@ impl Ui {
         unsafe { SetFocus(control) };
         if let Some(row) = self.setting_row(&page, path) {
             let margin = scaled(PAGE_CONTENT_PADDING_Y_PIXELS, self.dpi.get());
-            self.scroll_to(&page, (row.bottom + margin - w32::client_rect(page.panel).bottom).min(row.top - margin));
+            self.scroll_to(&page, (row.bottom + margin - self.page_place().bottom).min(row.top - margin));
         }
     }
 
@@ -946,9 +980,21 @@ impl Ui {
         w32::erase_now(self.window);
         self.actions.borrow_mut().clear();
         self.build_sidebar();
-        let active = self.active.get();
-        self.show_page(active);
+        let bar = w32::create_window("SCROLLBAR", "", WS_CHILD | WS_VISIBLE | SBS_VERT.to::<u32>(), WS_EX_LAYERED, self.window, 0, (0, 0, 0, 0));
+        w32::set_layer(bar, None, false);
+        w32::apply_control_theme(bar, dark, Themed::Explorer);
+        self.scroll_bar.set(bar);
         self.layout_frame();
+        // The sidebar and the page come up together, painted.
+        let sidebar = self.sidebar.get();
+        if !sidebar.is_null() {
+            w32::paint_now(sidebar);
+        }
+        self.show_page(self.active.get());
+        if !sidebar.is_null() {
+            w32::set_layer(sidebar, self.layer_key(), true);
+        }
+        w32::update_now(self.window);
     }
 
     /// Destroys every control and releases the fonts and brushes.
@@ -971,6 +1017,7 @@ impl Ui {
         }
         w32::destroy(controls.tooltip);
         w32::destroy(self.sidebar.replace(null_mut()));
+        w32::destroy(self.scroll_bar.replace(null_mut()));
         // The fields of the abbreviation editor are gone with the page: what they show next is a new abbreviation.
         self.state.borrow_mut().snippet_editor.start_new();
         self.settings_controls.borrow_mut().clear();
@@ -1021,7 +1068,7 @@ impl Ui {
                 0,
                 (0, 0, scaled(DESKTOP_SIDEBAR_WIDTH_PIXELS, dpi), client.bottom),
             );
-            w32::set_color_key(sidebar, self.key_color());
+            w32::set_layer(sidebar, self.layer_key(), false);
             self.sidebar.set(sidebar);
             sidebar
         } else {
@@ -1099,9 +1146,10 @@ impl Ui {
         place(controls.sidebar_status, pad_x + item_x, y, inner - item_x, line);
         drop(fonts);
         drop(controls);
-        let panels: Vec<HWND> = self.pages.borrow().iter().flatten().map(|page| page.panel).collect();
-        for panel in panels {
-            place(panel, sidebar_width, 0, (client.right - sidebar_width).max(0), client.bottom);
+        // The other pages are laid out when they are opened. This one is painted before the window shows its new size.
+        if let Some(page) = self.open_page() {
+            self.relayout(&page);
+            w32::paint_now(page.panel);
         }
         let sidebar = self.sidebar.get();
         if !sidebar.is_null() {
@@ -1117,15 +1165,17 @@ impl Ui {
             w32::fill_rect(hdc, &w32::client_rect(self.window), w32::material_brush());
             return;
         }
-        let Some(resources) = self.resources.borrow().as_ref().map(|resources| (resources.brushes.sidebar, resources.brushes.background, resources.brushes.palette)) else {
+        // Under the pages lies their own background: Windows now and then shows a page moved a frame before the part of it
+        // that came into view.
+        let Some(resources) = self.resources.borrow().as_ref().map(|resources| (resources.brushes.sidebar, resources.brushes.content, resources.brushes.palette)) else {
             return;
         };
-        let (sidebar, background, palette) = resources;
+        let (sidebar, content, palette) = resources;
         let dpi = self.dpi.get();
         let client = w32::client_rect(self.window);
         let width = scaled(DESKTOP_SIDEBAR_WIDTH_PIXELS, dpi);
         w32::fill_rect(hdc, &RECT { left: 0, top: 0, right: width, bottom: client.bottom }, sidebar);
-        w32::fill_rect(hdc, &RECT { left: width, top: 0, right: client.right, bottom: client.bottom }, background);
+        w32::fill_rect(hdc, &RECT { left: width, top: 0, right: client.right, bottom: client.bottom }, content);
         // The separator under the navigation.
         if let Some(button) = self.controls.borrow().navigation.last().copied() {
             let rect = window_rect_in(self.window, button);
@@ -1157,6 +1207,11 @@ impl Ui {
         crate::windows_ui_model::backdrop_key(self.dark.get().unwrap_or(false), self.backdrop.get()).colorref()
     }
 
+    /// The colour key of a layer of the window; none with the solid background, where a layer is opaque all over.
+    fn layer_key(&self) -> Option<u32> {
+        self.has_backdrop().then(|| self.key_color())
+    }
+
     /// The sidebar's layer over the material: the colour key, and the separator under the navigation.
     fn sidebar_message(&self, sidebar: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         match message {
@@ -1177,7 +1232,7 @@ impl Ui {
                 }
                 Some(1)
             }
-            WM_CTLCOLORSTATIC => self.frame_ctlcolor(wparam.pointer_mut::<std::ffi::c_void>(), lparam.pointer_mut::<std::ffi::c_void>()),
+            WM_CTLCOLORSTATIC | WM_CTLCOLORBTN => self.frame_ctlcolor(wparam.pointer_mut::<std::ffi::c_void>(), lparam.pointer_mut::<std::ffi::c_void>()),
             WM_DRAWITEM => {
                 // SAFETY: for this message `lparam` points at the structure the system gave.
                 let item = unsafe { &*lparam.pointer::<DRAWITEMSTRUCT>() };
@@ -1224,19 +1279,6 @@ impl Ui {
             return;
         }
         let page = self.ensure_page(index);
-        for (other, slot) in self.pages.borrow().iter().enumerate() {
-            if let Some(slot) = slot
-                && other != index
-            {
-                // SAFETY: the panel is ours.
-                unsafe { ShowWindow(slot.panel, SW_HIDE) };
-            }
-        }
-        // SAFETY: the panel is ours.
-        unsafe { ShowWindow(page.panel, SW_SHOW) };
-        for button in &self.controls.borrow().navigation {
-            w32::invalidate(*button);
-        }
         match PAGE_NAMES[index].0 {
             "history" => self.refresh_history(),
             "exclusions" => {
@@ -1255,29 +1297,40 @@ impl Ui {
             _ => {}
         }
         self.relayout(&page);
+        self.reveal(&page);
+    }
+
+    /// Shows the page in place of the one that was open once it is painted whole: the page before stays in sight until
+    /// then. A page shown first and painted by the message loop came up white over a material, its texts and fields one
+    /// after another.
+    fn reveal(&self, page: &Page) {
+        // SAFETY: the panel is ours.
+        unsafe { ShowWindow(page.panel, SW_SHOW) };
+        w32::paint_now(page.panel);
+        for button in &self.controls.borrow().navigation {
+            w32::paint_now(*button);
+        }
+        let others: Vec<HWND> = self.pages.borrow().iter().flatten().map(|other| other.panel).filter(|&other| other != page.panel).collect();
+        // The layers change places at once: neither shows through the other's key.
+        for &other in &others {
+            w32::set_layer(other, self.layer_key(), false);
+        }
+        w32::set_layer(page.panel, self.layer_key(), true);
+        self.show_scroll_bar(page);
+        for other in others {
+            // SAFETY: the panel is ours.
+            unsafe { ShowWindow(other, SW_HIDE) };
+        }
     }
 
     fn ensure_page(&self, index: usize) -> Rc<Page> {
         if let Some(page) = self.pages.borrow()[index].clone() {
             return page;
         }
-        let client = w32::client_rect(self.window);
-        let sidebar_width = scaled(DESKTOP_SIDEBAR_WIDTH_PIXELS, self.dpi.get());
-        // Over a material the page is a layer: opaque, save its background in the colour key, where the material shows.
-        let backdrop = self.has_backdrop();
-        let panel = w32::create_window(
-            PAGE_CLASS,
-            "",
-            WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL,
-            WS_EX_CONTROLPARENT | if backdrop { WS_EX_LAYERED } else { 0 },
-            self.window,
-            0,
-            (sidebar_width, 0, (client.right - sidebar_width).max(0), client.bottom),
-        );
-        if backdrop {
-            w32::set_color_key(panel, self.key_color());
-        }
-        w32::apply_control_theme(panel, self.dark.get().unwrap_or(false), Themed::Explorer);
+        // The page is a layer: opaque, over a material save its background in the colour key, where the material shows. It
+        // is not seen before it is painted (`reveal`).
+        let panel = w32::create_window(PAGE_CLASS, "", WS_CHILD | WS_CLIPCHILDREN, WS_EX_CONTROLPARENT | WS_EX_LAYERED, self.window, 0, (0, 0, 0, 0));
+        w32::set_layer(panel, self.layer_key(), false);
         let page = Rc::new(Page {
             panel,
             nodes: RefCell::new(Vec::new()),
@@ -1341,65 +1394,121 @@ impl Ui {
 
     // ------------------------------------------------------------------------------------------ page layout
 
+    /// The place the window has for a page, its scroll bar included: all that the sidebar leaves.
+    fn page_place(&self) -> RECT {
+        let client = w32::client_rect(self.window);
+        let left = scaled(DESKTOP_SIDEBAR_WIDTH_PIXELS, self.dpi.get());
+        RECT { left, top: 0, right: client.right.max(left), bottom: client.bottom }
+    }
+
+    /// The background of a page: over a material the colour key, where the material shows.
+    fn page_brush(&self) -> Option<HBRUSH> {
+        let backdrop = self.has_backdrop();
+        self.resources.borrow().as_ref().map(|resources| if backdrop { resources.key } else { resources.brushes.content })
+    }
+
+    fn open_page(&self) -> Option<Rc<Page>> {
+        self.pages.borrow().get(self.active.get()).cloned().flatten()
+    }
+
+    /// Lays the page out as wide as its place, less the scroll bar when it is taller than that, and as tall as its
+    /// contents: it is painted whole, and the window shows the part it is scrolled to.
     fn relayout(&self, page: &Rc<Page>) {
         let Ok(mut nodes) = page.nodes.try_borrow_mut() else { return };
         if !self.built.get() {
             return;
         }
-        let dpi = self.dpi.get();
-        let mut client = w32::client_rect(page.panel);
-        for pass in 0..2 {
-            let width = client.right - 2 * scaled(PAGE_PADDING_X_PIXELS, dpi);
-            let mut context = Layout { cards: self.has_backdrop(), dpi, fonts: &self.fonts(), moves: Vec::new(), viewport: client.bottom, page };
-            let end = layout_nodes(&mut nodes, scaled(PAGE_PADDING_X_PIXELS, dpi), width.max(scaled(120, dpi)), scaled(PAGE_CONTENT_PADDING_Y_PIXELS, dpi), &mut context);
-            let content = end + scaled(PAGE_CONTENT_PADDING_Y_PIXELS, dpi) - scaled(SECTION_BOTTOM_MARGIN_PIXELS, dpi).min(end);
-            page.content_height.set(content);
-            let maximum = (content - client.bottom).max(0);
-            let scroll = page.scroll.get().clamp(0, maximum);
-            let moves = std::mem::take(&mut context.moves);
-            drop(context);
-            if scroll != page.scroll.get() {
-                page.scroll.set(scroll);
-                continue;
-            }
-            apply_moves(&moves, scroll);
-            let info = SCROLLINFO { cbSize: (size_of::<SCROLLINFO>()).low::<u32>(), fMask: SIF_RANGE | SIF_PAGE | SIF_POS, nMin: 0, nMax: content.max(1) - 1, nPage: client.bottom.max(0).bits::<u32>(), nPos: scroll, nTrackPos: 0 };
-            // SAFETY: the structure is fully initialised and lives through the call.
-            unsafe { SetScrollInfo(page.panel, SB_VERT, &raw const info, 1) };
-            // A scroll bar that appeared or went changes the width the page has: lay out once more.
-            let after = w32::client_rect(page.panel);
-            if after.right == client.right || pass == 1 {
-                break;
-            }
-            client = after;
+        let place = self.page_place();
+        let mut width = place.right - place.left;
+        let (mut content, mut moves) = self.lay_out(page, &mut nodes, width, place.bottom);
+        if content > place.bottom {
+            width = (width - w32::scroll_bar_width(self.window)).max(0);
+            (content, moves) = self.lay_out(page, &mut nodes, width, place.bottom);
+        }
+        drop(nodes);
+        page.content_height.set(content);
+        page.scroll.set(page.scroll.get().clamp(0, (content - place.bottom).max(0)));
+        apply_moves(&moves);
+        let before = w32::client_rect(page.panel);
+        // SAFETY: the panel is ours.
+        unsafe { SetWindowPos(page.panel, null_mut(), place.left, -page.scroll.get(), width, content.max(place.bottom), SWP_NOZORDER | SWP_NOACTIVATE) };
+        if let Some(brush) = self.page_brush() {
+            w32::fill_grown(page.panel, &before, brush);
         }
         w32::invalidate(page.panel);
+        // SAFETY: a plain query.
+        if unsafe { IsWindowVisible(page.panel) } != 0 {
+            self.show_scroll_bar(page);
+        }
     }
 
-    fn scroll_to(&self, page: &Rc<Page>, target: i32) {
-        let client = w32::client_rect(page.panel);
-        let maximum = (page.content_height.get() - client.bottom).max(0);
-        let target = target.clamp(0, maximum);
-        let delta = target - page.scroll.get();
-        if delta == 0 {
+    /// Where every control of the page goes at this width, and how tall the page is then.
+    fn lay_out(&self, page: &Page, nodes: &mut [Node], width: i32, viewport: i32) -> (i32, Vec<(HWND, i32, i32, i32, i32)>) {
+        let dpi = self.dpi.get();
+        let (pad_x, pad_y) = (scaled(PAGE_PADDING_X_PIXELS, dpi), scaled(PAGE_CONTENT_PADDING_Y_PIXELS, dpi));
+        let fonts = self.fonts();
+        let mut context = Layout { cards: self.has_backdrop(), dpi, fonts: &fonts, moves: Vec::new(), viewport, page };
+        let end = layout_nodes(nodes, pad_x, (width - 2 * pad_x).max(scaled(120, dpi)), pad_y, &mut context);
+        (end + pad_y - scaled(SECTION_BOTTOM_MARGIN_PIXELS, dpi).min(end), context.moves)
+    }
+
+    /// The scroll bar says where the open page stands, and is not seen beside one the window shows whole.
+    fn show_scroll_bar(&self, page: &Page) {
+        let (bar, place, content) = (self.scroll_bar.get(), self.page_place(), page.content_height.get());
+        let width = w32::scroll_bar_width(self.window);
+        let info = SCROLLINFO { cbSize: (size_of::<SCROLLINFO>()).low::<u32>(), fMask: SIF_RANGE | SIF_PAGE | SIF_POS, nMin: 0, nMax: content.max(1) - 1, nPage: place.bottom.max(0).bits::<u32>(), nPos: page.scroll.get(), nTrackPos: 0 };
+        // SAFETY: the bar is ours; the structure is fully initialised and lives through the call.
+        unsafe {
+            SetWindowPos(bar, null_mut(), place.right - width, 0, width, place.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+            SetScrollInfo(bar, SB_CTL, &raw const info, 1);
+        }
+        w32::paint_now(bar);
+        w32::set_layer(bar, None, content > place.bottom);
+    }
+
+    /// Shows the page from `target` down. Nothing is painted: the page is a layer that has all of itself painted, and
+    /// Windows shows another part of it. Moved as pixels of the window, with the strip that came into view painted after,
+    /// a page smeared: the strip waited for a pause of the wheel, and each step moved it on as it was, a line repeated
+    /// down to the edge.
+    fn scroll_to(&self, page: &Page, target: i32) {
+        let place = self.page_place();
+        let target = target.clamp(0, (page.content_height.get() - place.bottom).max(0));
+        if target == page.scroll.get() {
             return;
         }
         page.scroll.set(target);
         let info = SCROLLINFO { cbSize: (size_of::<SCROLLINFO>()).low::<u32>(), fMask: SIF_POS, nMin: 0, nMax: 0, nPage: 0, nPos: target, nTrackPos: 0 };
-        // SAFETY: the structure is fully initialised; the panel is ours; scrolling moves its children with it.
+        // SAFETY: the windows are ours; the structure is fully initialised and lives through the call.
         unsafe {
-            SetScrollInfo(page.panel, SB_VERT, &raw const info, 1);
-            ScrollWindowEx(page.panel, 0, -delta, null(), null(), null_mut(), null_mut(), SW_SCROLLCHILDREN | 0x0002 | 0x0004);
+            SetWindowPos(page.panel, null_mut(), place.left, -target, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            SetScrollInfo(self.scroll_bar.get(), SB_CTL, &raw const info, 1);
         }
+    }
+
+    /// A press on the scroll bar or a pull of its thumb: `code` of `WM_VSCROLL`.
+    fn scroll_by_bar(&self, code: i32) {
+        let Some(page) = self.open_page() else { return };
+        let (step, height, current) = (scaled(PAGE_SCROLL_STEP_PIXELS, self.dpi.get()), self.page_place().bottom, page.scroll.get());
+        let mut info = SCROLLINFO { cbSize: (size_of::<SCROLLINFO>()).low::<u32>(), fMask: SIF_TRACKPOS, nMin: 0, nMax: 0, nPage: 0, nPos: 0, nTrackPos: 0 };
+        // SAFETY: the structure is initialised and lives through the call.
+        unsafe { GetScrollInfo(self.scroll_bar.get(), SB_CTL, &raw mut info) };
+        let target = match code {
+            SB_LINEUP => current - step,
+            SB_LINEDOWN => current + step,
+            SB_PAGEUP => current - height,
+            SB_PAGEDOWN => current + height,
+            SB_TOP => 0,
+            SB_BOTTOM => page.content_height.get(),
+            SB_THUMBTRACK => info.nTrackPos,
+            _ => current,
+        };
+        self.scroll_to(&page, target);
     }
 
     fn page_message(&self, panel: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         match message {
             WM_ERASEBKGND => {
-                let backdrop = self.has_backdrop();
-                let brush = self.resources.borrow().as_ref().map(|resources| if backdrop { resources.key } else { resources.brushes.content })?;
-                let rect = w32::client_rect(panel);
-                w32::fill_rect(wparam.pointer_mut::<std::ffi::c_void>(), &rect, brush);
+                w32::fill_rect(wparam.pointer_mut::<std::ffi::c_void>(), &w32::client_rect(panel), self.page_brush()?);
                 Some(1)
             }
             WM_PAINT => {
@@ -1410,33 +1519,6 @@ impl Ui {
                 // A themed button or box draws its parent's background behind its rounded corners: on a card that is
                 // the card, not the colour key (which would let the material through at the corners).
                 self.paint_cards(panel, wparam.pointer_mut::<std::ffi::c_void>());
-                Some(0)
-            }
-            WM_SIZE => {
-                if let Some(page) = self.page_of(panel) {
-                    self.relayout(&page);
-                }
-                Some(0)
-            }
-            WM_VSCROLL => {
-                let page = self.page_of(panel)?;
-                let client = w32::client_rect(panel);
-                let step = scaled(PAGE_SCROLL_STEP_PIXELS, self.dpi.get());
-                let mut info = SCROLLINFO { cbSize: (size_of::<SCROLLINFO>()).low::<u32>(), fMask: SIF_ALL, nMin: 0, nMax: 0, nPage: 0, nPos: 0, nTrackPos: 0 };
-                // SAFETY: the structure is initialised and lives through the call.
-                unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetScrollInfo(panel, SB_VERT, &raw mut info) };
-                let current = page.scroll.get();
-                let target = match low_word(wparam).low::<i32>() {
-                    code if code == SB_LINEUP => current - step,
-                    code if code == SB_LINEDOWN => current + step,
-                    code if code == SB_PAGEUP => current - client.bottom,
-                    code if code == SB_PAGEDOWN => current + client.bottom,
-                    code if code == SB_TOP => 0,
-                    code if code == SB_BOTTOM => page.content_height.get(),
-                    code if code == SB_THUMBTRACK => info.nTrackPos,
-                    _ => current,
-                };
-                self.scroll_to(&page, target);
                 Some(0)
             }
             WM_MOUSEWHEEL => {
@@ -1468,25 +1550,27 @@ impl Ui {
                 let palette = resources.brushes.palette;
                 let hdc = wparam.pointer_mut::<std::ffi::c_void>();
                 let control = lparam.pointer_mut::<std::ffi::c_void>();
-                if message == WM_CTLCOLORSTATIC {
-                    let style = page.styles.borrow().get(&control.to::<isize>()).copied().unwrap_or(LabelStyle::Normal);
-                    let color = match style {
-                        LabelStyle::Normal | LabelStyle::CardTitle | LabelStyle::PageTitle => palette.foreground,
-                        LabelStyle::Muted | LabelStyle::PageSubtitle => palette.muted,
-                        LabelStyle::Error => palette.error,
-                        LabelStyle::CardTitleModified => palette.accent,
-                        LabelStyle::CardTitleHint => PROMPT_BORDER,
-                    };
-                    if self.has_backdrop() && !self.on_card(&page, control) {
-                        // A label on the page's background: the material shows around its letters.
-                        w32::set_label_colors(hdc, color.colorref(), self.key_color());
-                        return Some(resources.key.to::<LRESULT>());
-                    }
-                    w32::set_label_colors(hdc, color.colorref(), palette.content.colorref());
-                    return Some(resources.brushes.content.to::<LRESULT>());
+                if message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX {
+                    w32::set_label_colors(hdc, palette.foreground.colorref(), palette.field.colorref());
+                    return Some(resources.brushes.field.to::<LRESULT>());
                 }
-                w32::set_label_colors(hdc, palette.foreground.colorref(), palette.field.colorref());
-                Some(resources.brushes.field.to::<LRESULT>())
+                // What a label or a button stands on shows around its letters or its round corners: its card, or the page's
+                // background, over a material the colour key.
+                let (ground, brush) = if self.has_backdrop() && !self.on_card(&page, control) {
+                    (self.key_color(), resources.key)
+                } else {
+                    (palette.content.colorref(), resources.brushes.content)
+                };
+                let style = page.styles.borrow().get(&control.to::<isize>()).copied().unwrap_or(LabelStyle::Normal);
+                let color = match style {
+                    LabelStyle::Normal | LabelStyle::CardTitle | LabelStyle::PageTitle => palette.foreground,
+                    LabelStyle::Muted | LabelStyle::PageSubtitle => palette.muted,
+                    LabelStyle::Error => palette.error,
+                    LabelStyle::CardTitleModified => palette.accent,
+                    LabelStyle::CardTitleHint => PROMPT_BORDER,
+                };
+                w32::set_label_colors(hdc, color.colorref(), ground);
+                Some(brush.to::<LRESULT>())
             }
             _ => None,
         }
@@ -1506,11 +1590,10 @@ impl Ui {
     fn paint_cards(&self, panel: HWND, hdc: HDC) {
         if let (Some(page), Some(resources)) = (self.page_of(panel), self.resources.borrow().as_ref()) {
             let palette = resources.brushes.palette;
-            let scroll = page.scroll.get();
             let dpi = self.dpi.get();
             if let Ok(nodes) = page.nodes.try_borrow() {
                 let marked = page.marked.borrow();
-                paint_nodes(&nodes, hdc, &PaintContext { cards: self.has_backdrop(), scroll, dpi, palette, frame_font: resources.fonts.frame, settings: self.settings(), controls: &self.settings_controls.borrow(), marked: marked.as_deref() });
+                paint_nodes(&nodes, hdc, &PaintContext { cards: self.has_backdrop(), dpi, palette, frame_font: resources.fonts.frame, settings: self.settings(), controls: &self.settings_controls.borrow(), marked: marked.as_deref() });
             }
         }
     }
@@ -1521,7 +1604,7 @@ impl Ui {
         let mut cards = Vec::new();
         card_rects(&nodes, &mut cards);
         let rect = window_rect_in(page.panel, control);
-        inside_any(&cards, (rect.left, rect.top + page.scroll.get()))
+        inside_any(&cards, (rect.left, rect.top))
     }
 
     // ------------------------------------------------------------------------------------------- the commands
@@ -2426,7 +2509,7 @@ struct Layout<'a> {
     page: &'a Page,
 }
 
-fn apply_moves(moves: &[(HWND, i32, i32, i32, i32)], scroll: i32) {
+fn apply_moves(moves: &[(HWND, i32, i32, i32, i32)]) {
     // Each window moved is painted anew rather than from its old pixels: a text that wraps at another width kept the
     // pieces of its old lines where they still fell inside the new rectangle.
     let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS;
@@ -2437,7 +2520,7 @@ fn apply_moves(moves: &[(HWND, i32, i32, i32, i32)], scroll: i32) {
             if batch.is_null() {
                 break;
             }
-            batch = DeferWindowPos(batch, *hwnd, null_mut(), *x, *y - scroll, *w, *h, flags);
+            batch = DeferWindowPos(batch, *hwnd, null_mut(), *x, *y, *w, *h, flags);
         }
         if !batch.is_null() {
             EndDeferWindowPos(batch);
@@ -2582,7 +2665,6 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
 struct PaintContext<'a> {
     /// The sections are cards over a material: filled, their titles above them.
     cards: bool,
-    scroll: i32,
     dpi: i32,
     palette: Palette,
     frame_font: windows_sys::Win32::Graphics::Gdi::HFONT,
@@ -2622,27 +2704,26 @@ fn paint_nodes(nodes: &[Node], hdc: HDC, context: &PaintContext<'_>) {
     for node in nodes {
         match node {
             Node::Section { title, children, rect } | Node::HintCard { title, children, rect, .. } => {
-                let shifted = RECT { left: rect.left, top: rect.top - context.scroll, right: rect.right, bottom: rect.bottom - context.scroll };
                 let frame = if matches!(node, Node::HintCard { .. }) { PROMPT_BORDER } else { context.palette.line };
                 if context.cards {
                     let brush = w32::solid_brush(context.palette.content);
-                    w32::fill_rect(hdc, &shifted, brush);
+                    w32::fill_rect(hdc, rect, brush);
                     w32::delete_object(brush);
-                    w32::frame_rect(hdc, &shifted, frame.colorref());
+                    w32::frame_rect(hdc, rect, frame.colorref());
                     let height = w32::line_height(context.frame_font);
-                    let top = shifted.top - scaled(CARD_TITLE_GAP_PIXELS, context.dpi) - height;
-                    let mut title_rect = RECT { left: shifted.left, top, right: shifted.right, bottom: top + height };
+                    let top = rect.top - scaled(CARD_TITLE_GAP_PIXELS, context.dpi) - height;
+                    let mut title_rect = RECT { left: rect.left, top, right: rect.right, bottom: top + height };
                     w32::draw_label_text(hdc, title, &mut title_rect, context.frame_font, context.palette.foreground.colorref());
                     paint_nodes(children, hdc, context);
                     continue;
                 }
-                w32::frame_rect(hdc, &shifted, frame.colorref());
+                w32::frame_rect(hdc, rect, frame.colorref());
                 let title_text = format!(" {title} ");
                 let mut text_rect = RECT {
-                    left: shifted.left + scaled(SECTION_PADDING_X_PIXELS - 6, context.dpi),
-                    top: shifted.top - w32::line_height(context.frame_font) / 2,
-                    right: shifted.right,
-                    bottom: shifted.top + w32::line_height(context.frame_font),
+                    left: rect.left + scaled(SECTION_PADDING_X_PIXELS - 6, context.dpi),
+                    top: rect.top - w32::line_height(context.frame_font) / 2,
+                    right: rect.right,
+                    bottom: rect.top + w32::line_height(context.frame_font),
                 };
                 let width = w32::text_width(context.frame_font, &title_text);
                 let brush = w32::solid_brush(context.palette.content);
@@ -2661,8 +2742,7 @@ fn paint_nodes(nodes: &[Node], hdc: HDC, context: &PaintContext<'_>) {
                 let modified = control.is_some_and(|control| !context.settings.is_default(&control.spec.path));
                 if marked || modified {
                     let brush = w32::solid_brush(if marked { PROMPT_BORDER } else { context.palette.accent });
-                    let marker = RECT { left: setting.marker.left, top: setting.marker.top - context.scroll, right: setting.marker.right, bottom: setting.marker.bottom - context.scroll };
-                    w32::fill_rect(hdc, &marker, brush);
+                    w32::fill_rect(hdc, &setting.marker, brush);
                     w32::delete_object(brush);
                 }
             }
@@ -2766,6 +2846,9 @@ impl Builder<'_> {
         w32::list_view_setup(hwnd, columns, self.dpi());
         let palette = self.ui.palette();
         w32::list_view_colors(hwnd, palette.field.colorref(), palette.foreground.colorref());
+        if self.ui.dark.get().unwrap_or(false) {
+            w32::list_view_dark_header(hwnd, palette.foreground.colorref());
+        }
         let height = rows * (w32::line_height(self.ui.fonts().base) + self.px(6)) + self.px(28);
         (Node::List { hwnd, height, top: self.px(top), fill }, hwnd)
     }

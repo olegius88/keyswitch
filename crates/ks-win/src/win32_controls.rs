@@ -19,13 +19,13 @@ use ks_ui::windows_ui_model::{sound_file_head, windows_sound_file_problem};
 use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
-    DWM_SYSTEMBACKDROP_TYPE, DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE,
+    DWM_SYSTEMBACKDROP_TYPE, DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TRANSIENTWINDOW, DWMWA_CLOAK, DWMWA_SYSTEMBACKDROP_TYPE,
     DWMWA_USE_IMMERSIVE_DARK_MODE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    InvalidateRect, RDW_ERASE, RDW_ERASENOW, RDW_INVALIDATE, RedrawWindow,
-    BLACK_BRUSH, ClientToScreen, CreateFontIndirectW, CreateFontW, CreatePen, CreateSolidBrush, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
-    DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW, Ellipse, FillRect, GetDC, GetDeviceCaps, GetStockObject,
+    InvalidateRect, RDW_ALLCHILDREN, RDW_ERASE, RDW_ERASENOW, RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow,
+    BLACK_BRUSH, ClientToScreen, CreateFontIndirectW, CreateFontW, CreatePen, CreateSolidBrush, DCX_CACHE, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
+    DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW, Ellipse, FillRect, GetDC, GetDCEx, GetDeviceCaps, GetStockObject,
     GetTextExtentPoint32W, HBRUSH, HFONT, HGDIOBJ, LOGPIXELSY, LineTo, MoveToEx, PS_SOLID, Rectangle, ReleaseDC, SelectObject,
     SetBkMode, SetTextColor, TRANSPARENT,
 };
@@ -37,24 +37,24 @@ use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_PATHMUSTEXIST, OPENFILENAMEW};
 use windows_sys::Win32::UI::Controls::{
-    DRAWITEMSTRUCT, ODS_FOCUS,
-    LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETNEXTITEM,
+    CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, DRAWITEMSTRUCT, ODS_FOCUS,
+    LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETHEADER, LVM_GETNEXTITEM,
     LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMCOUNT, LVM_SETITEMTEXTW, LVM_SETBKCOLOR,
     LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVNI_SELECTED, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_REPORT,
-    LVS_SHOWSELALWAYS, MARGINS, SetWindowTheme,
+    LVS_SHOWSELALWAYS, MARGINS, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, SetWindowTheme,
 };
-use windows_sys::Win32::UI::HiDpi::SystemParametersInfoForDpi;
+use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi, SystemParametersInfoForDpi};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CB_ADDSTRING, CB_FINDSTRINGEXACT, CB_GETCURSEL, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_RESETCONTENT, CB_SETCURSEL, CB_SETITEMHEIGHT,
     CreateWindowExW, DestroyWindow, GWL_STYLE, GWLP_USERDATA, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect,
-    GetWindowTextLengthW, GetWindowTextW, LB_ADDSTRING, LB_GETCURSEL, LB_GETTEXT, LB_GETTEXTLEN, LB_RESETCONTENT, LWA_COLORKEY,
-    MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MessageBoxW, NONCLIENTMETRICSW, SPI_GETHIGHCONTRAST,
-    SPI_GETNONCLIENTMETRICS, SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowTextW, SystemParametersInfoW,
-    WM_MOUSEWHEEL, WM_SETFONT, WS_CLIPCHILDREN,
+    GetWindowTextLengthW, GetWindowTextW, LB_ADDSTRING, LB_GETCURSEL, LB_GETTEXT, LB_GETTEXTLEN, LB_RESETCONTENT, LWA_ALPHA,
+    LWA_COLORKEY, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MessageBoxW, NONCLIENTMETRICSW, SM_CXVSCROLL,
+    SPI_GETHIGHCONTRAST, SPI_GETNONCLIENTMETRICS, SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowTextW,
+    SystemParametersInfoW, WM_MOUSEWHEEL, WM_NOTIFY, WM_SETFONT, WS_CLIPCHILDREN,
 };
 
-use crate::constants::{CHECK_MARK_COLOR, WHEEL_GUARD_SUBCLASS_ID};
+use crate::constants::{CHECK_MARK_COLOR, HEADER_TEXT_SUBCLASS_ID, WHEEL_GUARD_SUBCLASS_ID};
 use crate::windows_native::wide;
 use crate::windows_ui_model::{DwmBackdrop, Palette, inside_any};
 
@@ -146,6 +146,13 @@ unsafe fn read_text_scale_factor() -> Option<f64> {
     }
 }
 
+/// How wide Windows makes a vertical scroll bar of `window` at the DPI of its monitor.
+#[must_use]
+pub fn scroll_bar_width(window: HWND) -> i32 {
+    // SAFETY: plain queries.
+    unsafe { GetSystemMetricsForDpi(SM_CXVSCROLL, GetDpiForWindow(window)) }
+}
+
 /// The work area (the screen without the taskbar) of the monitor nearest to `point`, in physical pixels.
 #[must_use]
 pub fn work_area_at(point: POINT) -> RECT {
@@ -206,6 +213,32 @@ pub fn invalidate(window: HWND) {
 pub fn erase_now(window: HWND) {
     // SAFETY: takes a handle by value; null rectangle and region are the whole client area.
     unsafe { RedrawWindow(window, null(), null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW) };
+}
+
+/// Paints the whole window, its scroll bars and its controls before the function returns.
+pub fn paint_now(window: HWND) {
+    // SAFETY: takes a handle by value; null rectangle and region are the whole client area.
+    unsafe { RedrawWindow(window, null(), null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW) };
+}
+
+/// Fills what a layer gained since it was as large as `before`, the places of its controls too: a layer is black where
+/// nothing has painted it yet.
+pub fn fill_grown(window: HWND, before: &RECT, brush: HBRUSH) {
+    let RECT { right, bottom, .. } = client_rect(window);
+    // SAFETY: a device context of the window out of the system's cache, which does not leave out its controls; it is given
+    // back at once.
+    unsafe {
+        let hdc = GetDCEx(window, null_mut(), DCX_CACHE);
+        FillRect(hdc, &RECT { left: before.right.min(right), top: 0, right, bottom }, brush);
+        FillRect(hdc, &RECT { left: 0, top: before.bottom.min(bottom), right, bottom }, brush);
+        ReleaseDC(window, hdc);
+    }
+}
+
+/// Paints what is still to be painted of the window and its controls before the function returns.
+pub fn update_now(window: HWND) {
+    // SAFETY: takes a handle by value; nothing more is invalidated.
+    unsafe { RedrawWindow(window, null(), null_mut(), RDW_ALLCHILDREN | RDW_UPDATENOW) };
 }
 
 /// `CreateWindowExW` with a class given by name; the id goes in the menu parameter, as for a child control.
@@ -336,7 +369,6 @@ pub fn delete_object(object: HGDIOBJ) {
 pub struct Brushes {
     pub palette: Palette,
     pub content: HBRUSH,
-    pub background: HBRUSH,
     pub sidebar: HBRUSH,
     pub field: HBRUSH,
 }
@@ -349,7 +381,6 @@ impl Brushes {
             Brushes {
                 palette,
                 content: CreateSolidBrush(palette.content.colorref()),
-                background: CreateSolidBrush(palette.background.colorref()),
                 sidebar: CreateSolidBrush(palette.sidebar.colorref()),
                 field: CreateSolidBrush(palette.field.colorref()),
             }
@@ -357,7 +388,7 @@ impl Brushes {
     }
 
     pub fn destroy(&self) {
-        for brush in [self.content, self.background, self.sidebar, self.field] {
+        for brush in [self.content, self.sidebar, self.field] {
             delete_object(brush);
         }
     }
@@ -445,6 +476,15 @@ pub fn set_title_bar_dark(window: HWND, dark: bool) {
     }
 }
 
+/// Keeps a window that is on the screen out of sight, or shows it: DWM goes on composing it, and all of it is painted.
+pub fn set_cloaked(window: HWND, cloaked: bool) {
+    let value: i32 = i32::from(cloaked);
+    // SAFETY: the attribute's value is a BOOL of four bytes that lives through the call.
+    unsafe {
+        DwmSetWindowAttribute(window, DWMWA_CLOAK.to::<u32>(), std::ptr::from_ref(&value).cast::<c_void>(), 4);
+    }
+}
+
 // ------------------------------------------------------------------------------------------ the system backdrop
 
 /// The running Windows major, minor and build numbers as `RtlGetVersion` reports them: the real ones, which no
@@ -486,11 +526,14 @@ pub fn high_contrast() -> bool {
     answered != 0 && info.dwFlags & HCF_HIGHCONTRASTON != 0
 }
 
-/// Makes a layered window (`WS_EX_LAYERED`) opaque, save the pixels painted in `key`, which show what lies behind it:
-/// for a child window, its parent and the material behind the parent. Its mouse messages pass through those pixels too.
-pub fn set_color_key(window: HWND, key: u32) {
+/// Makes a layered window (`WS_EX_LAYERED`) opaque, save the pixels painted in `key` if it has one, which show what lies
+/// behind it: for a child window, its parent and the material behind the parent. Its mouse messages pass through those
+/// pixels too. With `seen` false none of it is seen while it is painted all the same: a layer starts out white, and one
+/// shown before its controls had painted flashed white.
+pub fn set_layer(window: HWND, key: Option<u32>, seen: bool) {
+    let flags = LWA_ALPHA | if key.is_some() { LWA_COLORKEY } else { 0 };
     // SAFETY: a plain call on a window of this thread.
-    unsafe { SetLayeredWindowAttributes(window, key, u8::MAX, LWA_COLORKEY) };
+    unsafe { SetLayeredWindowAttributes(window, key.unwrap_or(0), if seen { u8::MAX } else { 0 }, flags) };
 }
 
 /// Whether the window's painting leaves out the areas of its child windows (`WS_CLIPCHILDREN`). Over a material the
@@ -833,6 +876,39 @@ pub fn list_view_colors(window: HWND, background: u32, text: u32) {
     send(window, LVM_SETBKCOLOR, 0, background.to::<LPARAM>());
     send(window, LVM_SETTEXTBKCOLOR, 0, background.to::<LPARAM>());
     send(window, LVM_SETTEXTCOLOR, 0, text.to::<LPARAM>());
+}
+
+/// The names of the columns in the dark scheme: a list hands its own theme and colours to its rows alone, and the names
+/// stayed black on white. The theme of the header draws its dark background, the list gives its text the colour `text`.
+pub fn list_view_dark_header(window: HWND, text: u32) {
+    let header = send(window, LVM_GETHEADER, 0, 0).pointer_mut::<c_void>();
+    let theme = wide("DarkMode_ItemsView");
+    // SAFETY: the name is NUL-terminated and a null class list keeps the header's own; the procedure is a plain function
+    // that outlives the list.
+    unsafe {
+        SetWindowTheme(header, theme.as_ptr(), null());
+        SetWindowSubclass(window, Some(header_text), HEADER_TEXT_SUBCLASS_ID, text.to::<usize>());
+    }
+}
+
+/// The header of a list asks the list, its parent, how to draw each name of a column; `color` is the text's.
+unsafe extern "system" fn header_text(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, color: usize) -> LRESULT {
+    if message == WM_NOTIFY {
+        // SAFETY: for this message `lparam` points at a notification that starts with an NMHDR; the one of this code is an
+        // NMCUSTOMDRAW whose device context is good for the call.
+        unsafe {
+            if (*lparam.pointer::<NMHDR>()).code == NM_CUSTOMDRAW {
+                let draw = &*lparam.pointer::<NMCUSTOMDRAW>();
+                if draw.dwDrawStage == CDDS_PREPAINT {
+                    return CDRF_NOTIFYITEMDRAW.to::<LRESULT>();
+                }
+                SetTextColor(draw.hdc, color.low::<u32>());
+                return CDRF_DODEFAULT.to::<LRESULT>();
+            }
+        }
+    }
+    // SAFETY: passes the message on with the arguments the system gave.
+    unsafe { DefSubclassProc(window, message, wparam, lparam) }
 }
 
 pub fn list_view_set_rows(window: HWND, rows: &[Vec<String>]) {
