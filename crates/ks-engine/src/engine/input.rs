@@ -71,6 +71,11 @@ impl EngineCore {
         result
     }
 
+    fn key_came_up(&mut self, keycode: u32) {
+        self.pressed.remove(&keycode);
+        self.pressed_since.retain(|entry| entry.0 != keycode);
+    }
+
     fn handle_key(&mut self, event: Stroke) -> EngineResult<()> {
         let mut event = event;
         if event.key_name == WHEEL_KEY_NAME {
@@ -126,7 +131,13 @@ impl EngineCore {
             return Ok(());
         }
         if self.shared.input_suspended() {
-            // The rule window is open: what is typed there is a rule, not text, and the text is left where it was.
+            // The rule window is open: what is typed there is a rule, not text, and the text is left where it was. A key
+            // that comes up over it may have gone down before: the Enter that opened it was held for a key still down, and
+            // no correction was typed after it (a live test of the package on Linux, 24.12.2026).
+            if !event.pressed {
+                self.key_came_up(event.keycode);
+                self.modifier_keycodes.remove(&event.keycode);
+            }
             self.forget_text_after_correction();
             self.snippet_reset(false);
             self.forget_caret_right();
@@ -261,8 +272,7 @@ impl EngineCore {
                 None => self.pressed_since.push((event.keycode, now)),
             }
         } else {
-            self.pressed.remove(&event.keycode);
-            self.pressed_since.retain(|entry| entry.0 != event.keycode);
+            self.key_came_up(event.keycode);
         }
         if is_modifier_key(&event.key_name) {
             let repeat = event.pressed && self.modifier_keycodes.contains(&event.keycode);

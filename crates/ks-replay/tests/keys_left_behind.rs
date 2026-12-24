@@ -104,6 +104,28 @@ fn a_sign_pressed_before_the_space_comes_up_stands_after_the_corrected_word() {
     bundle.clean();
 }
 
+/// The Enter that opens the rule window comes up when the window has the keyboard already, and so may a modifier. The engine
+/// kept each of them for a key still down, and the word typed next was not corrected: its correction waits for every key to
+/// come up.
+#[test]
+fn a_key_let_go_over_the_rule_window_is_down_no_more() {
+    let mut bundle = Bundle::load(None);
+    for (name, keycode) in [("Return", RETURN_KEYCODE), ("Shift_L", 50)] {
+        let mut session = bundle.session("editor", ENGLISH, Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+        let held = named(&session, name, keycode);
+        session.handle(held.clone());
+        session.core.shared.set_rule_editor_open(true);
+        up(&mut session, held);
+        session.core.shared.set_rule_editor_open(false);
+        assert!(session.core.pressed.is_empty() && session.core.modifier_keycodes.is_empty(), "{name}: every key is up");
+        type_keys(&mut session, "ghbdtn ");
+        assert_eq!(shown(&session), "привет ", "{name}");
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
 /// A field that shows what was typed two letters late, as an Electron editor on Windows does.
 struct LateField {
     field: CaretReader,

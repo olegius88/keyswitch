@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Linux, X11: the word typed right after a rule was added through the offer of KeySwitch is corrected. The Enter that opens the rule window often comes up when that window has the keyboard, and the program took it for a key still held down: no correction was typed until it was forgotten, three seconds later at the earliest.
+
 ## 0.88.0 — 2026-12-24
 
 - A new context model: `context-v3-debe2a593049` replaces `context-v3-7da2fbfacec5`. A Russian word typed in the English layout is corrected with the comma, the full stop or the question mark typed right after it, where that sign stood in the way: opening a field, `etlen? а потом вернутся` is `уедут, а потом вернутся`, `DDG? говорят, вырос` `ВВП, говорят, вырос`, `ccele? говорят, одобрили` `ссуду, говорят, одобрили` and `.y? но талантлив` `юн, но талантлив`.

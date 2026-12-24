@@ -26,6 +26,7 @@
 - Короткое английское название, набранное в русской раскладке, остаётся исправленным и перед русским словом: `проверь ьк и ветку` становится `проверь mr и ветку`, `это уже м4 или нет` — `это уже v4 или нет`.
 - Если передвинуть курсор стрелками там, где программа не видит текст поля (например, в окне удалённого рабочего стола), слово от шести букв исправляется сразу. Раньше `gfhfkktkmyj` ждало следующего слова. Слова короче по-прежнему ждут: чаще всего это конец слова, начатого раньше.
 - Там же короткое слово, уже исправленное на пробеле, больше не стирается и не набирается второй раз через секунду.
+- Linux: слово, набранное сразу после добавления правила через подсказку программы, теперь исправляется. Раньше оно могло остаться как набрано.
 
 ### Если нужно вернуться на 0.87.0
 
@@ -64,6 +65,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - A short English name typed in the Russian layout stays corrected before a Russian word too: `проверь ьк и ветку` becomes `проверь mr и ветку`, and `это уже м4 или нет` becomes `это уже v4 или нет`.
 - When the caret is moved with the arrow keys where the program cannot see the text of the field (a remote desktop window, for example), a word of six letters or more is corrected at once. `gfhfkktkmyj` used to wait for the next word. Shorter words still wait: most often they are the end of a word begun before.
 - In the same fields a short word already corrected at its space is no longer erased and typed again a second later.
+- Linux: a word typed right after adding a rule through the offer of the program is now corrected. It could stay as typed before.
 
 ### Going back to 0.87.0
 
