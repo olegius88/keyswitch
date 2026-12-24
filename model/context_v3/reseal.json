@@ -5,6 +5,10 @@
  "context_sha256": "f539ef9e2d68ece9b503e7342be3aaf30265ba13bebee8d0da4141876b7916b5",
  "prefix_sha256": "2d002484955fcfddbc4c6aad3e7e8c244b0c8f4af35c5cac2d023fcd9d80ac83",
  "changed": {
+  "crates/ks-engine/src/engine/input.rs": {
+   "was": "c06a5c6f1a57e6c9ac48b4deb8e1f75565b9b576d85a86b79d8b49f0c4043e89",
+   "now": "c23b3deba0043273f29b0cac895a0d1922de3508611cac97da5a1e1ebe03d7dd"
+  },
   "crates/ks-engine/src/engine/neighbours.rs": {
    "was": "d2f03cb3d45a31eb574f09fb338dc0048201fdea9a3d1b58d4e88457dc9eef76",
    "now": "afb328c120bd9bcfdf5ad22a9105a3228942700cabd409074865dfb2d39d434e"
