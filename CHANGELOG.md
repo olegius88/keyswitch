@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- macOS: KeySwitch has its own icon in Finder and in the lists of the system settings (#95). The package held no icon file, and macOS showed the blank one it has for such programs.
+
 ## 0.88.0 — 2026-12-24
 
 - Linux, X11: the word typed right after a rule was added through the offer of KeySwitch is corrected. The Enter that opens the rule window comes up when that window has the keyboard, and now and then the program went on taking it for a key held down: a correction waits for every key to come up, and this one was never typed.
