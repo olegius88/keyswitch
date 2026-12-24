@@ -493,6 +493,10 @@ start with Windows setting is switched.
 
 The windows of KeySwitch follow the Windows scale (Settings → System → Display → Scale) on each monitor and the text size
 (Settings → Accessibility → Text size). The settings window takes a new text size the next time it opens.
+When only the windows of KeySwitch look small, the setting «Размер окон» (size of the windows) on the «Внешний вид и
+система» (appearance and system) page makes them larger: 100 to 200 % on top of the scale and the text size of Windows.
+It applies to the settings window, the rule window and the hint cards; the open settings window takes it at once. The
+windows grow no larger than the screen has room for.
 
 On Linux:
 

@@ -13,13 +13,13 @@
 use ks_cast::To as _;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::ptr::{null, null_mut};
+use std::ptr::{NonNull, null, null_mut};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ks_backend::backend::InputBackend;
 use ks_config::config::SettingsStore;
-use ks_config::constants::GENERAL_SOUND_FILE;
+use ks_config::constants::{APPEARANCE_WINDOW_SCALE, GENERAL_SOUND_FILE};
 use ks_config::history::{HistoryStore, data_dir};
 use ks_config::indicator::layout_label;
 use ks_config::logsetup::{self, log_directory, log_path, log_status, rotation_summary};
@@ -43,10 +43,10 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BS_OWNERDRAW, BS_PUSHBUTTON, BeginDeferWindowPos, CBN_SELCHANGE, CBS_DROPDOWNLIST, CW_USEDEFAULT, SCROLLINFO, SIF_ALL, SIF_PAGE, SIF_POS, SIF_RANGE,
     DefWindowProcW, DeferWindowPos, EN_KILLFOCUS, EN_SETFOCUS, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, ES_WANTRETURN,
-    EndDeferWindowPos, GetWindowRect, IDC_ARROW, IsWindowVisible, KillTimer, LBS_NOTIFY, LoadCursorW, LoadIconW,
+    EndDeferWindowPos, GetWindowRect, IDC_ARROW, IsWindowVisible, IsZoomed, KillTimer, LBS_NOTIFY, LoadCursorW, LoadIconW,
     MINMAXINFO, MoveWindow, RegisterClassW, SB_BOTTOM, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBTRACK, SB_TOP, SB_VERT,
     SW_HIDE, SW_SCROLLCHILDREN, SW_SHOW,
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOZORDER, SWP_SHOWWINDOW, ScrollWindowEx, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, ScrollWindowEx, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
     WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETMINMAXINFO,
     WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     WM_TIMER, WM_VSCROLL, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_BORDER, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_EX_LAYERED,
@@ -61,7 +61,7 @@ use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
 use crate::windows_ui_model::{BackdropSystem, DwmBackdrop, ShowMessage, WindowBackdrop, builds_on, changes_look, dwm_backdrop_request, inside_any, look_rebuilds, window_backdrop};
-use crate::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, text_scaled_dpi, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
+use crate::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, window_scale_factor, window_scaled_dpi, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
 const ID_BASE: usize = 1000;
@@ -287,10 +287,11 @@ struct Ui {
     /// The sidebar's own window while the window shows a material; null with the solid background, where the sidebar is
     /// painted on the frame.
     sidebar: Cell<HWND>,
-    /// The DPI the contents are laid out and drawn at: the monitor's, grown by `text_scale`. The frame stays at the
-    /// monitor's (`GetDpiForWindow`).
+    /// The DPI the contents are laid out and drawn at (`contents_dpi`): the monitor's, grown by `text_scale` and the size
+    /// chosen in the settings. The frame stays at the monitor's (`GetDpiForWindow`).
     dpi: Cell<i32>,
-    /// The text size of Windows as the window last read it (`w32::text_scale_factor`), at its making and at each opening.
+    /// The text size of Windows as the window last read it (`w32::text_scale_factor`): at its making, at each opening and when
+    /// another size of the windows is chosen.
     text_scale: Cell<f64>,
     active: Cell<usize>,
     pages: RefCell<Vec<Option<Rc<Page>>>>,
@@ -388,14 +389,23 @@ pub fn create(services: Services) -> Option<HWND> {
     }
     let dpi = unsafe_system_dpi();
     let text_scale = w32::text_scale_factor();
+    let work = w32::work_area_at(POINT { x: 0, y: 0 });
     let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
-    let place = frame_place(text_scaled_dpi(dpi, text_scale), dpi, w32::work_area_at(POINT { x: 0, y: 0 }));
+    let place = frame_place(contents_dpi(&services.settings, text_scale, dpi, work), dpi, work);
     let window = w32::create_window(SETTINGS_WINDOW_CLASS, &settings_window_title(crate::windows_app::VERSION), style, 0, null_mut(), 0, place);
     if window.is_null() {
         return None;
     }
-    // SAFETY: a plain query for the window just made.
-    let window_dpi = (unsafe { GetDpiForWindow(window) }).bits::<i32>();
+    // Windows places a frame without a look at its height: a tall one hung below the taskbar.
+    // SAFETY: plain queries and a move of the window just made; the rectangle is ours.
+    let window_dpi = unsafe {
+        let mut frame = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetWindowRect(window, &raw mut frame);
+        let (left, top) = kept_on_screen(frame, work_area_of(frame));
+        SetWindowPos(window, null_mut(), left, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        GetDpiForWindow(window).bits::<i32>()
+    };
+    let layout_dpi = contents_dpi(&services.settings, text_scale, if window_dpi > 0 { window_dpi } else { dpi }, work);
     let snapshot = services.engine.snapshot();
     let updates = update_view(&services.updates.snapshot());
     let state = State {
@@ -419,7 +429,7 @@ pub fn create(services: Services) -> Option<HWND> {
         backdrop: Cell::new(WindowBackdrop::Solid),
         dwm: Cell::new(DwmBackdrop::Untouched),
         sidebar: Cell::new(null_mut()),
-        dpi: Cell::new(text_scaled_dpi(if window_dpi > 0 { window_dpi } else { dpi }, text_scale)),
+        dpi: Cell::new(layout_dpi),
         text_scale: Cell::new(text_scale),
         active: Cell::new(0),
         pages: RefCell::new((0..PAGE_NAMES.len()).map(|_| None).collect()),
@@ -438,6 +448,19 @@ pub fn create(services: Services) -> Option<HWND> {
     Some(window)
 }
 
+/// The DPI the windows of the program lay their contents out at on a monitor of `monitor_dpi` with the work area `work`:
+/// grown by the text size of Windows (`text_scale`) and by the size chosen in the settings (`appearance.window_scale`), by
+/// this one as far as the screen is wide enough for the settings window (`window_scaled_dpi`).
+pub(crate) fn contents_dpi(settings: &SettingsStore, text_scale: f64, monitor_dpi: i32, work: RECT) -> i32 {
+    let window_scale = settings.read(APPEARANCE_WINDOW_SCALE).map_or(1.0, |stored| window_scale_factor(&stored));
+    window_scaled_dpi(monitor_dpi, text_scale, window_scale, (work.right - work.left) * BASE_DPI / MAIN_WINDOW_MIN_WIDTH_PIXELS)
+}
+
+/// The work area of the monitor the middle of `frame` is on.
+fn work_area_of(frame: RECT) -> RECT {
+    w32::work_area_at(POINT { x: i32::midpoint(frame.left, frame.right), y: i32::midpoint(frame.top, frame.bottom) })
+}
+
 /// Where the frame goes and how big it is, for contents laid out at `layout_dpi` in a frame at the monitor's `window_dpi`:
 /// the designed size where the work area has room for it, left for Windows to place; otherwise as much of it as the work
 /// area holds, in its middle. At a large scale or text size the designed size is taller than a laptop's screen, and a
@@ -453,6 +476,12 @@ fn frame_place(layout_dpi: i32, window_dpi: i32, work: RECT) -> (i32, i32, i32, 
     }
     let (width, height) = (width.min(room_width), height.min(room_height));
     (work.left + (room_width - width) / 2, work.top + (room_height - height) / 2, width, height)
+}
+
+/// The left and top of `frame`, moved no more than leaves no part of it out of the work area `work`.
+fn kept_on_screen(frame: RECT, work: RECT) -> (i32, i32) {
+    let (left, top) = (work.right - (frame.right - frame.left), work.bottom - (frame.bottom - frame.top));
+    (frame.left.min(left).max(work.left), frame.top.min(top).max(work.top))
 }
 
 fn unsafe_system_dpi() -> i32 {
@@ -699,7 +728,7 @@ impl Ui {
                     // The least size is never more than the screen holds: the pages scroll.
                     let mut shown = RECT { left: 0, top: 0, right: 0, bottom: 0 };
                     GetWindowRect(self.window, &raw mut shown);
-                    let work = w32::work_area_at(POINT { x: i32::midpoint(shown.left, shown.right), y: i32::midpoint(shown.top, shown.bottom) });
+                    let work = work_area_of(shown);
                     let info = &mut *lparam.pointer_mut::<MINMAXINFO>();
                     info.ptMinTrackSize = POINT { x: (outer.right - outer.left).min(work.right - work.left), y: (outer.bottom - outer.top).min(work.bottom - work.top) };
                 }
@@ -709,7 +738,7 @@ impl Ui {
                 let dpi = low_word(wparam).low::<i32>();
                 // SAFETY: for this message `lparam` points at the suggested rectangle.
                 let suggested = unsafe { *lparam.pointer::<RECT>() };
-                self.dpi.set(text_scaled_dpi(dpi, self.text_scale.get()));
+                self.dpi.set(contents_dpi(self.settings(), self.text_scale.get(), dpi, work_area_of(suggested)));
                 self.release();
                 // SAFETY: the window is ours.
                 unsafe {
@@ -784,7 +813,7 @@ impl Ui {
         }
         if !self.opened.replace(true) {
             (self.services.hints.opened)();
-            self.follow_text_scale();
+            self.follow_scale();
             let theme = self.theme_setting();
             self.apply_theme(&theme, true);
         }
@@ -794,36 +823,69 @@ impl Ui {
         }
     }
 
-    /// The text size of Windows changed while the window was closed: its contents are laid out anew at the grown DPI, and
-    /// the frame takes the size designed for them, as much of it as the screen holds.
-    fn follow_text_scale(&self) {
-        let text_scale = w32::text_scale_factor();
-        if text_scale.total_cmp(&self.text_scale.get()).is_eq() {
-            return;
-        }
-        self.text_scale.set(text_scale);
+    /// The contents follow what they are grown by (`contents_dpi`): the text size of Windows, which may have changed while
+    /// the window was closed, and the size chosen in the window itself. At another DPI they are laid out anew, and the frame
+    /// takes the size designed for them, as much of it as the screen holds, where it stands or as near to it as the work area
+    /// has room; a maximized frame stays as it is. Whether the controls were made again.
+    fn follow_scale(&self) -> bool {
+        self.text_scale.set(w32::text_scale_factor());
         // SAFETY: plain queries of the window, which is ours.
-        let (window_dpi, mut shown) = unsafe {
+        let (window_dpi, shown, maximized) = unsafe {
             let mut shown = RECT { left: 0, top: 0, right: 0, bottom: 0 };
             GetWindowRect(self.window, &raw mut shown);
-            (GetDpiForWindow(self.window).bits::<i32>(), shown)
+            (GetDpiForWindow(self.window).bits::<i32>(), shown, IsZoomed(self.window) != 0)
         };
-        let layout_dpi = text_scaled_dpi(window_dpi, text_scale);
-        let release = self.built.get();
-        if release {
-            self.release();
+        let work = work_area_of(shown);
+        let layout_dpi = contents_dpi(self.settings(), self.text_scale.get(), window_dpi, work);
+        if layout_dpi == self.dpi.get() {
+            return false;
         }
-        self.dpi.set(layout_dpi);
-        let work = w32::work_area_at(POINT { x: i32::midpoint(shown.left, shown.right), y: i32::midpoint(shown.top, shown.bottom) });
-        let (x, y, width, height) = frame_place(layout_dpi, window_dpi, work);
-        if x != CW_USEDEFAULT {
-            shown.left = x;
-            shown.top = y;
-        }
-        // SAFETY: the window is ours.
-        unsafe { SetWindowPos(self.window, null_mut(), shown.left, shown.top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) };
-        if release {
+        self.rebuild(|| {
+            self.dpi.set(layout_dpi);
+            if maximized {
+                return;
+            }
+            let (_, _, width, height) = frame_place(layout_dpi, window_dpi, work);
+            let (left, top) = kept_on_screen(RECT { right: shown.left + width, bottom: shown.top + height, ..shown }, work);
+            // SAFETY: the window is ours.
+            unsafe { SetWindowPos(self.window, null_mut(), left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) };
+        })
+    }
+
+    /// Makes the controls again around `change`, if the window has any: they are gone while it runs. The setting that had
+    /// the keyboard, as a rule the one just changed, has it again, its row in view. Whether the controls were made again:
+    /// those of a window that is not built yet are made when it is shown.
+    fn rebuild(&self, change: impl FnOnce()) -> bool {
+        let built = self.built.get();
+        let focused = self.focused_setting();
+        self.release();
+        change();
+        if built {
             self.build();
+            if let Some(path) = focused {
+                self.focus_setting(&path);
+            }
+        }
+        built
+    }
+
+    /// The setting one of whose controls has the keyboard.
+    fn focused_setting(&self) -> Option<String> {
+        // SAFETY: a plain query.
+        let focus = NonNull::new(unsafe { GetFocus() })?.as_ptr();
+        self.settings_controls.borrow().iter().find(|setting| [setting.title, setting.control, setting.reset].contains(&focus)).map(|setting| setting.spec.path.clone())
+    }
+
+    /// The setting `path` of the open page has the keyboard, and the page is scrolled as little as shows the whole of its row.
+    fn focus_setting(&self, path: &str) {
+        let control = self.settings_controls.borrow().iter().find(|setting| setting.spec.path == path).map(|setting| if setting.control.is_null() { setting.title } else { setting.control });
+        let page = self.pages.borrow()[self.active.get()].clone();
+        let (Some(control), Some(page)) = (control, page) else { return };
+        // SAFETY: the control is ours.
+        unsafe { SetFocus(control) };
+        if let Some(row) = self.setting_row(&page, path) {
+            let margin = scaled(PAGE_CONTENT_PADDING_Y_PIXELS, self.dpi.get());
+            self.scroll_to(&page, (row.bottom + margin - w32::client_rect(page.panel).bottom).min(row.top - margin));
         }
     }
 
@@ -845,17 +907,11 @@ impl Ui {
         if !look_rebuilds(shown, (dark, wanted), when_changed) {
             return false;
         }
-        let rebuild = self.built.get();
-        if rebuild {
-            self.release();
-        }
-        self.dark.set(Some(dark));
-        w32::set_title_bar_dark(self.window, dark);
-        self.apply_backdrop(wanted);
-        if rebuild {
-            self.build();
-        }
-        rebuild
+        self.rebuild(|| {
+            self.dark.set(Some(dark));
+            w32::set_title_bar_dark(self.window, dark);
+            self.apply_backdrop(wanted);
+        })
     }
 
     /// Asks DWM for the material, only when it changes; one Windows refuses leaves the window solid.
@@ -992,12 +1048,13 @@ impl Ui {
         drop(state);
         // The tooltip of the reset buttons.
         let tooltip = w32::create_window("tooltips_class32", "", WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, self.window, 0, (CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT));
-        let _ = dpi;
-        w32::set_font(tooltip, fonts.base);
         // The visual style would ignore the colours: the Python's hint is white on #2b3040 in both schemes.
         let empty = wide("");
         // SAFETY: the strings are NUL-terminated and live through the call.
         unsafe { windows_sys::Win32::UI::Controls::SetWindowTheme(tooltip, empty.as_ptr(), empty.as_ptr()) };
+        // After the style: a tooltip takes the system's own font again when its style changes, and stayed small beside the
+        // text of a larger window.
+        w32::set_font(tooltip, fonts.base);
         w32::send(tooltip, TTM_SETTIPBKCOLOR, 0x0040_302b, 0);
         w32::send(tooltip, TTM_SETTIPTEXTCOLOR, 0x00ff_ffff, 0);
         // A whole description wraps instead of running across the screen.
@@ -1786,8 +1843,10 @@ impl Ui {
     /// hid, or the whole card) for as long as the new controls took to make.
     fn apply_setting(&self, path: &str, value: &Value) {
         if path == "*" {
+            // The size first: the controls made again for it are made once more only if the scheme or the background changed too.
+            let resized = self.follow_scale();
             let theme = self.theme_setting();
-            if self.apply_theme(&theme, false) {
+            if self.apply_theme(&theme, resized) || resized {
                 return;
             }
             let paths: Vec<String> = self.settings_controls.borrow().iter().map(|setting| setting.spec.path.clone()).collect();
@@ -1803,6 +1862,7 @@ impl Ui {
         let rebuilt = match path {
             _ if path == ks_config::constants::APPEARANCE_THEME.path() => self.apply_theme(&py_str(value), false),
             _ if path == ks_config::constants::APPEARANCE_BACKDROP.path() => self.refresh_backdrop(),
+            _ if path == APPEARANCE_WINDOW_SCALE.path() => self.follow_scale(),
             _ => false,
         };
         if rebuilt {
@@ -1949,10 +2009,14 @@ impl Ui {
         let page = self.pages.borrow()[self.active.get()].clone();
         let Some(page) = page else { return };
         self.set_marked(&page, Some(path));
-        let top = page.nodes.try_borrow().ok().and_then(|nodes| setting_top(&nodes, &self.settings_controls.borrow(), path));
-        if let Some(top) = top {
-            self.scroll_to(&page, top - scaled(PAGE_CONTENT_PADDING_Y_PIXELS, self.dpi.get()));
+        if let Some(row) = self.setting_row(&page, path) {
+            self.scroll_to(&page, row.top - scaled(PAGE_CONTENT_PADDING_Y_PIXELS, self.dpi.get()));
         }
+    }
+
+    /// The row of the setting `path` in the page's coordinates, where the page has it.
+    fn setting_row(&self, page: &Page, path: &str) -> Option<RECT> {
+        setting_row(&page.nodes.try_borrow().ok()?, &self.settings_controls.borrow(), path)
     }
 
     // ----------------------------------------------------------------------------------------------- exclusions
@@ -2476,7 +2540,7 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
         context.moves.push((setting.title, body_x, y, body_width, height));
         (y + height, scaled(DESCRIPTION_INDENT_PIXELS, dpi))
     } else {
-        let control_width = scaled(
+        let designed_width = scaled(
             match setting.kind {
                 ControlKind::Choice => CHOICE_CONTROL_WIDTH_PIXELS,
                 ControlKind::Int | ControlKind::Float => NUMBER_CONTROL_WIDTH_PIXELS,
@@ -2485,7 +2549,9 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
             dpi,
         );
         let gap = scaled(SETTING_CONTROL_PADDING_LEFT_PIXELS, dpi);
-        let title_width = (body_width - control_width - gap).max(scaled(48, dpi));
+        // In a narrow column the field gives way to its title, which lay over it otherwise.
+        let control_width = designed_width.min(body_width - gap - scaled(48, dpi));
+        let title_width = body_width - control_width - gap;
         let title = w32::text_of(setting.title);
         let title_height = w32::wrapped_height(fonts.semibold, &title, title_width);
         let control_height = scaled(ROW_HEIGHT_PIXELS, dpi);
@@ -2542,12 +2608,12 @@ fn card_rects(nodes: &[Node], cards: &mut Vec<(i32, i32, i32, i32)>) {
     }
 }
 
-/// The top of the row of the setting `path`, where the page has it.
-fn setting_top(nodes: &[Node], controls: &[SettingControl], path: &str) -> Option<i32> {
+/// The place of the mark beside the row of the setting `path`, as high as the row, where `nodes` have it.
+fn setting_row(nodes: &[Node], controls: &[SettingControl], path: &str) -> Option<RECT> {
     nodes.iter().find_map(|node| match node {
-        Node::Setting(setting) if controls.get(setting.index).is_some_and(|control| control.spec.path == path) => Some(setting.marker.top),
-        Node::Section { children, .. } | Node::HintCard { children, .. } => setting_top(children, controls, path),
-        Node::Columns { left, right } => setting_top(left, controls, path).or_else(|| setting_top(right, controls, path)),
+        Node::Setting(setting) if controls.get(setting.index).is_some_and(|control| control.spec.path == path) => Some(setting.marker),
+        Node::Section { children, .. } | Node::HintCard { children, .. } => setting_row(children, controls, path),
+        Node::Columns { left, right } => setting_row(left, controls, path).or_else(|| setting_row(right, controls, path)),
         Node::Label(_) | Node::Row { .. } | Node::List { .. } | Node::Setting(_) => None,
     })
 }

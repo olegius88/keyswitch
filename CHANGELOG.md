@@ -4,6 +4,13 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: the windows of KeySwitch can be made larger on their own (#90). The new setting «Размер окон» on the page «Внешний вид и система» shows them at 100, 110, 125, 150, 175 or 200 % of their size: the settings window, the rule window, the hint cards and the card that offers a rule. It adds to the scale of the screen and the text size of Windows, which stay as they are for every other program. The open settings window takes the size at once, on the page it shows, and stays on the screen; the windows grow no larger than the screen has room for. 100 % is the default, the windows as before.
+- Windows: the settings window opens with its bottom above the taskbar. With a larger text size it was tall enough to come up as much as the height of the taskbar below it.
+- Windows: the explanation shown when the pointer rests on a setting is as large as the text of the window. It stayed small with a larger text size.
+- Windows: the list that changes the scheme or the background of the settings window keeps the keyboard, so the next arrow key goes on through it.
+- Windows: in a settings window made as narrow as it goes the field «Пауза, секунд» is no longer covered at its edge by its title.
+- For developers: `appearance.window_scale` (`ks_ui::constants::WINDOW_SCALE_PERCENTS`, stored as a text, as the other choices are) multiplies the text size of Windows; `windows_ui_model::window_scaled_dpi` stops it at the DPI at which the least width designed for the settings window is as wide as the work area, and leaves what the text size alone gives as it was. `Ui::rebuild` of the settings window is the one place that makes the controls of the open window again, for the scheme, the background and the size, and gives the setting that had the keyboard the keyboard back with its row in view.
+
 ## 0.88.0 — 2026-12-24
 
 - Linux, X11: the word typed right after a rule was added through the offer of KeySwitch is corrected. The Enter that opens the rule window comes up when that window has the keyboard, and now and then the program went on taking it for a key held down: a correction waits for every key to come up, and this one was never typed.
