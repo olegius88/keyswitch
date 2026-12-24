@@ -17,6 +17,14 @@ All notable changes to KeySwitch are documented in this file.
 - For developers: `ks-train yo` makes the list of these words, 13 691 forms (`resources/yo-ru_RU.txt`), of the dictionary of eyo-kernel and the word counts of the subtitles, and `InputBackend::letter_key` names the key of a letter that was not pressed.
 - For developers: `appearance.window_scale` (`ks_ui::constants::WINDOW_SCALE_PERCENTS`, stored as a text, as the other choices are) multiplies the text size of Windows; `windows_ui_model::window_scaled_dpi` stops it at the DPI at which the least width designed for the settings window is as wide as the work area, and leaves what the text size alone gives as it was. `Ui::rebuild` of the settings window is the one place that makes the controls of the open window again, for the scheme, the background and the size, and gives the setting that had the keyboard the keyboard back with its row in view.
 
+## 0.88.2 — 2026-12-25
+
+- Windows: over the Mica and glass backgrounds the settings window lets the background through its cards, buttons, fields, lists and tables too (#59). They were solid slabs there, the buttons and the fields in light frames. The buttons and the fields have round corners now, a button is lit under the pointer, what has the keyboard has a line around it, and the text stays as sharp as it was. The grey text is stronger over glass, where it was hard to read. The plain background looks as before.
+- Windows: the arrows of a number in the settings window change it the way they point. The upper one lowered the number and the lower one raised it since 0.70.0.
+- Windows: the second of two quick clicks on a check box of the settings window counts. The box changed once for the two.
+- Windows: with the Mica or glass background the settings window takes no more memory for every page opened in it. Windows kept a picture of each until the window was closed, 30 MB for all of them.
+- For developers: over a material a page of the settings window is two layers moved together: the text and the controls on the colour key, and under them a layer of one opacity with the cards and the faces of the controls (`windows_ui_model::glass`). A layered window takes the mouse only where it is not the key, so beside the letters of a control the lower layer has it and hands it on; `ChildWindowFromPointEx` finds no child at such a point, `RealChildWindowFromPoint` does. The live Windows test clicks a check box, a reset button and the arrows of a number there.
+
 ## 0.88.1 — 2026-12-24
 
 - Windows: a page of the settings window no longer smears while it is scrolled (#59). The window moved what it had already drawn and painted the strip that came into view only once the wheel paused: until then a line of the page stood repeated down to the edge. A page is now painted whole once, and scrolling shows another part of it.
