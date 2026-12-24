@@ -705,10 +705,16 @@ fn a_chat_test_of_too_few_messages_or_with_other_files_reads_nothing() {
     assert!(run_chat(&run, "dev", &output, Path::new("/nonexistent"), &run.baseline).is_err());
 }
 
-/// What `ks-train mixed` writes: how each way of typing came out.
+/// What `ks-train mixed` writes: how many messages of each way of typing there were, and how many came out right.
 #[derive(serde::Deserialize)]
 struct Typed {
-    summary: std::collections::BTreeMap<String, serde::de::IgnoredAny>,
+    summary: std::collections::BTreeMap<String, Counted>,
+}
+
+#[derive(serde::Deserialize)]
+struct Counted {
+    n: i64,
+    ok: i64,
 }
 
 /// The commands as a person runs them.
@@ -740,7 +746,7 @@ fn the_commands_type_and_capture() {
     let run = whole(&recipe);
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
     let typed: Typed = ks_text::json::loads(std::fs::read(&output).expect("what was typed")).expect("a report");
-    assert!(typed.summary.keys().eq(["correct"]));
+    assert!(typed.summary.keys().eq(["correct"]) && typed.summary.values().all(|counted| counted.n == 2 && counted.ok <= counted.n));
     assert!(!whole(&bench.folder.join("no-such-recipe.json")).status.success());
     let folder = scratch("capture-cli");
     let path = manifest(&folder, 2, &[None]);
