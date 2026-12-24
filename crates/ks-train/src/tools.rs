@@ -33,18 +33,24 @@ pub struct Tools {
     onboard_capitals: OnceLock<HashSet<String>>,
     /// The model the heads of a fit are fitted onto: those that answer a class alone read how far it leans.
     pub fitted_onto: Option<ContextModel>,
+    /// Whether the head of the keys of a Latin name is one of them: it speaks last, and reads a question it is asked alone.
+    pub fits_latin_keys: bool,
 }
 
 impl Tools {
     pub fn new(root: &Path, resources: Arc<Resources>, portable: Lexicons, refused: BTreeSet<String>) -> Result<Tools, String> {
         let tables = TermTables::load(&resources.resource_dir().join("models")).map_err(|error| error.name.to_string())?;
         let identifiers = resources.identifier_lexicon().0;
-        Ok(Tools { root: root.to_path_buf(), resources, tables: Arc::new(tables), identifiers, portable, refused, onboard_capitals: OnceLock::new(), fitted_onto: None })
+        Ok(Tools { root: root.to_path_buf(), resources, tables: Arc::new(tables), identifiers, portable, refused, onboard_capitals: OnceLock::new(), fitted_onto: None, fits_latin_keys: false })
     }
 
     /// The features of a frame as the model being fitted reads them.
     pub fn features(&self, item: &ContextEvidence) -> FeatureMap {
-        self.fitted_onto.as_ref().map_or_else(|| features::extract_action_features(item, &self.tables), |model| model.features_fitted_onto(item)).expect("the features of a frame")
+        let onto = |model: &ContextModel| {
+            let latin = if self.fits_latin_keys { model.latin_features_fitted_onto(item)? } else { None };
+            latin.map_or_else(|| model.features_fitted_onto(item), Ok)
+        };
+        self.fitted_onto.as_ref().map_or_else(|| features::extract_action_features(item, &self.tables), onto).expect("the features of a frame")
     }
 
     /// Whether the head of its own class answers the question alone beside the model the heads are fitted onto. A question no

@@ -25,7 +25,8 @@ fn steps(name: &str, least: i64, value: i64) -> impl Iterator<Item = String> {
     (least..=value).map(move |step| format!("{name}:from:{step}"))
 }
 
-fn short(tables: &TermTables) -> Checked<&CountTables> {
+/// The table of short tokens.
+pub(super) fn short(tables: &TermTables) -> Checked<&CountTables> {
     tables.short().map_err(|_| FeatureError("invalid term frequency table"))
 }
 

@@ -52,6 +52,8 @@ const EDIT_MODE: &str = "insert";
 const US_ROWS: [&str; 3] = ["qwertyuiop[]", "asdfghjkl;'", "zxcvbnm,./"];
 const RU_ROWS: [&str; 3] = ["йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю."];
 const TYPO_KINDS: [&str; 4] = ["missed", "swapped", "doubled", "neighbour"];
+/// The kinds a recipe may name besides: a neighbour's letter typed with the right one, and a space typed inside the word.
+const MORE_TYPO_KINDS: [&str; 2] = ["extra", "split"];
 const MIXED_DRAW_HEX_DIGITS: usize = 8;
 const MIXED_DRAW_RESOLUTION: u64 = 10000;
 const MIXED_EDIT_CLOCK_START_SECONDS: f64 = 1000.0;
@@ -240,6 +242,13 @@ fn typo(token: &str, seed: &str, kinds: &[String], least: usize) -> String {
     if kind == "doubled" {
         return join(&[&letters[..=at], &letters[at..=at], &letters[at + 1..]]);
     }
+    if kind == "split"
+        && let Some(second) = positions.get(1)
+    {
+        // The space stands between two letters: the beginning of the word before it, its end after it (`стран цу`).
+        let at = at.max(*second);
+        return join(&[&letters[..at], &[' '], &letters[at..]]);
+    }
     let near = neighbours(letters[at]);
     if !near.is_empty() && kind == "extra" {
         let chosen = [near[((digest >> MIXED_TYPO_NEIGHBOUR_SHIFT) % near.len().to::<u64>()).to::<usize>()]];
@@ -377,7 +386,8 @@ fn keys_for(token: &str, group: i64, inverse: &HashMap<String, String>) -> Optio
 /// A job: (index, text, mode, choice, the text above it, whether Return sends the message after its last word, whether
 /// the first question about each token of the letters-and-digits head's class is answered `wait` while it is captured,
 /// whether the person stops typing after each token of letters and digits, before what ends it, whether the signs after a
-/// Latin token typed in the Russian layout are typed on that layout's own keys, the tokens the two before it are about).
+/// Latin token typed in the Russian layout are typed on that layout's own keys, the tokens the two before it are about, whether
+/// the person stops once inside each word, whether the signs after a Russian word are typed on the keys of the English layout).
 #[derive(Clone)]
 pub struct Job {
     pub index: usize,
@@ -390,6 +400,8 @@ pub struct Job {
     pub pause: bool,
     pub russian_signs: bool,
     pub tokens: Tokens,
+    pub stop: bool,
+    pub english_signs: bool,
 }
 
 /// The classes of questions a capture recipe holds and pauses at in place of the tokens of letters and digits.
@@ -402,6 +414,7 @@ const SECOND_QUESTIONS: &str = "second";
 /// the other way (`revert_with_next_word`).
 const SECOND_AGAIN_QUESTIONS: &str = "second-again";
 const SIGN_TAIL_QUESTIONS: &str = "signtail";
+const LATIN_KEYS_QUESTIONS: &str = "latinkeys";
 /// The probability from which a word converts while such questions are captured. The model converts from 0.99 up, wrongly
 /// once in thousands of words, and a word it converted wrongly is what these questions are about: from 0.6 up sixty thousand
 /// pieces of English sentences gave 141 of them (cycle v106).
@@ -425,6 +438,8 @@ pub enum Tokens {
     Word,
     /// The same words, each converted from `EAGER_CONVERSION` up.
     Converted,
+    /// Every word and every letter alone; those asked about may be the keys of a Latin name (`latin_keys_question`).
+    LatinKeys,
 }
 
 impl Tokens {
@@ -437,6 +452,7 @@ impl Tokens {
             Some(CLIPPED_QUESTIONS) => Tokens::Clipped,
             Some(SECOND_QUESTIONS | SIGN_TAIL_QUESTIONS) => Tokens::Word,
             Some(SECOND_AGAIN_QUESTIONS) => Tokens::Converted,
+            Some(LATIN_KEYS_QUESTIONS) => Tokens::LatinKeys,
             _ => Tokens::LettersAndDigits,
         }
     }
@@ -450,6 +466,7 @@ impl Tokens {
             Tokens::Capitals => (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&token.chars().count()) && pystr::isalpha(token) && pystr::isupper(token),
             Tokens::Clipped => SHORT_HEAD_LETTERS.contains(&token.chars().count()) && pystr::isalpha(token) && !pystr::isupper(token),
             Tokens::Word | Tokens::Converted => token.chars().filter(|&character| is_alpha(character)).count() > 1,
+            Tokens::LatinKeys => token.chars().any(is_alpha),
         }
     }
 
@@ -464,6 +481,7 @@ impl Tokens {
             Tokens::Capitals => features::upper_russian_question(original, alternative, before, tables).unwrap_or(false),
             Tokens::Clipped => features::clipped_question(original, alternative, before, tables).unwrap_or(false),
             Tokens::Word | Tokens::Converted => features::second_question(original, alternative, before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit),
+            Tokens::LatinKeys => features::latin_keys_question(original, alternative, item.source_group, tables),
         }
     }
 }
@@ -811,10 +829,24 @@ impl Typist {
                 keys.truncate(keys.len() - signs.len());
                 keys.extend(signs);
             }
+            if job.english_signs && intended == 1 && session.backend.group() == 1 {
+                // The word stays what it is: no layout of the whole token writes `еще,` of `ещеб`.
+                let name = token.trim_end_matches(RUSSIAN_SENTENCE_SIGNS);
+                keys.truncate(name.chars().count());
+                keys.extend(token.chars().skip(keys.len()).map(String::from));
+            }
             let group = session.backend.group();
             let typed: String = keys.iter().map(|key| session.keys.key(key, group).character).collect();
             self.spy.lock().unwrap_or_else(PoisonError::into_inner).typed.push((pystr::casefold(&typed), i64::from(group), meant));
-            for key in keys {
+            // A stop inside the word, after a number of its keys drawn by the text and the word's place: the engine is asked about
+            // what stands by then, a scrap of the word.
+            let inside = (keys.len() - 1).to::<u64>();
+            let stops_at = (job.stop && inside > 0).then(|| 1 + (draw(&format!("{}:stop:{place}", job.text)) % inside).to::<usize>());
+            for (typed, key) in keys.into_iter().enumerate() {
+                if stops_at == Some(typed) {
+                    let answer = Self::rest(session);
+                    Self::recover(session, answer);
+                }
                 Self::press(session, &key);
             }
             if rests {
@@ -933,7 +965,7 @@ fn recipe_messages(messages: &Path, recipe: &Value) -> Result<Vec<(String, i64)>
     let rate = recipe.float_or("typo_rate", 0.0);
     let kinds: Vec<String> = recipe.get("typo_kinds").map_or_else(|| TYPO_KINDS.iter().map(|kind| (*kind).to_owned()).collect(), string_list);
     let least = (recipe.int_or("typo_min_letters", MIXED_TYPO_MIN_LETTERS.to::<i64>())).to::<usize>();
-    if kinds.iter().any(|kind| !TYPO_KINDS.contains(&kind.as_str()) && kind != "extra") || least < 1 {
+    if kinds.iter().any(|kind| !TYPO_KINDS.iter().chain(&MORE_TYPO_KINDS).any(|known| known == kind)) || least < 1 {
         return Err(format!("unknown typo kinds or length: {kinds:?}, {least}"));
     }
     if rate != 0.0 {
@@ -1043,6 +1075,12 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
     let pause_share = recipe.float_or("pause_share", 0.0);
     // Both are about other tokens in a capture of the questions of a head that answers others.
     let tokens = Tokens::of(text_of(recipe, "questions"));
+    // The share of messages typed by a person who stops once inside each word (`Job::stop`): the engine is then asked about a
+    // scrap of it, as at any pause to think. Of the questions captured for the heads before cycle v113 none was of a scrap.
+    let stop_share = recipe.float_or("stop_share", 0.0);
+    // The share of messages typed by a person who writes Russian and looks for the signs of a sentence where the English layout
+    // has them (`Job::english_signs`): `еще,` comes out `ещеб`, a word no text writes, whose Latin reading is `tot,`.
+    let english_signs_share = recipe.float_or("english_signs_share", 0.0);
     // The share of messages holding a Latin token of letters and digits with a sign after it that are typed a second time, by
     // a person who writes Russian and looks for the comma where the Russian layout has it (`256пи,`): only the name comes from
     // keys pressed for the other layout. Without them every sign was typed with the keys of the English layout (`256пиб`), a
@@ -1077,6 +1115,8 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
         let enter = alone || drawn("enter", text, enter_share);
         let hold = drawn("hold", text, hold_share);
         let pause = drawn("pause", text, pause_share);
+        let stop = drawn("stop", text, stop_share);
+        let english_signs = drawn("english-signs", text, english_signs_share);
         let value = draw(&format!("{seed}:prefix:{text}"));
         let mut prefix = String::new();
         if (value % MIXED_DRAW_RESOLUTION).to::<f64>() < prefix_rate * MIXED_DRAW_RESOLUTION.to::<f64>() {
@@ -1093,7 +1133,7 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
         let choice = draw(&format!("{seed}:choice:{text}"));
         let typed = if drawn("small", message, small_share) { pystr::lower(text) } else { text.to_owned() };
         for mode in &modes {
-            jobs.push(Job { index, text: typed.clone(), mode: mode.clone(), choice, prefix: prefix.clone(), enter, hold, pause, russian_signs, tokens });
+            jobs.push(Job { index, text: typed.clone(), mode: mode.clone(), choice, prefix: prefix.clone(), enter, hold, pause, russian_signs, tokens, stop, english_signs });
         }
     }
     Ok(jobs)
@@ -1233,9 +1273,13 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         SECOND_QUESTIONS => features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         SECOND_AGAIN_QUESTIONS => revisit && features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
-        SIGN_TAIL_QUESTIONS => {
+        SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS => {
             let group = row[place("source_group").expect("a field of the schema")].as_i64().unwrap_or(1);
-            features::sign_tail_question(original, alternative, group, before, features::sign_tail_keys(at("literal_tail"), at("boundary_text")), tables)
+            if name == LATIN_KEYS_QUESTIONS {
+                features::latin_keys_question(original, alternative, group, tables)
+            } else {
+                features::sign_tail_question(original, alternative, group, before, features::sign_tail_keys(at("literal_tail"), at("boundary_text")), tables)
+            }
         }
         _ => return Err(format!("no class of questions {name}")),
     })
@@ -1413,7 +1457,7 @@ fn typed_rows(bench: &Bench, model: &Path, texts: &[String], workers: usize) -> 
     for (index, text) in texts.iter().enumerate() {
         let choice = draw(&format!("{DEVCHAT_SEED}:choice:{text}"));
         for mode in TYPING_MODES {
-            jobs.push(Job { index, text: text.clone(), mode: mode.to_owned(), choice, prefix: String::new(), enter: false, hold: false, pause: false, russian_signs: false, tokens: Tokens::default() });
+            jobs.push(Job { index, text: text.clone(), mode: mode.to_owned(), choice, prefix: String::new(), enter: false, hold: false, pause: false, russian_signs: false, tokens: Tokens::default(), stop: false, english_signs: false });
         }
     }
     let make = |worker: usize| bench.typist(model, worker, Vec::new(), false);
@@ -1756,6 +1800,10 @@ mod tests {
         // An extra letter is a neighbour; a key with no neighbours doubles instead.
         assert_eq!(typo("a", "seed", &kinds(&["extra"]), 1), "as");
         assert_eq!(typo("ё", "seed", &kinds(&["extra"]), 1), "ёё");
+        // A space between two letters, wherever it is drawn; a letter alone has no such place, and a neighbour stands in.
+        let halves: BTreeSet<String> = (0..32).map(|seed| typo("(дом)", &seed.to_string(), &kinds(&["split"]), 1)).collect();
+        assert_eq!(halves, BTreeSet::from(["(д ом)".to_owned(), "(до м)".to_owned()]));
+        assert_eq!(typo("a", "seed", &kinds(&["split"]), 1), "s");
         assert_eq!(typo("ё", "seed", &kinds(&["neighbour"]), 1), "ёё");
         assert_eq!(typo("a", "seed", &kinds(&["neighbour"]), 1), "s");
     }
@@ -1999,7 +2047,7 @@ mod tests {
         let root = repository();
         let bench = Bench::new(&root.join("resources")).expect("a bench");
         let mut typist = bench.typist(&root.join("resources/models/context_policy_v1.json"), 7, Vec::new(), false).expect("a typist");
-        let job = |text: &str, mode: &str| Job { index: 0, text: text.to_owned(), mode: mode.to_owned(), choice: 0, prefix: String::new(), enter: false, hold: false, pause: false, russian_signs: false, tokens: Tokens::default() };
+        let job = |text: &str, mode: &str| Job { index: 0, text: text.to_owned(), mode: mode.to_owned(), choice: 0, prefix: String::new(), enter: false, hold: false, pause: false, russian_signs: false, tokens: Tokens::default(), stop: false, english_signs: false };
         // No word to cut letters out of, and letters no key of the Russian layout types: nothing is edited.
         assert_eq!(typist.evaluate(&job("да нет", EDIT_MODE)), Ok(None));
         assert_eq!(typist.evaluate(&job("кіііііі", EDIT_MODE)), Ok(None));

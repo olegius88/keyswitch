@@ -15,6 +15,7 @@ use std::collections::HashSet;
 
 mod capitals;
 mod clipped;
+mod latin_keys;
 mod reply;
 mod second;
 mod serial;
@@ -24,6 +25,8 @@ use capitals::capitals_evidence;
 pub use capitals::{upper_russian_question, upper_russian_shape};
 use clipped::clipped_evidence;
 pub use clipped::{clipped_question, clipped_shape};
+use latin_keys::latin_keys_evidence;
+pub use latin_keys::latin_keys_question;
 use reply::reply_evidence;
 use second::second_evidence;
 pub use second::{in_code_brackets, second_question};
@@ -503,6 +506,9 @@ pub(crate) struct FittedHeads {
     /// The second look is taken (`second_question`) with this lean of the rest of the model; None where the model has none, or
     /// the question is of an own class.
     pub(crate) second: Option<f64>,
+    /// The head of the keys of a Latin name is asked (`latin_keys_question`), which reads its own evidence alone, with this lean
+    /// of what was answered before it; None where it is not.
+    pub(crate) latin_keys: Option<f64>,
 }
 
 /// How a model answers a token in capitals typed in Russian letters (`upper_russian_question`), one whose parts a hyphen or a
@@ -520,7 +526,7 @@ pub(crate) enum OwnClasses {
 }
 
 impl FittedHeads {
-    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone { lean: None, sign_tails: true }, second: None };
+    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone { lean: None, sign_tails: true }, second: None, latin_keys: None };
 }
 
 /// Extract action features as the heads of a model were fitted to read them.
@@ -528,6 +534,11 @@ pub(crate) fn extract_action_features_for<R>(
     item: &ContextEvidence, tables: &TermTables, heads: FittedHeads, consume: impl FnOnce(&FeatureArena) -> R,
 ) -> Checked<R> {
     with_two_arenas(|features, kept| {
+        if let Some(lean) = heads.latin_keys {
+            reachable_direction(item)?;
+            features.extend_pairs(latin_keys_evidence(item, tables, Some(lean))?);
+            return Ok(consume(features));
+        }
         if let OwnClasses::Alone { lean, sign_tails } = heads.own_classes
             && let Some(evidence) = own_class_evidence(item, tables, lean, sign_tails)?
         {
@@ -597,6 +608,15 @@ pub(crate) fn own_class_among(item: &ContextEvidence, tables: &TermTables, sign_
     } else {
         None
     })
+}
+
+/// Whether a head of the keys of words may be asked of a token (`own_class_among`, `latin_keys_question`), which reads the two
+/// readings that are one typo from a word (`ContextEvidence::source_typo`, `target_typo`). `keys_after` is `sign_tail_keys`.
+pub fn reads_typos(original: &str, alternative: &str, group: i64, before: &str, keys_after: &str, tables: &TermTables) -> bool {
+    sign_tail_question(original, alternative, group, before, keys_after, tables)
+        || sign_key_question(original, alternative, before, tables)
+        || keys_question(original, alternative, before, tables)
+        || latin_keys_question(original, alternative, group, tables)
 }
 
 /// The evidence of the classes whose heads answer alone, or None outside them. Beside the shared features a head has to

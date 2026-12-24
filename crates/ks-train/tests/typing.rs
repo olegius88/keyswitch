@@ -120,7 +120,7 @@ fn every_mode_types_every_message() {
 fn a_recipe_puts_typos_and_lines_above_into_the_messages() {
     let mut recipe = base_recipe();
     recipe["typo_rate"] = json!(0.6);
-    recipe["typo_kinds"] = json!(["missed", "swapped", "doubled", "neighbour", "extra"]);
+    recipe["typo_kinds"] = json!(["missed", "swapped", "doubled", "neighbour", "extra", "split"]);
     recipe["typo_min_letters"] = json!(2);
     recipe["prefix_rate"] = json!(1.0);
     assert!(typed(&recipe, "typos")["summary"].is_object());
@@ -220,6 +220,8 @@ struct Treatment<'a> {
     pause_share: f64,
     number_share: f64,
     russian_signs_share: f64,
+    stop_share: f64,
+    english_signs_share: f64,
     questions: Option<&'a str>,
 }
 
@@ -465,6 +467,26 @@ fn a_capture_of_joined_numbers_of_capitals_or_of_clipped_words_holds_them_and_st
 }
 
 #[test]
+fn a_capture_of_the_keys_of_latin_names_holds_scraps_and_russian_words_with_signs_of_the_other_layout() {
+    use ks_context::context_model::ACTIONS;
+    // A name no change of layout was made for (`гзч` for `upx`), and Russian words of a person who types right: whole, they are
+    // words Russian text writes, and nothing is asked. A stop inside a word leaves a scrap of it, and the comma looked for where
+    // the English layout has it comes out a letter of the word.
+    write_messages("names.jsonl.gz", &["работа через upx сегодня", "мы хотели тебя, спросить"]);
+    let asked = |folder: &str, mode: &str, stop_share: f64, english_signs_share: f64| -> BTreeSet<(String, String, &'static str)> {
+        let treatment = Treatment { stop_share, english_signs_share, questions: Some("latinkeys"), ..Treatment::default() };
+        captured_with(folder, "names.jsonl.gz", &[mode], treatment).into_iter().map(|(item, label)| (item.original, item.trigger, ACTIONS[label].as_str())).collect()
+    };
+    let row = |word: &str, trigger: &str, label: &'static str| (word.to_owned(), trigger.to_owned(), label);
+    assert!(asked("capture-names-forgotten", "forget_en", 0.0, 0.0).contains(&row("гзч", "space", "convert")));
+    assert_eq!(asked("capture-names", "correct", 0.0, 0.0), BTreeSet::new());
+    let stopped = asked("capture-names-stopped", "correct", 1.0, 0.0);
+    assert!(!stopped.is_empty() && stopped.iter().all(|(word, trigger, label)| matches!(trigger.as_str(), "pause") && matches!(*label, "keep") && !matches!(word.as_str(), "тебя" | "спросить")), "{stopped:?}");
+    let signed = asked("capture-names-signed", "correct", 0.0, 1.0);
+    assert_eq!(signed, BTreeSet::from([row("тебяб", "space", "keep")]));
+}
+
+#[test]
 fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_again_converts_them_boldly() {
     // `Abu` is the keys of `Фиг` and `Dj` those of `Во`: typed as meant, such a word converts when the model leans to its other
     // reading at all, and the next word, whose keys went with the layout, has it asked again.
@@ -490,7 +512,7 @@ fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_ag
 fn a_capture_keeps_the_questions_a_recipe_names_and_verifies_against_its_files() {
     let bench = &*BENCH;
     let folder = scratch("capture");
-    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail")];
+    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail"), Some("latinkeys")];
     let path = manifest(&folder, 2, &classes);
     let results = capture(&bench.resources, &path, &bench.folder, &bench.model, None, false, 2).expect("captured");
     assert_eq!(results.as_object().expect("a table").len(), classes.len());
@@ -704,6 +726,15 @@ fn the_commands_type_and_capture() {
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
     let edit = trainer().arg("mixed").arg("--tree").arg(&root).arg("--messages").arg(&bench.messages).args(["--count", "2", "--edit", "--jobs", "1"]).arg("--output").arg(&output).arg("--model").arg(&bench.model).output().expect("the trainer starts");
     assert!(edit.status.success(), "{}", String::from_utf8_lossy(&edit.stderr));
+    // A recipe in a file in place of the options, and a file that is not there.
+    let recipe = bench.folder.join("cli-recipe.json");
+    std::fs::write(&recipe, br#"{"seed": "cli", "kinds": ["comment"], "count": 2, "russian_share": 0.5, "modes": ["correct"], "stop_share": 1.0, "english_signs_share": 1.0}"#).expect("a recipe");
+    let whole = |recipe: &Path| trainer().arg("mixed").arg("--tree").arg(&root).arg("--messages").arg(&bench.messages).arg("--recipe").arg(recipe).args(["--jobs", "1"]).arg("--output").arg(&output).output().expect("the trainer starts");
+    let run = whole(&recipe);
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    let typed = serde_json::from_slice::<Value>(&std::fs::read(&output).expect("what was typed")).expect("json");
+    assert_eq!(typed["summary"].as_object().expect("the modes").keys().collect::<Vec<_>>(), ["correct"]);
+    assert!(!whole(&bench.folder.join("no-such-recipe.json")).status.success());
     let folder = scratch("capture-cli");
     let path = manifest(&folder, 2, &[None]);
     let captured = trainer().arg("capture").arg("--tree").arg(&root).arg("--manifest").arg(&path).arg("--messages").arg(&bench.folder).arg("--model").arg(&bench.model).args(["--jobs", "1"]).output().expect("the trainer starts");

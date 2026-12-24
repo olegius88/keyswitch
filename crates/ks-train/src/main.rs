@@ -670,11 +670,17 @@ fn typing_command(arguments: &[String]) -> i32 {
         "mixed" => {
             let number = |name: &str, default: f64| option(arguments, name).map_or(default, |value| value.parse().expect("a number"));
             let kinds: Vec<&str> = option(arguments, "--kinds").unwrap_or("comment").split(',').collect();
-            let recipe = serde_json::json!({"seed": option(arguments, "--seed").unwrap_or("mixbench-v1"), "kinds": kinds, "count": number("--count", 0.0).to::<i64>(), "russian_share": number("--russian-share", 0.25),
-                "typo_rate": number("--typo-rate", 0.0), "prefix_rate": number("--prefix-rate", 0.0), "edit": arguments.iter().any(|argument| argument == "--edit")});
+            // A recipe in a file, as a capture's manifest has it, or the few parts of one the options name.
+            let recipe = option(arguments, "--recipe").map_or_else(
+                || {
+                    Ok(serde_json::json!({"seed": option(arguments, "--seed").unwrap_or("mixbench-v1"), "kinds": kinds, "count": number("--count", 0.0).to::<i64>(), "russian_share": number("--russian-share", 0.25),
+                        "typo_rate": number("--typo-rate", 0.0), "prefix_rate": number("--prefix-rate", 0.0), "edit": arguments.iter().any(|argument| argument == "--edit")}))
+                },
+                |file| ks_train::corpus::read_json(Path::new(file)),
+            );
             let code = option(arguments, "--code").map(PathBuf::from);
             let model = option(arguments, "--model").map_or_else(|| installed.clone(), PathBuf::from);
-            ks_train::mixed::evaluate(&resource_dir, &required("--messages"), &recipe, code.as_deref(), &model, &required("--output"), jobs)
+            recipe.and_then(|recipe| ks_train::mixed::evaluate(&resource_dir, &required("--messages"), &recipe, code.as_deref(), &model, &required("--output"), jobs))
         }
         _ => {
             let ledger_root = root.join(".t/reliable-release-2026-09-12");

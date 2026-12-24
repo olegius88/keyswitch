@@ -749,6 +749,26 @@ pub const SIGN_KEY_MIN_RUSSIAN_COUNT: u64 = 1;
 // The head counts letters up to this many, the rest as one bucket.
 pub const SIGN_KEY_LETTERS_CAP: usize = 7;
 
+// The keys of a Latin name typed with the Russian layout on (`гзч` for `upx`, `ГИб` for `UB,`, `чб` for `x,`), which no Russian
+// text writes, have a head of their own under this prefix (context_action_features::latin_keys). It speaks last: where nothing
+// before it converted the token, or where a rule of the policy would refuse the reading. It converts or leaves what was answered.
+pub const LATIN_KEYS_FEATURE_PREFIX: &str = "latinkeys|";
+
+// A token whose Latin reading is no word, a sign at its end as a rule (`ГИб`, `чб`), is of the class where Russian text writes its
+// letters fewer times than this: `гиб` 14 times, `чб` 20, `сб` 46. `вм` (282), `мб` (2 434) and `об` are words.
+pub const LATIN_KEYS_SIGNED_MAX_RUSSIAN: u64 = 100;
+
+// A word of Latin letters is of the class where texts write it more than this many times as often as Russian text the keys as they
+// are: `КПИ` 65 times and `RGB` 546, `кз` 68 and `rp` 23 are left out, `ЗЕК` 13 and `PTR` 391 are not. Asked about `КПИ` too, the
+// head made `RGB` of the one meant, however sure the rest of the model was of it.
+pub const LATIN_KEYS_MIN_COMMONER: u64 = 10;
+
+// It reads counts by steps of an order, and beside other facts by bands of this many orders, zero apart.
+pub const LATIN_KEYS_ORDERS: i64 = 4;
+
+// It reads by how much a key of the token is likelier in one layout, as the second look does, in as many bands either way.
+pub const LATIN_KEYS_ORTHO_BANDS: i64 = 5;
+
 // It reads the differences of two counts' orders in steps, and crossed with the rest coarsely: in bands of
 // UPPER_COARSE_WIDTH orders, up to UPPER_COARSE_BANDS either way (context_action_features::capitals).
 pub const UPPER_COARSE_WIDTH: i64 = 3;

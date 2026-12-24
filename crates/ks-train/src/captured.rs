@@ -306,8 +306,29 @@ const fn one_f64() -> f64 {
     1.0
 }
 
+/// Whether a captured question is of a head's class. Threads ask it side by side (`taken`).
+pub type Question<'a> = &'a (dyn Fn(&ContextEvidence) -> bool + Sync);
+
+/// The threads that ask which items a class takes, and the least items a thread is worth.
+const TAKEN_MAX_THREADS: usize = 8;
+const TAKEN_MIN_ITEMS: usize = 64;
+
+/// Which of `items`, in their order, `takes` says yes to. A question of a head fitted onto a model is one that whole model has to
+/// answer first, a third of a millisecond each: the head of cycle v113 is chosen its questions among a quarter of a million.
+pub fn taken<T: Sync>(items: &[T], takes: &(dyn Fn(&T) -> bool + Sync)) -> Vec<bool> {
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(TAKEN_MAX_THREADS);
+    let size = items.len().div_ceil(threads).max(TAKEN_MIN_ITEMS);
+    let mut answers = vec![false; items.len()];
+    std::thread::scope(|scope| {
+        for (items, answers) in items.chunks(size).zip(answers.chunks_mut(size)) {
+            scope.spawn(move || items.iter().zip(answers).for_each(|(item, answer)| *answer = takes(item)));
+        }
+    });
+    answers
+}
+
 /// `captured_head_curriculum`: a head's frames of one split: the questions about tokens of its class.
-pub fn captured_head_curriculum(tools: &Tools, split: &str, options: &Value, question: &dyn Fn(&ContextEvidence) -> bool, category: &str) -> Result<Curriculum, String> {
+pub fn captured_head_curriculum(tools: &Tools, split: &str, options: &Value, question: Question<'_>, category: &str) -> Result<Curriculum, String> {
     let parsed = <CapturedOptions as serde::Deserialize>::deserialize(options).map_err(|error| error.to_string())?;
     captured_head_frames(tools, split, &parsed, question, category, &|_, label| matches!(label, Keep | Convert).then_some((label, 1.0)))
 }
@@ -332,7 +353,7 @@ const NATURAL_BOUNDS: (f64, f64) = (0.1, 10.0);
 
 /// The frames of the head of clipped words: the questions about tokens of its class, and where the recipe says so, each answer
 /// of a token weighed as often as texts mean it.
-pub fn clipped_curriculum(tools: &Tools, split: &str, options: &ClippedOptions, question: &dyn Fn(&ContextEvidence) -> bool, category: &str) -> Result<Curriculum, String> {
+pub fn clipped_curriculum(tools: &Tools, split: &str, options: &ClippedOptions, question: Question<'_>, category: &str) -> Result<Curriculum, String> {
     let (mut rows, report) = captured_head_frames(tools, split, &options.captured, question, category, &|_, label| matches!(label, Keep | Convert).then_some((label, 1.0)))?;
     if options.natural_shares {
         natural_weights(tools, &mut rows)?;
@@ -391,7 +412,7 @@ fn letter_waits(item: &ContextEvidence, label: ContextAction) -> bool {
 
 /// Like `captured_head_curriculum`, also preserving explicit `wait` labels (for heads that defer at their own boundary,
 /// such as the single-letter head `letter|`), and labelling so what `letter_waits` says.
-pub fn captured_head_curriculum_with_wait(tools: &Tools, split: &str, options: &Value, question: &dyn Fn(&ContextEvidence) -> bool, category: &str) -> Result<Curriculum, String> {
+pub fn captured_head_curriculum_with_wait(tools: &Tools, split: &str, options: &Value, question: Question<'_>, category: &str) -> Result<Curriculum, String> {
     let parsed = <CapturedOptions as serde::Deserialize>::deserialize(options).map_err(|error| error.to_string())?;
     captured_head_frames(tools, split, &parsed, question, category, &|item, label| {
         let label = if letter_waits(item, label) { Wait } else { label };
@@ -497,6 +518,16 @@ pub fn own_class_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> b
     })
 }
 
+/// Whether a captured question is one the head of the keys of a Latin name answers: one of its class, as its frame asks it, that
+/// all of the model the head is fitted onto leaves, or converts where a rule would refuse it
+/// (`ContextModel::latin_lean_fitted_onto`), every one of its class where it is fitted onto none.
+pub fn latin_keys_asked(tools: &Tools, item: &ContextEvidence) -> bool {
+    framed_question(item).is_some_and(|item| {
+        features::latin_keys_question(&item.original, &item.alternative, item.source_group, &tools.tables)
+            && tools.fitted_onto.as_ref().is_none_or(|model| model.latin_lean_fitted_onto(&item).is_ok_and(|lean| lean.is_some()))
+    })
+}
+
 /// The origin of the word after a captured one as its frame names it: of a word longer than the engine holds for its next one,
 /// the text after it was there before.
 fn framed_origin(item: &ContextEvidence) -> AfterOrigin {
@@ -507,7 +538,7 @@ fn framed_origin(item: &ContextEvidence) -> AfterOrigin {
 /// after it, as `question` takes it. The texts write a name before a question mark, hardly before a slash or an at sign, while
 /// the Russian words typed in the other layout end with the keys of all of them (`/` is the full stop): the head of the
 /// sign-tail class, fitted on the texts as they are, turned `CCF/` and `HCE@` beside `Kinnear?` it kept (cycle v112).
-fn with_other_tails(item: ContextEvidence, label: usize, tails: &[String], question: &dyn Fn(&ContextEvidence) -> bool) -> Vec<(ContextEvidence, usize)> {
+fn with_other_tails(item: ContextEvidence, label: usize, tails: &[String], question: Question<'_>) -> Vec<(ContextEvidence, usize)> {
     let mut asked = Vec::new();
     if ACTIONS[label] == Keep && matches!(item.trigger.as_str(), "punctuation") {
         let paused = |tail: &String| ContextEvidence { trigger: "pause".to_owned(), literal_tail: tail.clone(), boundary_text: String::new(), ..item.clone() };
@@ -521,7 +552,7 @@ fn with_other_tails(item: ContextEvidence, label: usize, tails: &[String], quest
 /// for as many questions as it says, or left out where that gives none.
 #[expect(clippy::float_cmp, reason = "the exact double is the meaning here, as it is in the Python this was checked against")]
 fn captured_head_frames(
-    tools: &Tools, split: &str, options: &CapturedOptions, question: &dyn Fn(&ContextEvidence) -> bool, category: &str,
+    tools: &Tools, split: &str, options: &CapturedOptions, question: Question<'_>, category: &str,
     answer: &dyn Fn(&ContextEvidence, ContextAction) -> Option<(ContextAction, f64)>,
 ) -> Result<Curriculum, String> {
     let named: Vec<(String, String)> = options
@@ -540,7 +571,9 @@ fn captured_head_frames(
     for (manifest, name) in &named {
         let sources = captured_sources(&manifest_of(&tools.root, manifest))?;
         let source = sources.iter().find(|item| file_name(&item.path) == *name).ok_or_else(|| format!("no captured file {name}"))?;
-        let asked = captured_rows(source)?.into_iter().filter(|(item, _)| question(item));
+        let captured = captured_rows(source)?;
+        let taken = taken(&captured, &|(item, _)| question(item));
+        let asked = captured.into_iter().zip(taken).filter_map(|(row, taken)| taken.then_some(row));
         for (item, label) in asked.flat_map(|(item, label)| with_other_tails(item, label, &options.kept_tails, question)) {
             let Some((action, stands_for)) = answer(&item, ACTIONS[label]) else { continue };
             let origin = framed_origin(&item);
