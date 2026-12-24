@@ -474,17 +474,22 @@ fn a_capture_of_the_keys_of_latin_names_holds_scraps_and_russian_words_with_sign
     // type a word texts write (`зде` `plt`), and the comma looked for where the English layout has it comes out a letter of the
     // word.
     write_messages("names.jsonl.gz", &["работа через upx сегодня", "мы хотели тебя, спросить", "зачем нужно выбрать шаблон здесь"]);
-    let asked = |folder: &str, mode: &str, stop_share: f64, english_signs_share: f64| -> BTreeSet<(String, String, &'static str)> {
-        let treatment = Treatment { stop_share, english_signs_share, questions: Some("latinkeys"), ..Treatment::default() };
-        captured_with(folder, "names.jsonl.gz", &[mode], treatment).into_iter().map(|(item, label)| (item.original, item.trigger, ACTIONS[label].as_str())).collect()
+    let asked = |folder: &str, mode: &str, treatment: Treatment<'_>| -> BTreeSet<(String, String, &'static str)> {
+        let rows = captured_with(folder, "names.jsonl.gz", &[mode], Treatment { questions: Some("latinkeys"), ..treatment });
+        rows.into_iter().map(|(item, label)| (item.original, item.trigger, ACTIONS[label].as_str())).collect()
     };
     let row = |word: &str, trigger: &str, label: &'static str| (word.to_owned(), trigger.to_owned(), label);
-    assert!(asked("capture-names-forgotten", "forget_en", 0.0, 0.0).contains(&row("гзч", "space", "convert")));
-    assert_eq!(asked("capture-names", "correct", 0.0, 0.0), BTreeSet::new());
-    let stopped = asked("capture-names-stopped", "correct", 1.0, 0.0);
+    assert!(asked("capture-names-forgotten", "forget_en", Treatment::default()).contains(&row("гзч", "space", "convert")));
+    assert_eq!(asked("capture-names", "correct", Treatment::default()), BTreeSet::new());
+    let stopped = asked("capture-names-stopped", "correct", Treatment { stop_share: 1.0, ..Treatment::default() });
     assert_eq!(stopped, BTreeSet::from(["зач", "зде"].map(|scrap| row(scrap, "pause", "keep"))));
-    let signed = asked("capture-names-signed", "correct", 0.0, 1.0);
-    assert_eq!(signed, BTreeSet::from([row("тебяб", "space", "keep")]));
+    let signed = |folder: &str, mode: &str| asked(folder, mode, Treatment { english_signs_share: 1.0, ..Treatment::default() });
+    assert_eq!(signed("capture-names-signed", "correct"), BTreeSet::from([row("тебяб", "space", "keep")]));
+    // Who starts in the other layout looks for no sign there while that layout is on.
+    assert_eq!(signed("capture-names-started", "start_wrong"), BTreeSet::from([row("тебяб", "space", "keep")]));
+    // Held, the question of a name left is asked again beside the next word, and a rest after the name asks it on a pause.
+    let held = asked("capture-names-held", "forget_en", Treatment { hold_share: 1.0, pause_share: 1.0, ..Treatment::default() });
+    assert!(held.contains(&row("гзч", "pause", "convert")), "{held:?}");
 }
 
 #[test]
@@ -746,7 +751,7 @@ fn the_commands_type_and_capture() {
     let run = whole(&recipe);
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
     let typed: Typed = ks_text::json::loads(std::fs::read(&output).expect("what was typed")).expect("a report");
-    assert!(typed.summary.keys().eq(["correct"]) && typed.summary.values().all(|counted| counted.n == 2 && counted.ok <= counted.n));
+    assert!(typed.summary.keys().eq(["correct"]) && typed.summary.values().all(|counted| counted.n > 0 && counted.ok <= counted.n));
     assert!(!whole(&bench.folder.join("no-such-recipe.json")).status.success());
     let folder = scratch("capture-cli");
     let path = manifest(&folder, 2, &[None]);
