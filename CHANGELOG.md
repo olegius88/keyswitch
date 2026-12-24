@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.87.0 — 2026-12-24
+
 - KeySwitch starts with a fraction of the work and holds less memory. The models and word lists used to be parsed, checked and laid out in memory at every start: 33 MB of JSON, two dictionaries counted anew, two packed lists unpacked. A package now carries the tables as they came out in memory, and the program maps these files and reads them in place. A start takes 0.14 s of the processor instead of 2.4 s on Windows, 0.04 s instead of 2.2 s on a Mac of 2017, and 0.9 s instead of 3.5 s on a busy Linux computer, where Hunspell and the windows are what is left. The program holds 3.5 MiB of memory of its own instead of 23.5 MiB on Windows, 8 MB instead of 33 MB on the Mac and 32 MiB instead of 54 MiB on Linux; typing costs what it did. The files beside the program take 17 MB instead of 45 MB, the installers are about a megabyte smaller and the archives more than three. No answer of the models changes: `ks-pack` makes the tables of the files of the repository through the loaders of the program while a package is built, and compares every table with what was read, number for number.
 
 ## 0.86.2 — 2026-12-24
