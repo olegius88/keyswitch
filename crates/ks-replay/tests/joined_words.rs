@@ -181,17 +181,17 @@ fn a_term_of_several_parts_typed_in_the_russian_layout_before_a_russian_word_con
     // kinds of joining signs, and a part before the sign of one letter in a token the model converts whole.
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "pro-DJ "), "pro-DJ ");
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "Hjcnjd-yf-Ljye "), "Ростов-на-Дону ");
-    assert_eq!(typed_in(&mut bundle, "firefox", 1, "Wi-Fi+hjenth "), "Цш-Аш+роутер ");
+    assert_eq!(typed_in(&mut bundle, "firefox", 1, "in-fo+hjenth "), "шт-ащ+роутер ");
     assert_eq!(typed_in(&mut bundle, "firefox", 0, "d-nhtnmb[ "), "в-третьих ");
     // Pause asks no model about the head and converts the whole token, as before.
     let mut session = bundle.session("firefox", 1, Vec::new());
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
     session.core.settings.write(DETECTION_CORRECT_ON_SPACE, false, false).expect("in memory");
-    keys(&mut session, "Wi-Fi-hjenth ");
+    keys(&mut session, "in-fo-hjenth ");
     session.core.schedule_manual_conversion(i64::from(PAUSE_KEYCODE));
     session.handle(KeyEvent { pressed: false, keycode: PAUSE_KEYCODE, key_name: "Pause".to_owned(), ..KeyEvent::default() });
     session.idle(1.0);
-    assert_eq!(session.backend.text().iter().collect::<String>(), "Wi-Fi-hjenth ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "in-fo-hjenth ");
     bundle.give_back(session);
     bundle.clean();
 }

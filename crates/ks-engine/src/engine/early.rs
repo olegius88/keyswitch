@@ -5,16 +5,16 @@ use super::*;
 use crate::constants::YO_PLAN_MODE;
 use ks_backend::constants::{FIELD_CONTEXT_MAX_CHARACTERS, OBSERVED_FIELD_SOURCE};
 use ks_config::constants::DETECTION_RESTORE_YO;
-use ks_context::context_model::ContextAction;
+use ks_context::context_model::{ContextAction, ContextPrediction};
 use ks_context::context_policy::{caret_lag, typed_short_of};
 use ks_context::packaged::PACKAGED_LOCALES;
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
 use ks_context::prefix_terms::PrefixTerms;
-use ks_context::constants::{TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUNT};
+use ks_context::constants::{PREFIX_PAIR_CHARACTERS, TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUNT};
 use ks_context::typo_correction::{corrected_keys, known_elsewhere, written_section, Reason, ShiftDirection};
 use ks_lang::constants::{SYNTHETIC_FREQUENCY_DIVISOR, SYNTHETIC_FREQUENCY_FLOOR};
-use ks_lang::early_switch::{early_switch_decision, EarlySwitchDecision, EarlySwitchPolicy, PrefixScorer};
+use ks_lang::early_switch::{early_switch_decision, EarlySwitchDecision, EarlySwitchPolicy, PrefixEvidence, PrefixScorer};
 use ks_lang::yo::YoTable;
 use serde_json::json;
 
@@ -28,6 +28,18 @@ pub(crate) fn os_error_name(error: &std::io::Error) -> &'static str {
         std::io::ErrorKind::IsADirectory => "IsADirectoryError",
         _ => "OSError",
     }
+}
+
+/// What a decision of the prefix model gives as its reason.
+fn prefix_reason(action: ContextAction) -> String {
+    format!("префиксная модель: {}", action.as_str())
+}
+
+/// Whether a word typed after what stands in `field` begins there: a space or a sign is before it, or nothing in a field that was
+/// read. Nothing in the keys the engine saw (another window, a click) may be the word it goes on with: `шь`, which begins no word,
+/// ends `пишешь` typed in two goes.
+fn word_begins_after(field: &FieldContext) -> bool {
+    field.before.chars().next_back().map_or(field.source != OBSERVED_FIELD_SOURCE, |last| !last.is_alphanumeric())
 }
 
 impl EngineCore {
@@ -90,6 +102,10 @@ impl EngineCore {
         }
         let strokes = self.strokes.clone();
         let original = text_for_group(&strokes, source_group);
+        if self.prefix_model.as_ref().and_then(|model| model.pair_converts(&original, source_group)) == Some(false) {
+            // Two keys that begin no word of the other layout: nothing else is read about them, the field least of all.
+            return Ok(());
+        }
         let alternatives = self.alternatives_of(&strokes, source_group);
         let baseline_policy = EarlySwitchPolicy { minimum_length: policy.minimum_length.max(EARLY_SWITCH_FALLBACK_MIN_LENGTH), ..policy };
         let mut decision = {
@@ -111,8 +127,8 @@ impl EngineCore {
         if !excluded && protection.is_empty() {
             let (found, refused) = self.early_prefix_field(&original, &application);
             self.shared.log_field(&found.before);
+            protection = if refused.is_empty() && strokes.len() == PREFIX_PAIR_CHARACTERS && !word_begins_after(&found) { "word_start_unknown" } else { refused };
             field = Some(found);
-            protection = refused;
             excluded = self.application_excluded(&application);
         }
         if !protection.is_empty() {
@@ -166,6 +182,11 @@ impl EngineCore {
         // model left waiting holds no switch back, and neither does one no read has shown yet.
         if self.context_waiting.as_ref().is_some_and(|waiting| waiting.converted && waiting.unread.is_none()) {
             return "context_word_waiting";
+        }
+        // A word just converted goes back with the next one, if that is converted from the layout the first went into at its own
+        // end (`revert_with_next_word`). The pair leaves the question to that end, and to the letters after it as before.
+        if pystr::len(original) == PREFIX_PAIR_CHARACTERS && self.provisional.as_ref().is_some_and(|word| word.plan.target_group == source && word.plan.revisit.is_some()) {
+            return "converted_word_before";
         }
         let ahead = self.typed_ahead(&self.strokes);
         if self.insertion_holds(original, &ahead, &self.backend.active_application()) {
@@ -259,6 +280,43 @@ impl EngineCore {
             .map(|short| (pystr::slice(&field.before, None, Some(-pystr::len(&short).to::<i64>())).to_owned(), field.after.clone()))
     }
 
+    /// The prefix model, where what its schema reads is there: one that reads the keys with the orthotactic models, or the term
+    /// lists, answers only beside them.
+    fn usable_prefix_model(&self) -> Option<&VersionedPrefixModel> {
+        let model = self.prefix_model.as_deref()?;
+        prefix_model_usable(model, self.context_policy.ortho.is_some(), model.needs_terms() && self.prefix_terms().is_some()).then_some(model)
+    }
+
+    /// What the prefix model says of the first letters of a word, as typed (`original`) and in the other layout; None where it is not
+    /// asked. `groups` are the two layouts, and `evidence` what their lexicons say of the letters, where that is known.
+    pub(super) fn predict_prefix(
+        &self, original: &str, replacement: &str, groups: [i64; 2], evidence: [Option<PrefixEvidence>; 2], field: Option<&FieldContext>,
+    ) -> EngineResult<Option<ContextPrediction>> {
+        let upper_after_first = |text: &str| text.chars().skip(1).any(ks_text::ucd::isupper);
+        let (Some(model), Some(field)) = (self.usable_prefix_model(), field) else {
+            return Ok(None);
+        };
+        let supported = (model.minimum_characters()..=PREFIX_MAX_CHARACTERS).contains(&pystr::len(original))
+            && pystr::isalpha(replacement)
+            && !upper_after_first(original)
+            && !upper_after_first(replacement)
+            && (groups == [0, 1] || groups == [1, 0])
+            && self.in_models(0)
+            && self.in_models(1)
+            && self.prefix_indexes.len() > 1;
+        if !supported {
+            return Ok(None);
+        }
+        let terms = if model.needs_terms() { self.prefix_terms() } else { None };
+        let sides = [
+            PrefixSide { index: &self.prefix_indexes[0], model: &self.models[0] },
+            PrefixSide { index: &self.prefix_indexes[1], model: &self.models[1] },
+        ];
+        let item = PrefixInput { original: original.to_owned(), alternative: replacement.to_owned(), source_group: groups[0], field: field.clone() };
+        let readers = PrefixReaders { ortho: self.context_policy.ortho.as_deref(), terms: terms.as_deref(), typed_terms: None };
+        Ok(Some(model.predict_with_evidence(&item, [&sides[0], &sides[1]], readers, evidence)?))
+    }
+
     /// The prefix model's verdict on the first letters of a word, at the threshold it was calibrated with for their length.
     /// A return to the layout an early switch left is asked the same question at the same threshold: the 0.90 a return
     /// once had of its own was no threshold the model was sealed with.
@@ -268,37 +326,13 @@ impl EngineCore {
             return Ok((baseline, EARLY_SWITCH_CONFIDENCE));
         }
         let length = pystr::len(&baseline.original);
-        let upper_after_first = |text: &str| text.chars().skip(1).any(ks_text::ucd::isupper);
-        // A schema that reads the keys with the orthotactic models, or the term lists, answers only beside them.
-        let terms = self.prefix_model.as_ref().filter(|model| model.needs_terms()).and_then(|_| self.prefix_terms());
-        let usable = self.prefix_model.as_ref().filter(|model| prefix_model_usable(model, self.context_policy.ortho.is_some(), terms.is_some()));
-        let model_min = usable.map_or(PREFIX_MIN_CHARACTERS, |model| model.minimum_characters());
-        let supported = (model_min..=PREFIX_MAX_CHARACTERS).contains(&length)
-            && pystr::isalpha(&baseline.replacement)
-            && !upper_after_first(&baseline.original)
-            && !upper_after_first(&baseline.replacement)
-            && (baseline.source_group == 0 || baseline.source_group == 1)
-            && baseline.target_group == 1 - baseline.source_group
-            && self.in_models(0)
-            && self.in_models(1)
-            && self.prefix_indexes.len() > 1;
-        let (Some(model), Some(field), true) = (usable, field, supported) else {
-            let reason = if usable.is_none() { "prefix_model_unavailable" } else { "prefix_input_unsupported" };
+        let groups = [baseline.source_group, baseline.target_group];
+        let asked = self.predict_prefix(&baseline.original, &baseline.replacement, groups, [baseline.source_evidence, baseline.target_evidence], field)?;
+        let (Some(prediction), Some(field), Some(model)) = (asked, field, self.usable_prefix_model()) else {
+            let reason = if self.usable_prefix_model().is_none() { "prefix_model_unavailable" } else { "prefix_input_unsupported" };
             let result = if mode == "assist" { EarlySwitchDecision { should_switch: false, reason: reason.to_owned(), ..baseline } } else { baseline };
             return Ok((result, EARLY_SWITCH_CONFIDENCE));
         };
-        let sides = [
-            PrefixSide { index: &self.prefix_indexes[0], model: &self.models[0] },
-            PrefixSide { index: &self.prefix_indexes[1], model: &self.models[1] },
-        ];
-        let item = PrefixInput {
-            original: baseline.original.clone(),
-            alternative: baseline.replacement.clone(),
-            source_group: baseline.source_group,
-            field: field.clone(),
-        };
-        let readers = PrefixReaders { ortho: self.context_policy.ortho.as_deref(), terms: terms.as_deref(), typed_terms: None };
-        let prediction = model.predict_with_evidence(&item, [&sides[0], &sides[1]], readers, [baseline.source_evidence, baseline.target_evidence])?;
         let action = prediction.action.as_str();
         let convert = prediction.action == ContextAction::Convert;
         let score = prediction.probability;
@@ -314,7 +348,7 @@ impl EngineCore {
         if mode == "shadow" {
             return Ok((baseline, EARLY_SWITCH_CONFIDENCE));
         }
-        let reason = format!("префиксная модель: {action}");
+        let reason = prefix_reason(prediction.action);
         Ok((EarlySwitchDecision { should_switch: convert, reason, ..baseline }, score))
     }
 
@@ -372,11 +406,18 @@ impl EngineCore {
                 source_evidence: None,
                 target_evidence: None,
             };
+            // Two keys that begin a word of the other layout begin one still with a third behind them, unless the model, which
+            // reads more from there on, keeps the word: in doubt it is the pair that answered.
+            let pair = prefix == PREFIX_PAIR_CHARACTERS
+                && self.prefix_model.as_ref().and_then(|model| model.pair_converts(&plan.original, plan.source_group)) == Some(true);
             let (decision, decided) = self.decide_prefix(scheduled, Some(&field))?;
-            if !decision.should_switch {
+            let pair_stands = pair && decision.reason != prefix_reason(ContextAction::Keep);
+            if !(decision.should_switch || pair_stands) {
                 return Ok(None);
             }
-            confidence = decided;
+            if decision.should_switch {
+                confidence = decided;
+            }
         }
         Ok(Some(plan.replaced_with(|refreshed| {
             refreshed.strokes = strokes;

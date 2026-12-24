@@ -197,21 +197,191 @@
    "unique": 14790
   },
   {
-   "file": "latinkeys-chat-russian-train.jsonl.xz",
+   "file": "latinkeys-chat-short-1-train.jsonl.xz",
    "weight": 1.0,
    "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
    "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
-   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "typing": "messages with words of both layouts, typed in an empty field as meant with the layout switched by hand, with a switch to English forgotten, from the start in the other layout and by a person who forgets both switches; one word in 33 mistyped, one message in ten with a stop inside each word, one in 33 with the signs after its Russian words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
    "recipe": {
-    "messages": "latinc-russian-train.jsonl.gz",
+    "messages": "latind-mixedp1-train.jsonl.gz",
     "kinds": [
      "comment",
      "title",
      "prose"
     ],
-    "count": 120000,
+    "count": 6819,
     "russian_share": 0.0,
-    "seed": "capture-v113-latinkeys-chat-russian-train",
+    "seed": "capture-v113-c8-chat-short-latind-mixedp1-train.jsonl.gz",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.03,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys"
+   },
+   "sha256": "cbcf4f878d773633fde624c128f95b70bd12bf9054878a04eb57898aa2189309",
+   "rows": 29060,
+   "unique": 13457
+  },
+  {
+   "file": "latinkeys-chat-short-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with words of both layouts, typed in an empty field as meant with the layout switched by hand, with a switch to English forgotten, from the start in the other layout and by a person who forgets both switches; one word in 33 mistyped, one message in ten with a stop inside each word, one in 33 with the signs after its Russian words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latind-mixedp2-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6819,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-short-latind-mixedp2-train.jsonl.gz",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.03,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys"
+   },
+   "sha256": "c0bee01329d9d6c7d98d988fef52fa4b3c19a20dcf981f43a1e30a5d13b88223",
+   "rows": 29607,
+   "unique": 13680
+  },
+  {
+   "file": "latinkeys-chat-short-3-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with words of both layouts, typed in an empty field as meant with the layout switched by hand, with a switch to English forgotten, from the start in the other layout and by a person who forgets both switches; one word in 33 mistyped, one message in ten with a stop inside each word, one in 33 with the signs after its Russian words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latind-mixedp3-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6819,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-short-latind-mixedp3-train.jsonl.gz",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.03,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys"
+   },
+   "sha256": "2e927a7992900dfe83a0a8e5a497dba3e727fa97102df220725889fad621db12",
+   "rows": 29563,
+   "unique": 13830
+  },
+  {
+   "file": "latinkeys-chat-short-4-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with words of both layouts, typed in an empty field as meant with the layout switched by hand, with a switch to English forgotten, from the start in the other layout and by a person who forgets both switches; one word in 33 mistyped, one message in ten with a stop inside each word, one in 33 with the signs after its Russian words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latind-mixedp4-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6819,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-short-latind-mixedp4-train.jsonl.gz",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.03,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys"
+   },
+   "sha256": "271c0fc60f127aabd6c19f627820848ff33cd4a3eb2f692603476d0422da430c",
+   "rows": 29042,
+   "unique": 13530
+  },
+  {
+   "file": "latinkeys-chat-short-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with words of both layouts, typed in an empty field as meant with the layout switched by hand, with a switch to English forgotten, from the start in the other layout and by a person who forgets both switches; one word in 33 mistyped, one message in ten with a stop inside each word, one in 33 with the signs after its Russian words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latind-mixedp1-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 3804,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-short-latind-mixedp1-dev.jsonl.gz",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.03,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys"
+   },
+   "sha256": "03a58f0c3de5b2348ac7e0aae359eaafa49ba156a56e427ee1af4af961a9441a",
+   "rows": 16419,
+   "unique": 7665
+  },
+  {
+   "file": "latinkeys-chat-russian-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp1-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-russian-latinc-russianp1-train.jsonl.gz",
     "modes": [
      "correct"
     ],
@@ -220,7 +390,18 @@
      "swapped",
      "doubled",
      "neighbour",
-     "split",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
      "split"
     ],
     "typo_rate": 0.1,
@@ -231,9 +412,259 @@
     "english_signs_share": 0.1,
     "questions": "latinkeys"
    },
-   "sha256": "20478f650fc4ed78dff2de1b84827fef8587056cdb0c0cee65d547900d50794e",
-   "rows": 65427,
-   "unique": 64354
+   "sha256": "41a9a83d6da81a04affe07fe9c0d95abf9a11818f7f87d90f1e4c4b0980dce96",
+   "rows": 10914,
+   "unique": 10877
+  },
+  {
+   "file": "latinkeys-chat-russian-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp2-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-russian-latinc-russianp2-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "f2f74d497c469453d40cfc3949204fb2a7665280d7d3bea95f35d82da23f3e9c",
+   "rows": 11103,
+   "unique": 11039
+  },
+  {
+   "file": "latinkeys-chat-russian-3-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp3-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-russian-latinc-russianp3-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "b10dea934a996f461d3292db96b66fbee046fdd8d8592b081ed0b7bdcd76e559",
+   "rows": 10769,
+   "unique": 10712
+  },
+  {
+   "file": "latinkeys-chat-russian-4-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp4-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-russian-latinc-russianp4-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "8153cec5786e733c872b27de299193a9189eb805a2308403796b98d89ed38bf1",
+   "rows": 10909,
+   "unique": 10855
+  },
+  {
+   "file": "latinkeys-chat-russian-5-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp5-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-russian-latinc-russianp5-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "ff25e0ec5443ae52e1a00de1a02df39ac0ae74d03457ab0bc1b91261e695f098",
+   "rows": 10695,
+   "unique": 10630
+  },
+  {
+   "file": "latinkeys-chat-russian-6-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp6-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-chat-russian-latinc-russianp6-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "74e411a4945170d8db6b9c56b9a38208eca97000c5048c3ac5a87a678f60a7cd",
+   "rows": 10829,
+   "unique": 10778
   },
   {
    "file": "latinkeys-chat-russian-dev.jsonl.xz",
@@ -250,7 +681,441 @@
     ],
     "count": 9000,
     "russian_share": 0.0,
-    "seed": "capture-v113-latinkeys-chat-russian-dev",
+    "seed": "capture-v113-c8-chat-russian-latinc-russian-dev.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "c6153e2f76f1326167b5363e38d9f52dc9b77b8c77cda0429e393376b525211d",
+   "rows": 4819,
+   "unique": 4800
+  },
+  {
+   "file": "latinkeys-sentences-russian-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences of Tatoeba, Wikipedia and news typed in an empty field as meant; one word in twenty mistyped, a third of them with a space inside, one sentence in five with a stop inside each word, one in twenty with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-prosep1-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-sentences-russian-latinc-prosep1-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.05,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.2,
+    "english_signs_share": 0.05,
+    "questions": "latinkeys"
+   },
+   "sha256": "b0b734f5135bdf2813fac4ffa51dd9944d245018a448c0df1d1d938a0bbd50ec",
+   "rows": 19146,
+   "unique": 19008
+  },
+  {
+   "file": "latinkeys-sentences-russian-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences of Tatoeba, Wikipedia and news typed in an empty field as meant; one word in twenty mistyped, a third of them with a space inside, one sentence in five with a stop inside each word, one in twenty with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-prosep2-train.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-sentences-russian-latinc-prosep2-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.05,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.2,
+    "english_signs_share": 0.05,
+    "questions": "latinkeys"
+   },
+   "sha256": "cb2b6536f9bc237e02f7020d3fd884c6c01884a9d03f42de277f00965eb6e673",
+   "rows": 19329,
+   "unique": 19180
+  },
+  {
+   "file": "latinkeys-sentences-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
+   "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
+   "typing": "Russian sentences of Tatoeba, Wikipedia and news typed in an empty field as meant; one word in twenty mistyped, a third of them with a space inside, one sentence in five with a stop inside each word, one in twenty with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-prose-dev.jsonl.gz",
+    "kinds": [
+     "tatoeba",
+     "rus-wiki",
+     "rus-news"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c8-sentences-russian-latinc-prose-dev.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split"
+    ],
+    "typo_rate": 0.05,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.2,
+    "english_signs_share": 0.05,
+    "questions": "latinkeys"
+   },
+   "sha256": "98a2e469a47ae32dbe1255b208c209bbc8cfebc49df515c9b1175f0455561605",
+   "rows": 3102,
+   "unique": 3085
+  },
+  {
+   "file": "latinkeys-chat-back-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages holding words of both scripts typed in an empty field as if the Russian layout were on all along, or left English after a Latin word, or as meant; one Russian word in four mistyped; kept are the questions about the keys of a word of the other layout no text writes (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinback1-mixed-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c9-latinback1-mixed-train.jsonl.gz",
+    "modes": [
+     "believe_ru",
+     "forget_ru",
+     "correct"
+    ],
+    "typo_rate": 0.25,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys",
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour"
+    ]
+   },
+   "sha256": "6fb348d9ec771402f25a88e3a78e1a1a5a64a56846ff36ccc91f8b31177befd6",
+   "rows": 19213,
+   "unique": 12224
+  },
+  {
+   "file": "latinkeys-chat-back-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages holding words of both scripts typed in an empty field as if the Russian layout were on all along, or left English after a Latin word, or as meant; one Russian word in four mistyped; kept are the questions about the keys of a word of the other layout no text writes (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinback2-mixed-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c9-latinback2-mixed-train.jsonl.gz",
+    "modes": [
+     "believe_ru",
+     "forget_ru",
+     "correct"
+    ],
+    "typo_rate": 0.25,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys",
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour"
+    ]
+   },
+   "sha256": "1722c376da1fee6a79fdf31edb6275b6446804ad0eda97aa3a16a8f3413e2708",
+   "rows": 19475,
+   "unique": 12329
+  },
+  {
+   "file": "latinkeys-chat-back-3-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages holding words of both scripts typed in an empty field as if the Russian layout were on all along, or left English after a Latin word, or as meant; one Russian word in four mistyped; kept are the questions about the keys of a word of the other layout no text writes (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinback3-mixed-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c9-latinback3-mixed-train.jsonl.gz",
+    "modes": [
+     "believe_ru",
+     "forget_ru",
+     "correct"
+    ],
+    "typo_rate": 0.25,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys",
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour"
+    ]
+   },
+   "sha256": "d3e5f7d437ed651fa54a9643dff469c268e6df94d4d6ca76b10f9c535a361835",
+   "rows": 19296,
+   "unique": 12404
+  },
+  {
+   "file": "latinkeys-chat-back-4-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages holding words of both scripts typed in an empty field as if the Russian layout were on all along, or left English after a Latin word, or as meant; one Russian word in four mistyped; kept are the questions about the keys of a word of the other layout no text writes (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinback4-mixed-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c9-latinback4-mixed-train.jsonl.gz",
+    "modes": [
+     "believe_ru",
+     "forget_ru",
+     "correct"
+    ],
+    "typo_rate": 0.25,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys",
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour"
+    ]
+   },
+   "sha256": "bbb23534679de8d65de7ee00db86b33aa08ce7b44437147312c52a81398b60f8",
+   "rows": 19985,
+   "unique": 12666
+  },
+  {
+   "file": "latinkeys-chat-back-5-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages holding words of both scripts typed in an empty field as if the Russian layout were on all along, or left English after a Latin word, or as meant; one Russian word in four mistyped; kept are the questions about the keys of a word of the other layout no text writes (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinback5-mixed-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c9-latinback5-mixed-train.jsonl.gz",
+    "modes": [
+     "believe_ru",
+     "forget_ru",
+     "correct"
+    ],
+    "typo_rate": 0.25,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys",
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour"
+    ]
+   },
+   "sha256": "ae400ad1234b744276027f95791530725c7830973648d786d66cd31033176eff",
+   "rows": 19759,
+   "unique": 12659
+  },
+  {
+   "file": "latinkeys-chat-back-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages holding words of both scripts typed in an empty field as if the Russian layout were on all along, or left English after a Latin word, or as meant; one Russian word in four mistyped; kept are the questions about the keys of a word of the other layout no text writes (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinback1-mixed-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c9-latinback1-mixed-dev.jsonl.gz",
+    "modes": [
+     "believe_ru",
+     "forget_ru",
+     "correct"
+    ],
+    "typo_rate": 0.25,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "latinkeys",
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour"
+    ]
+   },
+   "sha256": "b84febacafab039b550103ce1c0033dc36a12c53be154082f1f70a4859817e6c",
+   "rows": 9518,
+   "unique": 5962
+  },
+  {
+   "file": "latinkeys-chat-russian-split-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp1-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c7-chat-russian-latinc-russianp1-train.jsonl.gz",
     "modes": [
      "correct"
     ],
@@ -270,26 +1135,221 @@
     "english_signs_share": 0.1,
     "questions": "latinkeys"
    },
-   "sha256": "0c833cc6a2cec5f3d6a51eeb8839ccb6950ac9cada9add45b735c46e7af0c844",
-   "rows": 4883,
-   "unique": 4861
+   "sha256": "7b3f9f92eaf8f146609f17f8af50e7e98eebceb3adfd8b186072bcbc979322f4",
+   "rows": 10935,
+   "unique": 10873
   },
   {
-   "file": "latinkeys-sentences-russian-train.jsonl.xz",
+   "file": "latinkeys-chat-russian-split-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp2-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c7-chat-russian-latinc-russianp2-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "dda28936f87b3f72bb7321ea3f5cdee495c7019a0e4b7b86361862fb914bafaf",
+   "rows": 10941,
+   "unique": 10870
+  },
+  {
+   "file": "latinkeys-chat-russian-split-3-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp3-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c7-chat-russian-latinc-russianp3-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "1d24bdda149224553eac7bf8e6e1b043c207c8e9efb38ac5ac1f6010da1dfc9e",
+   "rows": 10881,
+   "unique": 10806
+  },
+  {
+   "file": "latinkeys-chat-russian-split-4-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp4-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c7-chat-russian-latinc-russianp4-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "45b7c5abfd4b7bebb680d3e83031f00fba64ceff7acf20e9f8360078093908b8",
+   "rows": 10684,
+   "unique": 10623
+  },
+  {
+   "file": "latinkeys-chat-russian-split-5-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp5-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c7-chat-russian-latinc-russianp5-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "9e2c043694ad162f7a494e6d13afc39dd30c9a7180b5e712803f95676f2b2ba0",
+   "rows": 10879,
+   "unique": 10816
+  },
+  {
+   "file": "latinkeys-chat-russian-split-6-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages of Russian words alone typed in an empty field as meant; one word in ten mistyped, a third of them with a space inside, three messages in ten with a stop inside each word, one in ten with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
+   "recipe": {
+    "messages": "latinc-russianp6-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 20000,
+    "russian_share": 0.0,
+    "seed": "capture-v113-c7-chat-russian-latinc-russianp6-train.jsonl.gz",
+    "modes": [
+     "correct"
+    ],
+    "typo_kinds": [
+     "missed",
+     "swapped",
+     "doubled",
+     "neighbour",
+     "split",
+     "split"
+    ],
+    "typo_rate": 0.1,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.3,
+    "english_signs_share": 0.1,
+    "questions": "latinkeys"
+   },
+   "sha256": "4c748b55dac869057c49ed629b7a8caeef78267d29e296271733f482834a3ebb",
+   "rows": 10997,
+   "unique": 10939
+  },
+  {
+   "file": "latinkeys-sentences-russian-split-1-train.jsonl.xz",
    "weight": 1.0,
    "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
    "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
    "typing": "Russian sentences of Tatoeba, Wikipedia and news typed in an empty field as meant; one word in twenty mistyped, a third of them with a space inside, one sentence in five with a stop inside each word, one in twenty with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
    "recipe": {
-    "messages": "latinc-prose-train.jsonl.gz",
+    "messages": "latinc-prosep1-train.jsonl.gz",
     "kinds": [
      "tatoeba",
      "rus-wiki",
      "rus-news"
     ],
-    "count": 40000,
+    "count": 20000,
     "russian_share": 0.0,
-    "seed": "capture-v113-latinkeys-sentences-russian-train",
+    "seed": "capture-v113-c7-sentences-russian-latinc-prosep1-train.jsonl.gz",
     "modes": [
      "correct"
     ],
@@ -309,26 +1369,26 @@
     "english_signs_share": 0.05,
     "questions": "latinkeys"
    },
-   "sha256": "74062659889f7cf41d9c964f5e0cad74c4331c7d656826ac9eb2f00dc56f9da2",
-   "rows": 38318,
-   "unique": 37942
+   "sha256": "0702719d35dde382da753371d3d9584e8b568ddfc60a01f1c1c522a245146004",
+   "rows": 19015,
+   "unique": 18865
   },
   {
-   "file": "latinkeys-sentences-russian-dev.jsonl.xz",
+   "file": "latinkeys-sentences-russian-split-2-train.jsonl.xz",
    "weight": 1.0,
    "license": "CC BY-SA 4.0 (Tatoeba sentences: CC BY 2.0 FR; Leipzig Corpora Collection: CC BY 4.0)",
    "origin": "Tatoeba sentence exports rus/eng of 2026-09-26, only sentences listed in model/context_v1/captured/tatoeba-authors.tsv.xz; Leipzig Corpora Collection, Russian news 2023 and Wikipedia 2021 (1M sentences each), split by sentence",
    "typing": "Russian sentences of Tatoeba, Wikipedia and news typed in an empty field as meant; one word in twenty mistyped, a third of them with a space inside, one sentence in five with a stop inside each word, one in twenty with the signs after its words typed on the keys of the English layout; kept are the questions about the keys of a token that may be a Latin name typed with the Russian layout on (context_action_features::latin_keys_question)",
    "recipe": {
-    "messages": "latinc-prose-dev.jsonl.gz",
+    "messages": "latinc-prosep2-train.jsonl.gz",
     "kinds": [
      "tatoeba",
      "rus-wiki",
      "rus-news"
     ],
-    "count": 3000,
+    "count": 20000,
     "russian_share": 0.0,
-    "seed": "capture-v113-latinkeys-sentences-russian-dev",
+    "seed": "capture-v113-c7-sentences-russian-latinc-prosep2-train.jsonl.gz",
     "modes": [
      "correct"
     ],
@@ -348,9 +1408,9 @@
     "english_signs_share": 0.05,
     "questions": "latinkeys"
    },
-   "sha256": "adfaa80fd1144a0948afd6a2bb85235956586a135fbe4f29e71b867897de11fb",
-   "rows": 3009,
-   "unique": 2993
+   "sha256": "3dc864770fc5fbf77b6e5b4db84528186a0e0d02b8b464190c02f5813cb70cf0",
+   "rows": 19249,
+   "unique": 19109
   }
  ]
 }

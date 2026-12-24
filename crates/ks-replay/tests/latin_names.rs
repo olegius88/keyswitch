@@ -2,7 +2,8 @@
 //! (`это ГИб` for `UB,`). Until cycle v113 the model left such a name or only suggested it wherever texts write it less than the
 //! commonest terms, and a rule refused every reading with a comma or a full stop at its end, whatever the model said. What a
 //! person types beside it, a Russian word cut short, one ended by the key of a comma of the other layout, a name spelt in
-//! Russian letters and a number with a unit, stays as typed.
+//! Russian letters and a number with a unit, stays as typed. Names of two and three letters (`qr`, `gcc`) are a list of their
+//! own: nearly every such pair of keys is a letter from some Russian word, and until that cycle less than half of them came back.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use std::sync::Arc;
@@ -23,6 +24,15 @@ const NAMES: [&str; 20] = [
 const KEPT: [&str; 18] = ["теб", "докум", "ещеб", "приветю", "тожеб", "напис", "пров", "жет", "митап", "чатгпт", "нетфликс", "гуглдок", "20 м2", "5 шт", "10кг", "2х", "нужноб", "т.е."];
 /// How many of the 120 names come back at least: 109 did when the head was fitted, and 20 before it.
 const LEAST_GIVEN_BACK: usize = 100;
+
+/// Names of two and three letters, and Russian words and abbreviations of as few, most of them of keys that type a Latin name.
+const SHORT_NAMES: [&str; 30] = [
+    "qr", "ip", "os", "js", "pr", "ui", "id", "mv", "cp", "vm", "as", "an", "py", "cs", "ws", "pm", "gcc", "usb", "pdf", "api", "ssl", "sms", "vpn", "gpt", "len", "ref", "rtf", "pre", "ptr", "eth",
+];
+const SHORT_KEPT: [&str; 24] =
+    ["шью", "ух", "эх", "ой", "ну", "вы", "мы", "ту", "те", "жкх", "рф", "фсб", "мчс", "зп", "пк", "чп", "оз", "ооо", "сша", "егэ", "вуз", "гост", "мкад", "зож"];
+/// How many of the 180 short names come back at least: 85 did before the cycle.
+const LEAST_SHORT_GIVEN_BACK: usize = 110;
 
 /// The keys that type `text` in a layout, pressed in whatever layout is on.
 fn keys(session: &mut Session, text: &str, meant: usize) {
@@ -58,19 +68,19 @@ fn typed(bundle: &mut Bundle, opening: &str, word: &str, meant: usize) -> String
     shown
 }
 
-#[test]
-fn a_latin_name_typed_in_the_russian_layout_comes_back_and_what_is_russian_stays() {
+/// The names typed after each opening that did not come back, and the Russian words that did not stay.
+fn mistakes(names: &[&str], kept: &[&str]) -> (Vec<String>, Vec<String>) {
     let mut bundle = Bundle::load(None);
     let layouts = LayoutPair::default();
     let (mut left, mut turned) = (Vec::new(), Vec::new());
     for opening in OPENINGS {
-        for name in NAMES {
+        for name in names {
             let shown = typed(&mut bundle, opening, name, 0);
             if shown != format!("{opening} {name} ") {
                 left.push(format!("{opening} {name} ({})", layouts.translate(name, "us", "ru").expect("us/ru")));
             }
         }
-        for word in KEPT {
+        for word in kept {
             let shown = typed(&mut bundle, opening, word, 1);
             if shown != format!("{opening} {word} ") {
                 turned.push(shown);
@@ -78,6 +88,19 @@ fn a_latin_name_typed_in_the_russian_layout_comes_back_and_what_is_russian_stays
         }
     }
     bundle.clean();
+    (left, turned)
+}
+
+#[test]
+fn a_latin_name_typed_in_the_russian_layout_comes_back_and_what_is_russian_stays() {
+    let (left, turned) = mistakes(&NAMES, &KEPT);
     assert!(OPENINGS.len() * NAMES.len() - left.len() >= LEAST_GIVEN_BACK, "{} left: {left:?}", left.len());
+    assert!(turned.is_empty(), "{turned:?}");
+}
+
+#[test]
+fn a_latin_name_of_two_or_three_letters_comes_back_too() {
+    let (left, turned) = mistakes(&SHORT_NAMES, &SHORT_KEPT);
+    assert!(OPENINGS.len() * SHORT_NAMES.len() - left.len() >= LEAST_SHORT_GIVEN_BACK, "{} left: {left:?}", left.len());
     assert!(turned.is_empty(), "{turned:?}");
 }

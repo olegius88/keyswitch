@@ -8,6 +8,7 @@
 use ks_cast::To as _;
 use crate::constants::{
     CURRENT_PREFIX_FEATURE_VERSION, DEFAULT_PREFIX_MIN_CHARACTERS, EARLY_PREFIX_FEATURE_VERSION, MAX_PREFIX_CHARACTER_NGRAM_ORDER, MAX_PREFIX_MODEL_BYTES,
+    PAIR_PREFIX_FEATURE_VERSION, PREFIX_PAIR_CHARACTERS, PREFIX_PAIR_FEATURE,
     MIN_EARLY_PREFIX_LENGTH_THRESHOLD, MIN_PREFIX_CONVERSION_THRESHOLD, ORTHO_PREFIX_FEATURE_VERSION, PREFIX_CHARACTER_FEATURE_WEIGHT_CAP, PREFIX_HEAD_MAX_LENGTH_BUCKET,
     PREFIX_HEAD_MIN_CHARACTERS,
     PREFIX_LENGTH_THRESHOLD_BUCKETS, PREFIX_MAX_CHARACTERS, PREFIX_MIN_SUPPORTED_CHARACTERS, PREFIX_ORTHO_ABSOLUTE_MAX_STEPS, PREFIX_ORTHO_ABSOLUTE_STEP_NATS,
@@ -103,6 +104,12 @@ fn add_prefix_char_ngrams(out: &mut FeatureArena, side: &str, text: &str, group:
 fn fill_features_with_readers_and_evidence(
     item: &PrefixInput, sides: [&PrefixSide<'_>; 2], feature_version: i64, readers: PrefixReaders<'_>, evidence: [Option<PrefixEvidence>; 2], out: &mut FeatureArena,
 ) -> Result<(), LoadError> {
+    let pairs = feature_version == PAIR_PREFIX_FEATURE_VERSION.to::<i64>();
+    if pairs && pystr::len(&item.original) == PREFIX_PAIR_CHARACTERS {
+        out.insert(&pair_feature(&item.original, item.source_group), 1.0);
+        return Ok(());
+    }
+    let feature_version = if pairs { EARLY_PREFIX_FEATURE_VERSION.to::<i64>() } else { feature_version };
     if feature_version == ORTHO_PREFIX_FEATURE_VERSION.to::<i64>()
         || feature_version == TERMS_PREFIX_FEATURE_VERSION.to::<i64>()
         || feature_version == EARLY_PREFIX_FEATURE_VERSION.to::<i64>()
@@ -133,6 +140,12 @@ fn fill_features_with_readers_and_evidence(
         add_prefix_char_ngrams(out, side, text, group);
     }
     Ok(())
+}
+
+/// What schema six reads at the second letter of a word: its two keys, as the layout they were typed in reads them.
+#[must_use]
+pub fn pair_feature(keys: &str, source_group: i64) -> String {
+    format!("{PREFIX_PAIR_FEATURE}{source_group}:{}", pystr::casefold_cow(keys))
 }
 
 /// log P(key | the keys before it) of every key, a word's start before them and no end after them: a prefix is not
@@ -499,6 +512,19 @@ impl VersionedPrefixModel {
         Ok(prediction)
     }
 
+    /// Whether two keys no other begin a word of the other layout, for a model that reads them alone (schema six); none for one
+    /// that reads the field and the lexicons beside them.
+    #[must_use]
+    pub fn pair_converts(&self, keys: &str, source_group: i64) -> Option<bool> {
+        (self.feature_version == PAIR_PREFIX_FEATURE_VERSION.to::<i64>() && pystr::len(keys) == PREFIX_PAIR_CHARACTERS).then(|| {
+            self.model.weights.get(&pair_feature(keys, source_group)).is_some_and(|scores| {
+                let probabilities = crate::context_model::softmax(&scores);
+                let best = first_greatest(&probabilities);
+                ACTIONS[best] == ContextAction::Convert && probabilities[best] >= self.threshold_for_length(source_group, PREFIX_PAIR_CHARACTERS)
+            })
+        })
+    }
+
     /// The thresholds of the two directions; a model with one threshold has it in both.
     #[must_use]
     pub fn thresholds(&self) -> [f64; 2] {
@@ -535,7 +561,7 @@ impl VersionedPrefixModel {
     /// Whether the schema reads the term lists, so the model answers only beside them.
     #[must_use]
     pub fn needs_terms(&self) -> bool {
-        self.feature_version == TERMS_PREFIX_FEATURE_VERSION.to::<i64>() || self.feature_version == EARLY_PREFIX_FEATURE_VERSION.to::<i64>()
+        [TERMS_PREFIX_FEATURE_VERSION, EARLY_PREFIX_FEATURE_VERSION, PAIR_PREFIX_FEATURE_VERSION].iter().any(|version| self.feature_version == version.to::<i64>())
     }
 
     /// The words its prefix index holds (`Resources::prefix_index`). When the artifact names `prefix_lexicon`
@@ -555,7 +581,10 @@ impl VersionedPrefixModel {
             .get("feature_version")
             .and_then(Value::as_i64)
             .filter(|&found| {
-                [PREFIX_FEATURE_VERSION, CURRENT_PREFIX_FEATURE_VERSION, ORTHO_PREFIX_FEATURE_VERSION, TERMS_PREFIX_FEATURE_VERSION, EARLY_PREFIX_FEATURE_VERSION]
+                [
+                    PREFIX_FEATURE_VERSION, CURRENT_PREFIX_FEATURE_VERSION, ORTHO_PREFIX_FEATURE_VERSION, TERMS_PREFIX_FEATURE_VERSION, EARLY_PREFIX_FEATURE_VERSION,
+                    PAIR_PREFIX_FEATURE_VERSION,
+                ]
                     .iter()
                     .any(|known| found == known.to::<i64>())
             });

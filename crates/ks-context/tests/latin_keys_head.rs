@@ -1,6 +1,6 @@
 //! The head of the keys of a Latin name typed with the Russian layout on (cycle v113): `гзч` for `upx`, `ГИб` for `UB,`, `хеуые`
-//! for `[test`, which the rest of the model left, only suggested or was sure of where a rule refused the reading. Its class, what
-//! it reads, that it speaks last and only converts, that the rule yields to its conversion alone, and that a model without its
+//! for `[test`, which the rest of the model left, only suggested or was sure of where a rule refused the reading; and of a Russian
+//! word with a slip in it left in Latin letters (`xthgp` for `черпз`). Its class, what it reads, that it speaks last and only converts, that the rule yields to its conversion alone, and that a model without its
 //! weights answers as before.
 
 use ks_backend::{FieldContext, FieldRole};
@@ -54,8 +54,8 @@ fn model(tables: &Arc<TermTables>, rest: [f64; 4], heads: &[(&'static str, [f64;
 const LEAVE: [f64; 4] = [3.0, 0.0, 0.0, 0.0];
 const CONVERT: [f64; 4] = [0.0, 9.0, 0.0, 0.0];
 const KEEP: [f64; 4] = [9.0, 0.0, 0.0, 0.0];
-const TURNS: [(&str, [f64; 4]); 3] = [("latinkeys|bias:word", CONVERT), ("latinkeys|bias:one", CONVERT), ("latinkeys|bias:code", CONVERT)];
-const KEEPS: [(&str, [f64; 4]); 3] = [("latinkeys|bias:word", KEEP), ("latinkeys|bias:one", KEEP), ("latinkeys|bias:code", KEEP)];
+const TURNS: [(&str, [f64; 4]); 3] = [("latinkeys|bias:few:end", CONVERT), ("latinkeys|bias:one:end", CONVERT), ("latinkeys|bias:code:end", CONVERT)];
+const KEEPS: [(&str, [f64; 4]); 3] = [("latinkeys|bias:few:end", KEEP), ("latinkeys|bias:one:end", KEEP), ("latinkeys|bias:code:end", KEEP)];
 
 /// The features of the head of a question the rest of a model leaves, without its prefix.
 fn head(item: &ContextEvidence, tables: &Arc<TermTables>) -> BTreeSet<String> {
@@ -87,6 +87,63 @@ fn the_class_is_russian_letters_no_text_writes_whose_keys_type_latin_ones() {
 }
 
 #[test]
+fn a_word_of_few_letters_is_asked_about_though_some_text_writes_its_keys() {
+    let tables = tables();
+    // `зн`, the keys of `py`, stand ten times in Russian text and `py` five hundred in technical: two or three letters stand there
+    // now and then whatever they are. Of four, written once, they are a word.
+    for (original, alternative) in [("йк", "qr"), ("зн", "py"), ("сы", "cs"), ("фы", "as"), ("псс", "gcc")] {
+        assert!(latin_keys_question(original, alternative, 1, RUSSIAN, &tables), "{original}");
+    }
+    assert!(!latin_keys_question("вы", "ds", 1, RUSSIAN, &tables) && !latin_keys_question("тест", "ntcn", 1, RUSSIAN, &tables));
+    // Two words at once are none.
+    assert!(!latin_keys_question("и и", "b b", 1, RUSSIAN, &tables));
+    // No Russian text has anything to say for `йк`: no word, no beginning and no slip of one, though `ок` is one letter from it. `го`
+    // is what is left of many a word, and a slip of `го`-something else.
+    let from = |keys: &BTreeSet<String>, name: &str| keys.iter().filter(|key| key.starts_with(&format!("{name}:from:"))).count();
+    let (name, scrap) = (head(&asked("йк", "qr", RUSSIAN), &tables), head(&asked("зде", "plt", RUSSIAN), &tables));
+    assert_eq!((from(&name, "slips"), from(&name, "begins"), from(&name, "typed")), (0, 0, 0), "{name:?}");
+    assert!(from(&scrap, "begins") > 8 && from(&name, "over") > from(&scrap, "over"), "{name:?} {scrap:?}");
+    // At a stop the word may be cut short: the same facts weigh there apart.
+    let mut stopped = asked("йк", "qr", RUSSIAN);
+    "pause".clone_into(&mut stopped.trigger);
+    let stopped = head(&stopped, &tables);
+    assert!(stopped.contains("bias:few:stop") && !stopped.iter().any(|key| key.ends_with(":end")));
+    // `ждут` is a letter from `дут`, and one word in fifty has a slip at most: `len` is commoner by far. A word that goes on with the
+    // letters says little for them at a space and much at a stop.
+    let mut begun = asked("вещ", "dto", RUSSIAN);
+    let at_a_space = from(&head(&begun, &tables), "over");
+    "pause".clone_into(&mut begun.trigger);
+    let (known, at_a_stop) = (from(&head(&asked("дут", "len", RUSSIAN), &tables), "over"), from(&head(&begun, &tables), "over"));
+    assert!(known > 3 && at_a_space > at_a_stop, "{known} {at_a_space} {at_a_stop}");
+}
+
+#[test]
+fn a_russian_word_with_a_slip_left_in_latin_letters_is_of_the_class_too() {
+    let tables = tables();
+    // `через` with two letters swapped, typed on where the program left the English layout; a word nobody writes at all.
+    for (original, alternative) in [("xthtp", "череp"), ("ghbdtn", "привет"), ("the", "еру"), ("docker", "вщслук")] {
+        assert!(!latin_keys_question(original, alternative, 0, "открой Chrome ", &tables), "{original}");
+    }
+    for (original, alternative) in [("xthgp", "черпз"), ("dctuulf", "всеггда"), ("n;t", "тже"), ("rfdfhlsi", "кавардыш")] {
+        assert!(latin_keys_question(original, alternative, 0, "открой Chrome ", &tables), "{original}");
+        // Nothing Russian in the line, or nothing at all: no reason to read it so.
+        assert!(["", "open Chrome ", "открой\nChrome "].iter().all(|before| !latin_keys_question(original, alternative, 0, before, &tables)), "{original}");
+    }
+    let mut item = ContextEvidence::new("xthgp", "черпз", 0, field("открой Chrome "));
+    "space".clone_into(&mut item.trigger);
+    " ".clone_into(&mut item.boundary_text);
+    let keys = head(&item, &tables);
+    for told in ["bias:back:end", "case:lower:back:end", "letters:5:back:end", "previous:en::back:end", "among:1:code:0:back:end"] {
+        assert!(keys.contains(told), "{told}: {keys:?}");
+    }
+    let from = |name: &str| keys.iter().filter(|key| key.starts_with(&format!("{name}:from:"))).count();
+    assert!(from("slips") > 8 && from("own") == 0 && from("over") == from("slips"), "{keys:?}");
+    let turns = [("latinkeys|bias:back:end", CONVERT)];
+    let said = model(&tables, LEAVE, &turns).predict(&item);
+    assert_eq!((said.action, said.latin_name), (ContextAction::Convert, true));
+}
+
+#[test]
 fn a_reading_with_a_sign_where_no_word_has_one_is_no_word() {
     assert!(reads_as_a_word("гзч", "upx") && reads_as_a_word("ювшые", ".dist") && reads_as_a_word("вщтэе", "don't") && reads_as_a_word("ыевЖЖыцфз", "std::swap"));
     assert!(!reads_as_a_word("ГИб", "UB,") && !reads_as_a_word("хеуые", "[test") && !reads_as_a_word("учеб", "ext,"));
@@ -98,10 +155,10 @@ fn a_reading_with_a_sign_where_no_word_has_one_is_no_word() {
 fn the_head_reads_the_counts_of_both_readings_and_what_stands_around() {
     let tables = tables();
     let keys = head(&asked("ГИб", "UB,", RUSSIAN), &tables);
-    for told in ["bias:word", "opens:none:word", "closes:,:word", "case:upper:word", "letters:2:word", "previous:ru::word", "among:0:code:0:word", "echo:0:0:word", "after:none:none:word", "boundary:space::word"] {
+    for told in ["bias:few:end", "opens:none:few:end", "closes:,:few:end", "case:upper:few:end", "letters:2:few:end", "previous:ru::few:end", "among:0:code:0:few:end", "echo:0:0:few:end", "after:none:none:few:end", "boundary:space::few:end"] {
         assert!(keys.contains(told), "{told}: {keys:?}");
     }
-    assert!(keys.iter().any(|name| name.starts_with("lean:")) && keys.contains("measure:lean:word"), "{keys:?}");
+    assert!(keys.iter().any(|name| name.starts_with("lean:")) && keys.contains("measure:lean:few:end"), "{keys:?}");
     // `еще` is what is left of `ещеб` without the key of the comma; no word begins with `ещеб`, and many with `теб`.
     let from = |keys: &BTreeSet<String>, name: &str| keys.iter().filter(|key| key.starts_with(&format!("{name}:from:"))).count();
     let (cut, signed) = (head(&asked("теб", "nt,", RUSSIAN), &tables), head(&asked("ещеб", "tot,", RUSSIAN), &tables));
@@ -109,23 +166,23 @@ fn the_head_reads_the_counts_of_both_readings_and_what_stands_around() {
     assert!(from(&signed, "stem") > 8 && from(&cut, "stem") > 0, "{cut:?} {signed:?}");
     // One letter with a sign is read by itself, and letters with signs between them by the rarest word among them.
     let letter = head(&asked("чб", "x,", "значение "), &tables);
-    assert!(letter.contains("letter:x:one") && letter.contains("closes:,:one"), "{letter:?}");
+    assert!(letter.contains("letter:x:one:end") && letter.contains("closes:,:one:end"), "{letter:?}");
     let code = head(&asked("фкпмх0ъ", "argv[0]", "в "), &tables);
-    assert!(code.contains("bias:code") && code.contains("closes:]:code"), "{code:?}");
+    assert!(code.contains("bias:code:end") && code.contains("closes:]:code:end"), "{code:?}");
     // A word opened by a sign, and no word before it but signs.
     let opened = head(&asked("хеуые", "[test", "( "), &tables);
-    assert!(["opens:[:word", "closes:none:word", "previous:none:(:word"].iter().all(|told| opened.contains(*told)), "{opened:?}");
+    assert!(["opens:[:word:end", "closes:none:word:end", "previous:none:(:word:end"].iter().all(|told| opened.contains(*told)), "{opened:?}");
     // What stands earlier in the text, a number before the token, and a next word it is asked again beside.
     let mut again = asked("гзч", "upx", "через upx = 5 ");
     "и".clone_into(&mut again.field.after);
     again.after_origin = AfterOrigin::KeptNextWord;
     let again = head(&again, &tables);
-    assert!(["echo:1:0:word", "previous:number::word", "among:1:code:1:word", "after:kept_next_word:ru:word"].iter().all(|told| again.contains(*told)), "{again:?}");
+    assert!(["echo:1:0:few:end", "previous:number::few:end", "among:1:code:1:few:end", "after:kept_next_word:ru:few:end"].iter().all(|told| again.contains(*told)), "{again:?}");
     // By how much a key of the token is likelier in one layout, where the orthotactic model says so.
     let mut judged = asked("чб", "x,", "в ");
     (judged.ortho_typed_mean, judged.ortho_other_mean) = (Some(-4.5), Some(-2.0));
     let judged = head(&judged, &tables);
-    assert!(judged.contains("ortho:-3:one") && letter.contains("ortho:na:one"), "{judged:?}");
+    assert!(judged.contains("ortho:-3:one:end") && letter.contains("ortho:na:one:end"), "{judged:?}");
 }
 
 #[test]
@@ -142,8 +199,14 @@ fn the_head_speaks_last_and_only_converts() {
     // What the rest converts is not put to the head, but for a reading a rule would refuse: unconfirmed, it is the rest's still.
     assert_eq!((answer(&name, CONVERT, &TURNS), answer(&signed, CONVERT, &KEEPS)), (rests, rests));
     assert_eq!((answer(&signed, CONVERT, &TURNS), answer(&signed, CONVERT, &[])), (own, rests));
-    // Nor is the first word of a field.
+    // Nor is the first word of a field, or one letters are typed into.
     assert_eq!(answer(&asked("гзч", "upx", ""), LEAVE, &TURNS), kept);
+    let within = ContextEvidence { inside: true, ..name.clone() };
+    assert_eq!((answer(&within, LEAVE, &TURNS), model(&tables, LEAVE, &[]).latin_lean_fitted_onto(&within).expect("no question")), (kept, None));
+    // Nor is a word of the dictionary, though the head learns on it; one of few letters is.
+    let (word, short) = (ContextEvidence { source_known: true, ..asked("иудею", "belt.", RUSSIAN) }, ContextEvidence { source_known: true, ..name.clone() });
+    assert_eq!((answer(&word, LEAVE, &TURNS), answer(&short, LEAVE, &TURNS)), (kept, own));
+    assert!(model(&tables, LEAVE, &[]).latin_lean_fitted_onto(&word).expect("a question").is_some());
     // The head is fitted onto the questions it is asked: how far the rest leans in them.
     let lean = |item: &ContextEvidence, rest: [f64; 4]| model(&tables, rest, &[]).latin_lean_fitted_onto(item).expect("a lean");
     assert!(lean(&name, LEAVE).is_some_and(|lean| (lean + 3.0).abs() < 1e-9) && lean(&signed, CONVERT).is_some_and(|lean| lean > 8.0));

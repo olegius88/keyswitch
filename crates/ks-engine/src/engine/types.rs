@@ -375,6 +375,8 @@ pub struct ProvisionalWord {
     pub between: Strokes,
     pub window: i64,
     pub deadline: f64,
+    /// Whether the model was in doubt about it: a word its two first keys switched (`EngineCore::settle_early_switch`).
+    pub doubted: bool,
 }
 
 /// Which cross-layout boundary sign was remembered (`?` -> `,` or `/` -> `.`).

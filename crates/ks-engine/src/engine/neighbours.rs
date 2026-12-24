@@ -709,7 +709,14 @@ impl EngineCore {
         // one an early switch took back, or past signs or a word that waited, it took terms back (`css - это`): there the
         // question is for the second look, which is fitted on it. So is the one beside a word typed right.
         let beyond = switched || next.picked_tail != 0 || !provisional.between.is_empty() || next.mode == CONTEXT_PHRASE_PLAN_MODE;
-        if (beyond && !self.looked_at_again(&applied, field.as_ref(), &next.replacement)) || self.stays_converted(&applied, baseline, field.as_ref(), &next.replacement)? {
+        let stays = if provisional.doubted {
+            // The model was never sure of it: it stands where the word, waiting as typed, would convert before this one.
+            let after = PolicyOptions { after: &next.replacement, field_override: field.clone(), boundary_text: &applied_boundary.character, after_origin: AfterOrigin::KeptNextWord, ..PolicyOptions::default() };
+            self.context_policy.decide(baseline, &applied.replacement, applied.target_group, &self.detector, "space", "assist", &after)?.decision.should_convert
+        } else {
+            (beyond && !self.looked_at_again(&applied, field.as_ref(), &next.replacement)) || self.stays_converted(&applied, baseline, field.as_ref(), &next.replacement)?
+        };
+        if stays {
             return Ok(None);
         }
         technical_event!(

@@ -754,17 +754,33 @@ pub const SIGN_KEY_LETTERS_CAP: usize = 7;
 // before it converted the token, or where a rule of the policy would refuse the reading. It converts or leaves what was answered.
 pub const LATIN_KEYS_FEATURE_PREFIX: &str = "latinkeys|";
 
-// A token whose Latin reading is no word, a sign at its end as a rule (`ГИб`, `чб`), is of the class where Russian text writes its
-// letters fewer times than this: `гиб` 14 times, `чб` 20, `сб` 46. `вм` (282), `мб` (2 434) and `об` are words.
+// A token whose Latin reading is no word, a sign at its end as a rule (`ГИб`, `чб`), or of few letters (`LATIN_KEYS_FEW_LETTERS`), is
+// of the class where Russian text writes its letters fewer times than this: `гиб` 14 times, `чб` 20, `сб` 46, `зн` 10. `вм` (282),
+// `мб` (2 434) and `об` are words.
 pub const LATIN_KEYS_SIGNED_MAX_RUSSIAN: u64 = 100;
+
+// So few letters stand in Russian text now and then whatever they are, a slip or a scrap.
+pub const LATIN_KEYS_FEW_LETTERS: usize = 3;
 
 // A word of Latin letters is of the class where texts write it more than this many times as often as Russian text the keys as they
 // are: `КПИ` 65 times and `RGB` 546, `кз` 68 and `rp` 23 are left out, `ЗЕК` 13 and `PTR` 391 are not. Asked about `КПИ` too, the
 // head made `RGB` of the one meant, however sure the rest of the model was of it.
 pub const LATIN_KEYS_MIN_COMMONER: u64 = 10;
 
-// It reads counts by steps of an order, and beside other facts by bands of this many orders, zero apart.
+// It reads counts by steps of an order, and beside other facts by bands of this many orders, zero apart; how many more orders the
+// Latin word has than all Russian text has to say for the keys by bands of `LATIN_KEYS_OVER_ORDERS`.
 pub const LATIN_KEYS_ORDERS: i64 = 4;
+pub const LATIN_KEYS_OVER_ORDERS: i64 = 2;
+
+// What Russian text has to say for the keys, in words of it: a slip turns one word of so many into another; a word is cut short after
+// its first letters, or gone on with after a space typed inside it, in so many of a thousand; where typing stops it is in the middle
+// of a word so many times oftener; and each word that ends in the keys is met so many times in ten words of its tail alone. Counted
+// so, the one number tells 85 of 100 Latin words of up to three letters from Russian ones at one mistake in a hundred; the slips
+// taken whole, 74: `дут` is a letter from `ждут`, and is `len`.
+pub const LATIN_KEYS_WORDS_A_SLIP: u64 = 50;
+pub const LATIN_KEYS_CUT_PER_MILLE: u64 = 3;
+pub const LATIN_KEYS_CUT_AT_A_STOP: u64 = 30;
+pub const LATIN_KEYS_TAILS_IN_TEN: u64 = 3;
 
 // It reads by how much a key of the token is likelier in one layout, as the second look does, in as many bands either way.
 pub const LATIN_KEYS_ORTHO_BANDS: i64 = 5;
@@ -908,6 +924,12 @@ pub const TERMS_PREFIX_FEATURE_VERSION: usize = 4;
 // Schema five: schema four extended to 2–12-letter prefixes with dedicated length-2 orthotactic buckets, 2-letter term
 // lookups, length-conditioned completion/frequency steps and leading-sign indicators.
 pub const EARLY_PREFIX_FEATURE_VERSION: usize = 5;
+
+// Schema six: schema five from the third letter of a word on, and at the second the two keys by themselves (`PREFIX_PAIR_FEATURE`),
+// weighed by how much oftener words of the other layout begin with them than words of the typed one.
+pub const PAIR_PREFIX_FEATURE_VERSION: usize = 6;
+pub const PREFIX_PAIR_FEATURE: &str = "pair:";
+pub const PREFIX_PAIR_CHARACTERS: usize = 2;
 
 // Lowest prefix length an artifact without `minimum_prefix_characters` handles (schemas one through four).
 pub const DEFAULT_PREFIX_MIN_CHARACTERS: usize = 4;

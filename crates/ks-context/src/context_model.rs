@@ -13,7 +13,7 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
-    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
@@ -994,10 +994,13 @@ impl ContextModel {
 
     /// The answer of the model, and after it that of the head of the keys of a Latin name, where it is asked
     /// (`latin_lean`). The head only converts: any other answer of its leaves the one before, a conversion the policy then refuses
-    /// among them.
+    /// among them. It learned on words of the dictionary of the layout they were typed in as well, and is not asked about one of more
+    /// than `LATIN_KEYS_FEW_LETTERS` letters: of 130 thousand such it was taught one in two hundred was a Latin word, and `иудею`,
+    /// the keys of `belt.`, which no text it counts writes, came out one.
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let answer = self.answered_before_latin_keys(item)?;
-        let Some(lean) = self.answers_latin_keys.then(|| self.latin_lean(item, &answer)).flatten() else { return Ok(answer) };
+        let in_dictionary = item.source_known && pystr::len(&item.original) > LATIN_KEYS_FEW_LETTERS;
+        let Some(lean) = (self.answers_latin_keys && !in_dictionary).then(|| self.latin_lean(item, &answer)).flatten() else { return Ok(answer) };
         let heads = FittedHeads { latin_keys: Some(lean), ..self.heads(OwnClasses::Shared, None) };
         let (scores, supported) = extract_action_features_for(item, &self.tables, heads, |features| self.weighed(features))?;
         let own = self.finish_prediction(&scores, supported);
@@ -1006,9 +1009,10 @@ impl ContextModel {
 
     /// How far `answer`, what the rest of the model and the heads before it say, leans to the Latin reading in a question the head
     /// of the keys of a Latin name is asked: one of its class that is not converted, or whose conversion the policy would refuse, its
-    /// reading being no word (`reads_as_a_word`); None in any other.
+    /// reading being no word (`reads_as_a_word`); None in any other, and in one about letters typed inside a word that stood there,
+    /// which the head never learned.
     fn latin_lean(&self, item: &ContextEvidence, answer: &ContextPrediction) -> Option<f64> {
-        let asked = latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables)
+        let asked = !item.inside && latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables)
             && (answer.action != ContextAction::Convert || !reads_as_a_word(&item.original, &item.alternative));
         let part = |place: usize| answer.probabilities[place].max(f64::MIN_POSITIVE).ln();
         asked.then(|| part(1) - part(0))
@@ -1144,7 +1148,7 @@ impl ContextModel {
     /// How far this model leans in a question that a head of the keys of a Latin name fitted onto it is asked (`latin_lean`); None
     /// in any other.
     pub fn latin_lean_fitted_onto(&self, item: &ContextEvidence) -> Result<Option<f64>, FeatureError> {
-        if !latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables) {
+        if item.inside || !latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables) {
             return Ok(None);
         }
         Ok(self.latin_lean(item, &self.answered_before_latin_keys(item)?))

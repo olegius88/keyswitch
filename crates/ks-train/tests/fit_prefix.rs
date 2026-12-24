@@ -1023,6 +1023,36 @@ mod words {
         let v5_out = scratch("words-fit-v5-out").join("out");
         let v5_answer = fit(&v5_recipe, &v5_out);
         assert!(v5_out.join("prefix-candidate.json").is_file(), "{}{}", String::from_utf8_lossy(&v5_answer.stdout), String::from_utf8_lossy(&v5_answer.stderr));
+
+        // The same with the counts of pairs: an artifact of schema six, the counts pinned and what the pairs do sealed.
+        let text = |latin: &str, russian: &str| format!(r#"{{"origin": "", "license": "", "files": {{}}, "latin": {{"words": 1000, "starts": {latin}}}, "russian": {{"words": 1000000, "starts": {russian}}}}}"#);
+        let (words, none) = (text(r#"{"qr": 500}"#, r#"{"пр": 500000}"#), text("{}", "{}"));
+        std::fs::write(small.join("model/words-fit/pairs.json"), format!(r#"{{"schema_version": 1, "kind": "prefix-pairs", "messages": {words}, "subtitles": {none}, "held_out": {words}}}"#)).expect("the counts");
+        let pairs = r#"{"counts": "model/words-fit/pairs.json", "wrong_layout_share": 0.05, "unseen_words": 0.2, "slips": {"neighbour": 0.0, "missed": 0.0, "swapped": 0.0, "doubled": 0.0}, "thresholds": [0.99, 0.99], "most_turned_per_million": 100.0}"#;
+        let v6_changes: Vec<(&str, &str)> = v5_changes.iter().copied().chain([("pairs", pairs)]).collect();
+        let v6_out = scratch("words-fit-v6-out").join("out");
+        let v6_answer = fit(&key_recipe(&small, "words-fit", &v6_changes), &v6_out);
+        assert!(v6_out.join("prefix-candidate.json").is_file(), "{}{}", String::from_utf8_lossy(&v6_answer.stdout), String::from_utf8_lossy(&v6_answer.stderr));
+        let six = ks_context::prefix_schema::VersionedPrefixModel::load(&v6_out.join("prefix-candidate.json")).unwrap_or_else(|error| panic!("{}", error.name));
+        assert_eq!((six.feature_version, six.pair_converts("йк", 1)), (6, Some(true)));
+        #[derive(Deserialize)]
+        struct Held {
+            pairs: usize,
+            switched: f64,
+        }
+        #[derive(Deserialize)]
+        struct PairsSealed {
+            held_out: [Held; 2],
+        }
+        #[derive(Deserialize)]
+        struct SixSeal {
+            provenance: BTreeMap<String, String>,
+            model_version: String,
+            pairs: PairsSealed,
+        }
+        let sealed: SixSeal = read(&v6_out.join("seal.json"));
+        assert!(sealed.provenance.contains_key("model/words-fit/pairs.json"));
+        assert_eq!((sealed.model_version.as_str(), sealed.pairs.held_out[1].pairs, sealed.pairs.held_out[1].switched), (six.version(), 1, 0.5));
         // A recipe that names a folder without a word corpus.
         let elsewhere = word_recipe(&small, "prefix_v1", &changes);
         refused(&fit(&elsewhere, &scratch("words-fit-none").join("out")), "holds no word corpus");

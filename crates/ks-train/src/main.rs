@@ -30,6 +30,7 @@
 //! `ks-train typo-evaluation synthetic|clean|field|all|vocabulary --tree <root> --messages <folder> --manifest <file> --out <folder> [--tune] [--utc-offset S]`
 //! `ks-train prefix-corpus --tree <root> [--config <file> --base <frozen base> [--hold-out <development.jsonl.gz>...]] [--freeze <folder>|--rebuild <folder>]`, `ks-train archive --tree <root> [--write]`
 //! `ks-train prefix-zone-words --tree <root> --corpus <word corpus> --base <frozen base> --list <file> --minimum N --maximum N [--layout latin|cyrillic] --source <name> --output <rows.jsonl.gz>`
+//! `ks-train prefix-pairs --messages <file>... --held-out <file>... --origin <text> --license <text> --subtitles <list>... --least N --output <file>`
 //! `ks-train prefix-derive --from <word corpus> --namespace <name> --cut-per-mille N [--add <rows> --add-class <class>... --add-source <source>... [--add-words N]] [--exclude <file>]... --output <folder>`
 //! `ks-train gates --tree <root>`, `ks-train licenses --tree <root> [--verify]`, `ks-train deb-check --tree <root> --tables <folder ks-pack made of the tree> <package>`
 //! `ks-train retired boundary-v1|context-v2|ortho-v2|prefix-v1 --tree <root> [--replay]`, `retired context-corpus --tree <root>`, `retired context-engine --tree <root> [--output <file>]`
@@ -271,6 +272,9 @@ fn main() {
         }
         return;
     }
+    if arguments.first().map(String::as_str) == Some("prefix-pairs") {
+        std::process::exit(pairs_command(&arguments));
+    }
     if arguments.first().map(String::as_str) == Some("prefix-derive") {
         std::process::exit(derive_command(&arguments));
     }
@@ -503,6 +507,35 @@ fn zone_command(arguments: &[String]) -> i32 {
     match ks_train::prefix_zone::zone_words(&request) {
         Ok(counts) => {
             println!("{}", ks_text::json::dumps(&counts, &JsonOptions { indent: Some(ks_text::Indent::Spaces(1)), sort_keys: true, ..JsonOptions::default() }));
+            0
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            1
+        }
+    }
+}
+
+/// `prefix-pairs`: how the words of messages and subtitles begin, for the recipe of a prefix model of schema six.
+fn pairs_command(arguments: &[String]) -> i32 {
+    use ks_train::prefix_pairs::{CountRequest, count};
+    let required = |name: &str| option(arguments, name).unwrap_or_else(|| panic!("{name} is required"));
+    let paths = |name: &str| all_of(arguments, name).into_iter().map(PathBuf::from).collect::<Vec<_>>();
+    let (messages, held_out, subtitles) = (paths("--messages"), paths("--held-out"), paths("--subtitles"));
+    let request = CountRequest {
+        messages: &messages,
+        held_out: &held_out,
+        messages_origin: required("--origin"),
+        messages_license: required("--license"),
+        subtitles: &subtitles,
+        subtitles_least: required("--least").parse().expect("--least is a number"),
+        output: Path::new(required("--output")),
+    };
+    match count(&request) {
+        Ok(counts) => {
+            for (name, text) in [("messages", &counts.messages), ("subtitles", &counts.subtitles), ("held out", &counts.held_out)] {
+                println!("{name}: {} Latin words, {} Russian ones", text.latin.words, text.russian.words);
+            }
             0
         }
         Err(error) => {

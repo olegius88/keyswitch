@@ -7,6 +7,7 @@ use crate::fit::{provenance, readable};
 use crate::kernel::{self, Packed};
 use crate::physical::{hex, pair};
 use crate::prefix_cache::FramesCache;
+use crate::prefix_pairs::{PairOptions, PairSeal};
 use crate::tools::{Lexicons, Options, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, FEATURE_MASS_TOLERANCE, LOG_LOSS_PROBABILITY_FLOOR, PROBABILITY_SUM_TOLERANCE};
 use flate2::Compression;
@@ -241,6 +242,8 @@ pub struct RecipeOptions {
     /// Calibrate and emit monotone per-length-bucket conversion thresholds (`[len<=2, len==3, len>=4]` per direction).
     #[serde(default)]
     pub per_length_thresholds: bool,
+    /// Schema six: what the model reads at the second letter of a word, added to the fitted weights.
+    pub pairs: Option<PairOptions>,
 }
 
 impl RecipeOptions {
@@ -1582,7 +1585,8 @@ fn prefix_provenance(root: &Path, recipe_path: &Path) -> Result<BTreeMap<String,
         Some(corpus) => ["corpus.json", "config.json", "held-out.json.gz", "train.jsonl.gz", "development.jsonl.gz", "calibration.jsonl.gz"].iter().map(|name| format!("{corpus}/{name}")).collect(),
         None => ["model/prefix_v1/corpus.json", "model/prefix_v1/config.json", "model/prefix_v1/train.jsonl.gz", "model/prefix_v1/development.jsonl.gz", "model/prefix_v1/calibration.jsonl.gz"].map(str::to_owned).to_vec(),
     };
-    for name in names {
+    let pairs = RecipeOptions::of(recipe_path).ok().and_then(|options| options.pairs).map(|pairs| pairs.counts);
+    for name in names.into_iter().chain(pairs) {
         let digest = checksum(&root.join(&name))?;
         result.insert(name, digest);
     }
@@ -1793,6 +1797,12 @@ struct MinimumPrefixArtifact {
 #[derive(serde::Serialize)]
 struct LengthThresholdsArtifact {
     length_conversion_thresholds: LengthThresholds,
+}
+
+/// What the pairs of schema six add to the seal.
+#[derive(serde::Serialize)]
+struct PairFields {
+    pairs: PairSeal,
 }
 
 /// The fields of a record added to a tree that is an object.
@@ -2079,6 +2089,14 @@ pub fn fit(request: &PrefixRequest<'_>) -> Result<Value, String> {
     });
     let threshold = scalar_directions[0].max(scalar_directions[1]);
     let raw = artifact_of(threshold, by_key.then_some(scalar_directions), calibrated_length)?;
+    let (raw, version, passed, pairs) = match &options.pairs {
+        None => (raw, version, passed, None),
+        Some(pairs) => {
+            let (rows, seal) = crate::prefix_pairs::rows(request.root, pairs)?;
+            let (raw, version) = crate::prefix_pairs::added(&raw, rows, pairs.thresholds)?;
+            (raw, version, passed && seal.holds(pairs), Some(PairFields { pairs: seal }))
+        }
+    };
     let mut budgets = Map::new();
     let mut pair_counts = Map::new();
     for (split, frames) in [(TRAIN, Some(&train_frames)), (DEVELOPMENT, Some(&development_frames)), (CALIBRATION, calibration_frames.as_ref())] {
@@ -2129,6 +2147,9 @@ pub fn fit(request: &PrefixRequest<'_>) -> Result<Value, String> {
             calibration_false_words_allowed: allowed_false.map(|(allowed, _)| allowed),
         };
         merged(&mut seal, &fields)?;
+    }
+    if let Some(fields) = &pairs {
+        merged(&mut seal, fields)?;
     }
     prefix_inputs_unchanged(request.root, request.recipe, &frozen)?;
     let write = |name: &str, bytes: &[u8]| std::fs::write(output.join(name), bytes).map_err(|error| error.to_string());

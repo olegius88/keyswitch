@@ -194,7 +194,7 @@
     },
     "heads": {
       "latinkeys": {
-        "maximum_features": 9000,
+        "maximum_features": 14000,
         "mean_of": {
           "fits": 8,
           "share": 0.7,
@@ -208,7 +208,7 @@
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
     },
-    "scope": "Cycle v113: the final of cycle v112 (context-v3-debe2a593049), every weight fixed. Onto it the head `latinkeys|` is fitted: the keys of a Latin name typed with the Russian layout on (`гзч` for `upx`, `ГИб` for `UB,`, `хеуые` for `[test`), of a word texts write over ten times as often as Russian text writes the keys, or of code. It is not asked about the first word of a field, speaks after all of the model, where that does not convert or a rule would refuse the reading, only converts, and is the mean of eight fits, each on seven families in ten.",
+    "scope": "Cycle v113: the final of cycle v112 (context-v3-debe2a593049), every weight fixed. Onto it the head `latinkeys|` is fitted: the keys of a Latin name typed with the Russian layout on (`гзч` for `upx`, `ГИб` for `UB,`, `хеуые` for `[test`), of a word texts write over ten times as often as Russian text writes the keys, a word of two or three letters (`псс` for `gcc`) that Russian text writes now and then among them, or of code; and the keys of a Russian word with a slip in it, typed on in the English layout an English word before it left (`xthgp` for `черпз`). It is not asked about the first word of a field, speaks after all of the model, where that does not convert or a rule would refuse the reading, only converts, and is the mean of eight fits, each on seven families in ten.",
     "sha256": "f539ef9e2d68ece9b503e7342be3aaf30265ba13bebee8d0da4141876b7916b5"
   },
   "letter_curriculum": {
@@ -2081,11 +2081,103 @@
         ],
         [
           "model/context_v3/captured/manifest-latinkeys.json",
-          "latinkeys-chat-russian-train.jsonl.xz"
+          "latinkeys-chat-short-1-train.jsonl.xz"
         ],
         [
           "model/context_v3/captured/manifest-latinkeys.json",
-          "latinkeys-sentences-russian-train.jsonl.xz"
+          "latinkeys-chat-short-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-short-3-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-short-4-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-3-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-4-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-5-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-6-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-sentences-russian-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-sentences-russian-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-back-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-back-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-back-3-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-back-4-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-back-5-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-split-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-split-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-split-3-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-split-4-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-split-5-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-russian-split-6-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-sentences-russian-split-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-sentences-russian-split-2-train.jsonl.xz"
         ]
       ],
       "development": [
@@ -2095,17 +2187,25 @@
         ],
         [
           "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-short-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
           "latinkeys-chat-russian-dev.jsonl.xz"
         ],
         [
           "model/context_v3/captured/manifest-latinkeys.json",
           "latinkeys-sentences-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-latinkeys.json",
+          "latinkeys-chat-back-dev.jsonl.xz"
         ]
       ]
     },
     "sample_weight": 1.0,
-    "convert_weight": 5.0,
+    "convert_weight": 8.0,
     "token_cap": 32,
-    "scope": "The questions of the class while open messages and sentences were typed: names whose change of layout was forgotten, and Russian words typed right, mistyped, broken off by a pause, split by a space, or ended by a sign typed on its key of the English layout. Of them those the model under the head leaves, or converts where a rule would refuse it. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight: with half as much again the head restored a twentieth more of the forgotten names and took a layout switch a slip after it could not follow."
+    "scope": "The questions of the class while open messages and sentences were typed: names whose change of layout was forgotten, and Russian words typed right, mistyped, broken off by a pause, split by a space, or ended by a sign typed on its key of the English layout; and the same messages typed by a person who never changes the layout. Of them those the model under the head leaves, or converts where a rule would refuse it. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight: at five the head restored 4591 of 6000 forgotten words of two to four letters and at eight 4606, and turned no more words of the Russian lists."
   }
 }

@@ -1186,7 +1186,7 @@ fn what_is_asked_of_a_lone_letter_and_of_a_waiting_word_directly() {
     assert!(!core.stranded_letter(decision, "x", &vec![(0, "x".to_owned())], 0).should_convert);
     bundle.give_back(session);
     let mut found = None;
-    for first in ["tot", "ещ", "yt", "lf", "да", "z", "я", "x", "ч", "gj", "по", "rfr", "как", "qr", "йк", "d", "в", "c", "с"] {
+    for first in ["tot", "ещ", "yt", "jr", "lf", "да", "z", "я", "x", "ч", "gj", "по", "rfr", "как", "qr", "йк", "d", "в", "c", "с"] {
         let mut session = bundle.session("firefox", 0, "начало ".chars().collect());
         session.recovers = true;
         let backend = session.backend.clone();
@@ -1239,7 +1239,7 @@ fn what_is_asked_of_a_lone_letter_and_of_a_waiting_word_directly() {
     };
     assert!(core.decide_with_kept_neighbour(&empty, &next, &space, &decision, "firefox").expect("no failure").is_none());
     // A word converted at a pause stays open only for a plain space.
-    let paused = ks_engine::engine::ProvisionalWord { plan: plan("ghbdtn", "привет", None), between: Vec::new(), window: core.focus_or_zero(), deadline: f64::MAX };
+    let paused = ks_engine::engine::ProvisionalWord { plan: plan("ghbdtn", "привет", None), between: Vec::new(), window: core.focus_or_zero(), deadline: f64::MAX, doubted: false };
     let deferred = Arc::new(KeyEvent { deferred: true, ..(*space).clone() });
     assert!(core.provisional_after_pause(Some(&paused), &next, 1, &deferred).is_none());
     // Past a dash a converted word stays open for the next one only when the space after the dash was typed at once.
@@ -1522,7 +1522,7 @@ fn a_waiting_word_and_its_neighbour_may_disagree() {
     use ks_lang::short_words::SHORT_WORD_REASONS;
     let mut bundle = Bundle::load(None);
     let mut found = None;
-    for first in ["tot", "ещ", "yt", "lf", "да", "z", "я", "x", "ч", "gj", "по", "rfr", "как", "qr", "йк", "d", "в", "c", "с"] {
+    for first in ["tot", "ещ", "yt", "jr", "lf", "да", "z", "я", "x", "ч", "gj", "по", "rfr", "как", "qr", "йк", "d", "в", "c", "с"] {
         let mut session = bundle.session("firefox", 0, "начало ".chars().collect());
         session.recovers = true;
         let backend = session.backend.clone();

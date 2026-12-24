@@ -31,7 +31,7 @@ fn literal(stroke: &Stroke, group: i64) -> Stroke {
 }
 
 /// A key that types a sign in both layouts.
-fn sign_in_both(stroke: &Stroke, groups: [i64; 2]) -> bool {
+pub(super) fn sign_in_both(stroke: &Stroke, groups: [i64; 2]) -> bool {
     groups.iter().all(|group| stroke.character_for(group.to::<i32>()).chars().next().is_some_and(|only| !only.is_alphanumeric() && !only.is_whitespace()))
 }
 

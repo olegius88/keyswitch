@@ -17,11 +17,12 @@ short overview are in the [README](../README.en.md).
   continuation, Space or idle. A separate learned boundary model distinguishes
   word endings from literal punctuation and abstains when uncertain.
   [Boundary model evidence](../model/boundary_v2/README.md);
-- early layout switching before the end of a word (`ghbd` → `прив`): a
-  separately trained, context-aware prefix model decides in `assist`, within
-  its evaluated 4–12-character range, and waits when uncertain. Minimum length
-  is configurable (4 by default); early switching is on by default and can be
-  turned off in the settings. `off`,
+- early layout switching before the end of a word (`ghbd` → `прив`): a separate
+  model of how words begin decides in `assist`. At the second letter it switches
+  where words do not begin so (`щк` is `or`, `gj` is `по`), and from the third to
+  the twelfth it reads the text around too; when uncertain it waits. Minimum
+  length is configurable (2 by default); early switching is on by default and can
+  be turned off in the settings. `off`,
   `shadow`, or disabling context uses the legacy lexical prefix algorithm.
   [Training evidence and limitations](../model/prefix_v1/README.md);
 - precision-first hybrid detection using hard guards, frequency lexicons,

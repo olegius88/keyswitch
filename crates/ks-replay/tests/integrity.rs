@@ -2167,9 +2167,9 @@ fn an_enter_waits_for_the_field_with_its_correction() {
     let mut bundle = Bundle::load(None);
     let mut scene = Scene::new(&mut bundle, true, true);
     scene.desk.lock().reader_lag = 1;
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.tap(RETURN_KEYCODE, "Return");
-    assert_eq!(scene.shown(), "ytn|", "the field is behind: the correction and its Enter wait");
+    assert_eq!(scene.shown(), "nfr|", "the field is behind: the correction and its Enter wait");
     assert!(scene.desk.lock().deferred.is_some());
     // A key-up the hook lets through meanwhile (Windows sends one of Ctrl to a window whose layout it switches) is no
     // reason to send the Enter ahead of its correction.
@@ -2177,45 +2177,45 @@ fn an_enter_waits_for_the_field_with_its_correction() {
     assert!(scene.desk.lock().deferred.is_some());
     scene.desk.lock().reader_lag = 0;
     scene.idle(0.1);
-    assert_eq!(scene.desk.lock().submitted, ["нет"]);
+    assert_eq!(scene.desk.lock().submitted, ["так"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
     // A field that never shows the word: nothing is typed over it, and the Enter goes on with the text as it stands.
     let mut scene = Scene::new(&mut bundle, true, true);
     scene.desk.lock().reader_lag = 1;
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.tap(RETURN_KEYCODE, "Return");
     assert!(scene.desk.lock().submitted.is_empty(), "the Enter waits for as long as the field may still show the word");
     scene.idle(3.0);
     assert_eq!(scene.desk.lock().injections, 0);
-    assert_eq!(scene.desk.lock().submitted, ["ytn"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
     // A field that gives no answer as the Enter comes up: the same, at once.
     let mut scene = Scene::new(&mut bundle, true, true);
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.raw(Raw { pressed: true, keycode: RETURN_KEYCODE, name: "Return" });
     scene.desk.lock().reader_silent = true;
     scene.raw(Raw { pressed: false, keycode: RETURN_KEYCODE, name: "Return" });
     assert_eq!(scene.desk.lock().injections, 0);
-    assert_eq!(scene.desk.lock().submitted, ["ytn"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
     // A word with a key that types two characters at once, which no key types again: the same.
     let mut scene = Scene::new(&mut bundle, true, false);
     scene.core.settings.set("enabled", false.into(), false).expect("in memory");
     scene.core.apply_commands();
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.tap(END_KEYCODE, "End");
     scene.core.settings.set("enabled", true.into(), false).expect("in memory");
     scene.core.apply_commands();
     let keycode = key_for('н', 1).expect("a key of the keyboard").keycode;
     let key = scene.desk.lock().event(Raw { pressed: true, keycode, name: "" }).0;
     let odd: Strokes = vec![Arc::new(KeyEvent { characters: vec!["ab".to_owned(), "ab".to_owned()], ..key })];
-    scene.core.pending = Some(Arc::new(CorrectionPlan { mode: "before_action", ..CorrectionPlan::new(odd, None, 0, 1, "ytn".to_owned(), "нет".to_owned(), 0.9, "editor") }));
+    scene.core.pending = Some(Arc::new(CorrectionPlan { mode: "before_action", ..CorrectionPlan::new(odd, None, 0, 1, "nfr".to_owned(), "так".to_owned(), 0.9, "editor") }));
     scene.tap(RETURN_KEYCODE, "Return");
     assert_eq!(scene.desk.lock().injections, 0);
-    assert_eq!(scene.desk.lock().submitted, ["ytn"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
     bundle.clean();
@@ -2271,15 +2271,15 @@ fn an_enter_does_not_bring_a_switch_planned_on_the_first_letters_alone() {
 fn an_enter_with_nothing_before_it_is_the_windows_own() {
     let mut bundle = Bundle::load(None);
     let mut scene = Scene::new(&mut bundle, true, false);
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.tap(RETURN_KEYCODE, "Return");
-    assert_eq!(scene.desk.lock().submitted, ["нет"]);
+    assert_eq!(scene.desk.lock().submitted, ["так"]);
     assert_eq!(scene.desk.lock().deferred_actions, 1, "the Enter after a word waits for its correction");
     // A held Enter: every repeat of it goes to the window as it comes.
     for _ in 0..3 {
         scene.raw(Raw { pressed: true, keycode: RETURN_KEYCODE, name: "Return" });
     }
-    assert_eq!(scene.desk.lock().submitted, ["нет", "", "", ""]);
+    assert_eq!(scene.desk.lock().submitted, ["так", "", "", ""]);
     scene.raw(Raw { pressed: false, keycode: RETURN_KEYCODE, name: "Return" });
     scene.tap(TAB_KEYCODE, "Tab");
     assert_eq!(scene.desk.lock().deferred_actions, 1);
@@ -2301,17 +2301,17 @@ fn an_enter_with_nothing_before_it_is_the_windows_own() {
     let mut scene = Scene::new(&mut bundle, true, false);
     scene.core.settings.set("exclusions.applications", vec!["Editor"].into(), false).expect("in memory");
     scene.core.apply_commands();
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.tap(RETURN_KEYCODE, "Return");
     assert_eq!(scene.desk.lock().deferred_actions, 0);
-    assert_eq!(scene.desk.lock().submitted, ["ytn"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr"]);
     // Taken off the list, it is a program like any other.
     scene.core.settings.set("exclusions.applications", Vec::<String>::new().into(), false).expect("in memory");
     scene.core.apply_commands();
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.tap(RETURN_KEYCODE, "Return");
     assert_eq!(scene.desk.lock().deferred_actions, 1);
-    assert_eq!(scene.desk.lock().submitted, ["ytn", "нет"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr", "так"]);
     scene.ends_clean(&mut bundle);
     // An excluded program that has just come to the front (Alt+Tab to a game), its Tab held down at once: the hook
     // learns of the program from the first key the engine takes there, so it keeps this Tab back, and the engine passes
@@ -2319,9 +2319,9 @@ fn an_enter_with_nothing_before_it_is_the_windows_own() {
     let mut scene = Scene::new(&mut bundle, true, false);
     scene.core.settings.set("exclusions.applications", vec!["game"].into(), false).expect("in memory");
     scene.core.apply_commands();
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.tap(RETURN_KEYCODE, "Return");
-    assert_eq!(scene.desk.lock().submitted, ["нет"]);
+    assert_eq!(scene.desk.lock().submitted, ["так"]);
     scene.raw(Raw { pressed: true, keycode: ALT_KEYCODE, name: "Alt_L" });
     {
         let mut state = scene.desk.lock();
@@ -2355,18 +2355,18 @@ fn an_enter_is_answered_when_the_wait_of_an_earlier_word_ends() {
     // The field catches up: the word is corrected, and the Enter follows.
     let mut scene = Scene::new(&mut bundle, true, true);
     scene.desk.lock().reader_lag = 2;
-    scene.text("нет ", 1);
-    assert_eq!(scene.shown(), "ytn |", "the field is behind: the correction of the word waits");
+    scene.text("так ", 1);
+    assert_eq!(scene.shown(), "nfr |", "the field is behind: the correction of the word waits");
     assert!(scene.core.field_wait.is_some());
     scene.tap(RETURN_KEYCODE, "Return");
     scene.desk.lock().reader_lag = 0;
     scene.idle(0.5);
-    assert_eq!(scene.desk.lock().submitted, ["нет "]);
+    assert_eq!(scene.desk.lock().submitted, ["так "]);
     scene.ends_clean(&mut bundle);
     // A word typed on that the engine keeps: the wait is given up, and the Enter goes on at once.
     let mut scene = Scene::new(&mut bundle, true, true);
     scene.desk.lock().reader_lag = 2;
-    scene.text("нет ", 1);
+    scene.text("так ", 1);
     assert!(scene.core.field_wait.is_some());
     // Typed without a gap: the engine is behind, and the wait is not tried again meanwhile.
     for (pressed, keycode, name) in [(true, key_for('o', 0), ""), (false, key_for('o', 0), ""), (true, key_for('k', 0), ""), (false, key_for('k', 0), "")] {
@@ -2377,7 +2377,7 @@ fn an_enter_is_answered_when_the_wait_of_an_earlier_word_ends() {
     scene.desk.lock().reader_lag = 0;
     drain(&mut scene.core);
     scene.idle(0.5);
-    assert_eq!(scene.desk.lock().submitted, ["ytn ok"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr ok"]);
     scene.ends_clean(&mut bundle);
     bundle.clean();
 }
@@ -2393,7 +2393,7 @@ fn an_enter_already_in_the_queue_does_not_stop_the_correction_before_it() {
     let space = key_for(' ', 0).expect("the space bar").keycode;
     for behind in [false, true] {
         let mut scene = Scene::new(&mut bundle, true, false);
-        scene.text("нет", 1);
+        scene.text("так", 1);
         scene.raw(Raw { pressed: true, keycode: space, name: "" });
         for raw in [Raw { pressed: false, keycode: space, name: "" }, Raw { pressed: true, keycode: RETURN_KEYCODE, name: "Return" }, Raw { pressed: false, keycode: RETURN_KEYCODE, name: "Return" }] {
             scene.clock.advance(0.03);
@@ -2404,7 +2404,7 @@ fn an_enter_already_in_the_queue_does_not_stop_the_correction_before_it() {
         }
         drain(&mut scene.core);
         scene.idle(1.0);
-        assert_eq!(scene.desk.lock().submitted, ["нет "], "the engine a key behind: {behind}");
+        assert_eq!(scene.desk.lock().submitted, ["так "], "the engine a key behind: {behind}");
         assert_eq!(scene.desk.lock().dropped_actions, 0);
         // The line after the Enter is the engine's as it is the window's.
         scene.text("да ", 1);
@@ -2420,7 +2420,7 @@ fn an_enter_already_in_the_queue_does_not_stop_the_correction_before_it() {
     // engine's books (two seconds of a keyboard kept back, and the Enter dropped).
     for let_go_during in [false, true] {
         let mut scene = Scene::new(&mut bundle, true, false);
-        scene.text("нет", 1);
+        scene.text("так", 1);
         scene.raw(Raw { pressed: true, keycode: space, name: "" });
         for raw in after_the_space(space, "привет", 1) {
             scene.clock.advance(0.03);
@@ -2434,7 +2434,7 @@ fn an_enter_already_in_the_queue_does_not_stop_the_correction_before_it() {
         }
         drain(&mut scene.core);
         scene.idle(1.0);
-        assert_eq!(scene.desk.lock().submitted, ["нет привет"], "let go while the correction is typed: {let_go_during}");
+        assert_eq!(scene.desk.lock().submitted, ["так привет"], "let go while the correction is typed: {let_go_during}");
         assert_eq!(scene.desk.lock().dropped_actions, 0);
         assert_eq!(scene.desk.lock().injections, 1, "one correction: the second word came back in the layout of the first");
         scene.text("да ", 1);
@@ -2459,7 +2459,7 @@ fn an_enter_already_in_the_queue_does_not_stop_the_correction_before_it() {
     scene.ends_clean(&mut bundle);
     // The same with a capital among the letters: the Shift pressed for it has stopped the correction already.
     let mut scene = Scene::new(&mut bundle, true, false);
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.raw(Raw { pressed: true, keycode: space, name: "" });
     for raw in [
         Raw { pressed: false, keycode: space, name: "" },
@@ -2477,7 +2477,7 @@ fn an_enter_already_in_the_queue_does_not_stop_the_correction_before_it() {
     }
     drain(&mut scene.core);
     scene.idle(1.0);
-    assert_eq!(scene.desk.lock().submitted, ["ytn oK"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr oK"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
     bundle.clean();
@@ -2517,10 +2517,10 @@ fn a_key_of_another_window_is_no_key_of_the_word_in_front() {
         scene.text("не", 1);
         scene.behind("т ", 1);
         scene.another_window("");
-        scene.behind("нет ", 1);
+        scene.behind("так ", 1);
         drain(&mut scene.core);
         scene.idle(1.0);
-        assert_eq!(scene.shown(), "нет |", "the hook keeps keys back: {holds}");
+        assert_eq!(scene.shown(), "так |", "the hook keeps keys back: {holds}");
         scene.ends_clean(&mut bundle);
 
         // The hook is a key behind: the first key typed into the new window is named a key of the old one. The word is
@@ -2541,13 +2541,13 @@ fn a_key_of_another_window_is_no_key_of_the_word_in_front() {
         // letter shorter and has not ended, whatever the pop-up did with the key.
         for (keycode, name, character) in [(BACKSPACE_KEYCODE, "BackSpace", ""), (space, " ", " ")] {
             let mut scene = Scene::new(&mut bundle, holds, false);
-            scene.text("нет", 1);
+            scene.text("так", 1);
             scene.key_of_a_window_gone(keycode, name, character);
             drain(&mut scene.core);
             scene.idle(1.0);
             scene.text(" ", 1);
             scene.idle(1.0);
-            assert_eq!(scene.shown(), "ytn |", "{name}, the hook keeps keys back: {holds}");
+            assert_eq!(scene.shown(), "nfr |", "{name}, the hook keeps keys back: {holds}");
             assert_eq!(scene.desk.lock().injections, 0);
             scene.ends_clean(&mut bundle);
         }
@@ -2555,12 +2555,12 @@ fn a_key_of_another_window_is_no_key_of_the_word_in_front() {
         // A letter of a pop-up waits in the queue behind the space of a word, pressed and let go: it does not stand
         // after that word, and the word is not typed again with it.
         let mut scene = Scene::new(&mut bundle, holds, false);
-        scene.text("нет", 1);
+        scene.text("так", 1);
         scene.behind(" ", 1);
         scene.key_of_a_window_gone(key_for('о', 1).expect("a key of the keyboard").keycode, "j", "j");
         drain(&mut scene.core);
         scene.idle(1.0);
-        assert_eq!(scene.shown(), "ytn |", "the hook keeps keys back: {holds}");
+        assert_eq!(scene.shown(), "nfr |", "the hook keeps keys back: {holds}");
         assert_eq!(scene.desk.lock().injections, 0);
         scene.ends_clean(&mut bundle);
     }
@@ -2595,7 +2595,7 @@ fn a_lone_letter_left_as_typed_is_corrected_with_the_word_after_it() {
 /// A key pressed while a correction is typed is kept back and typed again after it, and let go once the hook has let the
 /// keyboard go, before the engine is done with the correction: that key-up went past the hook, and is no text. Taken for
 /// a click, it cleared what the engine knew of the text, and the letter pressed then was decided with nothing before it:
-/// `шзм6` was `ipv6` and the `и` after it stayed `b`. A click while a correction is typed clears the text before it, when
+/// `геа8` was `utf8` and the `и` after it stayed `b`. A click while a correction is typed clears the text before it, when
 /// the engine takes it.
 #[test]
 fn a_key_let_go_after_its_correction_leaves_the_text_before_the_next_word() {
@@ -2605,7 +2605,7 @@ fn a_key_let_go_after_its_correction_leaves_the_text_before_the_next_word() {
         let mut scene = Scene::new(&mut bundle, true, false);
         scene.text("сервер работает для ", 1);
         scene.idle(1.0);
-        scene.text("ipv6", 0);
+        scene.text("utf8", 0);
         {
             let mut state = scene.desk.lock();
             state.during_correction.push(Raw { pressed: true, keycode: letter, name: "" });
@@ -2613,17 +2613,17 @@ fn a_key_let_go_after_its_correction_leaves_the_text_before_the_next_word() {
             state.click_during_correction = click;
         }
         scene.text(" ", 0);
-        assert_eq!(scene.shown(), "сервер работает для ipv6 b|", "a click: {click}");
+        assert_eq!(scene.shown(), "сервер работает для utf8 b|", "a click: {click}");
         let before = scene.core.context_policy.stream.text.clone();
         if click {
             assert_eq!(before, "b", "a click leaves only what was typed after it");
             scene.ends_clean(&mut bundle);
             continue;
         }
-        assert!(before.ends_with("для ipv6 b"), "{before:?}");
+        assert!(before.ends_with("для utf8 b"), "{before:?}");
         scene.text(" socks5 ", 0);
         scene.idle(1.0);
-        assert_eq!(scene.shown(), "сервер работает для ipv6 и socks5 |");
+        assert_eq!(scene.shown(), "сервер работает для utf8 и socks5 |");
         scene.ends_clean(&mut bundle);
     }
 }
@@ -2651,16 +2651,16 @@ const RETURN_UP: Raw = Raw { pressed: false, keycode: RETURN_KEYCODE, name: "Ret
 fn an_enter_behind_letters_typed_again_does_not_wait_for_letters_that_do_not_come() {
     let mut bundle = Bundle::load(None);
     let space = key_for(' ', 0).expect("the space bar").keycode;
-    for (lost, sent) in [(false, "ytn world"), (true, "нет цщкдв")] {
+    for (lost, sent) in [(false, "nfr world"), (true, "так цщкдв")] {
         let mut scene = Scene::new(&mut bundle, true, false);
-        scene.text("нет", 1);
+        scene.text("так", 1);
         scene.raw(Raw { pressed: true, keycode: space, name: "" });
         {
             let mut state = scene.desk.lock();
             state.late_lost = lost;
             state.failing = !lost;
         }
-        // The second word is English: typed again after `нет` it reads `цщкдв`, which the engine would turn back.
+        // The second word is English: typed again after `так` it reads `цщкдв`, which the engine would turn back.
         for raw in after_the_space(space, "world", 0).into_iter().chain([RETURN_UP]) {
             scene.clock.advance(0.03);
             scene.desk.key(raw);
@@ -2688,7 +2688,7 @@ fn an_enter_behind_letters_typed_again_does_not_wait_for_letters_that_do_not_com
     // The hook reports the letters a moment after the correction typed them, as the event tap of macOS does: the Enter
     // has waited for them, the engine takes the word they make, and the Enter follows.
     let mut scene = Scene::new(&mut bundle, true, false);
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.raw(Raw { pressed: true, keycode: space, name: "" });
     scene.desk.lock().late_lost = true;
     for raw in after_the_space(space, "привет", 1).into_iter().chain([RETURN_UP]) {
@@ -2702,7 +2702,7 @@ fn an_enter_behind_letters_typed_again_does_not_wait_for_letters_that_do_not_com
     scene.desk.return_lost();
     drain(&mut scene.core);
     scene.idle(1.0);
-    assert_eq!(scene.desk.lock().submitted, ["нет привет"]);
+    assert_eq!(scene.desk.lock().submitted, ["так привет"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
     bundle.clean();
@@ -2790,25 +2790,25 @@ fn an_enter_passed_on_ends_what_was_typed_before_it() {
 fn an_enter_goes_on_when_its_correction_is_refused_untyped() {
     let mut bundle = Bundle::load(None);
     let mut scene = Scene::new(&mut bundle, true, false);
-    scene.text("нет", 1);
+    scene.text("так", 1);
     scene.raw(Raw { pressed: true, keycode: RETURN_KEYCODE, name: "Return" });
     scene.clock.advance(0.06);
     scene.desk.key(Raw { pressed: false, keycode: RETURN_KEYCODE, name: "Return" });
     scene.desk.key(Raw { pressed: false, keycode: CONTROL_KEYCODE, name: "Control_L" });
     drain(&mut scene.core);
-    assert_eq!(scene.desk.lock().submitted, ["ytn"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
     // A key the hook reported without what it takes to type it again: its word stays as typed, at a space and at Enter.
     let mut scene = Scene::new(&mut bundle, true, false);
-    scene.desk.lock().untypable = Some(key_for('н', 1).expect("a key of the keyboard").keycode);
-    scene.text("нет ", 1);
+    scene.desk.lock().untypable = Some(key_for('т', 1).expect("a key of the keyboard").keycode);
+    scene.text("так ", 1);
     scene.idle(1.0);
-    assert_eq!(scene.shown(), "ytn |");
-    scene.text("нет", 1);
+    assert_eq!(scene.shown(), "nfr |");
+    scene.text("так", 1);
     scene.tap(RETURN_KEYCODE, "Return");
     assert_eq!(scene.desk.lock().injections, 0);
-    assert_eq!(scene.desk.lock().submitted, ["ytn ytn"]);
+    assert_eq!(scene.desk.lock().submitted, ["nfr nfr"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     assert_eq!(scene.core.shared.snapshot().last_error, "");
     scene.ends_clean(&mut bundle);
