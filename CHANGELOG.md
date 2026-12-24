@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.88.2 — 2026-12-25
+
 - Windows: over the Mica and glass backgrounds the settings window lets the background through its cards, buttons, fields, lists and tables too (#59). They were solid slabs there, the buttons and the fields in light frames. The buttons and the fields have round corners now, a button is lit under the pointer, what has the keyboard has a line around it, and the text stays as sharp as it was. The grey text is stronger over glass, where it was hard to read. The plain background looks as before.
 - Windows: the arrows of a number in the settings window change it the way they point. The upper one lowered the number and the lower one raised it since 0.70.0.
 - Windows: the second of two quick clicks on a check box of the settings window counts. The box changed once for the two.
