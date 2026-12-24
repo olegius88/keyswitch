@@ -4,7 +4,7 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
-- Linux, X11: the word typed right after a rule was added through the offer of KeySwitch is corrected. The Enter that opens the rule window often comes up when that window has the keyboard, and the program took it for a key still held down: no correction was typed until it was forgotten, three seconds later at the earliest.
+- Linux, X11: the word typed right after a rule was added through the offer of KeySwitch is corrected. The Enter that opens the rule window comes up when that window has the keyboard, and now and then the program went on taking it for a key held down: a correction waits for every key to come up, and this one was never typed.
 
 ## 0.88.0 — 2026-12-24
 

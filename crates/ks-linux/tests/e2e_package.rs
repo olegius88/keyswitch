@@ -23,6 +23,8 @@ const APPLICATION_WAIT: u64 = 45_000;
 const GRACEFUL_SHUTDOWN_SECONDS: u64 = 8;
 const ONE_SECOND: u64 = 1000;
 const NATIVE_SETTLE: u64 = 1000;
+/// Shorter than the delay of the server's auto-repeat, whose second Enter would be OK in the rule window.
+const ENTER_HELD: u64 = 300;
 const CASES: [Case; 11] = [
     Case("EN pause correction", 0, "ghbdtn", "привет", 1, IDLE_PAUSE),
     Case("RU keys to English", 1, "hello ", "hello ", 0, NATIVE_SETTLE),
@@ -179,7 +181,10 @@ fn scenario(root: &Path, child: &mut Child, watcher: &Watcher, entry: &gtk::Entr
     if entry.text() != "руддщ" || group() != 1 {
         return Err(format!("manual learning conversion failed: text={:?} group={}", entry.text().as_str(), group()));
     }
-    typer.tap_keysym(RETURN_KEYSYM)?;
+    // Held as a finger holds it: the rule window has the keyboard by the time the Enter that opens it comes up.
+    typer.hold_keysym(RETURN_KEYSYM, true)?;
+    pump(ENTER_HELD);
+    typer.hold_keysym(RETURN_KEYSYM, false)?;
     pump(SETTLE);
     // Enter on the offer only opened the rule window; nothing is stored before OK.
     let learning = LearningStore::new(Some(root.join("data/learning.json")), None).map_err(|error| format!("{error:?}"))?;
