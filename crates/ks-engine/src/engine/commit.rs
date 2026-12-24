@@ -43,7 +43,7 @@ impl EngineCore {
             return Ok(());
         }
         let quote = self.quote_waits();
-        let planned_pair = self.pending.clone().filter(|plan| plan.mode == "early" && plan.strokes.len() == PREFIX_PAIR_CHARACTERS);
+        let planned_pair = self.pending.clone().filter(|plan| plan.mode == EARLY_PLAN_MODE && plan.strokes.len() == PREFIX_PAIR_CHARACTERS);
         if self.pending.as_ref().is_some_and(|pending| pending.mode != "early") {
             self.log_pending_dropped("next_word_committed");
             let dropped = self.pending.take().expect("checked above");

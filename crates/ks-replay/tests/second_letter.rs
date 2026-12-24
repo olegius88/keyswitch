@@ -8,10 +8,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ks_backend::KeyEvent;
+use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_RESPECT_MANUAL_LAYOUT};
 use ks_context::prefix_model::PrefixModel;
 use ks_context::prefix_schema::VersionedPrefixModel;
 use ks_context::flat_table::WeightTable;
 use ks_replay::harness::{reference_tree, Bundle, Session, KEYS};
+use serde::Deserialize;
 
 const ENGLISH: i32 = 0;
 const RUSSIAN: i32 = 1;
@@ -27,12 +29,16 @@ const PAIRS: [(&str, [f64; 4]); 16] = [
     ("pair:1:цф", SWITCHES), ("pair:1:кф", SWITCHES), ("pair:1:зг", SWITCHES), ("pair:1:чф", SWITCHES), ("pair:1:зк", SWITCHES), ("pair:1:кг", SWITCHES), ("pair:1:шз", SWITCHES), ("pair:1:до", STAYS),
 ];
 
+/// The weights of an artifact, by the names of its features.
+#[derive(Deserialize)]
+struct Artifact {
+    weights: BTreeMap<String, [f64; 4]>,
+}
+
 /// The installed weights from the third letter on, and the pairs of the scenes at the second.
 fn model() -> Arc<VersionedPrefixModel> {
     let path = reference_tree().join("resources/models/prefix_policy_v1.json");
-    let artifact: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).expect("the installed model")).expect("an object");
-    let mut rows: BTreeMap<String, [f64; 4]> =
-        artifact["weights"].as_object().expect("weights").iter().map(|(name, row)| (name.clone(), serde_json::from_value(row.clone()).expect("four numbers"))).collect();
+    let Artifact { weights: mut rows } = ks_text::json::loads(std::fs::read(path).expect("the installed model")).expect("a model with weights");
     rows.retain(|name, _| !name.starts_with("pair:"));
     rows.extend(PAIRS.iter().map(|(name, row)| ((*name).to_owned(), *row)));
     let weights = WeightTable::from_entries(rows.iter().map(|(name, row)| (name.as_str(), *row)));
@@ -121,7 +127,7 @@ fn a_pair_no_word_begins_with_is_switched_at_its_second_letter() {
     }
     // Nor is a pair asked about where nothing says that a word begins there: in a field that is not read, the keys may go on with one.
     let mut session = bundle.session("chat", RUSSIAN, Vec::new());
-    session.core.settings.set("detection.context_read_field", serde_json::json!(false), false).expect("in memory");
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
     assert_eq!(play(&mut session, &["щ", "к"]), shown("щк", RUSSIAN));
     assert_eq!(play(&mut session, &[" ", "щ", "к"]).1, ENGLISH);
     bundle.give_back(session);
@@ -132,7 +138,7 @@ fn a_pair_no_word_begins_with_is_switched_at_its_second_letter() {
     assert_eq!(session.core.prefix_model.as_ref().and_then(|model| model.pair_converts("Щк", 1)), Some(true));
     assert_eq!(session.core.prefix_model.as_ref().and_then(|model| model.pair_converts("щкв", 1)), None);
     // Switched off, nothing is asked before the word ends.
-    session.core.settings.set("detection.early_switch", serde_json::json!(false), false).expect("in memory");
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
     assert_eq!(play(&mut session, &["щ", "к"]), shown("щк", RUSSIAN));
     bundle.give_back(session);
 }
@@ -257,7 +263,7 @@ fn after_a_word_just_converted_the_pair_waits_for_its_end() {
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["п", "ш", "е", " ", "y", "f", " "]), shown("вот git на ", RUSSIAN));
     // Nor does it wait in a word typed in the layout the first one came from, where a layout picked by hand protects none.
     let mut session = bundle.session("chat", RUSSIAN, Vec::new());
-    session.core.settings.set("detection.respect_manual_layout", serde_json::json!(false), false).expect("in memory");
+    session.core.settings.write(DETECTION_RESPECT_MANUAL_LAYOUT, false, false).expect("in memory");
     play(&mut session, &["в", "о", "т", " ", "п", "ш", "е", " "]);
     session.select_layout(RUSSIAN);
     assert_eq!(play(&mut session, &["щ", "к"]), shown("вот git or", ENGLISH));

@@ -359,7 +359,7 @@ fn counted<'a>(files: &[PathBuf], origin: &str, license: &str, mut line: impl Fn
         let bytes = std::fs::read(path).map_err(failed)?;
         let name = path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
         out.files.insert(name, hex(&Sha256::digest(&bytes)));
-        let packed = path.extension().is_some_and(|extension| extension == "gz");
+        let packed = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("gz"));
         let reader: Box<dyn std::io::Read> = if packed { Box::new(MultiGzDecoder::new(bytes.as_slice())) } else { Box::new(bytes.as_slice()) };
         for text in BufReader::new(reader).lines() {
             line(&text.map_err(failed)?, &mut out).map_err(|error| format!("{}: {error}", path.display()))?;

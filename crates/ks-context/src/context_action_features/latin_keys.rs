@@ -15,6 +15,7 @@ use crate::context_model::{SHORT_AFTER_CYRILLIC, SHORT_LATIN_FOLLOWS, TERM_EDGE_
 use crate::context_policy::reads_as_a_word;
 use crate::typo_correction::{edits, keyboard_neighbours, Operation, TypoPolicy};
 use ks_cast::To as _;
+use ks_lang::intent_model::CorrectionTrigger;
 use ks_text::layouts::{RU_KEYS, US_KEYS};
 use ks_text::pystr;
 use std::collections::HashMap;
@@ -54,14 +55,14 @@ fn latin_is_commoner(original: &str, core: &str, tables: &TermTables) -> Checked
     Ok(technical.max(prose) > LATIN_KEYS_MIN_COMMONER * typed_count(&pystr::casefold(pystr::strip_chars(original, TERM_EDGE_SIGNS)), tables)?)
 }
 
-/// How much text of a language (the term table's `russian` or `english`) a usual slip of the keyboard turns into a token: the counts
+/// How much Russian or English text (of the term table) a usual slip of the keyboard turns into a token: the counts
 /// of the words a missed letter away, one letter of a neighbouring key, one extra beside its like or its neighbour, or two
 /// swapped, each weighed as the typo correction weighs that slip (`TypoPolicy`). How common the commonest word one letter away is,
 /// whatever the letter (`nearest_count`), says nothing of two letters: one of `йк` is a letter from `ок` and `как`, whose keys lie
 /// far from its own, as one of `го` is from `его`.
-fn slipped(word: &str, language: &str, tables: &TermTables) -> u64 {
+fn slipped(word: &str, russian: bool, tables: &TermTables) -> u64 {
     static NEIGHBOURS: LazyLock<[HashMap<char, String>; 2]> = LazyLock::new(|| [US_KEYS, RU_KEYS].map(|keys| keyboard_neighbours(keys).unwrap_or_default()));
-    let (letters, neighbours) = if language == "russian" { (RUSSIAN_LETTERS, &NEIGHBOURS[1]) } else { (ENGLISH_LETTERS, &NEIGHBOURS[0]) };
+    let (language, letters, neighbours) = if russian { ("russian", RUSSIAN_LETTERS, &NEIGHBOURS[1]) } else { ("english", ENGLISH_LETTERS, &NEIGHBOURS[0]) };
     let (words, policy) = (tables.term(language), TypoPolicy::default());
     let weight = |operation: Operation| policy.log_probabilities.iter().find(|entry| entry.0 == operation).map_or(0.0, |entry| entry.1.exp());
     let mass: f64 = edits(word, letters, neighbours).iter().map(|edit| words.count(&edit.apply(word)).to::<f64>() * weight(edit.operation)).sum();
@@ -116,6 +117,11 @@ fn slipped_russian(original: &str, alternative: &str, before: &str, tables: &Ter
         && line.chars().any(cyrillic_letter)
         && latin_count(&pystr::casefold(original), tables) == Ok(0)
         && typed_count(&pystr::casefold(alternative), tables) == Ok(0)
+}
+
+/// Whether typing stopped at the token, which may go on, and nothing ended it yet.
+fn stopped(item: &ContextEvidence) -> bool {
+    item.trigger == CorrectionTrigger::Pause.as_str()
 }
 
 /// What a token of the class is but for letters and digits: one Latin letter (`x,`, `C#`), a word of a few letters (`UB,`) or of
@@ -190,8 +196,8 @@ pub(super) fn latin_keys_evidence(item: &ContextEvidence, tables: &TermTables, l
     // The keys type one letter each in either layout, so the letters of the Latin reading stand where its signs leave them.
     let letters: String = item.original.chars().skip(count(opening)).take(count(core)).collect();
     let stem = if opening.is_empty() && closing.is_empty() { 0 } else { order(typed_count(&pystr::casefold(&letters), tables)?) };
-    let (begins, slips) = (tables.term("russian").prefix_count_sum(&typed), slipped(&typed, "russian", tables));
-    let cut = begins * LATIN_KEYS_CUT_PER_MILLE * if item.trigger == "pause" { LATIN_KEYS_CUT_AT_A_STOP } else { 1 } / 1000;
+    let (begins, slips) = (tables.term("russian").prefix_count_sum(&typed), slipped(&typed, true, tables));
+    let cut = begins * LATIN_KEYS_CUT_PER_MILLE * if stopped(item) { LATIN_KEYS_CUT_AT_A_STOP } else { 1 } / 1000;
     let russian = own + slips / LATIN_KEYS_WORDS_A_SLIP + cut + tables.russian_endings().count(&typed) * LATIN_KEYS_TAILS_IN_TEN / 10;
     let over = order(technical.max(prose)) - order(russian);
     let (technical, prose, own, slips, begins) = (order(technical), order(prose), order(own), order(slips), order(begins));
@@ -220,7 +226,7 @@ pub(super) fn latin_keys_evidence(item: &ContextEvidence, tables: &TermTables, l
 fn slipped_russian_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
     let (typed, meant) = (pystr::casefold(&item.original), pystr::casefold(&item.alternative));
     let order = |value: u64| magnitude(value, UPPER_MAGNITUDE_MAX);
-    let (slips, own) = (order(slipped(&meant, "russian", tables)), order(slipped(&typed, "english", tables)));
+    let (slips, own) = (order(slipped(&meant, true, tables)), order(slipped(&typed, false, tables)));
     let (begins, starts) = (order(tables.term("russian").prefix_count_sum(&meant)), order(tables.term("latin").prefix_count_sum(&typed).max(tables.term("english").prefix_count_sum(&typed))));
     let over = slips - own;
     let mut facts = vec![
@@ -264,7 +270,7 @@ fn around(item: &ContextEvidence, readings: [&str; 2], tables: &TermTables, fact
 fn told(item: &ContextEvidence, kind: &str, lean: Option<f64>, facts: Vec<String>, steps: &[(&str, i64)]) -> Checked<Pairs> {
     // A stop stands inside a word as often as after it, and a word cut short is what most tokens of the class are there; at a space
     // it takes a slip. The two have weights of their own.
-    let suffix = format!(":{kind}:{}", if item.trigger == "pause" { "stop" } else { "end" });
+    let suffix = format!(":{kind}:{}", if stopped(item) { "stop" } else { "end" });
     let mut names = vec!["bias".to_owned()];
     for (name, value) in steps {
         names.extend((1..=*value).map(|step| format!("{name}:from:{step}")));

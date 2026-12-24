@@ -144,7 +144,7 @@ fn a_pair_switches_where_the_other_language_begins_words_so_and_the_typed_one_do
     let named = |found: &BTreeMap<String, [f64; 4]>| found.keys().map(String::as_str).filter(|name| name.starts_with("pair:1:")).collect::<Vec<_>>().join(" ");
     // `or` begins as many Latin words as `qr`, but people say `щк…` in films; `vs` is `мы`; `gh` begins words of the English layout.
     assert_eq!(named(&found), "pair:1:дш pair:1:йк");
-    let [keep, odds, wait, suggest] = found["pair:1:йк"];
+    let [keep, odds, wait, suggest] = found.get("pair:1:йк").copied().expect("a row");
     // One word in twenty is typed in the wrong layout, 9 Latin words in 1 000 begin with `qr`, and a fifth of a word of all counted with `йк`.
     let words = 1_000_000.0 + 1_000_000.0 + 1_000_020.0 + 1_000.0;
     let expected = (0.05_f64 / 0.95).ln() + 0.009_f64.ln() - (0.2_f64 / words).ln();
