@@ -2,9 +2,24 @@
 //! by hand in `tests/data/quality_floors.json`, on purpose.
 #![expect(clippy::panic, clippy::unwrap_used, reason = "a test or a probe stops on what it did not expect")]
 #![expect(clippy::disallowed_types, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
+use ks_train::artifact::typed;
 use ks_train::corpus::read_json;
+use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+/// The rows of the calibration split whose class is that of the sign-tail head.
+const SIGN_TAIL_CALIBRATION_ROWS: f64 = 2.0;
+
+/// What the installed pair nets on the calibration split by the answers the program gives, of the floors.
+#[derive(Deserialize)]
+struct AnsweredCalibration {
+    #[serde(rename = "RECEIPT_CALIBRATION_ANSWERED_MODEL")]
+    model: String,
+    #[serde(rename = "RECEIPT_CALIBRATION_ANSWERED_NET")]
+    net: BTreeMap<String, f64>,
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -79,6 +94,9 @@ fn the_installed_pair_keeps_its_margin_and_its_share() {
     }
 }
 
+/// Both pairs are counted by the answers the program gives (`ks-train compare`, which `promote` holds the pair to). The fit
+/// counts for the receipt a row of an own class by its head alone, and asks the sign-tail head about a word the rest of the
+/// model converts by itself, where the program never asks it: of the two such rows it counted one.
 #[test]
 fn calibration_recall_holds_and_the_pair_nets_at_least_the_one_it_replaced() {
     let (receipt, floors) = (receipt(), floors());
@@ -86,10 +104,16 @@ fn calibration_recall_holds_and_the_pair_nets_at_least_the_one_it_replaced() {
     assert!(number(&calibration["outside_lone_word"]["conversion_recall"]) >= number(&floors["RECEIPT_MIN_CALIBRATION_RECALL"]));
     // The replaced pair was measured on these very rows; another corpus needs it measured anew.
     assert_eq!(receipt["corpus_manifest_sha256"], floors["RECEIPT_CALIBRATION_REFERENCE_CORPUS"]);
-    assert_ne!(receipt["model_version"], floors["RECEIPT_CALIBRATION_REFERENCE_MODEL"]);
+    let installed = &receipt["model_version"];
+    assert_ne!(*installed, floors["RECEIPT_CALIBRATION_REFERENCE_MODEL"]);
+    let pair: AnsweredCalibration = typed(&floors).unwrap();
+    assert_eq!(*installed, pair.model);
     for (name, reference) in floors["RECEIPT_CALIBRATION_REFERENCE_NET"].as_object().unwrap() {
+        let answered = pair.net[name];
+        assert!(answered >= number(reference), "{name}");
         let profile = &calibration["by_profile"][name];
-        assert!(number(&profile["converted_correctly"]) - number(&profile["false_conversions"]) >= number(reference), "{name}");
+        let counted = number(&profile["converted_correctly"]) - number(&profile["false_conversions"]);
+        assert!((0.0..=SIGN_TAIL_CALIBRATION_ROWS).contains(&(answered - counted)), "{name}: {answered} answered, {counted} counted by the fit");
     }
 }
 

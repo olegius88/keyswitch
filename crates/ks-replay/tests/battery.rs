@@ -59,6 +59,11 @@
 //! Written again on 23.12.2026, with the pair of cycle v111 (`context-v3-7da2fbfacec5`) installed, whose head of short words
 //! reads the word before the token: 3 rows differ in either mode, `шт:` after `the:`, which is `in:` now as its label has it,
 //! the word after it, and `ещ)` after a Russian word, whose label keeps the letters and which is `to)`.
+//! Written again on 24.12.2026, in cycle v112, when a word converted into Russian came to go back before a word of the
+//! other language only where the model is sure of the keys (`RUSSIAN_WORD_LEAVES_PROBABILITY`): 9 rows differ in either
+//! mode, and the pair of the cycle (`context-v3-debe2a593049`) changes none. Five are right that were wrong (`gj`, `rfr`,
+//! `yf`, `yyt.` and the sign after `ghbdtn;...`), four wrong that were right, keys left on purpose in streams of random
+//! words, whose reading is a Russian word (`gj`, `Vths`, `Dhe`, `ghbdtn;...`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
