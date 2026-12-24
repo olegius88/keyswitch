@@ -616,7 +616,7 @@ pub fn reads_typos(original: &str, alternative: &str, group: i64, before: &str, 
     sign_tail_question(original, alternative, group, before, keys_after, tables)
         || sign_key_question(original, alternative, before, tables)
         || keys_question(original, alternative, before, tables)
-        || latin_keys_question(original, alternative, group, tables)
+        || latin_keys_question(original, alternative, group, before, tables)
 }
 
 /// The evidence of the classes whose heads answer alone, or None outside them. Beside the shared features a head has to

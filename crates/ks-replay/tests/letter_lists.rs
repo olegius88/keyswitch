@@ -27,7 +27,7 @@ fn typed_under(bundle: &mut Bundle, policy: &str, parts: &[(usize, &str)], answe
     session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
     session.core.settings.write(DETECTION_CONTEXT_POLICY, policy.to_owned(), false).expect("in memory");
     session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(move |item| {
-        ContextPrediction { action: answer(item), probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false }
+        ContextPrediction { action: answer(item), probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false, latin_name: false }
     }));
     for (layout, text) in parts {
         session.backend.set_group(i32::from(*layout == RUSSIAN));

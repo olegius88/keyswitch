@@ -6,7 +6,7 @@ use crate::constants::{
     WORD_QUOTES,
 };
 use crate::context_action_features::{
-    alnum_question, cyrletter_question, digit_dot_question, latin_keys_question, reads_typos, sign_tail_keys, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
+    alnum_question, cyrletter_question, digit_dot_question, reads_typos, sign_tail_keys, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
 };
 use crate::context_model::{one_typo_from_word, term_bucket, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, TermTables};
 use crate::input_context::{Clock, FieldContext, FieldReader, InputContext};
@@ -733,10 +733,10 @@ impl ContextPolicy {
             baseline.reason = SHORT_WORD_GOES_ON_REASON.to_string();
         }
         let tables = self.tables();
-        // A model with the head of the keys of a Latin name has learned the readings that are no word (latin_keys_question): `ГИб`
-        // for `UB,` and `чб` for `x,`, and `теб` cut short of `тебя`. What it converts there that head has confirmed, and it
-        // stands. What another layer converts there, at a suggestion, is spelled as a word or refused (spelling_a_word).
-        let latin_name = prediction.action == ContextAction::Convert && model.answers_latin_keys && latin_keys_question(&baseline.original, alternative, baseline.source_group, tables);
+        // The head of the keys of a Latin name has learned the readings that are no word (latin_keys_question): `ГИб` for `UB,` and
+        // `чб` for `x,`, and `теб` cut short of `тебя`. What it converts there stands. What the rest of the model converts there,
+        // or another layer at a suggestion, is spelled as a word or refused (spelling_a_word).
+        let latin_name = prediction.latin_name && prediction.action == ContextAction::Convert;
         let learned = (model.answers_letters && model.asks_letter(&baseline.original, alternative, &field.before))
             || (model.answers_variables && variable_question(&baseline.original, alternative, &field.before, trigger))
             || (model.answers_alnum && alnum_question(&baseline.original, alternative, &field.before, tables)?)

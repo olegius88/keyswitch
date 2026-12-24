@@ -482,7 +482,7 @@ fn a_capture_of_the_keys_of_latin_names_holds_scraps_and_russian_words_with_sign
     assert!(asked("capture-names-forgotten", "forget_en", Treatment::default()).contains(&row("гзч", "space", "convert")));
     assert_eq!(asked("capture-names", "correct", Treatment::default()), BTreeSet::new());
     let stopped = asked("capture-names-stopped", "correct", Treatment { stop_share: 1.0, ..Treatment::default() });
-    assert_eq!(stopped, BTreeSet::from(["зач", "зде"].map(|scrap| row(scrap, "pause", "keep"))));
+    assert_eq!(stopped, BTreeSet::from([row("зде", "pause", "keep")]));
     let signed = |folder: &str, mode: &str| asked(folder, mode, Treatment { english_signs_share: 1.0, ..Treatment::default() });
     assert_eq!(signed("capture-names-signed", "correct"), BTreeSet::from([row("тебяб", "space", "keep")]));
     // Who starts in the other layout looks for no sign there while that layout is on.

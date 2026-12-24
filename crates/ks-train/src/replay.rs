@@ -218,7 +218,7 @@ impl Replayer {
             let observed: String = state.backend.as_ref().expect("a replay is running").text().iter().collect();
             let event = state.serial;
             state.records.push(Capture { evidence: item.clone(), observed, event });
-            ContextPrediction { action: ContextAction::Keep, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: SPAN_CAPTURE_VERSION.to_owned(), supported: true, doubted: false }
+            ContextPrediction { action: ContextAction::Keep, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: SPAN_CAPTURE_VERSION.to_owned(), supported: true, doubted: false, latin_name: false }
         }));
         let mut replayer = Replayer::new(tools, models, shared, folder, recorder, None, Vec::new());
         replayer.recording = Some(recording);

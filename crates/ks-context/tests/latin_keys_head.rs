@@ -70,8 +70,10 @@ fn the_class_is_russian_letters_no_text_writes_whose_keys_type_latin_ones() {
     for (original, alternative) in [
         ("гзч", "upx"), ("ГИб", "UB,"), ("чб", "x,"), ("хеуые", "[test"), ("С№", "C#"), ("фкпмх0ъ", "argv[0]"), ("теб", "nt,"), ("ещеб", "tot,"),
     ] {
-        assert!(latin_keys_question(original, alternative, 1, &tables), "{original}");
+        assert!(latin_keys_question(original, alternative, 1, RUSSIAN, &tables), "{original}");
         assert!(reads_typos(original, alternative, 1, RUSSIAN, "", &tables), "{original}");
+        // The first word of a field is not of the class: it has heads of its own.
+        assert!(!latin_keys_question(original, alternative, 1, "", &tables) && !latin_keys_question(original, alternative, 1, " \n", &tables), "{original}");
     }
     // A Russian word, also where its other reading is one or ends in a sign; an abbreviation written more often than the Latin one
     // of its keys, or not ten times as seldom; a name spelt in Russian letters, which no text writes in either layout; a letter alone, a sign typed alike
@@ -80,7 +82,7 @@ fn the_class_is_russian_letters_no_text_writes_whose_keys_type_latin_ones() {
     for (original, alternative, group) in [
         ("привет", "ghbdtn", 1), ("учу", "exe", 1), ("об", "j,", 1), ("мб", "v,", 1), ("КП", "RG", 1), ("КПИ", "RGB", 1), ("митап", "vbnfg", 1), ("чатгптб", "xfnugn,", 1), ("с", "c", 1), ("ч", "x", 1), ("(ф", "(a", 1), ("С++", "C++", 1), ("ц4и", "w4b", 1), ("шзм6б", "ipv6,", 1), ("(ФЙ9", "(AQ9", 1), ("ghbdtn", "привет", 0), ("фa", "aa", 1), ("бю", ",.", 1), ("12", "12", 1),
     ] {
-        assert!(!latin_keys_question(original, alternative, group, &tables), "{original}");
+        assert!(!latin_keys_question(original, alternative, group, RUSSIAN, &tables), "{original}");
     }
 }
 
@@ -110,9 +112,9 @@ fn the_head_reads_the_counts_of_both_readings_and_what_stands_around() {
     assert!(letter.contains("letter:x:one") && letter.contains("closes:,:one"), "{letter:?}");
     let code = head(&asked("фкпмх0ъ", "argv[0]", "в "), &tables);
     assert!(code.contains("bias:code") && code.contains("closes:]:code"), "{code:?}");
-    // The first word of a text, opened by a sign.
-    let first = head(&asked("хеуые", "[test", ""), &tables);
-    assert!(["opens:[:word", "closes:none:word", "previous:none::word"].iter().all(|told| first.contains(*told)), "{first:?}");
+    // A word opened by a sign, and no word before it but signs.
+    let opened = head(&asked("хеуые", "[test", "( "), &tables);
+    assert!(["opens:[:word", "closes:none:word", "previous:none:(:word"].iter().all(|told| opened.contains(*told)), "{opened:?}");
     // What stands earlier in the text, a number before the token, and a next word it is asked again beside.
     let mut again = asked("гзч", "upx", "через upx = 5 ");
     "и".clone_into(&mut again.field.after);
@@ -129,12 +131,19 @@ fn the_head_reads_the_counts_of_both_readings_and_what_stands_around() {
 #[test]
 fn the_head_speaks_last_and_only_converts() {
     let tables = tables();
-    let answer = |item: &ContextEvidence, rest: [f64; 4], heads: &[(&'static str, [f64; 4])]| model(&tables, rest, heads).predict(item).action;
+    // The answer, and whether it is the head's.
+    let answer = |item: &ContextEvidence, rest: [f64; 4], heads: &[(&'static str, [f64; 4])]| {
+        let said = model(&tables, rest, heads).predict(item);
+        (said.action, said.latin_name)
+    };
     let (name, signed) = (asked("гзч", "upx", RUSSIAN), asked("ГИб", "UB,", RUSSIAN));
-    assert_eq!((answer(&name, LEAVE, &TURNS), answer(&name, LEAVE, &KEEPS), answer(&name, LEAVE, &[])), (ContextAction::Convert, ContextAction::Keep, ContextAction::Keep));
-    // What the rest converts is not put to the head, but for a reading a rule would refuse: unconfirmed, it is a suggestion.
-    assert_eq!((answer(&name, CONVERT, &KEEPS), answer(&signed, CONVERT, &KEEPS)), (ContextAction::Convert, ContextAction::Suggest));
-    assert_eq!((answer(&signed, CONVERT, &TURNS), answer(&signed, CONVERT, &[])), (ContextAction::Convert, ContextAction::Convert));
+    let (own, rests, kept) = ((ContextAction::Convert, true), (ContextAction::Convert, false), (ContextAction::Keep, false));
+    assert_eq!((answer(&name, LEAVE, &TURNS), answer(&name, LEAVE, &KEEPS), answer(&name, LEAVE, &[])), (own, kept, kept));
+    // What the rest converts is not put to the head, but for a reading a rule would refuse: unconfirmed, it is the rest's still.
+    assert_eq!((answer(&name, CONVERT, &TURNS), answer(&signed, CONVERT, &KEEPS)), (rests, rests));
+    assert_eq!((answer(&signed, CONVERT, &TURNS), answer(&signed, CONVERT, &[])), (own, rests));
+    // Nor is the first word of a field.
+    assert_eq!(answer(&asked("гзч", "upx", ""), LEAVE, &TURNS), kept);
     // The head is fitted onto the questions it is asked: how far the rest leans in them.
     let lean = |item: &ContextEvidence, rest: [f64; 4]| model(&tables, rest, &[]).latin_lean_fitted_onto(item).expect("a lean");
     assert!(lean(&name, LEAVE).is_some_and(|lean| (lean + 3.0).abs() < 1e-9) && lean(&signed, CONVERT).is_some_and(|lean| lean > 8.0));

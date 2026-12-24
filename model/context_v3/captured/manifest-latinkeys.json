@@ -56,9 +56,9 @@
     "english_signs_share": 0.03,
     "questions": "latinkeys"
    },
-   "sha256": "d5a2acca3f0279726100de67f2ba37dd76255f88cd1d4bbdc804dd1209b18a15",
-   "rows": 150346,
-   "unique": 70239
+   "sha256": "9e769e60bea87b3afa9dbf95fde87c6b9ee918215ae500c76e0e2c68e79f0992",
+   "rows": 142882,
+   "unique": 65839
   },
   {
    "file": "latinkeys-chat-mixed-2-train.jsonl.xz",
@@ -90,9 +90,9 @@
     "english_signs_share": 0.03,
     "questions": "latinkeys"
    },
-   "sha256": "e9bafdb49de1289c4a1c99ff6bb3195f16156acd76a456135ae4dff0957f9f51",
-   "rows": 150890,
-   "unique": 70273
+   "sha256": "ce58ba76fe95c93ca081ce0121a8d1c3d57620acdeb79451ecca06d2b63fcbed",
+   "rows": 143243,
+   "unique": 65973
   },
   {
    "file": "latinkeys-chat-mixed-3-train.jsonl.xz",
@@ -124,9 +124,9 @@
     "english_signs_share": 0.03,
     "questions": "latinkeys"
    },
-   "sha256": "f89ba0408b2fda2d282d76ea8ce0b72efe8cdbaa954853fe958b04421cb48ffc",
-   "rows": 151749,
-   "unique": 70739
+   "sha256": "db9dd2cfcc8c702780d69609b7c709fd26c70dc2fd94d5915c17c73c250799f4",
+   "rows": 144470,
+   "unique": 66536
   },
   {
    "file": "latinkeys-chat-mixed-4-train.jsonl.xz",
@@ -158,9 +158,9 @@
     "english_signs_share": 0.03,
     "questions": "latinkeys"
    },
-   "sha256": "2b84e4d80b7c492ac891b18ecddbacc345ccbdb93bbeb4e29a67ae15d62c26f4",
-   "rows": 152065,
-   "unique": 70862
+   "sha256": "60cf64b5de36b81eb105e081cc5fe1bd566d2242ad93dcabe7641bdc17892864",
+   "rows": 144205,
+   "unique": 66517
   },
   {
    "file": "latinkeys-chat-mixed-dev.jsonl.xz",
@@ -192,9 +192,9 @@
     "english_signs_share": 0.03,
     "questions": "latinkeys"
    },
-   "sha256": "3c3acd0d08cbfba2cdf5017ef84e44d2aa2bc0e82d7759ee4077ec3f56adf5ee",
-   "rows": 33414,
-   "unique": 15861
+   "sha256": "a063666d32bf613df73a77c24c88d92d7492acc6ad77f3178f11f8c4fdebb812",
+   "rows": 31817,
+   "unique": 14790
   },
   {
    "file": "latinkeys-chat-russian-train.jsonl.xz",
@@ -231,9 +231,9 @@
     "english_signs_share": 0.1,
     "questions": "latinkeys"
    },
-   "sha256": "f35a899e84ba37548565759459422d55fec899d0ac58cb454017cfc476b43f97",
-   "rows": 70901,
-   "unique": 67673
+   "sha256": "20478f650fc4ed78dff2de1b84827fef8587056cdb0c0cee65d547900d50794e",
+   "rows": 65427,
+   "unique": 64354
   },
   {
    "file": "latinkeys-chat-russian-dev.jsonl.xz",
@@ -270,9 +270,9 @@
     "english_signs_share": 0.1,
     "questions": "latinkeys"
    },
-   "sha256": "c5555564584955441a68e8dfde853c5083e9acc726f3a5c6babdda2620ae0a20",
-   "rows": 5295,
-   "unique": 5207
+   "sha256": "0c833cc6a2cec5f3d6a51eeb8839ccb6950ac9cada9add45b735c46e7af0c844",
+   "rows": 4883,
+   "unique": 4861
   },
   {
    "file": "latinkeys-sentences-russian-train.jsonl.xz",
@@ -309,9 +309,9 @@
     "english_signs_share": 0.05,
     "questions": "latinkeys"
    },
-   "sha256": "d29b9117d3f570ec370eab71f34a46409ae4d66e5403f11a69851f6b7dc4312c",
-   "rows": 40724,
-   "unique": 39931
+   "sha256": "74062659889f7cf41d9c964f5e0cad74c4331c7d656826ac9eb2f00dc56f9da2",
+   "rows": 38318,
+   "unique": 37942
   },
   {
    "file": "latinkeys-sentences-russian-dev.jsonl.xz",
@@ -348,9 +348,9 @@
     "english_signs_share": 0.05,
     "questions": "latinkeys"
    },
-   "sha256": "00b542a49c2790a72afd671c512af862829fc919d609a70adbee1d5884393699",
-   "rows": 3195,
-   "unique": 3171
+   "sha256": "adfaa80fd1144a0948afd6a2bb85235956586a135fbe4f29e71b867897de11fb",
+   "rows": 3009,
+   "unique": 2993
   }
  ]
 }

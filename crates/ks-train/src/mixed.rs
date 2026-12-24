@@ -481,7 +481,7 @@ impl Tokens {
             Tokens::Capitals => features::upper_russian_question(original, alternative, before, tables).unwrap_or(false),
             Tokens::Clipped => features::clipped_question(original, alternative, before, tables).unwrap_or(false),
             Tokens::Word | Tokens::Converted => features::second_question(original, alternative, before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit),
-            Tokens::LatinKeys => features::latin_keys_question(original, alternative, item.source_group, tables),
+            Tokens::LatinKeys => features::latin_keys_question(original, alternative, item.source_group, before, tables),
         }
     }
 }
@@ -1276,7 +1276,7 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS => {
             let group = row[place("source_group").expect("a field of the schema")].as_i64().unwrap_or(1);
             if name == LATIN_KEYS_QUESTIONS {
-                features::latin_keys_question(original, alternative, group, tables)
+                features::latin_keys_question(original, alternative, group, before, tables)
             } else {
                 features::sign_tail_question(original, alternative, group, before, features::sign_tail_keys(at("literal_tail"), at("boundary_text")), tables)
             }

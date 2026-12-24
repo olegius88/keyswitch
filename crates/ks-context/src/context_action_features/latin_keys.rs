@@ -47,18 +47,23 @@ fn latin_is_commoner(original: &str, core: &str, tables: &TermTables) -> Checked
     Ok(technical.max(prose) > LATIN_KEYS_MIN_COMMONER * typed_count(&pystr::casefold(pystr::strip_chars(original, TERM_EDGE_SIGNS)), tables)?)
 }
 
-/// Whether a token typed with the Russian layout on (`group` 1) may be the keys of a Latin name: Russian letters and no Latin one,
-/// an ASCII reading with a Latin letter in it, two keys or more that type another character in the other layout, no word Russian
-/// text writes (`russian_writes`), and a Latin one texts write far more often (`latin_is_commoner`), or code.
+/// Whether a token typed after others (`before`) with the Russian layout on (`group` 1) may be the keys of a Latin name: Russian
+/// letters and no Latin one, an ASCII reading with a Latin letter in it, two keys or more that type another character in the
+/// other layout, no word Russian text writes (`russian_writes`), and a Latin one texts write far more often
+/// (`latin_is_commoner`), or code.
+///
+/// The first word of a field has heads of its own, which were taught where it waits for the next one: this head, put after them,
+/// made `AS` of a lone `ФЫ` and `IV` of `ШМ` at once, and of 181 words it restored in the messages of developers 8 stood first.
 ///
 /// One such key is a letter alone (`ч`, `(ф`), as often the start of a word or a letter meant (`т.е.`) as a name: asked about it
 /// too, the head turned 35 `т.е.` of the messages of developers. Letters and digits alone (`м2` for `v2`) have heads of their
 /// own: read here by the counts those heads read, not one more of them came back, and the words came back less. A word no text
 /// writes in either layout is as often a name spelt in Russian letters, a slip or a scrap as a Latin name nobody counted: in the
 /// messages the head restored 155 of the words texts write and turned none, and of these it restored 21 and made `ETAB` of `УЕФИ`.
-pub fn latin_keys_question(original: &str, alternative: &str, group: i64, tables: &TermTables) -> bool {
+pub fn latin_keys_question(original: &str, alternative: &str, group: i64, before: &str, tables: &TermTables) -> bool {
     let core = edges(alternative).1;
     group == 1
+        && !before.trim().is_empty()
         && original.chars().any(cyrillic_letter)
         && !original.chars().any(|character| character.is_ascii_alphabetic())
         && alternative.is_ascii()

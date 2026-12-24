@@ -267,6 +267,9 @@ pub struct ContextPrediction {
     /// Whether the rest of the model leaned to the other layout and the head of clipped words did not confirm it, or the second
     /// look leaned to the keys as typed: the token stays so, whatever the detector and the orthotactic model say of its keys.
     pub doubted: bool,
+    /// Whether it is the head of the keys of a Latin name that converts the token: the policy's rule on a reading that is no word
+    /// yields to it (`ContextPolicy::spelling_a_word`).
+    pub latin_name: bool,
 }
 
 #[must_use]
@@ -735,7 +738,7 @@ pub struct ContextModel {
     /// put to their head so too: it has weights since cycle v112.
     pub answers_sign_tails: bool,
     /// Whether the keys of a Latin name typed with the Russian layout on (`latin_keys_question`) are put to their head last here:
-    /// it has weights since cycle v113. The policy's rule on a reading that is no word yields to a conversion in its class.
+    /// it has weights since cycle v113. The policy's rule on a reading that is no word yields to its conversion alone.
     pub answers_latin_keys: bool,
     /// Whether the second look has weights here: a word that opens with a capital letter or has a sign of a sentence at its end
     /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it surely (`looks_again`).
@@ -935,7 +938,7 @@ impl ContextModel {
 
 
     fn unsupported(&self) -> ContextPrediction {
-        ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: self.version.clone(), supported: false, doubted: false }
+        ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: self.version.clone(), supported: false, doubted: false, latin_name: false }
     }
 
     /// The frozen baseline of the sealed tests answers on features of its own, with no check beyond its threshold.
@@ -955,7 +958,7 @@ impl ContextModel {
         if action == ContextAction::Convert && probabilities[selected] < self.conversion_threshold {
             action = ContextAction::Suggest;
         }
-        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported: self.supports_features(&features), doubted: false }
+        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported: self.supports_features(&features), doubted: false, latin_name: false }
     }
 
     /// Whether this model's single-letter head covers `(original, alternative, before)`.
@@ -990,26 +993,22 @@ impl ContextModel {
     }
 
     /// The answer of the model, and after it that of the head of the keys of a Latin name, where it is asked
-    /// (`latin_lean`). The head only converts: any other answer of its leaves the one before, but a conversion of that one it
-    /// did not confirm, which a rule of the policy would refuse, is a suggestion: the next word may settle it.
+    /// (`latin_lean`). The head only converts: any other answer of its leaves the one before, a conversion the policy then refuses
+    /// among them.
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let answer = self.answered_before_latin_keys(item)?;
         let Some(lean) = self.answers_latin_keys.then(|| self.latin_lean(item, &answer)).flatten() else { return Ok(answer) };
         let heads = FittedHeads { latin_keys: Some(lean), ..self.heads(OwnClasses::Shared, None) };
         let (scores, supported) = extract_action_features_for(item, &self.tables, heads, |features| self.weighed(features))?;
         let own = self.finish_prediction(&scores, supported);
-        Ok(match (own.action, answer.action) {
-            (ContextAction::Convert, _) => own,
-            (_, ContextAction::Convert) => ContextPrediction { action: ContextAction::Suggest, ..answer },
-            _ => answer,
-        })
+        Ok(if own.action == ContextAction::Convert { ContextPrediction { latin_name: true, ..own } } else { answer })
     }
 
     /// How far `answer`, what the rest of the model and the heads before it say, leans to the Latin reading in a question the head
     /// of the keys of a Latin name is asked: one of its class that is not converted, or whose conversion the policy would refuse, its
     /// reading being no word (`reads_as_a_word`); None in any other.
     fn latin_lean(&self, item: &ContextEvidence, answer: &ContextPrediction) -> Option<f64> {
-        let asked = latin_keys_question(&item.original, &item.alternative, item.source_group, &self.tables)
+        let asked = latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables)
             && (answer.action != ContextAction::Convert || !reads_as_a_word(&item.original, &item.alternative));
         let part = |place: usize| answer.probabilities[place].max(f64::MIN_POSITIVE).ln();
         asked.then(|| part(1) - part(0))
@@ -1145,7 +1144,7 @@ impl ContextModel {
     /// How far this model leans in a question that a head of the keys of a Latin name fitted onto it is asked (`latin_lean`); None
     /// in any other.
     pub fn latin_lean_fitted_onto(&self, item: &ContextEvidence) -> Result<Option<f64>, FeatureError> {
-        if !latin_keys_question(&item.original, &item.alternative, item.source_group, &self.tables) {
+        if !latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables) {
             return Ok(None);
         }
         Ok(self.latin_lean(item, &self.answered_before_latin_keys(item)?))
@@ -1194,7 +1193,7 @@ impl ContextModel {
         if !supported && matches!(action, ContextAction::Keep | ContextAction::Convert) {
             action = ContextAction::Suggest;
         }
-        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported, doubted: false }
+        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported, doubted: false, latin_name: false }
     }
 }
 

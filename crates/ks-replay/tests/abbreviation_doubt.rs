@@ -27,7 +27,7 @@ fn suggested(bundle: &mut Bundle, text: &str, own_classes: bool, taken_back: boo
     model.answer = Some(Arc::new(move |item| {
         let picked = told(&item.original);
         let action = if picked { ContextAction::Suggest } else { ContextAction::Keep };
-        ContextPrediction { action, probability: 0.6, probabilities: [0.4, 0.6, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: picked && taken_back }
+        ContextPrediction { action, probability: 0.6, probabilities: [0.4, 0.6, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: picked && taken_back, latin_name: false }
     }));
     for character in text.chars() {
         let key = KEYS.iter().find(|key| key.characters[1] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
