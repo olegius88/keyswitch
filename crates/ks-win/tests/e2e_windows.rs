@@ -25,20 +25,21 @@ mod scenario {
     use std::time::{Duration, Instant};
 
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
+    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
     use ks_config::history::HistoryStore;
     use ks_config::learning::LearningStore;
-    use ks_ui::constants::HINT_TYPING_SETTLE_SECONDS;
+    use ks_ui::constants::{HINT_TYPING_SETTLE_SECONDS, WINDOW_SCALE_PERCENTS};
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::SETTINGS_LABEL;
-    use ks_win::constants::{HINT_CARD_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
+    use ks_win::constants::{BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
+    use ks_win::win32_controls::{scaled, text_scale_factor, work_area_at};
     use ks_win::windows_backend::{NativeInput, NativeKeyEvent, WindowsAPI, WindowsSelectionAPI};
     use ks_win::windows_app::VERSION;
     use ks_win::windows_native::NativeWindowsAPI;
-    use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES};
+    use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, window_scaled_dpi};
     use serde_json::{Value, json};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
@@ -50,10 +51,10 @@ mod scenario {
     };
     use windows_sys::Win32::UI::Shell::{NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        AllowSetForegroundWindow, BM_CLICK, EnumChildWindows, FindWindowExW, GetCaretPos, GetMenuItemCount, GetMenuItemRect, GetMenuStringW, GetWindowRect,
-        GetWindowThreadProcessId, HMENU, IsWindow, IsWindowVisible, MF_BYPOSITION, MN_GETHMENU, MenuItemFromPoint, PostMessageW,
+        AllowSetForegroundWindow, BM_CLICK, CB_SHOWDROPDOWN, EnumChildWindows, FindWindowExW, GUITHREADINFO, GetCaretPos, GetGUIThreadInfo, GetMenuItemCount, GetMenuItemRect,
+        GetMenuStringW, GetWindowRect, GetWindowThreadProcessId, HMENU, IsWindow, IsWindowVisible, MF_BYPOSITION, MN_GETHMENU, MenuItemFromPoint, PostMessageW,
         SPI_GETTHREADLOCALINPUTSETTINGS, SPI_SETTHREADLOCALINPUTSETTINGS, SPIF_SENDCHANGE, SendMessageW, SetCursorPos, SystemParametersInfoW,
-        WM_GETTEXT, WM_RBUTTONUP,
+        WM_GETTEXT, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONUP,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GetClientRect, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsZoomed, MSG, MoveWindow, PM_REMOVE,
@@ -1256,10 +1257,95 @@ mod scenario {
         open("again after it was closed maximized")
     }
 
-    /// The settings window as it is opened and closed.
+    /// The window of another program's thread that has the keyboard of that thread.
+    fn keyboard_of(window: HWND) -> HWND {
+        // SAFETY: plain data, for which all zeros is valid.
+        let mut thread: GUITHREADINFO = unsafe { std::mem::zeroed() };
+        thread.cbSize = size_of::<GUITHREADINFO>().low::<u32>();
+        // SAFETY: the structure is ours and says its size; a window gone gives the thread 0, the one in front.
+        unsafe { GetGUIThreadInfo(GetWindowThreadProcessId(window, std::ptr::null_mut()), &raw mut thread) };
+        thread.hwndFocus
+    }
+
+    /// The size of the windows (`appearance.window_scale`) chosen with the arrow keys in its list: the open window takes it
+    /// at once, on the page it shows, the list keeps the keyboard and stays in view, and the frame stays on the screen. The
+    /// contents grow as far as the screen is wide enough for them (`window_scaled_dpi`), on the small one of a runner no
+    /// further than its first steps. A maximized window stays maximized.
+    fn settings_resized(editor: &Editor, root: &Path, process: u32) -> Result<(), String> {
+        let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        if !editor.pump_until(LONG, |_| !children_saying(window, PAGE_NAMES[5].1).is_empty()) {
+            return Err("the settings window did not open".to_owned());
+        }
+        press_button(children_saying(window, PAGE_NAMES[5].1)[0]);
+        let list = |percent: u32| children_saying(window, &format!("{percent} %")).first().copied();
+        if !editor.pump_until(LONG, |_| list(100).is_some()) {
+            return Err("the system page has no list of the sizes at 100 %".to_owned());
+        }
+        let first = list(100).ok_or("the list of the sizes went at once")?;
+        // A click gives the list the keyboard and drops it down; the arrow keys choose in a closed one.
+        // SAFETY: the messages take no pointers.
+        unsafe {
+            PostMessageW(first, WM_LBUTTONDOWN, 1, 0x0005_0005);
+            PostMessageW(first, WM_LBUTTONUP, 0, 0x0005_0005);
+        }
+        if !editor.pump_until(STANDARD, |_| keyboard_of(window) == first) {
+            return Err("a click did not give the list of the sizes the keyboard".to_owned());
+        }
+        // SAFETY: as above.
+        unsafe { SendMessageW(first, CB_SHOWDROPDOWN, 0, 0) };
+        let frame = window_rect(window);
+        let work = work_area_at(POINT { x: i32::midpoint(frame.left, frame.right), y: i32::midpoint(frame.top, frame.bottom) });
+        // SAFETY: a plain query.
+        let monitor_dpi = (unsafe { GetDpiForWindow(window) }).bits::<i32>();
+        let widest = (work.right - work.left) * BASE_DPI / MAIN_WINDOW_MIN_WIDTH_PIXELS;
+        let dpi_at = |percent: u32| window_scaled_dpi(monitor_dpi, text_scale_factor(), f64::from(percent) / 100.0, widest);
+        // SAFETY: takes the window by value and fails if it is gone.
+        let maximized = |_: &Editor| unsafe { IsZoomed(window) } != 0;
+        let mut before = (first, dpi_at(100));
+        let mut choose = |key: u32, percent: u32| -> Result<(), String> {
+            let dpi = dpi_at(percent);
+            // The key goes where the keyboard is: a list that lost it with the controls made again would not take the next one.
+            // SAFETY: the message takes no pointers.
+            unsafe { PostMessageW(keyboard_of(window), WM_KEYDOWN, key.to::<WPARAM>(), 1) };
+            let shown = || {
+                let list = list(percent)?;
+                let place = window_rect(list);
+                Some((list != before.0, keyboard_of(window) == list, place.right - place.left))
+            };
+            let wanted = Some((dpi != before.1, true, scaled(CHOICE_CONTROL_WIDTH_PIXELS, dpi)));
+            if !editor.pump_until(LONG, |_| shown() == wanted) {
+                return Err(format!("{percent} %: the list is made again, has the keyboard, is so wide: {:?}, not {wanted:?}", shown()));
+            }
+            before = (list(percent).ok_or("the list went at once")?, dpi);
+            let (place, frame) = (window_rect(before.0), window_rect(window));
+            if place.top < frame.top || place.bottom > frame.bottom || place.right > frame.right {
+                return Err(format!("{percent} %: the list at {}..{} is out of the window at {}..{}", place.top, place.bottom, frame.top, frame.bottom));
+            }
+            if !maximized(editor) && (frame.left < work.left || frame.top < work.top || frame.right > work.right || frame.bottom > work.bottom) {
+                return Err(format!("{percent} %: the window at {}..{} x {}..{} hangs over the edge of the screen", frame.left, frame.right, frame.top, frame.bottom));
+            }
+            let stored = SettingsStore::new(Some(root.join("config/config.json"))).read(APPEARANCE_WINDOW_SCALE);
+            if stored == Some(percent.to_string()) { Ok(()) } else { Err(format!("{percent} % is stored as {stored:?}")) }
+        };
+        for percent in &WINDOW_SCALE_PERCENTS[1..] {
+            choose(VK_DOWN, *percent)?;
+        }
+        choose(VK_HOME, WINDOW_SCALE_PERCENTS[0])?;
+        // SAFETY: the message takes no pointers.
+        unsafe { PostMessageW(window, WM_SYSCOMMAND, SC_MAXIMIZE.to::<WPARAM>(), 0) };
+        if !editor.pump_until(STANDARD, maximized) {
+            return Err("the settings window was not maximized".to_owned());
+        }
+        choose(VK_END, WINDOW_SCALE_PERCENTS[WINDOW_SCALE_PERCENTS.len() - 1])?;
+        if maximized(editor) { Ok(()) } else { Err("another size took the window out of being maximized".to_owned()) }
+    }
+
+    /// The settings window as it is opened and closed, and at another size.
     fn settings_window(editor: &Editor, binary: &Path) -> Result<(), String> {
         with_program(editor, binary, "maximized", false, None, &["--hidden"], settings_reopened_maximized)?;
         println!("WINDOWS_SETTINGS_REOPENED_MAXIMIZED_E2E_OK");
+        with_program(editor, binary, "resized", false, None, &[], settings_resized)?;
+        println!("WINDOWS_SETTINGS_RESIZED_E2E_OK");
         Ok(())
     }
 

@@ -251,7 +251,7 @@ struct Presenter<'a> {
 
 impl HintPresenter<ScreenAnchor> for Presenter<'_> {
     fn show_caret(&mut self, view: &HintView, anchor: &ScreenAnchor) -> bool {
-        hint_card::show_at_caret(view, anchor.x, anchor.y, &self.app.hint_callbacks)
+        hint_card::show_at_caret(view, anchor.x, anchor.y, &self.app.settings, &self.app.hint_callbacks)
     }
 
     /// The card above the icon where the shell says where the icon is; the balloon of the icon where it does not, or the
@@ -262,7 +262,7 @@ impl HintPresenter<ScreenAnchor> for Presenter<'_> {
         let icon = tray.icon_rect().map(|place| Area { left: place.left, top: place.top, right: place.right, bottom: place.bottom });
         let screen = virtual_screen();
         if let Some(icon) = icon.filter(|icon| icon_is_on_screen(*icon, screen))
-            && hint_card::show_at_icon(view, icon, &self.app.hint_callbacks)
+            && hint_card::show_at_icon(view, icon, &self.app.settings, &self.app.hint_callbacks)
         {
             return true;
         }
@@ -389,7 +389,7 @@ impl App {
         if self.engine.learning_prompt().as_ref() != Some(&prompt) {
             return;
         }
-        learning_prompt::show(&prompt, anchor, self.prompt_callbacks.clone());
+        learning_prompt::show(&prompt, anchor, &self.settings, self.prompt_callbacks.clone());
     }
 
     /// The installer was started by the update manager's request: the program ends so that it can replace it, or the
