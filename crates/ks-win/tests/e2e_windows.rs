@@ -32,7 +32,7 @@ mod scenario {
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::SETTINGS_LABEL;
-    use ks_win::constants::{HINT_CARD_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
+    use ks_win::constants::{HINT_CARD_CLASS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::windows_backend::{NativeInput, NativeKeyEvent, WindowsAPI, WindowsSelectionAPI};
@@ -57,7 +57,7 @@ mod scenario {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GetClientRect, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsZoomed, MSG, MoveWindow, PM_REMOVE,
-        PeekMessageW, RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SW_MAXIMIZE, SW_SHOW, SetWindowTextW, ShowWindow, TranslateMessage, WM_SIZE, WM_SYSCOMMAND, WNDCLASSW, WS_BORDER, WS_CHILD,
+        PeekMessageW, RegisterClassW, SB_BOTTOM, SB_LINEUP, SB_PAGEUP, SB_TOP, SC_CLOSE, SC_MAXIMIZE, SW_MAXIMIZE, SW_SHOW, SetWindowTextW, ShowWindow, TranslateMessage, WM_MOUSEWHEEL, WM_SIZE, WM_SYSCOMMAND, WM_VSCROLL, WNDCLASSW, WS_BORDER, WS_CHILD,
         WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
@@ -1256,10 +1256,74 @@ mod scenario {
         open("again after it was closed maximized")
     }
 
-    /// The settings window as it is opened and closed.
+    /// A page of the settings window taller than the window goes to its end and back as a whole (#59): by the wheel, one
+    /// turn as far as the other, and by the commands of the scroll bar. It stops at both ends.
+    fn settings_scrolled(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
+        let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        if !editor.pump_until(LONG, |_| !children_saying(window, PAGE_NAMES[1].1).is_empty()) {
+            return Err("the settings window did not open".to_owned());
+        }
+        press_button(children_saying(window, PAGE_NAMES[1].1)[0]);
+        let (page_class, bar_class) = (wide(PAGE_CLASS), wide("SCROLLBAR"));
+        // The page that is open: the one opened before it is hidden.
+        let mut page: HWND = std::ptr::null_mut();
+        loop {
+            // SAFETY: the class name is NUL-terminated and lives through the call.
+            page = unsafe { FindWindowExW(window, page, page_class.as_ptr(), std::ptr::null()) };
+            // SAFETY: takes the window by value.
+            if page.is_null() || unsafe { IsWindowVisible(page) } != 0 {
+                break;
+            }
+        }
+        // SAFETY: as above.
+        let bar = unsafe { FindWindowExW(window, std::ptr::null_mut(), bar_class.as_ptr(), std::ptr::null()) };
+        let (mut view, mut corner) = (RECT { left: 0, top: 0, right: 0, bottom: 0 }, POINT { x: 0, y: 0 });
+        // SAFETY: both fill the structure they are given.
+        unsafe {
+            GetClientRect(window, &raw mut view);
+            ClientToScreen(window, &raw mut corner);
+        }
+        let place = window_rect(page);
+        // Where the top of the page stands, 0 at its beginning and less further down, and where it stands at the end.
+        let top = || window_rect(page).top - corner.y;
+        let end = view.bottom - (place.bottom - place.top);
+        if top() != 0 || end >= 0 {
+            return Err(format!("the page at {}..{} is not a tall one from its beginning in a window of {}", place.top, place.bottom, view.bottom));
+        }
+        // SAFETY: the message takes no pointers.
+        let turn = |notches: i16| unsafe { SendMessageW(page, WM_MOUSEWHEEL, usize::from((notches * 120).bits::<u16>()) << 16, 0) };
+        turn(-1);
+        let step = top();
+        turn(-1);
+        if step >= 0 || top() != (2 * step).max(end) {
+            return Err(format!("two turns of the wheel took the page to {step} and {}", top()));
+        }
+        for _ in 0..end / step {
+            turn(-1);
+        }
+        if top() != end {
+            return Err(format!("the wheel took the page to {}, not to its end at {end}", top()));
+        }
+        turn(1);
+        if top() != end - step {
+            return Err(format!("the wheel took the page back from {end} to {}, not by {}", top(), -step));
+        }
+        for (command, wanted) in [(SB_TOP, 0), (SB_BOTTOM, end), (SB_PAGEUP, (end + view.bottom).min(0)), (SB_TOP, 0), (SB_LINEUP, 0)] {
+            // SAFETY: the message carries the handle of the scroll bar and no pointers.
+            unsafe { SendMessageW(window, WM_VSCROLL, command.to::<WPARAM>(), bar.to::<LPARAM>()) };
+            if top() != wanted {
+                return Err(format!("the command {command} of the scroll bar took the page to {}, not to {wanted}", top()));
+            }
+        }
+        Ok(())
+    }
+
+    /// The settings window as it is opened and closed, and its pages scrolled.
     fn settings_window(editor: &Editor, binary: &Path) -> Result<(), String> {
         with_program(editor, binary, "maximized", false, None, &["--hidden"], settings_reopened_maximized)?;
         println!("WINDOWS_SETTINGS_REOPENED_MAXIMIZED_E2E_OK");
+        with_program(editor, binary, "scrolled", false, None, &[], settings_scrolled)?;
+        println!("WINDOWS_SETTINGS_SCROLLED_E2E_OK");
         Ok(())
     }
 

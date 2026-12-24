@@ -649,6 +649,8 @@ pub const PAGE_CLASS: &str = "KeySwitchPage";
 pub const SIDEBAR_CLASS: &str = "KeySwitchSidebar";
 /// The subclass of a combo box or number box that hands the mouse wheel to the page.
 pub const WHEEL_GUARD_SUBCLASS_ID: usize = 1;
+/// The subclass of a list that gives the names of its columns the text colour of the dark scheme.
+pub const HEADER_TEXT_SUBCLASS_ID: usize = 2;
 /// The tick of a checked check box.
 pub const CHECK_MARK_COLOR: u32 = 0x00ff_ffff;
 

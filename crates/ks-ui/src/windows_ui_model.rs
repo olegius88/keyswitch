@@ -623,18 +623,6 @@ impl ShowMessage {
     }
 }
 
-/// Whether the settings window makes its controls on `message`, `backdrop` true over a material. Over the solid
-/// background they are made before the window appears, so it is not seen empty, and once it is on the screen if Windows
-/// did not say it was coming. Over a material only once it is on the screen: layers made while the window was hidden
-/// stayed empty when it came up, on Windows 11 build 26200. A window that has its controls keeps them.
-#[must_use]
-pub fn builds_on(message: ShowMessage, backdrop: bool) -> bool {
-    match message {
-        ShowMessage::ShowWindow(shown) => shown && !backdrop,
-        ShowMessage::PositionChanged(shown) => shown,
-    }
-}
-
 /// Whether a setting is one of the look of the settings window, its scheme or its background: a change of it may make
 /// the controls again, so the window leaves the old ones alone until it knows.
 #[must_use]
@@ -1916,17 +1904,8 @@ mod tests {
     }
 
     #[test]
-    fn a_window_shown_with_no_word_before_makes_its_controls_once_it_is_on_the_screen() {
+    fn both_messages_say_whether_the_window_is_shown_or_hidden() {
         use ShowMessage::{PositionChanged, ShowWindow};
-        // Before the window appears: over the solid background only.
-        assert!(builds_on(ShowWindow(true), false));
-        assert!(!builds_on(ShowWindow(true), true));
-        // Once it is on the screen, over any background: SW_RESTORE of a window hidden while maximized sends only this.
-        assert!(builds_on(PositionChanged(true), false));
-        assert!(builds_on(PositionChanged(true), true));
-        // Hiding makes nothing.
-        assert!(!builds_on(ShowWindow(false), false));
-        assert!(!builds_on(PositionChanged(false), true));
         assert!(ShowWindow(true).shown() && PositionChanged(true).shown());
         assert!(!ShowWindow(false).shown() && !PositionChanged(false).shown());
     }

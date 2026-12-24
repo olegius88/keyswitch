@@ -4,6 +4,11 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: a page of the settings window no longer smears while it is scrolled (#59). The window moved what it had already drawn and painted the strip that came into view only once the wheel paused: until then a line of the page stood repeated down to the edge. A page is now painted whole once, and scrolling shows another part of it.
+- Windows: the settings window and a page opened in it come up drawn (#59). They were shown first and their texts and fields painted after: the window opened white for a moment even in the dark scheme, and over the Mica and glass backgrounds a page opened for the first time flashed white. The page before now stays until the new one is ready.
+- Windows: in the dark scheme the names of the columns of the history, of the rules and of the abbreviations are light on dark. They stayed black on white.
+- For developers: a page of the settings window is a layer (`WS_EX_LAYERED`) as tall as its contents, a child of the frame moved under one scroll bar of its own, over the solid background too. The controls are made before the window appears, whatever its background, and the layers painted once it is on the screen, the window kept out of sight until then (`DWMWA_CLOAK`); `windows_ui_model::builds_on` is gone.
+
 ## 0.88.0 — 2026-12-24
 
 - Linux, X11: the word typed right after a rule was added through the offer of KeySwitch is corrected. The Enter that opens the rule window comes up when that window has the keyboard, and now and then the program went on taking it for a key held down: a correction waits for every key to come up, and this one was never typed.
