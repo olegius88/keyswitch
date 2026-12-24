@@ -390,7 +390,12 @@ fn repeated_checks(root: &Path, options: &Options) -> Result<(), String> {
     run(root, "the Debian package", "bash", &["packaging/build-rust-deb.sh"])?;
     let architecture = output(root, "dpkg", &["--print-architecture"])?;
     let package = format!("dist/keyswitch_{}_{architecture}.deb", options.version);
-    run(root, "what the package holds", &trainer, &["deb-check", "--tree", &tree, &package])?;
+    // The program that builds the tables is built with the package.
+    let tables = root.join("target/deb-tables");
+    let _ = std::fs::remove_dir_all(&tables);
+    let tables = tables.to_string_lossy().into_owned();
+    run(root, "the tables of the tree", &root.join("target/release/ks-pack").to_string_lossy(), &[&tree, &tables])?;
+    run(root, "what the package holds", &trainer, &["deb-check", "--tree", &tree, "--tables", &tables, &package])?;
     run(root, "the real tests in a private X server, and the package", "bash", &["packaging/e2e.sh", &package])
 }
 

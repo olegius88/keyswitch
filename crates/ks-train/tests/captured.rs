@@ -416,6 +416,7 @@ fn a_name_kept_before_a_sign_is_asked_once_more_with_each_sign_the_recipe_names(
 fn the_head_of_clipped_words_weighs_each_answer_as_often_as_texts_mean_it() {
     // `зк` is `pr` after a Russian word far more often than itself, `шт` a unit; of each one frame has either answer. A model
     // that leans to convert is under the head, and one question it cannot read is none: a planned next word with a space in it.
+    // So is a word of six letters, which no text clips.
     let asked = |original: &str, alternative: &str, before: &str, label: &str| question(1, original, alternative, 1, &[("before", before.into()), ("label", label.into())]);
     let rows = [
         asked("зк", "pr", "открыл ", "convert"),
@@ -423,6 +424,7 @@ fn the_head_of_clipped_words_weighs_each_answer_as_often_as_texts_mean_it() {
         asked("шт", "in", "купил пять ", "keep"),
         asked("шт", "in", "смотри ", "convert"),
         asked("Уфе", "Eat", "живу в ", "keep"),
+        asked("привет", "ghbdtn", "напиши ", "keep"),
         question(1, "шт", "in", 1, &[("before", "открыл ".into()), ("label", "convert".into()), ("after_origin", "planned_next_conversion".into()), ("after", "and more".into())]),
     ];
     let manifest = manifest_of("clipped.jsonl.xz", 1, &rows).display().to_string();

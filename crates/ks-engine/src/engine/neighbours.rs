@@ -843,7 +843,7 @@ impl EngineCore {
         if word.target_group == RUSSIAN_LAYOUT_GROUP {
             // A word converted into Russian goes back only where the model is as sure of the typed reading as it was of the
             // Russian one: a Latin name after a Russian word is what a Russian phrase holds. At any doubt, the pair of cycle v111
-            // took back 108 of 480 common words between two names (`включи adb gj wifi`), at p 0.51 to 0.99 for the Russian
+            // took back 108 of 480 common words between two names (`перенёс backup gj ssh`), at p 0.51 to 0.99 for the Russian
             // reading or up to 0.98 for the keys, and 15 of the 22 words it took back in developers' messages were Russian. Asked so,
             // it takes back 1 of the 480, and 15 more of those messages come out right. The price is a name the model is unsure of:
             // `VS Code` that opens a message still goes back (0.9976), `-m uvicorn` no longer does. Before a word that goes on with an

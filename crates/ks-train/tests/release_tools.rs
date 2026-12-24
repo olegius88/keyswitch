@@ -396,9 +396,12 @@ fn project(name: &str) -> Project {
     let bin = folder.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     let trainer_stub = root.join("target/train/ks-train");
-    // A replay keeps the report it replaced in the history, as the real one does; a step may also leave a stray file.
-    executable(&trainer_stub, "#!/bin/sh\nif [ \"$1\" = engine ] && [ -z \"$KS_SAME_REPORT\" ]; then mkdir -p model/boundary_v1/engine-history && : > model/boundary_v1/engine-history/0.json; fi\nif [ \"$1\" = \"$KS_STRAY_STEP\" ]; then : > stray; fi\n[ \"$1\" != \"$KS_FAIL_STEP\" ]\n");
+    // A replay keeps the report it replaced in the history, as the real one does; a step may also leave a stray file. The
+    // check of a package asks for the folder of the tables, which `ks-pack` makes.
+    executable(&trainer_stub, "#!/bin/sh\nif [ \"$1\" = deb-check ]; then [ \"$4\" = --tables ] && [ -d \"$5\" ] || exit 2; fi\nif [ \"$1\" = engine ] && [ -z \"$KS_SAME_REPORT\" ]; then mkdir -p model/boundary_v1/engine-history && : > model/boundary_v1/engine-history/0.json; fi\nif [ \"$1\" = \"$KS_STRAY_STEP\" ]; then : > stray; fi\n[ \"$1\" != \"$KS_FAIL_STEP\" ]\n");
     executable(&bin.join("cargo"), "#!/bin/sh\n[ \"$1\" != \"$KS_FAIL_CARGO\" ]\n");
+    std::fs::create_dir_all(root.join("target/release")).unwrap();
+    executable(&root.join("target/release/ks-pack"), "#!/bin/sh\nmkdir -p \"$2\"\n");
     std::fs::create_dir_all(root.join("target/parity")).unwrap();
     executable(&root.join("target/parity/field-gate"), "#!/bin/sh\ncase \"$*\" in\n  *--speller*) [ \"$KS_FAIL_GATE\" != speller ] ;;\n  *) [ \"$KS_FAIL_GATE\" != plain ] ;;\nesac\n");
     executable(&bin.join("dbus-run-session"), "#!/bin/sh\nshift\nexec \"$@\"\n");
