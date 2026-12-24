@@ -37,6 +37,7 @@ of the release in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 - **One-key switching.** `Shift` pressed and released alone switches the layout, a double tap converts the last word
   or the selection, and both `Shift` keys together turn automatic switching off and on.
 - **TWo capitals:** `ПРивет` becomes `Привет`.
+- **The letter ё** (turned on in the settings): `еще` becomes `ещё`; words with two spellings (`все`, `всё`) stay.
 - **Undo** of the last correction within 10 seconds, even when more words have been typed after it.
 - **Abbreviations.** A short word such as `;sig`, followed by a space or a sign, is replaced with its text, which may
   have several lines, today's date (`{date}`) or the text on the clipboard (`{clipboard}`).

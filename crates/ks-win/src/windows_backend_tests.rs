@@ -21,6 +21,7 @@ const SCAN_CODE_SEMICOLON: u32 = 39;
 const SCAN_CODE_LEFT_ALT: u32 = 0x38;
 const SCAN_CODE_PAUSE: u32 = 0x45;
 const SCAN_CODE_SLASH: u32 = 0x35;
+const SCAN_CODE_GRAVE: u32 = 0x29;
 const LATE_KEY_SCAN_CODE: u32 = 31;
 const HELD_KEY_SCAN_CODE: u32 = 32;
 const INJECTED_KEY_SCAN_CODE: u32 = 45;
@@ -2146,6 +2147,45 @@ fn signs_go_in_their_own_layout_where_the_target_key_is_not_certain() {
         assert_eq!(api.requests(), [ENGLISH_HKL, RUSSIAN_HKL], "{name}");
         assert_eq!(api.sent().len(), 1, "{name}");
     }
+}
+
+/// The press a letter nobody pressed is typed with is the one the hook would tell of. A window in another layout of the
+/// language keeps it through a correction, and where the key types something else there, as that of `ё` in the Russian
+/// typewriter layout, none is named.
+#[test]
+fn a_letter_names_the_press_that_types_it() {
+    let shown = |letter: char, shift_state: u32, front: i64, in_front: &str| {
+        let api = FakeWindowsAPI::plain();
+        let mut state = api.state();
+        state.keys_by_character.insert((letter, RUSSIAN_HKL), (VK_OEM_3, SCAN_CODE_GRAVE, shift_state));
+        state.translation.insert((VK_OEM_3, RUSSIAN_HKL), letter.to_string());
+        state.translation.insert((VK_OEM_3, ENGLISH_HKL), "`".to_owned());
+        state.translation.insert((VK_OEM_3, RUSSIAN_HKL_WITH_HANDLE), in_front.to_owned());
+        state.current_layout = front;
+        drop(state);
+        backend(&api)
+    };
+    let subject = shown('ё', VK_KEY_SCAN_UNSHIFTED, RUSSIAN_HKL, "ё");
+    let events = Arc::new(Mutex::new(Vec::new()));
+    subject.set_listener(Some(collecting(&events)));
+    let _ = subject.handle_native(native(true, VK_OEM_3, SCAN_CODE_GRAVE, false, 1));
+    let small = KeyEvent { timestamp: 0, window: 0, ..events.lock().unwrap().last().unwrap().clone() };
+    let capital = KeyEvent { state: SHIFT_MASK, character: "Ё".to_owned(), characters: vec!["`".to_owned(), "Ё".to_owned()], ..small.clone() };
+    for (letter, shift_state, front, in_front, named) in [
+        ('ё', VK_KEY_SCAN_UNSHIFTED, RUSSIAN_HKL, "", Some(&small)),
+        ('ё', VK_KEY_SCAN_UNSHIFTED, ENGLISH_HKL, "", Some(&small)),
+        ('Ё', VK_KEY_SCAN_SHIFT, ENGLISH_HKL, "", Some(&capital)),
+        ('ё', VK_KEY_SCAN_UNSHIFTED, RUSSIAN_HKL_WITH_HANDLE, "ё", Some(&small)),
+        ('ё', VK_KEY_SCAN_UNSHIFTED, RUSSIAN_HKL_WITH_HANDLE, "|", None),
+        ('ё', VK_KEY_SCAN_SHIFT + 1, RUSSIAN_HKL, "", None),
+    ] {
+        assert_eq!(shown(letter, shift_state, front, in_front).letter_key(1, letter).as_ref(), named, "{letter} {front:x} {in_front:?}");
+    }
+    // A letter no key types, a group of no layout, and no Russian layout at all.
+    assert_eq!((subject.letter_key(1, 'ж'), subject.letter_key(2, 'ё')), (None, None));
+    let api = FakeWindowsAPI::plain();
+    api.state().layout_values = vec![ENGLISH_HKL];
+    assert_eq!(backend(&api).letter_key(1, 'ё'), None);
 }
 
 /// The same with no pointer pressed: another window is in front when the correction begins.

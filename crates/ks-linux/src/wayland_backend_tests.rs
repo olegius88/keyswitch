@@ -492,6 +492,29 @@ fn signs_after_a_word_are_typed_with_the_keys_the_target_layout_has_them_on() {
     assert_eq!(backend.inner.typed_in_group(&[stroke(EVDEV_KEY_A, "", &["a", "ф"], 0, 0)], 1).unwrap(), None);
 }
 
+/// The press a letter nobody pressed is typed with is the one the helper would tell of, whatever Caps Lock is now.
+#[test]
+fn a_letter_names_the_press_that_types_it() {
+    let (api, backend, events) = make();
+    api.st().current_index = RU;
+    for (letter, shift) in [('ф', None), ('Ф', Some(EVDEV_KEY_LEFTSHIFT))] {
+        for code in shift.into_iter().chain([EVDEV_KEY_A]) {
+            backend.inner.handle_native(key(code, SEQ_FIRST, true));
+        }
+        let pressed = lock(&events).last().cloned().expect("the press");
+        api.st().caps_lock = true;
+        assert_eq!(backend.letter_key(1, letter), Some(KeyEvent { timestamp: 0, window: 0, ..pressed }));
+        api.st().caps_lock = false;
+    }
+    // A letter no key types, one of the other layout, and groups there are none of.
+    for (group, letter) in [(1, 'ё'), (1, 'a'), (2, 'ф'), (-1, 'ф')] {
+        assert_eq!(backend.letter_key(group, letter), None, "{group} {letter}");
+    }
+    let (api, backend, _events) = make();
+    api.st().names = vec!["us".to_owned()];
+    assert_eq!(backend.letter_key(1, 'ф'), None, "no Russian layout");
+}
+
 #[test]
 fn a_sign_missing_from_the_target_layout_waits_before_each_switch() {
     let (api, backend, _events) = make();

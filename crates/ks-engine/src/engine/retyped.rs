@@ -26,7 +26,7 @@ impl EngineCore {
     pub fn corrected_word_of(&self, plan: &CorrectionPlan) -> Option<CorrectedWord> {
         if !plan.automatic
             || plan.source_group == plan.target_group
-            || plan.mode == TYPO_PLAN_MODE
+            || plan.respells()
             || plan.kept_tail != 0
         {
             return None;

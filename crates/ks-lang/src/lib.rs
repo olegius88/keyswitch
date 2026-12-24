@@ -28,6 +28,7 @@ pub mod short_words;
 pub mod spellcheck;
 pub mod tables;
 pub mod word_decision;
+pub mod yo;
 
 pub use language_model::{LanguageModel, WordScore};
 pub use load_error::LoadError;

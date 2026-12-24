@@ -1169,6 +1169,28 @@ impl Inner {
         Ok(tables)
     }
 
+    /// The first key of that order that types `letter` in `group`, as the helper would tell of its press
+    /// (`InputBackend::letter_key`).
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        let indices = self.layout_list().ok()?;
+        let layout_index = *indices.get(usize::try_from(group).ok()?)?;
+        let character = letter.to_string();
+        let (keycode, state) = (1..=WAYLAND_UINPUT_MAX_KEYCODE)
+            .flat_map(|code| [(code, 0), (code, SHIFT_MASK)])
+            .find(|(code, state)| self.api.translate_key(*code, *state, layout_index) == character)?;
+        let (symbol, plain) = (self.api.keysym_name(keycode, indices[0]), self.api.translate_key(keycode, 0, indices[0]));
+        Some(KeyEvent {
+            pressed: true,
+            keycode,
+            key_name: key_name(keycode, &symbol, &plain),
+            character,
+            characters: indices.iter().map(|index| self.api.translate_key(keycode, state, *index)).collect(),
+            group,
+            state,
+            ..KeyEvent::default()
+        })
+    }
+
     fn key_inputs(key: KeyChoice) -> Vec<NativeInput> {
         let (code, shifted) = key;
         let code = code.low::<u32>();
@@ -1348,6 +1370,10 @@ impl InputBackend for WaylandBackend {
 
     fn set_key_filter(&self, predicate: Option<KeyFilter>) {
         *lock(&self.inner.key_filter) = predicate;
+    }
+
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        self.inner.letter_key(group, letter)
     }
 
     fn hold_input(&self) {

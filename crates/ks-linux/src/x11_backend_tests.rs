@@ -528,6 +528,22 @@ fn a_key_event_carries_its_characters_in_every_group() {
     assert_eq!((second_group.character.as_str(), second_group.characters.clone()), ("Ф", vec!["A".to_owned(), "Ф".to_owned()]));
 }
 
+/// The press a letter nobody pressed is typed with is the one RECORD would bring of its key.
+#[test]
+fn a_letter_names_the_press_that_types_it() {
+    let fake = Fake::new();
+    assert_eq!(fake.backend().letter_key(1, 'ф'), None, "no server");
+    let backend = opened(&fake);
+    for (letter, shift) in [('ф', 0), ('Ф', 1)] {
+        let pressed = backend.shared.decode_event(&*fake, &payload(2, A, 1 << 13 | shift, 0)).expect("a key");
+        assert_eq!(backend.letter_key(1, letter), Some(KeyEvent { state: u32::from(shift), ..pressed }));
+    }
+    // A letter no key types, one of the other layout, and groups the keyboard does not have.
+    for (group, letter) in [(1, 'ё'), (1, 'a'), (2, 'ф'), (-1, 'ф')] {
+        assert_eq!(backend.letter_key(group, letter), None, "{group} {letter}");
+    }
+}
+
 /// A correction types a key again with Shift or without it, and never with the right Alt (`lv3:ralt_switch`, `misc:typo`): the
 /// quote of `«ghbdtn»` came back as the comma of its key, `бприветю`. Shift, Caps Lock and Num Lock change nothing here, and
 /// neither does the right Alt with a key that has no third level.

@@ -267,7 +267,7 @@ pub const APPEARANCE_BACKDROP_ACRYLIC: &str = "acrylic";
 /// `general.sound_file` by the desktop programs that play the correction sound and by their settings windows, never by
 /// the engine; the engine never reads `appearance.backdrop`, the look of a window), so those traces hold none of these
 /// keys and name the defaults without them (`settings_diagnostics::defaults_sha256`).
-pub const SETTINGS_SINCE_PYTHON: [&str; 15] = [
+pub const SETTINGS_SINCE_PYTHON: [&str; 16] = [
     DETECTION_LAYOUT_SWITCH_KEY.path(),
     DETECTION_CONVERT_LAST_KEY.path(),
     DETECTION_ENGLISH_KEY.path(),
@@ -283,6 +283,7 @@ pub const SETTINGS_SINCE_PYTHON: [&str; 15] = [
     APPLICATIONS_REMOTE_KEY_INTERVAL_MS.path(),
     GENERAL_SOUND_FILE.path(),
     APPEARANCE_BACKDROP.path(),
+    DETECTION_RESTORE_YO.path(),
 ];
 /// Their defaults are the ones Punto Switcher has for the same commands, so a user coming from it finds them where
 /// the hands expect; none of them is taken by another hotkey here.
@@ -354,6 +355,7 @@ macro_rules! for_each_setting {
             DETECTION_INTENT_MODEL_ENABLED, DetectionIntentModelEnabled, bool, "detection.intent_model_enabled";
             DETECTION_CORRECT_TYPOS, DetectionCorrectTypos, bool, "detection.correct_typos";
             DETECTION_CORRECT_TYPOS_ENGLISH, DetectionCorrectTyposEnglish, bool, "detection.correct_typos_english";
+            DETECTION_RESTORE_YO, DetectionRestoreYo, bool, "detection.restore_yo";
             DETECTION_LEARNING, DetectionLearning, bool, "detection.learning";
             DETECTION_REMEMBER_RETYPED, DetectionRememberRetyped, bool, "detection.remember_retyped";
             DETECTION_INJECTED_INPUT, DetectionInjectedInput, bool, "detection.injected_input";
@@ -458,6 +460,9 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
             // English words are corrected too only when the user asks for it: in technical text and code an unknown
             // English word is more often an identifier than a slip (constants.typo.TYPO_ENGLISH_LOCALE).
             "correct_typos_english": false,
+            // A Russian word written with ё alone gets it at its boundary (`ks_lang::yo`). Off: many write without ё on
+            // purpose.
+            "restore_yo": false,
             // Switching rules from the rule window act, and a double press of the conversion hotkey offers one.
             "learning": true,
             // A word the program converted by itself, erased with Backspace and typed again as it was first typed, in the

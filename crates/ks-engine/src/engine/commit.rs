@@ -354,8 +354,8 @@ impl EngineCore {
             if !trailing.is_empty() || head != 0 {
                 self.log_context_wait("context_wait_cancelled", waiting.as_ref(), if trailing.is_empty() { "literal_head" } else { "literal_tail" }, &[]);
             }
-            // A typo is corrected only in a plain word typed as one (typo_plan). A word the early switch converted is such a
-            // word: its keys are all still here, and most words typed in the wrong layout go that way.
+            // A slip and a missing ё are corrected only in a plain word typed as one (spelling_plan). A word the early switch
+            // converted is such a word: its keys are all still here, and most words typed in the wrong layout go that way.
             let plain = !(head != 0
                 || !trailing.is_empty()
                 || !signs.is_empty()
@@ -421,9 +421,9 @@ impl EngineCore {
                 }
                 if plain && !waits && !self.pending.as_ref().expect("just set").sign_replayed {
                     let pending = self.pending.clone().expect("just set");
-                    if let Some(typo) = self.typo_plan(&pending, &pending.strokes)? {
+                    if let Some(spelt) = self.spelling_plan(&pending)? {
                         // Converted and misspelt: the corrected keys go in the same injection (`yhjvfkmyj` is `нормально`).
-                        self.pending = Some(typo);
+                        self.pending = Some(spelt);
                     }
                 }
                 if !waits {
@@ -456,7 +456,7 @@ impl EngineCore {
                         context_field: self.context_field_id(),
                         ..CorrectionPlan::new(strokes.clone(), (!boundary.deferred).then(|| boundary.clone()), source_group, source_group, original.clone(), original.clone(), 0.0, &application)
                     });
-                    self.typo_plan(&base, &strokes)?
+                    self.spelling_plan(&base)?
                 };
                 let has_typo = typo.is_some();
                 // A token whose head converted alone or whose typo was fixed is settled: no next word takes it
@@ -587,8 +587,8 @@ impl EngineCore {
                     context_field: self.context_field_id(),
                     ..CorrectionPlan::new(strokes.clone(), (!boundary.deferred).then(|| boundary.clone()), source_group, source_group, original.clone(), original.clone(), 0.0, &application)
                 });
-                if let Some(typo) = self.typo_plan(&base, &strokes)? {
-                    self.pending = Some(typo);
+                if let Some(spelt) = self.spelling_plan(&base)? {
+                    self.pending = Some(spelt);
                     self.learning_prompt_after = None;
                     self.pending_trigger_keycode = i64::from(boundary.keycode);
                 } else {

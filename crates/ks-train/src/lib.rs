@@ -56,6 +56,7 @@ pub mod spans;
 pub mod tools;
 pub mod typo_evaluation;
 pub mod typo_frequency;
+pub mod yo;
 
 pub const ACTIONS: usize = 4;
 pub const FEATURE_MASS_TOLERANCE: f64 = 1e-9;

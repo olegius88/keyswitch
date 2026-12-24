@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- A new setting, «Расставлять ё», off by default: a Russian word that is written with ё alone gets it at its end, whichever layout it was typed in: `еще` is `ещё`, `самолет` `самолёт`, `tot` `ещё`. A word with two spellings stays as typed (`все` and `всё`, `чем` and `чём`, `в белье` and `бельё`), and so does a word in capitals, one with a capital in the middle of a sentence and a word of the exclusions. The undo, Pause right after the word and Backspace into it put the word back as typed, and it is left so from then on.
+- For developers: `ks-train yo` makes the list of these words, 13 691 forms (`resources/yo-ru_RU.txt`), of the dictionary of eyo-kernel and the word counts of the subtitles, and `InputBackend::letter_key` names the key of a letter that was not pressed.
+
 ## 0.88.0 — 2026-12-24
 
 - Linux, X11: the word typed right after a rule was added through the offer of KeySwitch is corrected. The Enter that opens the rule window comes up when that window has the keyboard, and now and then the program went on taking it for a key held down: a correction waits for every key to come up, and this one was never typed.

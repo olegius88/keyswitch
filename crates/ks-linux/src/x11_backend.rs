@@ -1165,6 +1165,23 @@ impl Shared {
         tables
     }
 
+    /// The key the tables name for `letter` in `group`, as RECORD would bring its press (`InputBackend::letter_key`).
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        let api = self.api()?;
+        let &(keycode, shifted) = self.typing_tables(&*api).get(usize::try_from(group).ok()?)?.get(&letter)?;
+        let (keycode, state) = (keycode.low::<u8>(), if shifted { SHIFT_MASK } else { 0 });
+        Some(KeyEvent {
+            pressed: true,
+            keycode: u32::from(keycode),
+            key_name: self.key_name(&*api, keycode),
+            character: letter.to_string(),
+            characters: (0..self.group_count).map(|candidate| self.character_for_keycode(&*api, keycode, candidate, state.low::<u16>())).collect(),
+            group,
+            state,
+            ..KeyEvent::default()
+        })
+    }
+
     fn fake(&self, api: &dyn X11Api, events: &[(bool, u8)]) -> Result<(), X11Error> {
         let gap = *lock(&self.key_gap);
         for &(pressed, keycode) in events {
@@ -2178,6 +2195,10 @@ impl InputBackend for X11Backend {
         let again = state & ((XKB_GROUP_STATE_MASK << XKB_GROUP_STATE_SHIFT) | X11_SHIFT_MODIFIER | X11_NUM_LOCK_MODIFIER);
         let keycode = stroke.keycode.low::<u8>();
         self.shared.api().is_none_or(|api| api.lookup_keysym(keycode, state & !X11_LOCK_MODIFIER) == api.lookup_keysym(keycode, again))
+    }
+
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        self.shared.letter_key(group, letter)
     }
 
     /// Takes the physical keyboards for a correction where it needs them (see the module's comment): their keys wait, and
