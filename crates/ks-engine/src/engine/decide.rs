@@ -423,7 +423,7 @@ impl EngineCore {
             } else {
                 by_pair && (written || !known && pystr::isalpha(&read)) || !known && (kept || verdict.source_score.value > shown.source_score.value)
             };
-        if by_pair && !back && !inline_term && let Some(baseline) = baseline {
+        if by_pair && !back && !inline_term {
             self.paused_conversion = Some(ProvisionalWord {
                 plan: Arc::new(CorrectionPlan {
                     revisit: Some(Arc::new((baseline, field))),
@@ -456,19 +456,21 @@ impl EngineCore {
     /// that layout too. The decision, all that was answered and what the detector had. The answer to the shown word stays the last one.
     fn asked_as_typed(
         &mut self, word: &[Stroke], signs: &[Stroke], [origin, shown_group]: [i64; 2], application: &str, trigger: CorrectionTrigger, boundary: Option<&Stroke>,
-    ) -> EngineResult<(DetectionDecision, Option<Arc<ContextResult>>, Option<DetectionDecision>)> {
+    ) -> EngineResult<(DetectionDecision, Option<Arc<ContextResult>>, DetectionDecision)> {
         let (result, baseline) = (self.context_result.clone(), self.last_baseline.clone());
         let closing: Strokes = signs.iter().chain(boundary).cloned().collect();
         let ended = boundary.map_or("", |key| Some(key.character_for(origin.to::<i32>())).filter(|text| !text.is_empty()).unwrap_or(&key.character));
-        let verdict = self.decide_word(&text_for_group(word, origin), &vec![(shown_group, text_for_group(word, shown_group))], origin, application, trigger, WordOptions {
+        let options = WordOptions {
             literal_tail: text_for_group(signs, origin),
             boundary_text: ended.to_owned(),
             following: Some(vec![(shown_group, text_for_group(&closing, shown_group))]),
             field_override: result.as_ref().and_then(|result| result.field.clone()),
             ..WordOptions::default()
-        })?;
+        };
+        let verdict = self.decide_word(&text_for_group(word, origin), &vec![(shown_group, text_for_group(word, shown_group))], origin, application, trigger, options)?;
         let judged = std::mem::replace(&mut self.context_result, result);
-        Ok((verdict, judged, std::mem::replace(&mut self.last_baseline, baseline)))
+        let detected = std::mem::replace(&mut self.last_baseline, baseline).expect("every decision leaves what the detector had");
+        Ok((verdict, judged, detected))
     }
 
     fn known_word_or_term(&self, known: bool, text: &str) -> bool {

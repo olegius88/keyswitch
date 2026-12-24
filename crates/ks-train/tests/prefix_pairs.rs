@@ -111,7 +111,7 @@ fn counts() -> PairCounts {
     PairCounts {
         schema_version: 1,
         kind: "prefix-pairs".to_owned(),
-        messages: counted(starts(100_000, &[("qr", 900), ("or", 900), ("li", 900), ("vs", 900), ("a;", 0), ("gh", 1)]), starts(1_000_000, &[("пр", 50_000), ("мы", 9_000)])),
+        messages: counted(starts(100_000, &[("qr", 900), ("or", 900), ("li", 900), ("vs", 900), ("a;", 0), ("gh", 1)]), starts(1_000_000, &[("пр", 50_000), ("мы", 9_000), ("эт", 9_000)])),
         subtitles: counted(starts(1_000_000, &[("th", 90_000)]), starts(1_000_000, &[("пр", 40_000), ("щк", 2_000)])),
         held_out: counted(starts(1_000, &[("qr", 30), ("li", 5)]), starts(2_000_000, &[("йк", 4), ("дш", 1)])),
     }
@@ -130,10 +130,10 @@ fn options() -> PairOptions {
 
 fn table() -> Table {
     Table {
-        russian: [("для", 900_000), ("простой", 100_000)].into(),
+        russian: [("для", 900_000), ("простой", 100_000), ("мы", 10), ("ссора", 10), ("я", 10)].into(),
         cyrillic: [("простой", 1_000)].into(),
-        latin: [("qr", 90), ("order", 90), ("list", 90), ("vs", 90), ("ghost", 700)].into(),
-        english: [("order", 900), ("the", 90_000)].into(),
+        latin: [("qr", 90), ("order", 90), ("list", 90), ("vs", 90), ("ghost", 700), ("c#", 10)].into(),
+        english: [("order", 900), ("the", 90_000), ("3d", 10)].into(),
     }
 }
 
@@ -146,14 +146,14 @@ fn a_pair_switches_where_the_other_language_begins_words_so_and_the_typed_one_do
     assert_eq!(named(&found), "pair:1:дш pair:1:йк");
     let [keep, odds, wait, suggest] = found["pair:1:йк"];
     // One word in twenty is typed in the wrong layout, 9 Latin words in 1 000 begin with `qr`, and a fifth of a word of all counted with `йк`.
-    let words = 1_000_000.0 + 1_000_000.0 + 1_000_000.0 + 1_000.0;
+    let words = 1_000_000.0 + 1_000_000.0 + 1_000_020.0 + 1_000.0;
     let expected = (0.05_f64 / 0.95).ln() + 0.009_f64.ln() - (0.2_f64 / words).ln();
     assert!((odds - expected).abs() < 1e-8 && (keep, wait, suggest) == (-20.0, 0.0, -20.0), "{odds} {expected}");
-    // Typed in the English layout the commonest beginning of a Russian word switches, though a word in a thousand begins with its keys.
+    // Typed in the English layout none does: `ghost` begins with the keys of `пр`, `vs` is as common as `мы`, and those of `эт` hold a sign.
     assert_eq!(found.keys().filter(|name| name.starts_with("pair:0:")).count(), 0);
     // On the messages held out: 35 Latin words of 1 000 switched, 5 Russian ones of two million turned.
     assert_eq!((seal.held_out[1].pairs, seal.held_out[1].switched, seal.held_out[1].turned_per_million), (2, 0.035, 2.5));
-    assert!(seal.holds(&options()) && !seal.holds(&PairOptions { most_turned_per_million: 2.0, ..options() }));
+    assert!(rows(&root, &PairOptions { most_turned_per_million: 2.0, ..options() }).expect_err("refused").contains("turn 2.5 words of a million"));
     assert_eq!((seal.counts.as_str(), seal.counts_sha256.len(), seal.thresholds), ("pairs.json", 64, [0.99, 0.99]));
 
     // A slip of `для`, one of nine words in ten of the table, begins with `дш`: the keys of `л` and `ш` are neighbours.

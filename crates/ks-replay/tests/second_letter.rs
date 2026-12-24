@@ -22,9 +22,9 @@ const WAITS: [f64; 4] = [-20.0, 1.0, 0.0, -20.0];
 const STAYS: [f64; 4] = [-20.0, -7.0, 0.0, -20.0];
 
 /// The pairs of the scenes: by the layout they are typed in, as it reads them.
-const PAIRS: [(&str, [f64; 4]); 15] = [
+const PAIRS: [(&str, [f64; 4]); 16] = [
     ("pair:1:щк", SWITCHES), ("pair:1:йк", SWITCHES), ("pair:1:пш", WAITS), ("pair:0:hf", SWITCHES), ("pair:1:ьн", SWITCHES), ("pair:0:th", SWITCHES), ("pair:0:yf", SWITCHES), ("pair:0:yt", SWITCHES),
-    ("pair:1:цф", SWITCHES), ("pair:1:кф", SWITCHES), ("pair:1:зг", SWITCHES), ("pair:1:чф", SWITCHES), ("pair:1:зк", SWITCHES), ("pair:1:кг", SWITCHES), ("pair:1:до", STAYS),
+    ("pair:1:цф", SWITCHES), ("pair:1:кф", SWITCHES), ("pair:1:зг", SWITCHES), ("pair:1:чф", SWITCHES), ("pair:1:зк", SWITCHES), ("pair:1:кг", SWITCHES), ("pair:1:шз", SWITCHES), ("pair:1:до", STAYS),
 ];
 
 /// The installed weights from the third letter on, and the pairs of the scenes at the second.
@@ -146,6 +146,8 @@ fn the_pair_holds_when_the_next_key_comes_before_its_second_is_up() {
     assert_eq!(typed(&mut bundle, "", ENGLISH, &["t", "+h", "+e", "-h", "-e"]), shown("the", ENGLISH));
     // The space: the word is over, and goes with the switch it waited for.
     assert_eq!(typed(&mut bundle, "вход по ", RUSSIAN, &["й", "+к", "+ ", "-к", "- "]), shown("вход по qr ", ENGLISH));
+    // One the model converts at its end goes as any such word does.
+    assert_eq!(typed(&mut bundle, "проверь ", RUSSIAN, &["ш", "+з", "+ ", "-з", "- "]), shown("проверь ip ", ENGLISH));
     // The next word too, typed while the key of the last one is still down: the switch was not planned for it.
     assert_eq!(typed(&mut bundle, "open my ", ENGLISH, &["h", "+f", " ", "a", "t", " ", "-f"]), shown("open my hf at ", ENGLISH));
 }
@@ -177,7 +179,8 @@ fn a_russian_word_that_begins_with_such_a_pair_comes_back_at_its_end() {
     assert_eq!(typed(&mut bundle, "отчет по ", RUSSIAN, &["ц", "ф", "о"]), shown("отчет по waj", ENGLISH));
     assert_eq!(typed(&mut bundle, "отчет по ", RUSSIAN, &["ц", "ф", "о", " "]), shown("отчет по цфо ", RUSSIAN));
     assert_eq!(typed(&mut bundle, "наше ", RUSSIAN, &["к", "ф", "х", " "]), shown("наше кфх ", RUSSIAN));
-    // No text it counts writes `цфу`.
+    // One whose other reading holds a sign (`or[z`), and one no text it counts writes.
+    assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["щ", "к", "х", "я", " "]), shown("вот щкхя ", RUSSIAN));
     assert_eq!(typed(&mut bundle, "учится в ", RUSSIAN, &["ц", "ф", "у", " "]), shown("учится в цфу ", RUSSIAN));
     // A word of either language (`pub`) which the model does not convert.
     assert_eq!(typed(&mut bundle, "не видно ни ", RUSSIAN, &["з", "г", "и", " "]), shown("не видно ни зги ", RUSSIAN));
@@ -194,11 +197,11 @@ fn a_russian_word_that_begins_with_such_a_pair_comes_back_at_its_end() {
 fn a_word_the_switch_was_right_about_stays() {
     let mut bundle = bundle();
     let letters = |word: &str| word.chars().map(|letter| letter.to_string()).collect::<Vec<_>>();
-    // One the model would have switched at a later letter as well; one that only reads as Latin letters do; one with a digit inside;
-    // and a Russian word of the lexicon after an English one, which the model alone would have left.
+    // One the model would have switched at a later letter as well; two that only read as Latin letters do, the second begun by its
+    // pair alone; one with a digit inside; and a Russian word of the lexicon after an English one, which the model alone leaves.
     for (before, group, keys, text) in [
-        ("поставь ", RUSSIAN, "зкщоусе ", "поставь project "), ("поставь ", RUSSIAN, "кгыеоы ", "поставь rustjs "), ("поставь ", RUSSIAN, "щк7яйч ", "поставь or7zqx "),
-        ("open ", ENGLISH, "ytn ", "open нет "),
+        ("поставь ", RUSSIAN, "зкщоусе ", "поставь project "), ("поставь ", RUSSIAN, "кгыеоы ", "поставь rustjs "), ("поставь ", RUSSIAN, "щкпаы ", "поставь orgfs "), ("поставь ", RUSSIAN, "щк7яйч ", "поставь or7zqx "),
+        ("open ", ENGLISH, "ytn ", "open нет "), ("router.update ", ENGLISH, "ytn ", "router.update нет "),
     ] {
         let keys = letters(keys);
         assert_eq!(typed(&mut bundle, before, group, &keys.iter().map(String::as_str).collect::<Vec<_>>()), shown(text, 1 - group), "{text}");
@@ -252,6 +255,13 @@ fn after_a_word_just_converted_the_pair_waits_for_its_end() {
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["п", "ш", "е", " "]), shown("вот git ", ENGLISH));
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["п", "ш", "е", " ", "y", "f"]), shown("вот git yf", ENGLISH));
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["п", "ш", "е", " ", "y", "f", " "]), shown("вот git на ", RUSSIAN));
+    // Nor does it wait in a word typed in the layout the first one came from, where a layout picked by hand protects none.
+    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    session.core.settings.set("detection.respect_manual_layout", serde_json::json!(false), false).expect("in memory");
+    play(&mut session, &["в", "о", "т", " ", "п", "ш", "е", " "]);
+    session.select_layout(RUSSIAN);
+    assert_eq!(play(&mut session, &["щ", "к"]), shown("вот git or", ENGLISH));
+    bundle.give_back(session);
     // A word no next one can take back holds no pair.
     let mut session = bundle.session("chat", RUSSIAN, Vec::new());
     play(&mut session, &["в", "о", "т", " ", "п", "ш", "е", " "]);

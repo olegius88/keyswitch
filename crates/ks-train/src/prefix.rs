@@ -2089,12 +2089,12 @@ pub fn fit(request: &PrefixRequest<'_>) -> Result<Value, String> {
     });
     let threshold = scalar_directions[0].max(scalar_directions[1]);
     let raw = artifact_of(threshold, by_key.then_some(scalar_directions), calibrated_length)?;
-    let (raw, version, passed, pairs) = match &options.pairs {
-        None => (raw, version, passed, None),
+    let (raw, version, pairs) = match &options.pairs {
+        None => (raw, version, None),
         Some(pairs) => {
             let (rows, seal) = crate::prefix_pairs::rows(request.root, pairs)?;
             let (raw, version) = crate::prefix_pairs::added(&raw, rows, pairs.thresholds)?;
-            (raw, version, passed && seal.holds(pairs), Some(PairFields { pairs: seal }))
+            (raw, version, Some(PairFields { pairs: seal }))
         }
     };
     let mut budgets = Map::new();

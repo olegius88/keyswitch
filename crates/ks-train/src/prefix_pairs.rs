@@ -149,14 +149,6 @@ pub struct PairSeal {
     pub held_out: [Measured; 2],
 }
 
-impl PairSeal {
-    /// Whether the rows turn no more of the words typed as meant than the recipe lets them.
-    #[must_use]
-    pub fn holds(&self, options: &PairOptions) -> bool {
-        self.held_out.iter().all(|measured| measured.turned_per_million <= options.most_turned_per_million)
-    }
-}
-
 /// The words of a table of terms, whole, for the slips and for the counts of texts of its kind.
 type Words = BTreeMap<String, u64>;
 
@@ -241,7 +233,8 @@ fn bound(threshold: f64) -> f64 {
     (threshold / (1.0 - threshold)).ln()
 }
 
-/// The rows of a recipe's pairs, by name, and what they do to the messages held out.
+/// The rows of a recipe's pairs, by name, and what they do to the messages held out: none that turn more of the words typed as meant
+/// than the recipe lets them.
 pub fn rows(root: &Path, options: &PairOptions) -> Result<(BTreeMap<String, [f64; crate::ACTIONS]>, PairSeal), String> {
     let read = |path: &Path| std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()));
     let (path, terms) = (root.join(&options.counts), root.join(TERM_TABLE));
@@ -258,6 +251,9 @@ pub fn rows(root: &Path, options: &PairOptions) -> Result<(BTreeMap<String, [f64
         pairs.retain(|_, odds| *odds >= bound(threshold));
         held_out.push(measured(&counts.held_out, &pairs, group));
         out.extend(pairs.iter().map(|(keys, odds)| (pair_feature(keys, group), [RULED_OUT, py_round_ndigits(*odds, DETERMINISTIC_ROUNDING_DECIMALS).expect("finite odds"), 0.0, RULED_OUT])));
+    }
+    if let Some(worst) = held_out.iter().find(|measured| measured.turned_per_million > options.most_turned_per_million) {
+        return Err(format!("the pairs turn {} words of a million typed as meant, and the recipe lets them turn {}", worst.turned_per_million, options.most_turned_per_million));
     }
     let seal = PairSeal { counts: options.counts.clone(), counts_sha256: hex(&Sha256::digest(&bytes)), thresholds: options.thresholds, held_out: [held_out[0], held_out[1]] };
     Ok((out, seal))
