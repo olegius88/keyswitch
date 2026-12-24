@@ -264,6 +264,8 @@ pub const MAC_SCRIPT_PROBE_KEYCODE: u32 = MAC_VK_ANSI_Q;
 pub const MAC_TYPING_KEYCODES_END: u32 = MAC_VK_TAB;
 /// The letter that `Russian` and `RussianWin` have on different keys.
 pub const MOVING_RUSSIAN_LETTER: &str = "ё";
+/// Every key has a code below this: the highest of Events.h is the up arrow's.
+pub const MAC_KEYCODES_END: u32 = MAC_VK_UP_ARROW + 1;
 
 // ------------------------------------------------------------------------------------ the field reader and the system
 

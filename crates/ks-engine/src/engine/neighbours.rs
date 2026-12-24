@@ -1195,7 +1195,7 @@ impl EngineCore {
         };
         if !self.context_assists()
             || !plan.automatic
-            || plan.mode == TYPO_PLAN_MODE
+            || plan.respells()
             || !plan.head.is_empty()
             || plan.kept_tail != 0
             || plan.picked_tail != 0

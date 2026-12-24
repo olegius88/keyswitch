@@ -464,6 +464,34 @@ fn a_key_reaches_the_engine_with_both_layouts_and_the_modifiers_held() {
     assert!(!key.synthetic);
 }
 
+/// The press a letter nobody pressed is typed with is the one the tap would tell of. Another layout of the same letters in
+/// front stays through a correction, and where the letter is on another key there, as `ё` is in `Russian – PC`, none is
+/// named.
+#[test]
+fn a_letter_names_the_press_that_types_it() {
+    let api = FakeMac::new();
+    let subject = backend(&api);
+    let (listener, events) = collector();
+    subject.set_listener(Some(listener));
+    for (letter, group, front, keycode, flags) in [('ё', 1, RUSSIAN, KEY_BACKSLASH, 0), ('z', 0, ABC, KEY_Z, 0), ('Я', 1, RUSSIAN, KEY_Z, EVENT_FLAG_SHIFT)] {
+        front.clone_into(&mut api.current.lock().unwrap());
+        assert!(!subject.handle_native(flagged(true, keycode, flags)));
+        let pressed = events.lock().unwrap().last().unwrap().clone();
+        assert_eq!(subject.letter_key(group, letter), Some(KeyEvent { timestamp: 0, window: 0, ..pressed }));
+    }
+    // Asked with the English layout in front: the correction switches to the Russian one of the pair.
+    ABC.clone_into(&mut api.current.lock().unwrap());
+    assert!(subject.letter_key(1, 'ё').is_some());
+    api.added.lock().unwrap().push(RUSSIAN_PC);
+    RUSSIAN_PC.clone_into(&mut api.current.lock().unwrap());
+    assert!(subject.letter_key(1, 'ё').is_none() && subject.letter_key(1, 'я').is_some());
+    // A letter no key types, a group of no layout, and no Russian layout at all.
+    assert_eq!((subject.letter_key(1, 'ъ'), subject.letter_key(2, 'ё')), (None, None));
+    let api = FakeMac::new();
+    api.gone.lock().unwrap().push(RUSSIAN);
+    assert_eq!(backend(&api).letter_key(1, 'ё'), None);
+}
+
 #[test]
 fn a_name_does_not_follow_the_modifiers() {
     let api = FakeMac::new();

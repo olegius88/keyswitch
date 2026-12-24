@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
     APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, DETECTION_BOTH_SHIFTS_TOGGLE,
-    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_REMEMBER_RETYPED, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
+    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_REMEMBER_RETYPED, DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_SNIPPET, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
@@ -162,6 +162,10 @@ pub fn both_shifts_toggle_subtitle(taken: Option<&str>) -> String {
 pub const FIELD_CATCH_UP_TITLE: &str = "Ждать отстающее поле";
 pub const FIELD_CATCH_UP_DESCRIPTION: &str = "Браузеры и редакторы на Electron показывают набранное с задержкой. Сколько ждать, \
                                               пока поле покажет слово, прежде чем отказаться от его исправления";
+/// What every settings window says of `detection.restore_yo`, under the correction of typos.
+pub const RESTORE_YO_TITLE: &str = "Расставлять ё";
+pub const RESTORE_YO_DESCRIPTION: &str = "Заменять е на ё там, где слово пишется только так: еще → ещё, самолет → самолёт. \
+                                          Слова с двумя написаниями (все и всё, чем и чём) не меняются";
 /// What every settings window says of `detection.remember_retyped`, beside the list of rules.
 pub const REMEMBER_RETYPED_TITLE: &str = "Запоминать слово, набранное заново после исправления";
 pub const REMEMBER_RETYPED_DESCRIPTION: &str = "Если KeySwitch сам перевёл слово, а его стёрли и набрали снова так же, в той же раскладке, \
@@ -318,6 +322,7 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
             &format!("{CORRECT_TYPOS_ENGLISH_DESCRIPTION}."),
             Bool,
         ),
+        spec(DETECTION_RESTORE_YO.path(), RESTORE_YO_TITLE, &format!("{RESTORE_YO_DESCRIPTION}."), Bool),
         spec(
             "detection.intent_model_enabled",
             "Базовая модель слов (KSLM)",
@@ -1773,7 +1778,7 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 18 + 1 + 6 + 13 + 12 + 2 + 1 + 3 + 1 + 1 + 1);
+        assert_eq!(count, 19 + 1 + 6 + 13 + 12 + 2 + 1 + 3 + 1 + 1 + 1);
     }
 
     #[test]
@@ -1976,6 +1981,16 @@ mod tests {
         shared.retain(|path| path != DETECTION_INJECTED_INPUT.path());
         assert_eq!(paths(mac_autocorrection_settings()), shared);
         assert_eq!(shared.len() + 1, autocorrection_settings().len());
+    }
+
+    #[test]
+    fn the_setting_of_yo_stands_under_the_typos_in_both_windows() {
+        for settings in [autocorrection_settings(), mac_autocorrection_settings()] {
+            let typos = settings.iter().position(|spec| spec.path == "detection.correct_typos_english").unwrap();
+            let row = &settings[typos + 1];
+            assert_eq!((row.path.as_str(), row.kind, row.title.as_str()), ("detection.restore_yo", Bool, "Расставлять ё"));
+            assert_eq!(description_parts(&row.description).0, "Заменять е на ё там, где слово пишется только так: еще → ещё, самолет → самолёт.");
+        }
     }
 
     #[test]

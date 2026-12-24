@@ -2,7 +2,9 @@
 
 use super::logging::technical_event;
 use super::*;
+use crate::constants::YO_PLAN_MODE;
 use ks_backend::constants::{FIELD_CONTEXT_MAX_CHARACTERS, OBSERVED_FIELD_SOURCE};
+use ks_config::constants::DETECTION_RESTORE_YO;
 use ks_context::context_model::ContextAction;
 use ks_context::context_policy::{caret_lag, typed_short_of};
 use ks_context::packaged::PACKAGED_LOCALES;
@@ -13,6 +15,7 @@ use ks_context::constants::{TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUN
 use ks_context::typo_correction::{corrected_keys, known_elsewhere, written_section, Reason, ShiftDirection};
 use ks_lang::constants::{SYNTHETIC_FREQUENCY_DIVISOR, SYNTHETIC_FREQUENCY_FLOOR};
 use ks_lang::early_switch::{early_switch_decision, EarlySwitchDecision, EarlySwitchPolicy, PrefixScorer};
+use ks_lang::yo::YoTable;
 use serde_json::json;
 
 /// `type(error).__name__` of an operating system error.
@@ -574,6 +577,42 @@ impl EngineCore {
         Ok(self.typo.clone())
     }
 
+    /// The word of `base`, kept as typed or converted, spelt as the settings ask: its slip undone (`typo_plan`), and `ё`
+    /// put in the word as it then stands (`yo_plan`). None when it is right as it is.
+    pub fn spelling_plan(&mut self, base: &PlanRef) -> EngineResult<Option<PlanRef>> {
+        let corrected = self.typo_plan(base, &base.strokes)?;
+        let dotted = self.yo_plan(corrected.as_ref().unwrap_or(base));
+        Ok(dotted.or(corrected))
+    }
+
+    /// The word is the user's own (`personal_words`), or a rule of theirs keeps it as it is.
+    fn kept_as_written(&self, group: i64, word: &str) -> bool {
+        self.personal.contains(word) || (self.flag("detection.learning", true) && self.learning.keeps(group, word))
+    }
+
+    /// The words the user excluded, as `LanguageDetector::token_key` names them.
+    fn excluded_words(&self) -> HashSet<String> {
+        self.words_setting("exclusions.words").iter().map(|item| LanguageDetector::token_key(item)).collect()
+    }
+
+    /// Whether the word of `base` stands at the start of a message or of a sentence, where a capital opens any word; one in
+    /// the middle of a sentence is a name's. The observed text says where a sentence begins; with the context off nothing
+    /// does.
+    fn opens_sentence(&self, base: &PlanRef) -> bool {
+        let observed = self.flag("detection.context_aware", true) && self.text_setting("detection.context_policy", "assist") != "off";
+        let mut before_word = self.context_policy.stream.before_word(&base.original);
+        if before_word.is_empty()
+            && let Some(result) = self.context_result.as_ref().filter(|result| result.decision.original == base.original)
+            && let Some(field) = &result.field
+        {
+            // Nothing is remembered after a click, in another window and after a long pause: the line the field shows
+            // before the word says then whether a sentence goes on.
+            field.before.rsplit(['\n', '\r']).next().unwrap_or_default().clone_into(&mut before_word);
+        }
+        let before = pystr::rstrip(&before_word);
+        observed && (before.is_empty() || before.chars().next_back().is_some_and(|last| SENTENCE_END_SIGNS.contains(last)))
+    }
+
     /// `base` with the slip in its word undone, or None.
     ///
     /// `base` is the word's final plan: kept as typed (both layouts the same) or converted, and the reading of `keys`,
@@ -606,8 +645,7 @@ impl EngineCore {
             );
             return Ok(None);
         }
-        if self.personal.contains(&word) || (self.flag("detection.learning", true) && self.learning.keeps(group, &word)) {
-            // The word is the user's own (personal_words), or a rule of theirs keeps it as it is.
+        if self.kept_as_written(group, &word) {
             return Ok(None);
         }
         let readings: Vec<(String, String)> = self
@@ -616,24 +654,12 @@ impl EngineCore {
             .map(|other| (self.model(other).locale.clone(), text_for_group(keys, other)))
             .collect();
         let reading_refs: Vec<(&str, &str)> = readings.iter().map(|(locale, text)| (locale.as_str(), text.as_str())).collect();
-        // The observed text says where a sentence begins; with the context off nothing does, and a capital is left.
-        let observed = self.flag("detection.context_aware", true) && self.text_setting("detection.context_policy", "assist") != "off";
-        let mut before_word = self.context_policy.stream.before_word(&base.original);
-        if before_word.is_empty()
-            && let Some(result) = self.context_result.as_ref().filter(|result| result.decision.original == base.original)
-            && let Some(field) = &result.field
-        {
-            // Nothing is remembered after a click, in another window and after a long pause: the line the field shows
-            // before the word says then whether a sentence goes on.
-            field.before.rsplit(['\n', '\r']).next().unwrap_or_default().clone_into(&mut before_word);
-        }
-        let before = pystr::rstrip(&before_word);
-        let excluded: HashSet<String> = self.words_setting("exclusions.words").iter().map(|item| LanguageDetector::token_key(item)).collect();
+        let excluded = self.excluded_words();
         let lexicons: Vec<&ks_lang::WordTable> = self.models.iter().map(|model| &*model.frequencies).collect();
         let terms = self.term_frequency()?;
         let identifiers = self.context_policy.shared_identifiers();
         let protected = self.detector.protected_tokens.clone();
-        let capital_allowed = observed && (before.is_empty() || before.chars().next_back().is_some_and(|last| SENTENCE_END_SIGNS.contains(last)));
+        let capital_allowed = self.opens_sentence(base);
         let locale = self.model(group).locale.clone();
         let section = written_section(&locale);
         let written = |form: &str| section.map_or(0, |section| terms.term(section).count(form));
@@ -735,6 +761,75 @@ impl EngineCore {
         })))
     }
 
+    /// `base` with `ё` in its word, where the word is written with `ё` alone (`еще` is `ещё`), or None.
+    ///
+    /// `base` is the word's final plan, a typo correction among them: the word judged is the one it leaves on screen. The
+    /// word is left on the terms of a typo correction: one the user erased the correction of or took back, one of their own
+    /// or excluded, and one with a capital in the middle of a sentence. The plan of a typo stays one of a typo. The list of
+    /// such words is read once per process, for the first word judged; where it cannot be read, every word stays as typed.
+    fn yo_plan(&mut self, base: &PlanRef) -> Option<PlanRef> {
+        let group = base.target_group;
+        if !self.flag(DETECTION_RESTORE_YO.path(), false)
+            || !self.in_models(group)
+            || self.model(group).locale != TYPO_RUSSIAN_LOCALE
+            || self.typo_erased.is_some()
+        {
+            return None;
+        }
+        let word = text_for_group(&base.strokes, group);
+        let dotted = match YoTable::shared(&self.resource_dir) {
+            Ok(table) => table.dotted(&word)?,
+            Err(error) => {
+                technical_event!(self.shared, "yo_correction_declined", "reason": "no_list", "error": error.name);
+                self.shared.update(Update { last_error: Some(format!("Список слов с ё не прочитан: {error}")), ..Update::default() });
+                return None;
+            }
+        };
+        if self.kept_as_written(group, &word)
+            || self.excluded_words().contains(&pystr::casefold(&word))
+            || (word.starts_with(char::is_uppercase) && !self.opens_sentence(base))
+        {
+            return None;
+        }
+        let letters = pystr::len(&word);
+        let typed_group = base.strokes[0].group;
+        let keys = base.strokes.iter().zip(dotted.chars().zip(word.chars())).map(|(stroke, (letter, typed))| {
+            if letter == typed { Some(stroke.clone()) } else { self.letter_key(group.to::<i32>(), letter, typed_group).map(key_of) }
+        });
+        // The word is typed again whole. With a key that cannot be, the correction would be given up as it is made, and
+        // the text observed before the word forgotten with it (`execute_correction`).
+        let keys = keys.collect::<Option<Strokes>>().filter(|keys| keys.iter().all(|key| Self::safe_text_stroke(key) && self.backend.types_again(key)));
+        let Some(strokes) = keys else {
+            technical_event!(
+                self.shared, "yo_correction_declined", "reason": "no_key", "letters": letters, "source_group": base.source_group, "target_group": group,
+            );
+            return None;
+        };
+        self.personal_pending = String::new();
+        technical_event!(self.shared, "yo_correction_planned", "letters": letters, "source_group": base.source_group, "target_group": group);
+        Some(base.replaced_with(|plan| {
+            let typed = std::mem::replace(&mut plan.strokes, strokes);
+            plan.replacement = dotted;
+            plan.revisit = None;
+            if !plan.respells() {
+                plan.replaced_strokes = typed;
+                plan.mode = YO_PLAN_MODE;
+                if base.source_group == group {
+                    plan.confidence = UNSCORED_CORRECTION_CONFIDENCE;
+                }
+            }
+        }))
+    }
+
+    /// The key that types `letter` in `group`, as if typed in `typed_group` like its word's keys: the last one pressed for
+    /// it, or the one the backend names when none was in this session, which is kept with those from then on.
+    fn letter_key(&mut self, group: i32, letter: char, typed_group: i32) -> Option<KeyEvent> {
+        if self.typo_keys.key(group, letter, typed_group).is_none() {
+            self.typo_keys.observe(&self.backend.letter_key(group, letter)?);
+        }
+        self.typo_keys.key(group, letter, typed_group)
+    }
+
     /// Undo a space typed one letter too early (`ест ьвремя` -> `есть время`) or too late (`естьв ремя` -> `есть время`).
     ///
     /// Reuses the exact physical keystrokes of both words and the space between them, preserving total length and key state.
@@ -773,7 +868,7 @@ impl EngineCore {
         {
             return Ok(None);
         }
-        let excluded: HashSet<String> = self.words_setting("exclusions.words").iter().map(|item| LanguageDetector::token_key(item)).collect();
+        let excluded = self.excluded_words();
         let lexicons: Vec<&ks_lang::WordTable> = self.models.iter().map(|model| &*model.frequencies).collect();
         let terms = self.term_frequency()?;
         let identifiers = self.context_policy.shared_identifiers();
@@ -866,12 +961,13 @@ impl EngineCore {
         }
     }
 
-    /// Whether the last correction is a typo correction that undo can still take back (`schedule_undo`).
+    /// Whether the last correction is a typo correction, or `ё` put in a word, that undo can still take back
+    /// (`schedule_undo`).
     pub fn typo_correction_reversible(&self) -> bool {
         let (Some(previous), Some(committed)) = (&self.last_correction, &self.last_committed) else {
             return false;
         };
-        previous.mode == "typo"
+        previous.respells()
             && self.strokes.is_empty()
             && self.symbol_strokes.is_empty()
             && !self.last_committed_stale

@@ -29,10 +29,10 @@ const FALSE_POSITIVE_RATE: f64 = 0.01;
 const FORM_SEPARATOR: u8 = 0;
 const ZLIB_LEVEL: u32 = 9;
 const BITS_PER_BYTE: u64 = 8;
-const REPOSITORY: &str = "https://github.com/hermitdave/FrequencyWords";
-const COMMIT: &str = "525f9b560de45753a5ea01069454e72e9aa541c6";
-const ATTRIBUTION: &str = "Hermit Dave, FrequencyWords, from OpenSubtitles 2018 (OPUS, http://opus.nlpl.eu/OpenSubtitles2018.php)";
-const LICENSE: &str = "CC BY-SA 4.0 (content), MIT (code), per the repository README at the commit";
+pub(crate) const REPOSITORY: &str = "https://github.com/hermitdave/FrequencyWords";
+pub(crate) const COMMIT: &str = "525f9b560de45753a5ea01069454e72e9aa541c6";
+pub(crate) const ATTRIBUTION: &str = "Hermit Dave, FrequencyWords, from OpenSubtitles 2018 (OPUS, http://opus.nlpl.eu/OpenSubtitles2018.php)";
+pub(crate) const LICENSE: &str = "CC BY-SA 4.0 (content), MIT (code), per the repository README at the commit";
 const VOCABULARY_ATTRIBUTION: &str = "ru.stackoverflow.com posts and their code, training split, CC BY-SA 4.0";
 const MESSAGES_SHA256: &str = "b22ec01e8e62931f35b171814b68a2192014abb097ed0feffa4eb42d7109b9cd";
 const CODE_SHA256: &str = "8ae3f9d850fb712b78d00aaed1a04d22037a6dd8405909fed0bb4472ea587066";
@@ -45,9 +45,9 @@ const TOOL: &str = "crates/ks-train/src/typo_frequency.rs";
 
 pub(crate) struct Source {
     pub(crate) locale: &'static str,
-    path_in_repository: &'static str,
-    default: &'static str,
-    sha256: &'static str,
+    pub(crate) path_in_repository: &'static str,
+    pub(crate) default: &'static str,
+    pub(crate) sha256: &'static str,
 }
 
 pub(crate) const SOURCES: [Source; 2] = [
@@ -55,16 +55,16 @@ pub(crate) const SOURCES: [Source; 2] = [
     Source { locale: "en_US", path_in_repository: "content/2018/en/en_full.txt", default: "typo/FrequencyWords-en/en_full.txt", sha256: "7fea67ab954e2c01df6c608c9826e594cf36f8823b3243554f88245fb75dc506" },
 ];
 
-fn alphabet(locale: &str) -> &'static str {
+pub(crate) fn alphabet(locale: &str) -> &'static str {
     ks_context::constants::TYPO_ALPHABETS.iter().find(|entry| entry.0 == locale).map_or("", |entry| entry.1)
 }
 
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
 /// `read_counts`: the forms written in the alphabet alone, and how many lines the list has.
-fn read_counts(text: &str, letters: &str) -> (HashMap<String, i64>, i64) {
+pub(crate) fn read_counts(text: &str, letters: &str) -> (HashMap<String, i64>, i64) {
     let mut counts: HashMap<String, i64> = HashMap::new();
     let mut total = 0;
     for line in pystr::splitlines(text, false) {
@@ -285,7 +285,7 @@ fn file_of(locale: &str) -> String {
     format!("resources/typo-frequency-{locale}.bin")
 }
 
-fn pinned_text(path: &Path, pin: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn pinned_text(path: &Path, pin: &str) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
     if digest(&bytes) != pin {
         return Err(format!("{}: SHA-256 differs from the pinned {pin}", path.display()));

@@ -112,6 +112,9 @@ fn the_notices_list_what_a_program_reaches_and_nothing_else() {
     // A package the graph has no node of is still reached; one only for tests, a program of the workspace and a package
     // without a name are not listed.
     assert!(linux.contains("bare 2.0.0") && linux.contains("gone 3.0.0") && !linux.contains("README") && !linux.contains("tested") && !linux.contains("ks-linux") && !linux.contains("5.0.0"), "{linux}");
+    // The dictionary of the words with ё is in every package, whatever crates its program has.
+    let macos = std::fs::read_to_string(root.join("packaging/third-party-licenses/macos.txt")).expect("the list");
+    assert!([&linux, &macos].iter().all(|list| list.contains("https://github.com/e2yo/eyo-kernel\n\n--- LICENSE ---\nThe MIT License (MIT)\n\nCopyright (c) 2026 Denis Seleznev\n")), "{macos}");
     done(&licenses(&root, &path, true, &[]));
     std::fs::remove_file(root.join("packaging/third-party-licenses/windows.txt")).expect("the list goes");
     refused(&licenses(&root, &path, true, &[]), "windows.txt");
@@ -246,6 +249,8 @@ fn every_command_on_a_tree_that_is_not_there_says_why_it_stops() {
         vec!["ortho", "--verify"],
         vec!["typo-frequency"],
         vec!["typo-frequency", "--verify", "--private", none],
+        vec!["yo"],
+        vec!["yo", "--verify", "--private", none],
         vec!["engine", "prefix", "--verify"],
         vec!["boundary", "--verify"],
         vec!["compare", "--corpus", none, "--artifact", "installed=/nonexistent/model.json"],

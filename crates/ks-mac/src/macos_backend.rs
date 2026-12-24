@@ -38,7 +38,7 @@ use crate::constants::{
     EVENT_FLAG_NUMERIC_PAD, EVENT_FLAG_SECONDARY_FN, EVENT_FLAG_SHIFT,
     EVENT_SCROLL_WHEEL, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, FILE_URL_TYPE, KEPT_ENTER_CHORD_KEYS,
     KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS,
-    LAYOUT_SWITCH_TIMEOUT_SECONDS, MAC_DEVICE_FLAGS_MASK, MAC_MODIFIER_DEVICE_FLAGS, MAC_MODIFIER_SHARED_FLAGS, MAC_MODIFIER_STATES,
+    LAYOUT_SWITCH_TIMEOUT_SECONDS, MAC_DEVICE_FLAGS_MASK, MAC_KEYCODES_END, MAC_MODIFIER_DEVICE_FLAGS, MAC_MODIFIER_SHARED_FLAGS, MAC_MODIFIER_STATES,
     MAC_PASTE_CHORDS, MAC_SCRIPT_PROBE_KEYCODE, MAC_TYPING_KEYCODES_END, MAC_VK_ANSI_C, MAC_VK_ANSI_V, MAC_VK_BACKSPACE,
     MAC_VK_CAPS_LOCK, MAC_VK_COMMAND, MAC_VK_CONTROL, MAC_VK_DOWN_ARROW, MAC_VK_END, MAC_VK_ESCAPE, MAC_VK_FORWARD_DELETE,
     MAC_VK_FUNCTION, MAC_VK_HELP, MAC_VK_HOME, MAC_VK_KEYPAD_ENTER, MAC_VK_LEFT_ARROW, MAC_VK_OPTION, MAC_VK_PAGE_DOWN,
@@ -631,6 +631,10 @@ impl InputBackend for MacBackend {
     /// Decide, inside the tap, which keys must not reach the window.
     fn set_key_filter(&self, predicate: Option<KeyFilter>) {
         *lock(&self.inner.key_filter) = predicate;
+    }
+
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        self.inner.letter_key(group, letter)
     }
 
     fn hold_input(&self) {
@@ -1293,6 +1297,37 @@ impl Inner {
         if board.pasteboard_change_count() == ours && !board.write_pasteboard(saved) {
             ks_config::logsetup::error(LOGGER, "Буфер обмена не удалось вернуть: в нём остался текст сокращения");
         }
+    }
+
+    /// The key of the pair's layout for `group` that types `letter`, as the tap would tell of its press
+    /// (`InputBackend::letter_key`): macOS names no key by its character, so each is asked, plain before shifted. A layout
+    /// in front that is of the group already stays through a correction (`switch_group_confirmed`), and that may be another
+    /// one of the same letters: the key has to type the letter there too, and `ё` moves between them
+    /// (`MOVING_RUSSIAN_LETTER`).
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        let (english, russian) = self.sources().ok()?;
+        let own = match group {
+            0 => &english,
+            1 => &russian,
+            _ => return None,
+        };
+        let (front, character) = (self.api.current_input_source(), letter.to_string());
+        let (keycode, state) = (0..MAC_KEYCODES_END)
+            .flat_map(|keycode| [(keycode, 0), (keycode, SHIFT_MASK)])
+            .find(|(keycode, state)| self.api.translate_key(*keycode, *state, own) == character)?;
+        if self.group_for_source(&front) == Ok(group) && self.api.translate_key(keycode, state, &front) != character {
+            return None;
+        }
+        Some(KeyEvent {
+            pressed: true,
+            keycode,
+            key_name: key_name(keycode, &self.api.translate_key(keycode, 0, &english)),
+            character,
+            characters: [&english, &russian].iter().map(|source| self.api.translate_key(keycode, state, source)).collect(),
+            group,
+            state,
+            ..KeyEvent::default()
+        })
     }
 
     fn stroke_inputs(&self, stroke: &KeyEvent, synthetic: bool, group: Option<i32>) -> Vec<NativeInput> {

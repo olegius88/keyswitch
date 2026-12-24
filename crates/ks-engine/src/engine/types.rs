@@ -1,6 +1,6 @@
 //! The values the engine passes around: plans, snapshots, words waiting for their neighbours.
 
-use crate::constants::{HOTKEY_KEY_ALIASES, HOTKEY_MESSAGE_KEY_PLACE, HOTKEY_MODIFIER_KEYS, HOTKEY_NO_KEY_MESSAGE, HOTKEY_SEVERAL_KEYS_MESSAGE, HOTKEY_UNKNOWN_KEY_MESSAGE};
+use crate::constants::{HOTKEY_KEY_ALIASES, HOTKEY_MESSAGE_KEY_PLACE, HOTKEY_MODIFIER_KEYS, HOTKEY_NO_KEY_MESSAGE, HOTKEY_SEVERAL_KEYS_MESSAGE, HOTKEY_UNKNOWN_KEY_MESSAGE, TYPO_PLAN_MODE, YO_PLAN_MODE};
 use ks_backend::{FieldContext, KeyEvent};
 use ks_config::learning::RuleAction;
 use ks_lang::detector::DetectionDecision;
@@ -130,7 +130,7 @@ pub struct CorrectionPlan {
     pub application: String,
     pub automatic: bool,
     // boundary | pause | manual | undo | early | symbols | late_stroke
-    // | mention_shown | mention_hidden | context_phrase | context_word | sign | case | typo
+    // | mention_shown | mention_hidden | context_phrase | context_word | sign | case | typo | yo
     pub mode: &'static str,
     pub context_field: String,
     // Literal punctuation before `boundary`, not replayed in the new layout.
@@ -160,7 +160,8 @@ pub struct CorrectionPlan {
     pub picked_tail: usize,
     // The keys on screen that `strokes` replace when they are other keys: a typo correction
     // (mode "typo", typo_plan) types the corrected word over the keys typed, and its undo types
-    // those back. Empty: `strokes` are the keys on screen, as for every other correction.
+    // those back; so does the plan that puts `ё` in a word (mode "yo", yo_plan). Empty: `strokes`
+    // are the keys on screen, as for every other correction.
     pub replaced_strokes: Strokes,
     // The keys of the text this plan replaces, when they are not `strokes`: a case fix types the keys
     // of the word with one letter's Shift changed (fix_double_capitals), and so does a conversion that fixes
@@ -223,6 +224,13 @@ impl CorrectionPlan {
     #[must_use]
     pub fn case_fix(&self) -> bool {
         !self.replaced.is_empty() && self.source_group == self.target_group
+    }
+
+    /// The plan spells the word otherwise than it was typed, with keys of its own (`replaced_strokes`): its slip undone
+    /// (`typo_plan`) or its `ё` put in (`yo_plan`). Undo, Pause and Backspace take both back alike.
+    #[must_use]
+    pub fn respells(&self) -> bool {
+        matches!(self.mode, TYPO_PLAN_MODE | YO_PLAN_MODE)
     }
 
     /// `dataclasses.replace(plan, ...)`.

@@ -21,7 +21,7 @@
 //! `capitals --leipzig <dir> --messages <dir> [--members <file>...] --iso4217 <xml> --minimum-count N --out <file> --double-capitals-out <file>`,
 //! `select --messages <file>|--leipzig <dir> [--members <file>...] --class <name> --development-share R --out <dir> [--prefix P] [--only-ids <file>]`, `spread --messages <file> --most N [--class capitals|clipped-russian|clipped-latin] --out <file>`,
 //! `devchat-messages --comments <dir> --dump <zst> --out <dir> [--earlier <file>...]` (each with `--tree <root>`)
-//! `ks-train typo-frequency --tree <root> [--private <folder>] [--verify]`
+//! `ks-train typo-frequency --tree <root> [--private <folder>] [--verify]`, `ks-train yo --tree <root> [--private <folder>] [--verify]`
 //! `ks-train carry --tree <root> --pair <file> --refit <head>... --output <file>`, `doctor --tree <root> [--corpus <folder>] [--ledger <folder>] [--stage <name>...]`,
 //! `supplement --tree <root> --verify | --input <file> [--output <file>] [--receipt <file>] [--removed-list <file>]`,
 //! `apt-build --tree <root> --repository <folder> --package <file>... [--passphrase-file <file>]`, `apt-verify --tree <root> --repository <folder> --expect-version <version> [--public-key <file>]`
@@ -341,6 +341,11 @@ fn main() {
         let private = option(&arguments, "--private").map_or_else(|| root.join(".t"), PathBuf::from);
         let paths = ks_train::typo_frequency::Paths::in_private(&private);
         std::process::exit(check_status(ks_train::typo_frequency::command(&root, &paths, arguments.iter().any(|argument| argument == "--verify"))));
+    }
+    if arguments.first().map(String::as_str) == Some("yo") {
+        let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));
+        let private = option(&arguments, "--private").map_or_else(|| root.join(".t"), PathBuf::from);
+        std::process::exit(check_status(ks_train::yo::command(&root, &ks_train::yo::Paths::in_private(&private), flag(&arguments, "--verify"))));
     }
     if arguments.first().map(String::as_str) == Some("engine") {
         let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));

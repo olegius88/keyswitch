@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "tool": "crates/ks-train/src/yo.rs",
+  "parameters": {
+    "min_percent": 8,
+    "added": [
+      "боёв",
+      "живёте",
+      "козёл",
+      "объём",
+      "подъём",
+      "полёт",
+      "твёрдо",
+      "тёмным",
+      "чёрным"
+    ],
+    "two_spellings": [
+      "сознаём",
+      "сознаёт",
+      "сознаёте",
+      "сознаёшься",
+      "сознаётся",
+      "сознаётесь",
+      "стаёт",
+      "обёрнут",
+      "повёрнут",
+      "перечёркнут",
+      "переплёту",
+      "припёку",
+      "чёрчу",
+      "добрёл",
+      "сёдел",
+      "истёкший",
+      "совершён",
+      "роднёй",
+      "западнёй",
+      "лыжнёй",
+      "пятернёй",
+      "размазнёй",
+      "резнёй",
+      "культёй",
+      "дурьё",
+      "шмотьё",
+      "вороньём",
+      "порожнём",
+      "помёт",
+      "помёта",
+      "помёте",
+      "бёлле",
+      "мёд",
+      "мёда",
+      "мёде",
+      "мёдом",
+      "жён",
+      "сём"
+    ]
+  },
+  "words": {
+    "repository": "https://github.com/e2yo/eyo-kernel",
+    "commit": "95577dfb33127956d1f5bd70d898e2af0df8cd97",
+    "path": "dictionary/safe.txt",
+    "sha256": "11fc6d9c3cc6d0fff6a21cd642fa6aecbf3f9eb784f84ccd78141f32e51e0693",
+    "license": "MIT, packaging/third-party-licenses/eyo-kernel.txt",
+    "attribution": "Denis Seleznev, eyo-kernel"
+  },
+  "counts": {
+    "repository": "https://github.com/hermitdave/FrequencyWords",
+    "commit": "525f9b560de45753a5ea01069454e72e9aa541c6",
+    "path": "content/2018/ru/ru_full.txt",
+    "sha256": "32dfd94138aea2667ec455dcc8512029e39bd4b8ea70b09410d569b69d511a30",
+    "license": "CC BY-SA 4.0 (content), MIT (code), per the repository README at the commit",
+    "attribution": "Hermit Dave, FrequencyWords, from OpenSubtitles 2018 (OPUS, http://opus.nlpl.eu/OpenSubtitles2018.php)"
+  },
+  "selection": {
+    "listed": 106185,
+    "forms": 13691
+  },
+  "file": {
+    "path": "resources/yo-ru_RU.txt",
+    "bytes": 268759,
+    "sha256": "e056509901d617b5c460c2273a99cd00e5b3db5ab986f009ee2061c91ae1359e"
+  }
+}

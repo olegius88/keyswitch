@@ -1,6 +1,6 @@
 //! The licences of the crates compiled into the programs. Rust links them statically, so a package has to carry their
-//! notices. The lists are generated from the lockfile for each system and kept in the tree; `--verify` says when they
-//! fall behind.
+//! notices, and those of the word lists it carries (`DATA`). The lists are generated from the lockfile for each system and
+//! kept in the tree; `--verify` says when they fall behind.
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -14,6 +14,17 @@ const SYSTEMS: [(&str, &[&str], &[&str]); 3] = [
     ("macos", &["x86_64-apple-darwin", "aarch64-apple-darwin"], &["ks-mac"]),
 ];
 const NOTICE_PREFIXES: [&str; 5] = ["license", "licence", "copying", "notice", "authors"];
+/// What every package carries that is no crate: its name, its licence, where it is from and the notice to keep.
+const DATA: [[&str; 4]; 1] = [[
+    "eyo-kernel, the dictionary the list of words with ё is made of (yo-ru_RU)",
+    "MIT",
+    "https://github.com/e2yo/eyo-kernel",
+    include_str!("../../../packaging/third-party-licenses/eyo-kernel.txt"),
+]];
+
+fn heading(name: &str, licence: &str, home: &str) -> String {
+    format!("\n================================================================================\n{name}\nLicense: {licence}\nSource: {home}\n")
+}
 
 fn metadata(root: &Path, target: &str) -> Result<Value, String> {
     let output = Command::new("cargo").current_dir(root).args(["metadata", "--format-version", "1", "--locked", "--filter-platform", target]).output().map_err(|error| error.to_string())?;
@@ -78,11 +89,15 @@ fn generate(root: &Path, targets: &[&str], programs: &[&str]) -> Result<String, 
     }
     let mut text = String::from("The components compiled into this program, with the notices their authors ask to keep.\n");
     for ((name, version), (licence, home, files)) in &crates {
-        text.push_str(&format!("\n================================================================================\n{name} {version}\nLicense: {licence}\nSource: {home}\n"));
+        text.push_str(&heading(&format!("{name} {version}"), licence, home));
         for file in files {
             let content = std::fs::read(file).map_err(|error| error.to_string())?;
             text.push_str(&format!("\n--- {} ---\n{}\n", file.file_name().and_then(|name| name.to_str()).unwrap_or_default(), String::from_utf8_lossy(&content).replace("\r\n", "\n").trim_end()));
         }
+    }
+    for [name, licence, home, notice] in DATA {
+        text.push_str(&heading(name, licence, home));
+        text.push_str(&format!("\n--- LICENSE ---\n{}\n", notice.trim_end()));
     }
     Ok(text)
 }
@@ -102,7 +117,7 @@ pub fn command(root: &Path, verify: bool) -> Result<(), String> {
             std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
             std::fs::write(&path, &text).map_err(|error| error.to_string())?;
         }
-        println!("{system}: {} crates, {} bytes", text.matches("\n================").count(), text.len());
+        println!("{system}: {} crates, {} bytes", text.matches("\n================").count() - DATA.len(), text.len());
     }
     Ok(())
 }
