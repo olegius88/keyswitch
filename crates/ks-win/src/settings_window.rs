@@ -48,7 +48,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SW_HIDE, SW_SHOW,
     SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
     WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETMINMAXINFO,
-    WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     WM_TIMER, WM_VSCROLL, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_BORDER, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_EX_LAYERED,
     WS_OVERLAPPEDWINDOW, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
@@ -504,8 +504,16 @@ pub fn is_dialog_message(message: &windows_sys::Win32::UI::WindowsAndMessaging::
         return true;
     }
     let Some(ui) = ui() else { return false };
-    // SAFETY: the window is ours and the message is the one the loop just read.
-    ui.built.get() && unsafe { IsDialogMessageW(ui.window, message) } != 0
+    if !ui.built.get() {
+        return false;
+    }
+    // SAFETY: plain queries around a call for our window with the message the loop just read.
+    let (before, taken, after) = unsafe { (GetFocus(), IsDialogMessageW(ui.window, message) != 0, GetFocus()) };
+    if message.message == WM_KEYDOWN && after != before {
+        // Tab or an arrow key took the keyboard to another control, which may be out of view.
+        ui.show_focused();
+    }
+    taken
 }
 
 /// `show_page` (the page opens when the window is next shown if it is hidden now).
@@ -910,17 +918,24 @@ impl Ui {
         self.settings_controls.borrow().iter().find(|setting| [setting.title, setting.control, setting.reset].contains(&focus)).map(|setting| setting.spec.path.clone())
     }
 
-    /// The setting `path` of the open page has the keyboard, and the page is scrolled as little as shows the whole of its row.
+    /// The setting `path` of the open page has the keyboard, its row in view.
     fn focus_setting(&self, path: &str) {
         let control = self.settings_controls.borrow().iter().find(|setting| setting.spec.path == path).map(|setting| if setting.control.is_null() { setting.title } else { setting.control });
-        let page = self.pages.borrow()[self.active.get()].clone();
-        let (Some(control), Some(page)) = (control, page) else { return };
-        // SAFETY: the control is ours.
-        unsafe { SetFocus(control) };
-        if let Some(row) = self.setting_row(&page, path) {
-            let margin = scaled(PAGE_CONTENT_PADDING_Y_PIXELS, self.dpi.get());
-            self.scroll_to(&page, (row.bottom + margin - self.page_place().bottom).min(row.top - margin));
+        if let Some(control) = control {
+            // SAFETY: the control is ours.
+            unsafe { SetFocus(control) };
+            self.show_focused();
         }
+    }
+
+    /// The page is scrolled as little as shows the whole of the control that has the keyboard, of a setting its whole row.
+    fn show_focused(&self) {
+        // SAFETY: a plain query.
+        let focus = unsafe { GetFocus() };
+        let Some(page) = self.open_page().filter(|page| w32::parent_of(focus) == page.panel) else { return };
+        let row = self.focused_setting().and_then(|path| self.setting_row(&page, &path)).unwrap_or_else(|| window_rect_in(page.panel, focus));
+        let margin = scaled(PAGE_CONTENT_PADDING_Y_PIXELS, self.dpi.get());
+        self.scroll_to(&page, page.scroll.get().max(row.bottom + margin - self.page_place().bottom).min(row.top - margin));
     }
 
     /// Whether the controls were made again.

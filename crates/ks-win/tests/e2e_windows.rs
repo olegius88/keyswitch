@@ -32,7 +32,7 @@ mod scenario {
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::SETTINGS_LABEL;
-    use ks_win::constants::{BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
+    use ks_win::constants::{BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::win32_controls::{scaled, text_scale_factor, work_area_at};
@@ -95,6 +95,9 @@ mod scenario {
     const TAPS_OF_A_DOUBLE_TAP_APART: u64 = 120;
     const WINDOW_OPENS: u64 = 1_000;
     const START_ATTEMPTS: u32 = 4;
+    /// As many presses of Tab as take the keyboard past the lower edge of the window on the page of the corrections: the
+    /// names of the pages come first.
+    const TABS_PAST_THE_WINDOW: u32 = 30;
     const PROBE_ATTEMPTS: u32 = 3;
     const SURFACE_CLOSES: u64 = 1_000;
     const PROGRAM_SETTLES: u64 = 1_500;
@@ -1399,7 +1402,22 @@ mod scenario {
                 return Err(format!("the command {command} of the scroll bar took the page to {}, not to {wanted}", top()));
             }
         }
-        Ok(())
+        // Tab takes the keyboard from the name of the page, which the press above gave it to, down the page, and the page
+        // follows: whatever has the keyboard is in view.
+        for step in 0..TABS_PAST_THE_WINDOW {
+            let before = keyboard_of(window);
+            // SAFETY: the message takes no pointers.
+            unsafe { PostMessageW(before, WM_KEYDOWN, VK_TAB.to::<WPARAM>(), 1) };
+            let in_view = || {
+                let (now, place) = (keyboard_of(window), window_rect(keyboard_of(window)));
+                now != before && place.top >= corner.y && place.bottom <= corner.y + view.bottom
+            };
+            if !editor.pump_until(STANDARD, |_| in_view()) {
+                let place = window_rect(keyboard_of(window));
+                return Err(format!("Tab {step} left the keyboard at {}..{} in a window at {}..{}", place.top, place.bottom, corner.y, corner.y + view.bottom));
+            }
+        }
+        if top() == 0 { Err("Tab took the keyboard down the page, and the page stayed where it was".to_owned()) } else { Ok(()) }
     }
 
     /// The settings window as it is opened and closed, at another size, and its pages scrolled.
