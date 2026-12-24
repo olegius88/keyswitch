@@ -653,6 +653,105 @@ pub fn backdrop_key(dark: bool, backdrop: WindowBackdrop) -> Rgb {
     Rgb(red, green, blue)
 }
 
+/// The fills of a page over a material: its cards, and the faces of the buttons and the fields. They are painted in a layer
+/// of their own under the text of the page, and a layer has one opacity for all of it, so these are the colours the layer
+/// is painted in; what is seen is each of them mixed with the material behind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Glass {
+    /// The part of 255 the layer hides of the material.
+    pub opacity: u8,
+    pub card: Rgb,
+    pub card_line: Rgb,
+    pub button: Rgb,
+    pub button_hover: Rgb,
+    /// Of a button held down, and of one that cannot be pressed.
+    pub button_pressed: Rgb,
+    pub button_line: Rgb,
+    pub field: Rgb,
+    pub field_line: Rgb,
+    /// The lesser text (`Palette::muted`) and the name of a setting changed from its default (`Palette::accent`), made
+    /// stronger where a card leaves too little contrast to them.
+    pub muted: Rgb,
+    pub accent_text: Rgb,
+}
+
+/// The fills over a material. Over Mica, which is nearly plain, a card is a little lighter than the material, by about as
+/// much as the cards of Windows are (`CardBackgroundFillColorDefault` of WinUI, a white of 5 % in the dark scheme and of
+/// 70 % in the light one). Over Acrylic in the dark scheme it is darker instead: that material can be bright, and the text
+/// on the card is white. The solid background has no such layer; it gets the fills of Mica.
+#[must_use]
+pub fn glass(dark: bool, backdrop: WindowBackdrop) -> Glass {
+    match (backdrop, dark) {
+        (WindowBackdrop::Solid | WindowBackdrop::Mica, true) => Glass {
+            opacity: 36,
+            card: Rgb(0x71, 0x71, 0x71),
+            card_line: Rgb(0x90, 0x90, 0x90),
+            button: Rgb(0xca, 0xca, 0xca),
+            button_hover: Rgb(0xec, 0xec, 0xec),
+            button_pressed: Rgb(0x9c, 0x9c, 0x9c),
+            button_line: Rgb(0xff, 0xff, 0xff),
+            field: Rgb(0x08, 0x08, 0x08),
+            field_line: Rgb(0xb8, 0xb8, 0xb8),
+            muted: palette(true).muted,
+            accent_text: Rgb(0x8f, 0xab, 0xff),
+        },
+        (WindowBackdrop::Acrylic, true) => Glass {
+            opacity: 97,
+            card: Rgb(0x16, 0x16, 0x19),
+            card_line: Rgb(0x60, 0x60, 0x66),
+            button: Rgb(0x52, 0x52, 0x58),
+            button_hover: Rgb(0x68, 0x68, 0x70),
+            button_pressed: Rgb(0x36, 0x36, 0x3a),
+            button_line: Rgb(0x78, 0x78, 0x80),
+            field: Rgb(0x00, 0x00, 0x00),
+            field_line: Rgb(0x6c, 0x6c, 0x74),
+            muted: Rgb(0xd2, 0xd6, 0xde),
+            accent_text: Rgb(0xa9, 0xbf, 0xff),
+        },
+        (WindowBackdrop::Solid | WindowBackdrop::Mica, false) => Glass {
+            opacity: 179,
+            card: Rgb(0xff, 0xff, 0xff),
+            card_line: Rgb(0xe2, 0xe4, 0xe8),
+            button: Rgb(0xf1, 0xf2, 0xf5),
+            button_hover: Rgb(0xe8, 0xea, 0xee),
+            button_pressed: Rgb(0xde, 0xe1, 0xe6),
+            button_line: Rgb(0xcc, 0xd0, 0xd8),
+            field: Rgb(0xff, 0xff, 0xff),
+            field_line: Rgb(0xbe, 0xc3, 0xcd),
+            muted: Rgb(0x5c, 0x66, 0x7a),
+            accent_text: Rgb(0x2f, 0x5b, 0xe6),
+        },
+        (WindowBackdrop::Acrylic, false) => Glass {
+            opacity: 179,
+            card: Rgb(0xff, 0xff, 0xff),
+            card_line: Rgb(0xff, 0xff, 0xff),
+            button: Rgb(0xec, 0xee, 0xf2),
+            button_hover: Rgb(0xe0, 0xe3, 0xe9),
+            button_pressed: Rgb(0xd4, 0xd8, 0xe0),
+            button_line: Rgb(0xc4, 0xc9, 0xd3),
+            field: Rgb(0xff, 0xff, 0xff),
+            field_line: Rgb(0xb4, 0xba, 0xc6),
+            muted: Rgb(0x46, 0x4e, 0x60),
+            accent_text: Rgb(0x24, 0x4b, 0xcc),
+        },
+    }
+}
+
+/// How many of the points in the pixel `(x, y)`, counted from the corner of a rectangle, a corner rounded by `radius`
+/// leaves inside, of `CORNER_POINTS`: the share of the rectangle's colour in that pixel. GDI rounds corners in steps.
+#[must_use]
+pub fn corner_cover(radius: i32, x: i32, y: i32) -> i32 {
+    // Four points across and four down, in eighths of a pixel: the odd ones.
+    let reach = radius * 8;
+    let away = |pixel: i32, point: i32| (reach - (pixel * 8 + point)).max(0);
+    let inside = |&(across, down): &(i32, i32)| away(x, across).pow(2) + away(y, down).pow(2) <= reach.pow(2);
+    let points = [1, 3, 5, 7].iter().flat_map(|&across| [1, 3, 5, 7].map(|down| (across, down)));
+    points.filter(inside).count().low::<i32>()
+}
+
+/// The points of a pixel `corner_cover` counts.
+pub const CORNER_POINTS: i32 = 16;
+
 /// What the description of `general.sound_file` says: Windows plays WAV files alone (`PlaySound`), macOS whatever its
 /// `NSSound` reads.
 fn sound_file_description(windows: bool) -> String {
@@ -1417,6 +1516,13 @@ impl Rgb {
     pub fn colorref(self) -> u32 {
         u32::from(self.0) | u32::from(self.1) << 8 | u32::from(self.2) << 16
     }
+
+    /// `part` of `whole` of this colour, the rest of `other`.
+    #[must_use]
+    pub fn mixed(self, other: Rgb, part: i32, whole: i32) -> Rgb {
+        let mix = |own: u8, other: u8| ((i32::from(own) * part + i32::from(other) * (whole - part)) / whole).low::<u8>();
+        Rgb(mix(self.0, other.0), mix(self.1, other.1), mix(self.2, other.2))
+    }
 }
 
 /// The colours `_apply_theme` sets for each of the two schemes.
@@ -1934,6 +2040,63 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_fills_over_a_material_are_told_apart_and_leave_the_text_readable() {
+        use WindowBackdrop::{Acrylic, Mica, Solid};
+        // How bright a colour is, as the eye takes it, and the contrast of two (WCAG 2, relative luminance).
+        let light = |colour: Rgb| {
+            let part = |value: u8| {
+                let value = value.to::<f64>() / 255.0;
+                if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * part(colour.0) + 0.7152 * part(colour.1) + 0.0722 * part(colour.2)
+        };
+        let contrast = |one: Rgb, other: Rgb| {
+            let (one, other) = (light(one), light(other));
+            (one.max(other) + 0.05) / (one.min(other) + 0.05)
+        };
+        for dark in [false, true] {
+            assert_eq!(glass(dark, Solid), glass(dark, Mica));
+            for backdrop in [Mica, Acrylic] {
+                let (fills, material) = (glass(dark, backdrop), backdrop_key(dark, backdrop));
+                let seen = |colour: Rgb| colour.mixed(material, fills.opacity.to::<i32>(), 255);
+                let shown = [fills.card, fills.button, fills.button_hover, fills.button_pressed, fills.field].map(seen);
+                for ground in shown.into_iter().chain([material]) {
+                    assert!(contrast(palette(dark).foreground, ground) >= 4.5, "{backdrop:?} {dark} {ground:?}");
+                    assert!(contrast(fills.muted, ground) >= 4.5, "{backdrop:?} {dark} muted {ground:?}");
+                }
+                assert!(contrast(fills.accent_text, shown[0]) >= 4.5, "{backdrop:?} {dark} accent {:?}", shown[0]);
+                assert!(shown[0] != material && shown[1] != shown[0] && shown[2] != shown[1] && shown[3] != shown[1] && seen(fills.field_line) != shown[0]);
+                for colour in [fills.card, fills.card_line, fills.button, fills.button_hover, fills.button_pressed, fills.button_line, fills.field, fills.field_line] {
+                    assert_ne!(colour, material, "a fill in the colour key would not be seen");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_round_corner_takes_the_share_of_each_pixel_the_circle_leaves_inside() {
+        // The very corner of a corner rounded by four is outside, its far end inside, and it is the same across and down.
+        assert_eq!(corner_cover(4, 0, 0), 0);
+        assert_eq!(corner_cover(4, 3, 3), CORNER_POINTS);
+        for (x, y) in (0..4).flat_map(|x| (0..4).map(move |y| (x, y))) {
+            assert_eq!(corner_cover(4, x, y), corner_cover(4, y, x));
+            assert!(x == 0 || corner_cover(4, x, y) >= corner_cover(4, x - 1, y));
+        }
+        assert!((1..CORNER_POINTS).contains(&corner_cover(4, 1, 0)));
+        // Past the corner, and without one, all of the pixel is inside.
+        assert_eq!(corner_cover(4, 9, 0), CORNER_POINTS);
+        assert_eq!(corner_cover(0, 0, 0), CORNER_POINTS);
+    }
+
+    #[test]
+    fn two_colours_are_mixed_by_their_parts() {
+        let (white, black) = (Rgb(255, 255, 255), Rgb(0, 0, 0));
+        assert_eq!(white.mixed(black, 0, 16), black);
+        assert_eq!(white.mixed(black, 16, 16), white);
+        assert_eq!(Rgb(200, 100, 0).mixed(Rgb(0, 100, 200), 1, 4), Rgb(50, 100, 150));
     }
 
     #[test]

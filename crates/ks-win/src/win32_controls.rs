@@ -24,10 +24,10 @@ use windows_sys::Win32::Graphics::Dwm::{
 };
 use windows_sys::Win32::Graphics::Gdi::{
     InvalidateRect, RDW_ALLCHILDREN, RDW_ERASE, RDW_ERASENOW, RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow,
-    BLACK_BRUSH, ClientToScreen, CreateFontIndirectW, CreateFontW, CreatePen, CreateSolidBrush, DCX_CACHE, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
-    DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW, Ellipse, FillRect, GetDC, GetDCEx, GetDeviceCaps, GetStockObject,
-    GetTextExtentPoint32W, HBRUSH, HFONT, HGDIOBJ, LOGPIXELSY, LineTo, MoveToEx, PS_SOLID, Rectangle, ReleaseDC, SelectObject,
-    SetBkMode, SetTextColor, TRANSPARENT,
+    ANTIALIASED_QUALITY, BLACK_BRUSH, BeginPaint, EndPaint, PAINTSTRUCT, CLEARTYPE_QUALITY, ClientToScreen, FONT_QUALITY, CreateFontIndirectW, CreateFontW, CreatePen, CreateSolidBrush, DCX_CACHE, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
+    DT_END_ELLIPSIS, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW, Ellipse, FillRect, GetDC, GetDCEx, GetDeviceCaps, GetStockObject,
+    GetTextExtentPoint32W, HBRUSH, HFONT, HGDIOBJ, LOGPIXELSY, LineTo, MapWindowPoints, MoveToEx, PS_SOLID, Rectangle, ReleaseDC, ScreenToClient, SelectObject,
+    SetBkMode, SetPixelV, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
 use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
@@ -37,26 +37,29 @@ use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_PATHMUSTEXIST, OPENFILENAMEW};
 use windows_sys::Win32::UI::Controls::{
+    BPBF_COMPATIBLEBITMAP, BeginBufferedPaint, EndBufferedPaint,
     CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, DRAWITEMSTRUCT, ODS_FOCUS,
-    LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETHEADER, LVM_GETNEXTITEM,
+    HDI_TEXT, HDITEMW, HDM_GETITEMCOUNT, HDM_GETITEMRECT, HDM_GETITEMW, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETHEADER, LVM_GETNEXTITEM,
     LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMCOUNT, LVM_SETITEMTEXTW, LVM_SETBKCOLOR,
     LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVNI_SELECTED, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_REPORT,
     LVS_SHOWSELALWAYS, MARGINS, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, SetWindowTheme,
 };
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi, SystemParametersInfoForDpi};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
+    BM_GETSTATE, BST_PUSHED, CB_GETDROPPEDSTATE, GA_ROOT, GetAncestor, RealChildWindowFromPoint, WindowFromPoint,
     CB_ADDSTRING, CB_FINDSTRINGEXACT, CB_GETCURSEL, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_RESETCONTENT, CB_SETCURSEL, CB_SETITEMHEIGHT,
-    CreateWindowExW, DestroyWindow, GWL_STYLE, GWLP_USERDATA, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect,
+    CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GWL_STYLE, GWLP_USERDATA, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, LB_ADDSTRING, LB_GETCURSEL, LB_GETTEXT, LB_GETTEXTLEN, LB_RESETCONTENT, LWA_ALPHA,
     LWA_COLORKEY, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MessageBoxW, NONCLIENTMETRICSW, SM_CXVSCROLL,
     SPI_GETHIGHCONTRAST, SPI_GETNONCLIENTMETRICS, SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowTextW,
-    SystemParametersInfoW, WM_MOUSEWHEEL, WM_NOTIFY, WM_SETFONT, WS_CLIPCHILDREN,
+    SystemParametersInfoW, WM_GETFONT, WM_MOUSEWHEEL, WM_NOTIFY, WM_SETFONT, WS_CLIPCHILDREN, WS_EX_LAYERED, WS_VISIBLE,
 };
 
-use crate::constants::{CHECK_MARK_COLOR, HEADER_TEXT_SUBCLASS_ID, WHEEL_GUARD_SUBCLASS_ID};
+use crate::constants::{CHECK_MARK_COLOR, COLUMN_NAME_MAX_CHARACTERS, HEADER_TEXT_SUBCLASS_ID, WHEEL_GUARD_SUBCLASS_ID};
 use crate::windows_native::wide;
-use crate::windows_ui_model::{DwmBackdrop, Palette, inside_any};
+use crate::windows_ui_model::{CORNER_POINTS, DwmBackdrop, Palette, Rgb, corner_cover, inside_any};
 
 // The Windows Runtime calls of `text_scale_factor`, as `roapi.h` and `winstring.h` declare them (library RuntimeObject.lib,
 // https://learn.microsoft.com/en-us/windows/win32/api/roapi/nf-roapi-roactivateinstance); windows-sys leaves them out.
@@ -203,6 +206,12 @@ pub fn client_rect(window: HWND) -> RECT {
     rect
 }
 
+/// `rect` of the window is to be painted again.
+pub fn invalidate_rect(window: HWND, rect: &RECT) {
+    // SAFETY: a plain request for a window of this thread; the rectangle lives through the call.
+    unsafe { InvalidateRect(window, rect, 1) };
+}
+
 pub fn invalidate(window: HWND) {
     // SAFETY: takes a handle by value; a null rectangle is the whole client area.
     unsafe { InvalidateRect(window, null(), 1) };
@@ -264,6 +273,19 @@ pub fn create_window(class: &str, text: &str, style: u32, ex_style: u32, parent:
     }
 }
 
+/// The font a control was given (`set_font`).
+#[must_use]
+pub fn font_of(window: HWND) -> HFONT {
+    send(window, WM_GETFONT, 0, 0).pointer_mut::<c_void>()
+}
+
+/// Whether the window itself is not hidden; the one it stands in may be.
+#[must_use]
+pub fn not_hidden(window: HWND) -> bool {
+    // SAFETY: reads the style word of a window of this thread.
+    unsafe { GetWindowLongPtrW(window, GWL_STYLE).to::<isize>() & WS_VISIBLE.to::<isize>() != 0 }
+}
+
 pub fn set_font(window: HWND, font: HFONT) {
     send(window, WM_SETFONT, font.to::<WPARAM>(), 1);
 }
@@ -300,12 +322,18 @@ pub struct Fonts {
     pub prompt_word: HFONT,
     pub prompt_hint: HFONT,
     pub mono: HFONT,
+    /// The signs drawn over a material (`ICON_FONT`).
+    pub icons: HFONT,
 }
 
 fn face_font(face: &str, points: i32, dpi: i32) -> HFONT {
+    smooth_font(face, points, dpi, CLEARTYPE_QUALITY)
+}
+
+fn smooth_font(face: &str, points: i32, dpi: i32, quality: FONT_QUALITY) -> HFONT {
     let face = wide(face);
     // SAFETY: the face name is NUL-terminated; the font is a GDI object this module's owner deletes.
-    unsafe { CreateFontW(-(points * dpi + 36) / 72, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face.as_ptr()) }
+    unsafe { CreateFontW(-(points * dpi + 36) / 72, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, quality.to::<u32>(), 0, face.as_ptr()) }
 }
 
 impl Fonts {
@@ -345,13 +373,15 @@ impl Fonts {
             prompt_word: face_font("Segoe UI Semibold", crate::constants::LEARNING_PROMPT_WORD_FONT_SIZE_POINTS, dpi),
             prompt_hint: face_font("Segoe UI", crate::constants::LEARNING_PROMPT_HINT_FONT_SIZE_POINTS, dpi),
             mono,
+            // Smoothed in grey: ClearType gave the thin lines of a small sign a blue or an orange edge.
+            icons: smooth_font(crate::constants::ICON_FONT, crate::constants::ICON_FONT_SIZE_POINTS, dpi, ANTIALIASED_QUALITY),
         }
     }
 
     pub fn destroy(&self) {
         for font in [
             self.base, self.semibold, self.title, self.brand, self.frame, self.small, self.test, self.prompt_title, self.prompt_word,
-            self.prompt_hint, self.mono,
+            self.prompt_hint, self.mono, self.icons,
         ] {
             delete_object(font);
         }
@@ -526,14 +556,29 @@ pub fn high_contrast() -> bool {
     answered != 0 && info.dwFlags & HCF_HIGHCONTRASTON != 0
 }
 
-/// Makes a layered window (`WS_EX_LAYERED`) opaque, save the pixels painted in `key` if it has one, which show what lies
-/// behind it: for a child window, its parent and the material behind the parent. Its mouse messages pass through those
-/// pixels too. With `seen` false none of it is seen while it is painted all the same: a layer starts out white, and one
-/// shown before its controls had painted flashed white.
-pub fn set_layer(window: HWND, key: Option<u32>, seen: bool) {
+/// Gives a layered window (`WS_EX_LAYERED`) its opacity, 255 for one that hides what lies behind it, save the pixels
+/// painted in `key` if it has one, which show it: for a child window, its parent and the material behind the parent. Its
+/// mouse messages pass through those pixels too. At 0 none of it is seen while it is painted all the same: a layer starts
+/// out white, and one shown before its controls had painted flashed white.
+pub fn set_layer(window: HWND, key: Option<u32>, opacity: u8) {
     let flags = LWA_ALPHA | if key.is_some() { LWA_COLORKEY } else { 0 };
     // SAFETY: a plain call on a window of this thread.
-    unsafe { SetLayeredWindowAttributes(window, key.unwrap_or(0), if seen { u8::MAX } else { 0 }, flags) };
+    unsafe { SetLayeredWindowAttributes(window, key.unwrap_or(0), opacity, flags) };
+}
+
+/// Makes the window a layer, or a plain window again, and says whether it was not that before. Windows keeps the picture of
+/// a layer, which over a material takes megabytes for a page, as long as the window is one: hidden, and made small too.
+pub fn make_layer(window: HWND, layer: bool) -> bool {
+    // SAFETY: reads and writes the extended style word of a window of this thread.
+    unsafe {
+        let style = GetWindowLongPtrW(window, GWL_EXSTYLE).to::<isize>();
+        let flag = WS_EX_LAYERED.to::<isize>();
+        let wanted = if layer { style | flag } else { style & !flag };
+        if wanted != style {
+            SetWindowLongPtrW(window, GWL_EXSTYLE, wanted.to());
+        }
+        wanted != style
+    }
 }
 
 /// Whether the window's painting leaves out the areas of its child windows (`WS_CLIPCHILDREN`). Over a material the
@@ -570,18 +615,86 @@ pub fn material_brush() -> HBRUSH {
 /// Whether the point on the screen a mouse message carries in `lparam` lies over the window.
 #[must_use]
 pub fn screen_point_over(window: HWND, lparam: LPARAM) -> bool {
-    let x = lparam.low::<u16>().bits::<i16>().to::<i32>();
-    let y = (lparam >> 16).low::<u16>().bits::<i16>().to::<i32>();
+    let POINT { x, y } = point_of(lparam);
     let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     // SAFETY: fills the rectangle it is given; a stale window fails the call and leaves it empty.
     unsafe { GetWindowRect(window, &raw mut rect) };
     inside_any(&[(rect.left, rect.top, rect.right, rect.bottom)], (x, y))
 }
 
+/// The point a message carries in `lparam`.
+#[must_use]
+pub fn point_of(lparam: LPARAM) -> POINT {
+    POINT { x: lparam.low::<u16>().bits::<i16>().to::<i32>(), y: (lparam >> 16).low::<u16>().bits::<i16>().to::<i32>() }
+}
+
+/// `point` on the screen in the client coordinates of the window.
+#[must_use]
+pub fn client_point(window: HWND, mut point: POINT) -> POINT {
+    // SAFETY: fills the structure it is given; a stale window fails the call and leaves it as it was.
+    unsafe { ScreenToClient(window, &raw mut point) };
+    point
+}
+
+/// The control of `parent` at a point of its client area, or a part of that control which is a window too, as the header
+/// of a table is; none where its own background is. `ChildWindowFromPointEx` finds nothing where a layered parent shows
+/// what lies behind it.
+#[must_use]
+pub fn control_at(parent: HWND, point: POINT) -> Option<HWND> {
+    // SAFETY: a plain query.
+    let found = unsafe { RealChildWindowFromPoint(parent, point) };
+    if found.is_null() || found == parent {
+        return None;
+    }
+    let mut inner = point;
+    // SAFETY: converts the one point it is given.
+    unsafe { MapWindowPoints(parent, found, &raw mut inner, 1) };
+    control_at(found, inner).or(Some(found))
+}
+
+/// Gives the control a mouse message of `parent` at `point` of its client area.
+pub fn send_mouse(parent: HWND, control: HWND, message: u32, wparam: WPARAM, mut point: POINT) -> LRESULT {
+    // SAFETY: converts the one point it is given.
+    unsafe { MapWindowPoints(parent, control, &raw mut point, 1) };
+    send(control, message, wparam, ((point.y & 0xFFFF) << 16 | point.x & 0xFFFF).to::<LPARAM>())
+}
+
+/// The frame of the window that has the point of the screen.
+#[must_use]
+pub fn frame_at(point: POINT) -> HWND {
+    // SAFETY: plain queries.
+    unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) }
+}
+
+/// Asks for `WM_MOUSELEAVE` once the pointer has left the window.
+pub fn tell_leave(window: HWND) {
+    let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>().low::<u32>(), dwFlags: TME_LEAVE, hwndTrack: window, dwHoverTime: 0 };
+    // SAFETY: the structure is fully initialised and lives through the call.
+    unsafe { TrackMouseEvent(&raw mut track) };
+}
+
+/// Whether a push button is held down.
+#[must_use]
+pub fn is_held(button: HWND) -> bool {
+    send(button, BM_GETSTATE, 0, 0) & BST_PUSHED.to::<isize>() != 0
+}
+
+/// Whether a drop-down list shows its list.
+#[must_use]
+pub fn is_dropped(combo: HWND) -> bool {
+    send(combo, CB_GETDROPPEDSTATE, 0, 0) != 0
+}
+
+#[must_use]
+pub fn is_enabled(window: HWND) -> bool {
+    // SAFETY: a plain query.
+    unsafe { IsWindowEnabled(window) != 0 }
+}
+
 /// Whether the point a mouse button message of `parent` carries in `lparam`, in `parent`'s client coordinates, lies
 /// over the window.
 pub fn client_point_over(parent: HWND, lparam: LPARAM, window: HWND) -> bool {
-    let mut point = POINT { x: lparam.low::<u16>().bits::<i16>().to::<i32>(), y: (lparam >> 16).low::<u16>().bits::<i16>().to::<i32>() };
+    let mut point = point_of(lparam);
     let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     // SAFETY: both calls fill the structure they are given; a stale window fails the call and leaves it as it was.
     unsafe {
@@ -620,7 +733,7 @@ pub fn set_modified(window: HWND, modified: bool) {
     invalidate(window);
 }
 
-fn rgb(color: crate::windows_ui_model::Rgb) -> u32 {
+fn rgb(color: Rgb) -> u32 {
     color.colorref()
 }
 
@@ -643,8 +756,16 @@ fn draw_text(hdc: *mut c_void, text: &str, rect: &mut RECT, flags: u32) {
     unsafe { DrawTextW(hdc, text.as_ptr(), text.len().low::<i32>(), rect, flags) };
 }
 
+/// What a control is drawn with over a material: on the colour key `key`, through which its card shows, and the text of a
+/// setting changed from its default in `accent`.
+#[derive(Clone, Copy)]
+pub struct Ink {
+    pub key: Rgb,
+    pub accent: Rgb,
+}
+
 /// Draws a check box or a radio button (the owner-drawn kind keeps its colours in both schemes).
-pub fn draw_choice(item: &DRAWITEMSTRUCT, brushes: &Brushes, font: HFONT, dpi: i32, radio: bool) {
+pub fn draw_choice(item: &DRAWITEMSTRUCT, brushes: &Brushes, font: HFONT, dpi: i32, radio: bool, ink: Option<Ink>) {
     let palette = &brushes.palette;
     let hdc = item.hDC;
     let rect = item.rcItem;
@@ -655,19 +776,27 @@ pub fn draw_choice(item: &DRAWITEMSTRUCT, brushes: &Brushes, font: HFONT, dpi: i
     let top = rect.top + scaled(1, dpi);
     // SAFETY: draws into the device context the system gave for this paint; the font is selected and put back.
     unsafe {
-        FillRect(hdc, &raw const rect, brushes.content);
-        let old_font = SelectObject(hdc, font);
         let (left, right, bottom) = (rect.left + 1, rect.left + 1 + size, top + size);
-        let face = if checked && !radio { CreateSolidBrush(rgb(palette.accent)) } else { CreateSolidBrush(rgb(palette.field)) };
-        let outline = if checked { rgb(palette.accent) } else { rgb(palette.muted) };
-        with_pen_and_brush(hdc, outline, 1, face, || {
-            if radio {
-                Ellipse(hdc, left, top, right, bottom);
-            } else {
-                Rectangle(hdc, left, top, right, bottom);
-            }
-        });
-        DeleteObject(face);
+        if let Some(Ink { key, .. }) = ink {
+            let ground = solid_brush(key);
+            FillRect(hdc, &raw const rect, ground);
+            DeleteObject(ground);
+            let (line, inside) = if checked { (palette.accent, palette.accent) } else { (palette.muted, key) };
+            frame_round(hdc, &RECT { left, top, right, bottom }, scaled(crate::constants::FACE_CORNER_PIXELS, dpi), 1, line, inside, key);
+        } else {
+            FillRect(hdc, &raw const rect, brushes.content);
+            let face = if checked && !radio { CreateSolidBrush(rgb(palette.accent)) } else { CreateSolidBrush(rgb(palette.field)) };
+            let outline = if checked { rgb(palette.accent) } else { rgb(palette.muted) };
+            with_pen_and_brush(hdc, outline, 1, face, || {
+                if radio {
+                    Ellipse(hdc, left, top, right, bottom);
+                } else {
+                    Rectangle(hdc, left, top, right, bottom);
+                }
+            });
+            DeleteObject(face);
+        }
+        let old_font = SelectObject(hdc, font);
         if checked {
             if radio {
                 let dot = CreateSolidBrush(rgb(palette.accent));
@@ -692,7 +821,7 @@ pub fn draw_choice(item: &DRAWITEMSTRUCT, brushes: &Brushes, font: HFONT, dpi: i
             }
         }
         SetBkMode(hdc, TRANSPARENT.bits::<i32>());
-        SetTextColor(hdc, if modified { rgb(palette.accent) } else { rgb(palette.foreground) });
+        SetTextColor(hdc, if modified { rgb(ink.map_or(palette.accent, |ink| ink.accent)) } else { rgb(palette.foreground) });
         let mut text_rect = RECT { left: right + scaled(8, dpi), top: rect.top, right: rect.right, bottom: rect.bottom };
         let text = text_of(item.hwndItem);
         draw_text(hdc, &text, &mut text_rect, DT_WORDBREAK | DT_NOPREFIX | DT_LEFT);
@@ -703,13 +832,16 @@ pub fn draw_choice(item: &DRAWITEMSTRUCT, brushes: &Brushes, font: HFONT, dpi: i
     }
 }
 
-/// Draws one of the sidebar's navigation buttons: flat, white text, the accent colour for the page that is open.
-pub fn draw_navigation(item: &DRAWITEMSTRUCT, fill: HBRUSH, text_color: u32, font: HFONT, dpi: i32) {
+/// Draws one of the sidebar's navigation buttons: flat, in `face` on `ground`, its corners rounded by `radius`.
+pub fn draw_navigation(item: &DRAWITEMSTRUCT, face: Rgb, ground: Rgb, radius: i32, text_color: u32, font: HFONT, dpi: i32) {
     let hdc = item.hDC;
     let mut rect = item.rcItem;
+    fill_round(hdc, &rect, 0, ground, ground);
+    if face != ground {
+        fill_round(hdc, &rect, radius, face, ground);
+    }
     // SAFETY: draws into the device context of this paint; the font is selected and put back.
     unsafe {
-        FillRect(hdc, &raw const rect, fill);
         let old_font = SelectObject(hdc, font);
         SetBkMode(hdc, TRANSPARENT.bits::<i32>());
         SetTextColor(hdc, text_color);
@@ -730,6 +862,74 @@ pub fn draw_navigation(item: &DRAWITEMSTRUCT, fill: HBRUSH, text_color: u32, fon
 pub fn fill_rect(hdc: *mut c_void, rect: &RECT, brush: HBRUSH) {
     // SAFETY: draws into a device context of this thread.
     unsafe { FillRect(hdc, rect, brush) };
+}
+
+/// Answers `WM_PAINT` of the window with what `draw` puts into the device context it is given, all of it at once: painted
+/// piece by piece, a layer was now and then on the screen with its cards painted over the fields and the fields not yet
+/// over them. `draw` is told what part of the window is to be painted.
+pub fn paint(window: HWND, draw: impl FnOnce(*mut c_void, &RECT)) {
+    // SAFETY: PAINTSTRUCT is plain data BeginPaint fills; EndPaint and EndBufferedPaint balance the calls above them on the
+    // same window and the same buffer.
+    unsafe {
+        let mut paint: PAINTSTRUCT = std::mem::zeroed();
+        let hdc = BeginPaint(window, &raw mut paint);
+        let mut whole = null_mut();
+        let buffer = BeginBufferedPaint(hdc, &raw const paint.rcPaint, BPBF_COMPATIBLEBITMAP, null(), &raw mut whole);
+        draw(if buffer == 0 { hdc } else { whole }, &paint.rcPaint);
+        if buffer != 0 {
+            EndBufferedPaint(buffer, 1);
+        }
+        EndPaint(window, &raw const paint);
+    }
+}
+
+/// `rect` less `by` pixels on every side.
+#[must_use]
+pub fn shrunk(rect: &RECT, by: i32) -> RECT {
+    RECT { left: rect.left + by, top: rect.top + by, right: rect.right - by, bottom: rect.bottom - by }
+}
+
+/// Fills `rect` with `color`, its corners rounded by `radius` and softened against `ground`, the colour it stands on.
+pub fn fill_round(hdc: *mut c_void, rect: &RECT, radius: i32, color: Rgb, ground: Rgb) {
+    let radius = radius.min((rect.right - rect.left) / 2).min((rect.bottom - rect.top) / 2).max(0);
+    let brush = solid_brush(color);
+    fill_rect(hdc, &RECT { top: rect.top + radius, bottom: rect.bottom - radius, ..*rect }, brush);
+    for y in 0..radius {
+        let (above, below) = (rect.top + y, rect.bottom - 1 - y);
+        let mut x = 0;
+        while x < radius && corner_cover(radius, x, y) < CORNER_POINTS {
+            let shade = color.mixed(ground, corner_cover(radius, x, y), CORNER_POINTS).colorref();
+            for (at, row) in [(rect.left + x, above), (rect.right - 1 - x, above), (rect.left + x, below), (rect.right - 1 - x, below)] {
+                // SAFETY: draws into a device context of this thread.
+                unsafe { SetPixelV(hdc, at, row, shade) };
+            }
+            x += 1;
+        }
+        for row in [above, below] {
+            fill_rect(hdc, &RECT { left: rect.left + x, top: row, right: rect.right - x, bottom: row + 1 }, brush);
+        }
+    }
+    delete_object(brush);
+}
+
+/// A line `width` pixels wide along the inside of `rect` rounded by `radius`, around `inside`.
+pub fn frame_round(hdc: *mut c_void, rect: &RECT, radius: i32, width: i32, line: Rgb, inside: Rgb, ground: Rgb) {
+    fill_round(hdc, rect, radius, line, ground);
+    fill_round(hdc, &shrunk(rect, width), radius - width, inside, line);
+}
+
+/// One line of `text` in the middle of the height of `rect`, `side` (`DT_LEFT`, `DT_CENTER`) across it, cut with dots where
+/// it does not fit.
+pub fn draw_line(hdc: *mut c_void, text: &str, rect: &RECT, font: HFONT, color: u32, side: u32) {
+    let mut rect = *rect;
+    // SAFETY: the font is selected into the device context of this paint and put back.
+    unsafe {
+        let old = SelectObject(hdc, font);
+        SetBkMode(hdc, TRANSPARENT.bits::<i32>());
+        SetTextColor(hdc, color);
+        draw_text(hdc, text, &mut rect, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS | side);
+        SelectObject(hdc, old);
+    }
 }
 
 pub fn draw_label_text(hdc: *mut c_void, text: &str, rect: &mut RECT, font: HFONT, color: u32) {
@@ -880,8 +1080,34 @@ pub fn list_view_colors(window: HWND, background: u32, text: u32) {
 
 /// The names of the columns in the dark scheme: a list hands its own theme and colours to its rows alone, and the names
 /// stayed black on white. The theme of the header draws its dark background, the list gives its text the colour `text`.
+/// The header of a table: the names of its columns.
+#[must_use]
+pub fn list_view_header(window: HWND) -> HWND {
+    send(window, LVM_GETHEADER, 0, 0).pointer_mut::<c_void>()
+}
+
+/// The names of the columns of a table and the places of them in its header.
+#[must_use]
+pub fn header_names(header: HWND) -> Vec<(String, RECT)> {
+    let count = usize::try_from(send(header, HDM_GETITEMCOUNT, 0, 0)).unwrap_or(0);
+    let mut names = Vec::with_capacity(count);
+    for index in 0..count {
+        let (mut buffer, mut place) = ([0_u16; COLUMN_NAME_MAX_CHARACTERS], RECT { left: 0, top: 0, right: 0, bottom: 0 });
+        // SAFETY: HDITEMW is plain data.
+        let mut item: HDITEMW = unsafe { std::mem::zeroed() };
+        item.mask = HDI_TEXT;
+        item.pszText = buffer.as_mut_ptr();
+        item.cchTextMax = COLUMN_NAME_MAX_CHARACTERS.low::<i32>();
+        send(header, HDM_GETITEMW, index, std::ptr::from_mut(&mut item).to::<LPARAM>());
+        send(header, HDM_GETITEMRECT, index, std::ptr::from_mut(&mut place).to::<LPARAM>());
+        let length = buffer.iter().position(|&unit| unit == 0).unwrap_or(buffer.len());
+        names.push((String::from_utf16_lossy(&buffer[..length]), place));
+    }
+    names
+}
+
 pub fn list_view_dark_header(window: HWND, text: u32) {
-    let header = send(window, LVM_GETHEADER, 0, 0).pointer_mut::<c_void>();
+    let header = list_view_header(window);
     let theme = wide("DarkMode_ItemsView");
     // SAFETY: the name is NUL-terminated and a null class list keeps the header's own; the procedure is a plain function
     // that outlives the list.
@@ -1112,7 +1338,7 @@ pub fn set_clipboard_text(owner: HWND, text: &str) -> bool {
 
 /// A brush of one colour; the caller deletes it with `delete_object`.
 #[must_use]
-pub fn solid_brush(color: crate::windows_ui_model::Rgb) -> HBRUSH {
+pub fn solid_brush(color: Rgb) -> HBRUSH {
     // SAFETY: a plain colour brush.
     unsafe { CreateSolidBrush(color.colorref()) }
 }
