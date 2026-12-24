@@ -1,7 +1,7 @@
-//! A Russian word between two names, each typed in the other layout: `включи adb по wifi`, the layout never touched. The word
+//! A Russian word between two names, each typed in the other layout: `перенёс backup по ssh`, the layout never touched. The word
 //! converts at its space, the next name converts the other way, and the model is asked about the word once more
 //! (`stays_converted`). The pair of cycle v111 was for the Russian word at p 0.51 to 0.99, less than it converts at, and the
-//! word went back: 108 of these 480 phrases came out as `включи adb gj wifi`, where the pair before it took back none.
+//! word went back: 108 of these 480 phrases came out with its keys, `gj` for `по`, where the pair before it took back none.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use std::collections::BTreeMap;

@@ -207,7 +207,7 @@ fn asked_again_with(bundle: &mut Bundle, layout: usize, first: &str, next: &str,
 
 /// A Latin name in a Russian message is followed by a Russian word as a rule: a doubt leaves its conversion, and it goes back
 /// only where the model finds the typed reading the likelier one. A word converted into Russian goes back only where the model is
-/// as sure of the typed reading as it has to be to convert a word (`включи adb по wifi` came out with `gj`, cycle v112).
+/// as sure of the typed reading as it has to be to convert a word (`перенёс backup по ssh` came out with `gj`, cycle v112).
 #[test]
 fn a_word_converted_into_latin_letters_goes_back_only_where_its_typed_reading_is_the_likelier() {
     let mut bundle = Bundle::load(None);
