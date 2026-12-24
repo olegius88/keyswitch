@@ -294,8 +294,10 @@ fn kept_words_are_asked_before_a_picked_word_only_when_all_holds() {
 fn a_word_after_one_kept_in_a_picked_layout_does_not_convert_alone_before_a_kept_word() {
     let mut bundle = Bundle::load(None);
     // The Russian layout is picked by hand before `emerged`, and the English sentence goes on in it: the picked word stays,
-    // and `фы` (`as`) waits between it and `еру` (`the`). Converted alone before `еру`, the model kept, it stood as `as`
+    // and `фы` (`as`) waits between it and `фт` (`an`). Converted alone before a next word the model keeps, it stood as `as`
     // with the Russian layout left on (the measure of the rehearsals' text, 20.12.2026).
     // It goes on as a kept word, and the layout picked for the words stays with all three.
-    assert_eq!(typed(&mut bundle, 0, &[(None, "Fadil "), (Some(1), "emerged as the ")], After::Nothing), ("Fadil уьукпув фы еру ".to_owned(), 1));
+    assert_eq!(typed(&mut bundle, 0, &[(None, "Fadil "), (Some(1), "emerged as an ")], After::Nothing), ("Fadil уьукпув фы фт ".to_owned(), 1));
+    // A next word that converts takes it along.
+    assert_eq!(typed(&mut bundle, 0, &[(None, "Fadil "), (Some(1), "emerged as the ")], After::Nothing), ("Fadil уьукпув as the ".to_owned(), 0));
 }

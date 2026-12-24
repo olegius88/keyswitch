@@ -1,0 +1,83 @@
+//! A Latin name in a Russian sentence with the change of layout forgotten: `собери через гзч` for `upx`, alone or with signs
+//! (`это ГИб` for `UB,`). Until cycle v113 the model left such a name or only suggested it wherever texts write it less than the
+//! commonest terms, and a rule refused every reading with a comma or a full stop at its end, whatever the model said. What a
+//! person types beside it, a Russian word cut short, one ended by the key of a comma of the other layout, a name spelt in
+//! Russian letters and a number with a unit, stays as typed.
+#![cfg(any(not(debug_assertions), coverage))]
+
+use std::sync::Arc;
+
+use ks_backend::KeyEvent;
+use ks_backend::constants::SHIFT_MASK;
+use ks_config::constants::{DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD};
+use ks_replay::harness::{Bundle, CaretReader, KEYS, Session};
+use ks_text::layouts::LayoutPair;
+
+/// The words before a name, typed in the Russian layout as meant.
+const OPENINGS: [&str; 6] = ["собери это через", "открой файл в", "вопрос был про", "поставь сначала", "разобрался с", "сегодня смотрел"];
+const NAMES: [&str; 20] = [
+    "tqdm", "vcpkg", "KMP", "djvu", "pdb", "C#", "F#", "UB,", "DI.", "VS,", "PL/SQL", "vcpkg,", "sqlite.", "next.js,", "[test", "argv[0]", "A[N]", "<meta", "map<int", "wpf",
+];
+/// Russian words cut short or ended by the key of a comma or a full stop of the English layout, names spelt in Russian letters,
+/// and numbers with a unit.
+const KEPT: [&str; 18] = ["теб", "докум", "ещеб", "приветю", "тожеб", "напис", "пров", "жет", "митап", "чатгпт", "нетфликс", "гуглдок", "20 м2", "5 шт", "10кг", "2х", "нужноб", "т.е."];
+/// How many of the 120 names come back at least: 109 did when the head was fitted, and 20 before it.
+const LEAST_GIVEN_BACK: usize = 100;
+
+/// The keys that type `text` in a layout, pressed in whatever layout is on.
+fn keys(session: &mut Session, text: &str, meant: usize) {
+    for character in text.chars() {
+        let key = KEYS.iter().find(|key| key.characters[meant] == character).expect("a key of the layout");
+        let group = session.backend.group();
+        let strings = key.strings();
+        session.tap(KeyEvent {
+            pressed: true,
+            keycode: key.keycode,
+            key_name: key.characters[0].to_string(),
+            character: strings[usize::try_from(group).expect("a layout of the two")].clone(),
+            characters: strings,
+            group,
+            state: if key.shift { SHIFT_MASK } else { 0 },
+            ..KeyEvent::default()
+        });
+        session.idle(0.1);
+    }
+}
+
+/// What the field holds after `opening` typed as meant and `word` with the keys that type it in the layout `meant`, the Russian
+/// layout on, each with a space after it.
+fn typed(bundle: &mut Bundle, opening: &str, word: &str, meant: usize) -> String {
+    let mut session = bundle.session("Telegram", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.settings.write(DETECTION_CONTEXT_POLICY, "assist".to_owned(), false).expect("in memory");
+    session.core.context_policy.reader = Some(Arc::new(CaretReader { backend: session.backend.clone() }));
+    keys(&mut session, &format!("{opening} "), 1);
+    keys(&mut session, &format!("{word} "), meant);
+    let shown = session.backend.text().iter().collect();
+    bundle.give_back(session);
+    shown
+}
+
+#[test]
+fn a_latin_name_typed_in_the_russian_layout_comes_back_and_what_is_russian_stays() {
+    let mut bundle = Bundle::load(None);
+    let layouts = LayoutPair::default();
+    let (mut left, mut turned) = (Vec::new(), Vec::new());
+    for opening in OPENINGS {
+        for name in NAMES {
+            let shown = typed(&mut bundle, opening, name, 0);
+            if shown != format!("{opening} {name} ") {
+                left.push(format!("{opening} {name} ({})", layouts.translate(name, "us", "ru").expect("us/ru")));
+            }
+        }
+        for word in KEPT {
+            let shown = typed(&mut bundle, opening, word, 1);
+            if shown != format!("{opening} {word} ") {
+                turned.push(shown);
+            }
+        }
+    }
+    bundle.clean();
+    assert!(OPENINGS.len() * NAMES.len() - left.len() >= LEAST_GIVEN_BACK, "{} left: {left:?}", left.len());
+    assert!(turned.is_empty(), "{turned:?}");
+}
