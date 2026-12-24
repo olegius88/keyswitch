@@ -22,7 +22,7 @@ const NAMES: [&str; 20] = [
 /// Russian words cut short or ended by the key of a comma or a full stop of the English layout, names spelt in Russian letters,
 /// and numbers with a unit.
 const KEPT: [&str; 18] = ["теб", "докум", "ещеб", "приветю", "тожеб", "напис", "пров", "жет", "митап", "чатгпт", "нетфликс", "гуглдок", "20 м2", "5 шт", "10кг", "2х", "нужноб", "т.е."];
-/// How many of the 120 names come back at least: 109 did when the head was fitted, and 20 before it.
+/// How many of the 120 names come back at least: 112 did when the head was fitted, and 20 before it.
 const LEAST_GIVEN_BACK: usize = 100;
 
 /// Names of two and three letters, and Russian words and abbreviations of as few, most of them of keys that type a Latin name.
@@ -31,7 +31,7 @@ const SHORT_NAMES: [&str; 30] = [
 ];
 const SHORT_KEPT: [&str; 24] =
     ["шью", "ух", "эх", "ой", "ну", "вы", "мы", "ту", "те", "жкх", "рф", "фсб", "мчс", "зп", "пк", "чп", "оз", "ооо", "сша", "егэ", "вуз", "гост", "мкад", "зож"];
-/// How many of the 180 short names come back at least: 85 did before the cycle.
+/// How many of the 180 short names come back at least: 113 did when the head was fitted, and 78 before it.
 const LEAST_SHORT_GIVEN_BACK: usize = 110;
 
 /// The keys that type `text` in a layout, pressed in whatever layout is on.

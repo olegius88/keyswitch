@@ -205,7 +205,8 @@ fn the_head_speaks_last_and_only_converts() {
     assert_eq!((answer(&within, LEAVE, &TURNS), model(&tables, LEAVE, &[]).latin_lean_fitted_onto(&within).expect("no question")), (kept, None));
     // Nor is a word of the dictionary, though the head learns on it; one of few letters is.
     let (word, short) = (ContextEvidence { source_known: true, ..asked("иудею", "belt.", RUSSIAN) }, ContextEvidence { source_known: true, ..name.clone() });
-    assert_eq!((answer(&word, LEAVE, &TURNS), answer(&short, LEAVE, &TURNS)), (kept, own));
+    assert_eq!((answer(&word, LEAVE, &TURNS), answer(&short, LEAVE, &TURNS)), (answer(&word, LEAVE, &[]), own));
+    assert!(!answer(&word, LEAVE, &TURNS).1);
     assert!(model(&tables, LEAVE, &[]).latin_lean_fitted_onto(&word).expect("a question").is_some());
     // The head is fitted onto the questions it is asked: how far the rest leans in them.
     let lean = |item: &ContextEvidence, rest: [f64; 4]| model(&tables, rest, &[]).latin_lean_fitted_onto(item).expect("a lean");
