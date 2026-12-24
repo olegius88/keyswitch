@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 ks-cast.workspace = true
+# The tables of a package, mapped instead of read.
+ks-stored.workspace = true
 ks-text.workspace = true
 # The frequency lists and the orthotactic artifact are parsed through visitors, without a tree of values in between.
 serde.workspace = true

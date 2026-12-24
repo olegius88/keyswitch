@@ -29,10 +29,12 @@
 use ks_cast::To as _;
 use crate::constants::{ORTHO_FEATURE_ARTIFACT_SCHEMA_VERSION, ORTHO_EXTRA_KEY_ARTIFACT_SCHEMA_VERSION, ORTHO_STRETCH_ARTIFACT_SCHEMA_VERSION, ORTHO_REPLACEMENT_ARTIFACT_SCHEMA_VERSION, ORTHO_PLAUSIBILITY_ARTIFACT_SCHEMA_VERSION, CONTEXT_TYPO_MIN_CHARACTERS, ACRONYM_MIN_LETTERS, ORTHO_CHANNEL_MAX_GRAMS, ORTHO_ARTIFACT_MAX_BYTES, ORTHO_MIN_ORDER, ORTHO_MAX_ORDER, ORTHO_MAX_SCALE, ORTHO_MAX_MINIMUM_LENGTH_CHARACTERS, ORTHO_MIN_COLLAPSED_RUN, ORTHO_MIN_STRETCH_RUN};
 use crate::load_error::{json_text, LoadError};
+use crate::packaged::{packaged, write_table, AsJson};
 use crate::packed_grams::{GramTable, RawInts};
 use crate::pysum::py_sum;
 use crate::resources::Resources;
 use crate::tables::WordList;
+use ks_stored::stored;
 use ks_text::layouts::LayoutPair;
 use ks_text::{min_by_key_first, normalize, pystr, ucd};
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -41,10 +43,12 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+const ARTIFACT_FILE: &str = "ortho_v1.json";
+
 /// `ARTIFACT_PATH` under the `resources` folder of the install.
 #[must_use]
 pub fn artifact_path(resource_dir: &Path) -> PathBuf {
-    resource_dir.join("models").join("ortho_v1.json")
+    resource_dir.join("models").join(ARTIFACT_FILE)
 }
 
 pub const SCRIPTS: [&str; 2] = ["en", "ru"];
@@ -378,6 +382,8 @@ struct RawChannel {
     uniform: i64,
 }
 
+stored!(struct RawChannel { logprob, backoff, uniform });
+
 /// `isinstance(value, int)`: an integer or a boolean, one element of a list of weights.
 struct IntValue(i64);
 
@@ -561,19 +567,23 @@ impl<'de> de::Deserialize<'de> for RawChannel {
 }
 
 /// A map of script to channel; the checks on its keys come later, as in the Python.
-struct ChannelMap(Vec<(String, RawChannel)>);
+struct ChannelMap {
+    channels: Vec<(String, RawChannel)>,
+}
+
+stored!(struct ChannelMap { channels });
 
 impl ChannelMap {
     fn take(&mut self, script: &str) -> Option<RawChannel> {
-        self.0.iter().position(|entry| entry.0 == script).map(|index| self.0.swap_remove(index).1)
+        self.channels.iter().position(|entry| entry.0 == script).map(|index| self.channels.swap_remove(index).1)
     }
 
     fn has_exactly_scripts(&self) -> bool {
-        SCRIPTS.iter().all(|script| self.0.iter().any(|entry| entry.0 == *script)) && self.has_only_scripts()
+        SCRIPTS.iter().all(|script| self.channels.iter().any(|entry| entry.0 == *script)) && self.has_only_scripts()
     }
 
     fn has_only_scripts(&self) -> bool {
-        self.0.iter().all(|entry| SCRIPTS.contains(&entry.0.as_str()))
+        self.channels.iter().all(|entry| SCRIPTS.contains(&entry.0.as_str()))
     }
 }
 
@@ -593,19 +603,21 @@ impl<'de> de::Deserialize<'de> for ChannelMap {
                     channels.retain(|entry| entry.0 != key);
                     channels.push((key, channel));
                 }
-                Ok(ChannelMap(channels))
+                Ok(ChannelMap { channels })
             }
         }
         deserializer.deserialize_any(MapVisitor)
     }
 }
 
-/// The file: the channels compacted on the way, every other field as a small tree.
+/// The file: the channels compacted on the way, every other field as a small tree. A package carries it so (`packaged`).
 struct Payload {
-    fields: Map<String, Value>,
+    fields: AsJson<Map<String, Value>>,
     models: Option<ChannelMap>,
     source_models: Option<ChannelMap>,
 }
+
+stored!(struct Payload { fields, models, source_models });
 
 impl<'de> de::Deserialize<'de> for Payload {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -617,14 +629,14 @@ impl<'de> de::Deserialize<'de> for Payload {
                 f.write_str("unsupported orthotactic artifact")
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Payload, A::Error> {
-                let mut payload = Payload { fields: Map::new(), models: None, source_models: None };
+                let mut payload = Payload { fields: AsJson(Map::new()), models: None, source_models: None };
                 while let Some(key) = map.next_key::<String>()? {
                     match key.as_str() {
                         "models" => payload.models = Some(map.next_value()?),
                         "source_models" => payload.source_models = Some(map.next_value()?),
                         _ => {
                             let value = map.next_value()?;
-                            payload.fields.insert(key, value);
+                            payload.fields.0.insert(key, value);
                         }
                     }
                 }
@@ -712,6 +724,29 @@ impl OrthoModel {
     /// it first needs them, as the Python loads the packaged list and the engine's dictionaries; without `resources`
     /// too nothing is known.
     pub fn load(path: &Path, identifier: Option<Identifier>, known: Option<KnownWord>, resources: Option<Arc<Resources>>) -> Result<OrthoModel, LoadError> {
+        let payload = match packaged(path)? {
+            Some(payload) => payload,
+            None => Self::read_payload(path)?,
+        };
+        let mut model = Self::from_payload(payload)?;
+        if let Some(identifier) = identifier {
+            let _ = model.identifier.set(identifier);
+        }
+        if let Some(known) = known {
+            let _ = model.known.set(known);
+        }
+        model.resources = resources;
+        Ok(model)
+    }
+
+    /// Writes the table a package carries in `folder` in the place of the artifact at `path`, one a model loads from.
+    pub fn write_table(path: &Path, folder: &Path) -> Result<(), LoadError> {
+        let payload = Self::read_payload(path)?;
+        write_table(folder, ARTIFACT_FILE, &payload)?;
+        Self::from_payload(payload).map(drop)
+    }
+
+    fn read_payload(path: &Path) -> Result<Payload, LoadError> {
         use std::io::Read as _;
         let file = std::fs::File::open(path).map_err(|error| LoadError::os(&error, path))?;
         let length = file.metadata().map_err(|error| LoadError::os(&error, path))?.len();
@@ -724,17 +759,7 @@ impl OrthoModel {
         file.take(ORTHO_ARTIFACT_MAX_BYTES.to::<u64>()).read_to_end(&mut content).map_err(|error| LoadError::os(&error, path))?;
         let mut deserializer = serde_json::Deserializer::from_slice(json_text(&content)?);
         let payload: Result<Payload, _> = de::Deserialize::deserialize(&mut deserializer).and_then(|payload| deserializer.end().map(|()| payload));
-        let payload = payload.map_err(|error| LoadError::json(&error))?;
-        drop(content);
-        let mut model = Self::from_payload(payload)?;
-        if let Some(identifier) = identifier {
-            let _ = model.identifier.set(identifier);
-        }
-        if let Some(known) = known {
-            let _ = model.known.set(known);
-        }
-        model.resources = resources;
-        Ok(model)
+        payload.map_err(|error| LoadError::json(&error))
     }
 
     /// `OrthoModel.try_load(path)`: the model and its version, or nothing and why.
@@ -750,7 +775,7 @@ impl OrthoModel {
     }
 
     fn from_payload(payload: Payload) -> Result<OrthoModel, LoadError> {
-        let Payload { fields, models, source_models } = payload;
+        let Payload { fields: AsJson(fields), models, source_models } = payload;
         let Some(schema) = fields.get("schema_version").and_then(schema_number).filter(|&schema| schema == 1 || schema_features(schema).is_some()) else {
             return value_error("unsupported orthotactic artifact");
         };
@@ -797,7 +822,7 @@ impl OrthoModel {
         let mut sources = match source_models {
             Some(sources) if !sources.has_only_scripts() => return value_error("invalid orthotactic source channels"),
             Some(sources) => sources,
-            None => ChannelMap(Vec::new()),
+            None => ChannelMap { channels: Vec::new() },
         };
         let source_channels = PerScript { en: sources.take("en").map(channel).transpose()?, ru: sources.take("ru").map(channel).transpose()? };
         let collapse = match fields.get("collapse_runs") {

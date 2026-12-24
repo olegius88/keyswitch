@@ -52,7 +52,7 @@ const ASSETS: [&str; 9] = [
     "KeySwitch-{version}-macos-arm64.zip",
     "KeySwitch-{version}-macos-x86_64.zip",
 ];
-const TESTED_CRATES: [&str; 8] = ["ks-text", "ks-lang", "ks-context", "ks-engine", "ks-config", "ks-replay", "ks-train", "logcourier"];
+const TESTED_CRATES: [&str; 9] = ["ks-stored", "ks-text", "ks-lang", "ks-context", "ks-engine", "ks-config", "ks-replay", "ks-train", "logcourier"];
 
 #[derive(Default)]
 struct Options {

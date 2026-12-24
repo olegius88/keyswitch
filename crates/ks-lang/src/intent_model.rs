@@ -13,6 +13,8 @@ use ks_cast::To as _;
 use crate::constants::{VERSION_HASH_CHARACTERS, INTENT_RAW_TOKEN_MAX_CHARACTERS, FNV1A64_PRIME, FEATURE_HASH_SIGN_BIT, INTENT_LENGTH_EXACT_MAX_CHARACTERS, INTENT_LENGTH_SHORT_MAX_CHARACTERS, INTENT_LENGTH_MEDIUM_MAX_CHARACTERS, INTENT_LENGTH_LONG_MAX_CHARACTERS, INTENT_MAX_FEATURE_GROUP, KSLM_WEIGHT_ENTRY_BYTES, KSLM_FINGERPRINT_ENTRY_BYTES, KSLM_MAX_CONTAINER_BYTES, KSLM_SCHEMA_VERSION, KSLM_MIN_MANIFEST_BYTES, KSLM_MAX_MANIFEST_BYTES, KSLM_MAX_PAYLOAD_BYTES, INTENT_FEATURE_VERSION, KSLM_MAX_FINGERPRINTS, SHA256_HEX_CHARACTERS, INTENT_METADATA_MAX_DEPTH, KSLM_MAX_DIMENSION, KSLM_MAX_DIMENSION_LOG2, INTENT_NGRAM_ORDERS, INTENT_MODEL_VERSION_MAX_CHARACTERS, INTENT_MAX_MODEL_FLOAT_MAGNITUDE};
 use crate::language_model::WordScore;
 use crate::load_error::LoadError;
+use crate::packaged::packaged;
+use ks_stored::{stored, Slab};
 use ks_text::{exp, normalize, pystr};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -176,6 +178,8 @@ pub struct PlattParameters {
     pub scale: f64,
     pub bias: f64,
 }
+
+stored!(struct PlattParameters { scale, bias });
 
 /// Bound CPU/memory use, then apply the model's Unicode normalization.
 #[must_use]
@@ -395,13 +399,15 @@ const WIDE_WEIGHT_SENTINEL: i8 = i8::MIN;
 /// a 256-bit `wide_mask` + `wide_before` popcnt table. Two of three weights of the packaged model are zero and 78% of
 /// the rest fit in one byte: its two million buckets take ~1.35 MiB instead of 4 MiB as stored, with O(1) popcnt rank.
 struct SparseWeights {
-    present: Vec<u64>,
-    before: Vec<u32>,
-    values: Vec<i8>,
-    wide_mask: Vec<u64>,
-    wide_before: Vec<u32>,
-    wide: Vec<i16>,
+    present: Slab<u64>,
+    before: Slab<u32>,
+    values: Slab<i8>,
+    wide_mask: Slab<u64>,
+    wide_before: Slab<u32>,
+    wide: Slab<i16>,
 }
+
+stored!(struct SparseWeights { present, before, values, wide_mask, wide_before, wide });
 
 struct SparseWeightsBuilder {
     present: Vec<u64>,
@@ -464,12 +470,12 @@ impl SparseWeightsBuilder {
         self.wide_before.shrink_to_fit();
         self.wide.shrink_to_fit();
         SparseWeights {
-            present: self.present,
-            before: self.before,
-            values: self.values,
-            wide_mask: self.wide_mask,
-            wide_before: self.wide_before,
-            wide: self.wide,
+            present: self.present.into(),
+            before: self.before.into(),
+            values: self.values.into(),
+            wide_mask: self.wide_mask.into(),
+            wide_before: self.wide_before.into(),
+            wide: self.wide.into(),
         }
     }
 }
@@ -531,6 +537,13 @@ pub struct LinearNgramModel {
     pub checksum: String,
     pub source_path: Option<PathBuf>,
 }
+
+// A package holds the model without its manifest: the diagnostics of its training, which no decision reads (`metadata`).
+stored!(struct LinearNgramModel {
+    dimension, weights, fingerprints, weight_scale, bias, platt_calibration, threshold_logits, thresholds, veto_threshold, model_version, fnv_seed, membership_seed,
+    ngram_orders, payload_sha256, checksum;
+    manifest = None, manifest_length = 0, source_path = None
+});
 
 impl LinearNgramModel {
     /// `LinearNgramModel.load(path)`: streams the container from disk so the full 4+ MiB file is never buffered at once.
@@ -610,10 +623,10 @@ impl LinearNgramModel {
     /// the packaged model of the `resources` folder. The Python's per-process cache lives in `Resources::intent_model`.
     #[must_use]
     pub fn try_load_default(resource_dir: &Path, override_path: Option<&str>) -> (Option<LinearNgramModel>, IntentModelStatus) {
-        let packaged = resource_dir.join("models").join("layout_intent_v1.ksm");
+        let own = artifact_path(resource_dir);
         let override_path = pystr::strip(override_path.unwrap_or(""));
         let mut unique: Vec<PathBuf> = Vec::new();
-        let candidates = (!override_path.is_empty()).then(|| expanduser(override_path)).into_iter().chain(std::iter::once(packaged));
+        let candidates = (!override_path.is_empty()).then(|| expanduser(override_path)).into_iter().chain(std::iter::once(own.clone()));
         for candidate in candidates {
             if !unique.contains(&candidate) {
                 unique.push(candidate);
@@ -621,11 +634,13 @@ impl LinearNgramModel {
         }
         let mut errors: Vec<String> = Vec::new();
         for candidate in &unique {
-            match load_resolved(candidate) {
-                Ok(model) => {
+            // A model the override names is read as it stands; the program's own one may be a mapped table.
+            let found = if *candidate == own { load_own(&own) } else { load_resolved(candidate).map(|model| (model, candidate.clone())) };
+            match found {
+                Ok((model, path)) => {
                     let status = IntentModelStatus {
                         available: true,
-                        path: Some(candidate.clone()),
+                        path: Some(path),
                         version: Some(model.model_version.clone()),
                         checksum: Some(model.checksum.clone()),
                         error: None,
@@ -656,6 +671,22 @@ fn expanduser_in(text: &str, home: Option<std::ffi::OsString>) -> PathBuf {
         return PathBuf::from(home).join(text.get(1..).unwrap_or_default().trim_start_matches('/'));
     }
     PathBuf::from(text)
+}
+
+pub const ARTIFACT_FILE: &str = "layout_intent_v1.ksm";
+
+/// The model the program is installed with, under the `resources` folder.
+#[must_use]
+pub fn artifact_path(resource_dir: &Path) -> PathBuf {
+    resource_dir.join("models").join(ARTIFACT_FILE)
+}
+
+/// The program's own model and the file it was read from: the mapped table of a package, the container in a tree.
+fn load_own(path: &Path) -> Result<(LinearNgramModel, PathBuf), LoadError> {
+    match packaged(path)? {
+        Some(model) => Ok((model, ks_stored::beside(path))),
+        None => load_resolved(path).map(|model| (model, path.to_path_buf())),
+    }
 }
 
 /// `_load_cached` without the cache: `resolve(strict=False)`, a `stat`, then the load.

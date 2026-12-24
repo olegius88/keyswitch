@@ -71,7 +71,7 @@ jobs:
           packages: libhunspell-1.7-0 hunspell-en-us hunspell-ru onboard-data
       - name: Tests
         run: |
-          cargo test -p ks-text -p ks-backend -p ks-config -p ks-lang -p ks-hunspell -p ks-context -p ks-engine -p ks-replay -p ks-updates -p ks-ui -p ks-win
+          cargo test -p ks-stored -p ks-text -p ks-backend -p ks-config -p ks-lang -p ks-hunspell -p ks-context -p ks-engine -p ks-replay -p ks-updates -p ks-ui -p ks-win
       - name: The engine against the recorded traces
         run: cargo test --release -p ks-replay
       - name: Windows code type-checks for every architecture
@@ -377,7 +377,9 @@ jobs:
       - name: Build
         run: packaging/build-rust-deb.sh out
       - name: What the package holds
-        run: cargo run --release -p ks-train --bin ks-train -- deb-check --tree "$PWD" "$(ls out/keyswitch_*.deb)"
+        run: |
+          target/release/ks-pack "$PWD" "$RUNNER_TEMP/tables"
+          cargo run --release -p ks-train --bin ks-train -- deb-check --tree "$PWD" --tables "$RUNNER_TEMP/tables" "$(ls out/keyswitch_*.deb)"
       - name: Install and start
         run: |
           sudo apt-get install -y ./out/keyswitch_*.deb

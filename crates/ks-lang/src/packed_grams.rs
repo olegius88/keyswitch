@@ -13,6 +13,7 @@
 use ks_cast::To as _;
 use crate::constants::{PACKED_GRAM_KEY_BYTES, PACKED_GRAM_LAST_CODE, PACKED_GRAM_MAX_CHARACTERS, PACKED_GRAM_MIN_ENTRIES};
 use crate::tables::{TableBuilder, WordTable};
+use ks_stored::{stored, Slab};
 
 /// How many leading codes of a key at most number its bucket instead of being stored. Declared here and not in
 /// `constants.rs`: that file is pinned by the seals of the intent, boundary and orthotactic models.
@@ -147,25 +148,27 @@ impl IntGramValues {
 
     fn finish(self) -> GramValues {
         match self {
-            IntGramValues::Bits { min, bits, data } => GramValues::Bits { min, bits, data },
-            IntGramValues::Small(values) => GramValues::Small(values),
-            IntGramValues::Int(values) => GramValues::Int(values),
+            IntGramValues::Bits { min, bits, data } => GramValues::Bits { min, bits, data: data.into() },
+            IntGramValues::Small(values) => GramValues::Small(values.into()),
+            IntGramValues::Int(values) => GramValues::Int(values.into()),
         }
     }
 }
 
 #[derive(Clone, Debug)]
 enum GramValues {
-    Bits { min: i32, bits: u8, data: Vec<u8> },
-    Small(Vec<i16>),
-    Int(Vec<i32>),
-    Float(Vec<f64>),
+    Bits { min: i32, bits: u8, data: Slab<u8> },
+    Small(Slab<i16>),
+    Int(Slab<i32>),
+    Float(Slab<f64>),
 }
+
+stored!(enum GramValues { 0u8 => Bits { min, bits, data }, 1u8 => Small(values), 2u8 => Int(values), 3u8 => Float(values) });
 
 impl GramValues {
     fn from_raw_iter(count: usize, iter: impl Iterator<Item = i32> + Clone) -> Self {
         if count == 0 {
-            return GramValues::Small(Vec::new());
+            return GramValues::Small(Slab::default());
         }
         let (mut min_v, mut max_v) = (i32::MAX, i32::MIN);
         for v in iter.clone() {
@@ -183,9 +186,11 @@ impl GramValues {
 /// Remainder codes of each entry after its leading bucket codes: raw bytes or tightly bit-packed codes.
 #[derive(Clone, Debug)]
 enum KeyStorage {
-    Raw(Vec<u8>),
-    PackedBits { bits: u8, code_bits: u8, data: Vec<u8> },
+    Raw(Slab<u8>),
+    PackedBits { bits: u8, code_bits: u8, data: Slab<u8> },
 }
+
+stored!(enum KeyStorage { 0u8 => Raw(keys), 1u8 => PackedBits { bits, code_bits, data } });
 
 impl KeyStorage {
     fn code_bytes(&self, index: usize, size: usize, out: &mut [u8; PACKED_GRAM_KEY_BYTES]) -> usize {
@@ -221,12 +226,14 @@ pub struct PackedGrams {
     lead: usize,
     /// `starts[bucket]..starts[bucket + 1]` are the entries of a bucket; a bucket is the number its leading codes
     /// write in base `alphabet.len() + 1`.
-    starts: Vec<u32>,
+    starts: Slab<u32>,
     /// The codes after the leading ones, `width - lead` of them per entry, in the order of the full keys.
     keys: KeyStorage,
     values: GramValues,
     scale: f64,
 }
+
+stored!(struct PackedGrams { alphabet, ascii, cyrillic, width, lead, starts, keys, values, scale });
 
 fn choose_lead(alphabet_len: usize, width: usize, count: usize) -> usize {
     let base = alphabet_len + 1;
@@ -265,7 +272,7 @@ fn bucketed_from(alphabet_len: usize, width: usize, count: usize, key_at: impl F
             let packed = key_buf[lead..width].iter().fold(0_u64, |acc, &code| (acc << shift) | u64::from(code));
             write_bits_u64(&mut data, pos, bits, packed);
         }
-        KeyStorage::PackedBits { bits, code_bits, data }
+        KeyStorage::PackedBits { bits, code_bits, data: data.into() }
     } else {
         let mut keys = Vec::with_capacity(count * rest_len);
         for pos in 0..count {
@@ -274,7 +281,7 @@ fn bucketed_from(alphabet_len: usize, width: usize, count: usize, key_at: impl F
             starts[bucket + 1] += 1;
             keys.extend_from_slice(&key_buf[lead..width]);
         }
-        KeyStorage::Raw(keys)
+        KeyStorage::Raw(keys.into())
     };
     for bucket in 0..buckets {
         starts[bucket + 1] += starts[bucket];
@@ -516,9 +523,9 @@ fn pack_sorted_by_len<'a>(scan: AlphabetScan, names: impl Iterator<Item = &'a st
     let total_bits = rest_len * usize::from(code_bits);
     let use_bitpack = code_bits <= PACKED_MAX_CODE_BITS;
     let mut keys = if use_bitpack {
-        KeyStorage::PackedBits { bits: total_bits.to::<u8>(), code_bits, data: vec![0_u8; (count * total_bits).div_ceil(8) + BIT_PACK_PAD_BYTES] }
+        KeyStorage::PackedBits { bits: total_bits.to::<u8>(), code_bits, data: vec![0_u8; (count * total_bits).div_ceil(8) + BIT_PACK_PAD_BYTES].into() }
     } else {
-        KeyStorage::Raw(vec![0_u8; count * rest_len])
+        KeyStorage::Raw(vec![0_u8; count * rest_len].into())
     };
     let mut values = if count == 0 {
         IntGramValues::Small(Vec::new())
@@ -558,16 +565,16 @@ fn pack_sorted_by_len<'a>(scan: AlphabetScan, names: impl Iterator<Item = &'a st
             KeyStorage::PackedBits { bits, code_bits, data } => {
                 let shift = usize::from(*code_bits);
                 let packed = key_buf[lead..width].iter().fold(0_u64, |acc, &code| (acc << shift) | u64::from(code));
-                write_bits_u64(data, pos, *bits, packed);
+                write_bits_u64(data.to_mut(), pos, *bits, packed);
             }
-            KeyStorage::Raw(buf) => buf[pos * rest_len..(pos + 1) * rest_len].copy_from_slice(&key_buf[lead..width]),
+            KeyStorage::Raw(buf) => buf.to_mut()[pos * rest_len..(pos + 1) * rest_len].copy_from_slice(&key_buf[lead..width]),
         }
         values.set(pos, raw.get(entry_idx));
     }
     for bucket in 0..buckets {
         starts[bucket + 1] += starts[bucket];
     }
-    PackedGrams { alphabet, ascii, cyrillic, width, lead, starts, keys, values: values.finish(), scale: 1.0 }
+    PackedGrams { alphabet, ascii, cyrillic, width, lead, starts: starts.into(), keys, values: values.finish(), scale: 1.0 }
 }
 
 impl PackedGrams {
@@ -587,7 +594,7 @@ impl PackedGrams {
     fn new(sorted: SortedKeys, values: GramValues) -> PackedGrams {
         let (lead, starts, keys) = bucketed_from(sorted.alphabet.len(), sorted.width, sorted.len(), |pos, buf| sorted.key_at(pos, buf));
         let (ascii, cyrillic) = build_luts(&sorted.alphabet);
-        PackedGrams { alphabet: sorted.alphabet, ascii, cyrillic, width: sorted.width, lead, starts, keys, values, scale: 1.0 }
+        PackedGrams { alphabet: sorted.alphabet, ascii, cyrillic, width: sorted.width, lead, starts: starts.into(), keys, values, scale: 1.0 }
     }
 
     fn get_index(&self, gram: &[char]) -> Option<usize> {
@@ -708,6 +715,8 @@ pub enum GramTable {
     Packed(PackedGrams),
     Plain { table: WordTable, scale: f64, longest: usize },
 }
+
+stored!(enum GramTable { 0u8 => Packed(grams), 1u8 => Plain { table, scale, longest } });
 
 impl GramTable {
     /// The table of the names and the integers the artifact stores, `dict(zip(names, raw))`.

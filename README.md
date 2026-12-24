@@ -247,7 +247,7 @@ cargo run --release -p ks-win
 ```
 
 `KEYSWITCH_MODEL_PATH` указывает на точные зафиксированные `en_US.lm` и `ru_RU.lm`, на которых обучалась модель; в
-установщик и архив они входят сами. Установщик и ZIP собирает `packaging/build-rust.ps1` (нужен Inno Setup).
+установщик и архив они входят готовыми словарями. Установщик и ZIP собирает `packaging/build-rust.ps1` (нужен Inno Setup).
 
 **macOS.** Приложение собирает `./packaging/build-rust-macos.sh dist`.
 
@@ -260,6 +260,7 @@ cargo run --release -p ks-win
 - `crates/ks-engine` — движок исправлений: обработка нажатий и решения, что и когда исправить;
 - `crates/ks-lang`, `crates/ks-context`, `crates/ks-hunspell` — распознавание языка слова, контекстная модель и
   словари Hunspell;
+- `crates/ks-stored` — модели и списки слов пакета: готовые таблицы, которые программа отображает в память;
 - `crates/ks-text`, `crates/ks-cast` — общие для всех крейтов операции с текстом и преобразования чисел;
 - `crates/ks-config` — настройки, история, правила переключения и журнал;
 - `crates/ks-backend` — то, что движок и платформы делят между собой: клавиши, контракт бэкенда, чтение поля;

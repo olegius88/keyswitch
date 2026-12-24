@@ -16,6 +16,7 @@ pub mod context_model;
 mod feature_arena;
 pub mod flat_table;
 pub mod input_context;
+pub mod packaged;
 pub mod prefix_model;
 pub mod prefix_schema;
 pub mod prefix_terms;

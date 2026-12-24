@@ -9,9 +9,10 @@ use crate::detector::{LanguageDetector, LanguageScorer, ProtectedTokens};
 use crate::early_switch::{PrefixIndex, PrefixLexicon};
 use crate::identifier_lexicon::{self, IdentifierLexicon};
 use crate::intent_model::{IntentModelStatus, LinearNgramModel};
-use crate::language_model::{model_roots, LanguageModel};
+use crate::language_model::{model_roots, LanguageModel, PackagedLexicon};
 use crate::lexicon_supplement;
 use crate::load_error::LoadError;
+use crate::packaged::packaged;
 use crate::ortho_model::{artifact_path, Identifier, KnownWord, OrthoModel, LOCALES};
 use crate::spellcheck::{DisabledSpellChecker, SpellChecker};
 use crate::tables::{WordList, WordTable};
@@ -99,26 +100,43 @@ impl Resources {
         if let Some(found) = place.get() {
             return Ok(found.clone());
         }
-        let words = self.supplement_words(locale)?;
+        let packaged = self.packaged_lexicon(locale)?;
+        let words = if packaged.is_some() { WordList::new() } else { self.supplement_words(locale)? };
         Ok(place
             .get_or_init(|| {
                 let speller = {
                     let _one_at_a_time = self.opening_speller.lock().expect("the lock is not poisoned");
                     (self.spellers)(locale)
                 };
-                let (tables, plain) = LanguageModel::load_tables_with_sorted_extra(locale, &words, &self.model_roots());
-                drop(words);
-                let same = plain == tables.frequencies;
-                let model = Arc::new(LanguageModel::of_tables(locale, tables, speller));
-                let plain_arc = if same { model.frequencies.clone() } else { Arc::new(plain) };
+                let (model, plain) = if let Some((path, lexicon)) = packaged {
+                    lexicon.into_model(locale, &path, speller)
+                } else {
+                    let (tables, plain) = LanguageModel::load_tables_with_sorted_extra(locale, &words, &self.model_roots());
+                    drop(words);
+                    let same = plain == tables.frequencies;
+                    let model = LanguageModel::of_tables(locale, tables, speller);
+                    let plain = if same { model.frequencies.clone() } else { Arc::new(plain) };
+                    (model, plain)
+                };
                 let key = (model.locale.clone(), model.source.clone());
                 let mut cached = self.plain_frequencies.lock().expect("the lock is not poisoned");
                 if !cached.iter().any(|entry| entry.0 == key) {
-                    cached.push((key, plain_arc));
+                    cached.push((key, plain));
                 }
-                model
+                Arc::new(model)
             })
             .clone())
+    }
+
+    /// The dictionary a package holds ready and the file it is in; none in a tree, and none where `KEYSWITCH_MODEL_PATH`
+    /// names a folder with a lexicon of the locale, which is then read as it stands.
+    fn packaged_lexicon(&self, locale: &str) -> Result<Option<(PathBuf, PackagedLexicon)>, LoadError> {
+        let (file, own) = (format!("{locale}.lm"), self.resource_dir.join("models"));
+        if self.model_roots().iter().take_while(|root| **root != own).any(|root| root.join(&file).is_file()) {
+            return Ok(None);
+        }
+        let path = own.join(file);
+        Ok(packaged(&path)?.map(|lexicon| (ks_stored::beside(&path), lexicon)))
     }
 
     fn model_place(&self, locale: &str) -> Arc<OnceLock<Arc<LanguageModel>>> {

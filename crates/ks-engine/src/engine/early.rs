@@ -5,6 +5,7 @@ use super::*;
 use ks_backend::constants::{FIELD_CONTEXT_MAX_CHARACTERS, OBSERVED_FIELD_SOURCE};
 use ks_context::context_model::ContextAction;
 use ks_context::context_policy::{caret_lag, typed_short_of};
+use ks_context::packaged::PACKAGED_LOCALES;
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
 use ks_context::prefix_terms::PrefixTerms;
@@ -319,9 +320,15 @@ impl EngineCore {
     pub fn prefix_terms(&self) -> Option<Arc<PrefixTerms>> {
         self.prefix_terms
             .get_or_init(|| {
+                let models = (self.models.first()?, self.models.get(1)?);
+                // A package holds the lists ready, made with its own dictionaries (`ks_context::packaged`).
+                if [models.0, models.1].iter().zip(PACKAGED_LOCALES).all(|(model, locale)| model.is_packaged() && model.locale == locale)
+                    && let Some(lists) = PrefixTerms::packaged(&self.resource_dir.join("models")).ok()?
+                {
+                    return Some(Arc::new(lists));
+                }
                 let tables = self.term_frequency().ok()?;
                 let identifiers = self.context_policy.shared_identifiers()?;
-                let models = (self.models.first()?, self.models.get(1)?);
                 let known = |word: &str, group: i64| if group == 1 { models.1.frequencies.contains(word) } else { models.0.frequencies.contains(word) };
                 Some(Arc::new(PrefixTerms::build(identifiers.identifiers.iter(), self.detector.protected_tokens.iter(), tables.term("latin"), tables.term("cyrillic"), known)))
             })

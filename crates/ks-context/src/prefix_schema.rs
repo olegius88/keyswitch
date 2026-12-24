@@ -550,7 +550,7 @@ impl VersionedPrefixModel {
         let (artifact, _) = load_artifact(path, MAX_PREFIX_MODEL_BYTES, "oversized prefix model", &weight_spec())?;
         let unsupported = || LoadError::value("unsupported prefix model");
         let artifact = artifact.ok_or_else(unsupported)?;
-        let payload = &artifact.payload;
+        let payload = &artifact.payload.0;
         let feature_version = payload
             .get("feature_version")
             .and_then(Value::as_i64)

@@ -30,18 +30,19 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 
 export MACOSX_DEPLOYMENT_TARGET="$minimum_macos"
-cargo build --release --locked -p ks-mac --manifest-path "$project_dir/Cargo.toml"
+cargo build --release --locked -p ks-mac -p ks-context --bins --manifest-path "$project_dir/Cargo.toml"
 
 rm -rf "$native_output"
-mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources/resources"
-cp "${CARGO_TARGET_DIR:-$project_dir/target}/release/$app_name" "$bundle/Contents/MacOS/$app_name"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources/resources/models"
+target_dir="${CARGO_TARGET_DIR:-$project_dir/target}"
+cp "$target_dir/release/$app_name" "$bundle/Contents/MacOS/$app_name"
 strip -x "$bundle/Contents/MacOS/$app_name"
 # The login item an earlier version wrote names this file: replacing the app must not end the start at login.
 ln -s "$app_name" "$bundle/Contents/MacOS/keyswitch-bin"
-# The helper of Wayland and the stylesheet of GTK are Linux only.
-(cd "$project_dir/resources" && find . -type f ! -path './wayland-input/*' ! -name style.css -print0 \
-    | xargs -0 tar -cf - ) | tar -xf - -C "$bundle/Contents/Resources/resources"
-cp "$frozen_model_sources/en_US.lm" "$frozen_model_sources/ru_RU.lm" "$bundle/Contents/Resources/resources/models/"
+# The models and word lists go in as the tables the program maps, made of the files of the repository.
+"$target_dir/release/ks-pack" "$project_dir" "$bundle/Contents/Resources/resources"
+cp "$project_dir"/resources/*.svg "$project_dir/resources/protected_tokens.txt" "$bundle/Contents/Resources/resources/"
+cp "$project_dir/resources/models/boundary-v2.json" "$bundle/Contents/Resources/resources/models/"
 mkdir -p "$bundle/Contents/Resources/licenses"
 cp "$project_dir/LICENSE" "$bundle/Contents/Resources/licenses/LICENSE.KeySwitch.txt"
 cp "$frozen_model_sources/COPYRIGHT.onboard-data" "$bundle/Contents/Resources/licenses/COPYRIGHT.onboard-data.txt"

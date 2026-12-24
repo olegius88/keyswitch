@@ -9,6 +9,7 @@ license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 ks-cast = { path = "crates/ks-cast" }
+ks-stored = { path = "crates/ks-stored" }
 ks-backend = { path = "crates/ks-backend" }
 ks-text = { path = "crates/ks-text" }
 ks-config = { path = "crates/ks-config" }
