@@ -470,9 +470,10 @@ fn a_capture_of_joined_numbers_of_capitals_or_of_clipped_words_holds_them_and_st
 fn a_capture_of_the_keys_of_latin_names_holds_scraps_and_russian_words_with_signs_of_the_other_layout() {
     use ks_context::context_model::ACTIONS;
     // A name no change of layout was made for (`гзч` for `upx`), and Russian words of a person who types right: whole, they are
-    // words Russian text writes, and nothing is asked. A stop inside a word leaves a scrap of it, and the comma looked for where
-    // the English layout has it comes out a letter of the word.
-    write_messages("names.jsonl.gz", &["работа через upx сегодня", "мы хотели тебя, спросить"]);
+    // words Russian text writes, and nothing is asked. A stop inside a word leaves a scrap of it, one asked about where its keys
+    // type a word texts write (`зде` `plt`), and the comma looked for where the English layout has it comes out a letter of the
+    // word.
+    write_messages("names.jsonl.gz", &["работа через upx сегодня", "мы хотели тебя, спросить", "зачем нужно выбрать шаблон здесь"]);
     let asked = |folder: &str, mode: &str, stop_share: f64, english_signs_share: f64| -> BTreeSet<(String, String, &'static str)> {
         let treatment = Treatment { stop_share, english_signs_share, questions: Some("latinkeys"), ..Treatment::default() };
         captured_with(folder, "names.jsonl.gz", &[mode], treatment).into_iter().map(|(item, label)| (item.original, item.trigger, ACTIONS[label].as_str())).collect()
@@ -481,7 +482,7 @@ fn a_capture_of_the_keys_of_latin_names_holds_scraps_and_russian_words_with_sign
     assert!(asked("capture-names-forgotten", "forget_en", 0.0, 0.0).contains(&row("гзч", "space", "convert")));
     assert_eq!(asked("capture-names", "correct", 0.0, 0.0), BTreeSet::new());
     let stopped = asked("capture-names-stopped", "correct", 1.0, 0.0);
-    assert!(!stopped.is_empty() && stopped.iter().all(|(word, trigger, label)| matches!(trigger.as_str(), "pause") && matches!(*label, "keep") && !matches!(word.as_str(), "тебя" | "спросить")), "{stopped:?}");
+    assert_eq!(stopped, BTreeSet::from(["зач", "зде"].map(|scrap| row(scrap, "pause", "keep"))));
     let signed = asked("capture-names-signed", "correct", 0.0, 1.0);
     assert_eq!(signed, BTreeSet::from([row("тебяб", "space", "keep")]));
 }
@@ -704,6 +705,12 @@ fn a_chat_test_of_too_few_messages_or_with_other_files_reads_nothing() {
     assert!(run_chat(&run, "dev", &output, Path::new("/nonexistent"), &run.baseline).is_err());
 }
 
+/// What `ks-train mixed` writes: how each way of typing came out.
+#[derive(serde::Deserialize)]
+struct Typed {
+    summary: std::collections::BTreeMap<String, serde::de::IgnoredAny>,
+}
+
 /// The commands as a person runs them.
 #[test]
 fn the_commands_type_and_capture() {
@@ -732,8 +739,8 @@ fn the_commands_type_and_capture() {
     let whole = |recipe: &Path| trainer().arg("mixed").arg("--tree").arg(&root).arg("--messages").arg(&bench.messages).arg("--recipe").arg(recipe).args(["--jobs", "1"]).arg("--output").arg(&output).output().expect("the trainer starts");
     let run = whole(&recipe);
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
-    let typed = serde_json::from_slice::<Value>(&std::fs::read(&output).expect("what was typed")).expect("json");
-    assert_eq!(typed["summary"].as_object().expect("the modes").keys().collect::<Vec<_>>(), ["correct"]);
+    let typed: Typed = ks_text::json::loads(std::fs::read(&output).expect("what was typed")).expect("a report");
+    assert!(typed.summary.keys().eq(["correct"]));
     assert!(!whole(&bench.folder.join("no-such-recipe.json")).status.success());
     let folder = scratch("capture-cli");
     let path = manifest(&folder, 2, &[None]);

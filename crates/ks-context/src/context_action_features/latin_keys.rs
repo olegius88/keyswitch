@@ -151,7 +151,7 @@ pub(super) fn latin_keys_evidence(item: &ContextEvidence, tables: &TermTables, l
         format!("opens:{}", sign(opening)),
         format!("closes:{}", sign(closing)),
         format!("case:{}", short_case(core)),
-        if kind == "one" { format!("letter:{folded}") } else { format!("letters:{}", count(core).min(SIGN_KEY_LETTERS_CAP)) },
+        if count(core) == 1 { format!("letter:{folded}") } else { format!("letters:{}", count(core).min(SIGN_KEY_LETTERS_CAP)) },
         format!("known:{}{}:typo:{}{}", flag(item.source_known), flag(item.target_known), flag(item.source_typo), flag(item.target_typo)),
         previous,
         wide("follows", follows),

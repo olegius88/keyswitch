@@ -110,6 +110,9 @@ fn the_head_reads_the_counts_of_both_readings_and_what_stands_around() {
     assert!(letter.contains("letter:x:one") && letter.contains("closes:,:one"), "{letter:?}");
     let code = head(&asked("фкпмх0ъ", "argv[0]", "в "), &tables);
     assert!(code.contains("bias:code") && code.contains("closes:]:code"), "{code:?}");
+    // The first word of a text, opened by a sign.
+    let first = head(&asked("хеуые", "[test", ""), &tables);
+    assert!(["opens:[:word", "closes:none:word", "previous:none::word"].iter().all(|told| first.contains(*told)), "{first:?}");
     // What stands earlier in the text, a number before the token, and a next word it is asked again beside.
     let mut again = asked("гзч", "upx", "через upx = 5 ");
     "и".clone_into(&mut again.field.after);
