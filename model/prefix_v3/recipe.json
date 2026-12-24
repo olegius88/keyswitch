@@ -63,7 +63,7 @@
   },
   "thresholds": [
    0.99,
-   0.99
+   0.994
   ],
   "most_turned_per_million": 100.0
  }
