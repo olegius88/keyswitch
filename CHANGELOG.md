@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.88.1 — 2026-12-24
+
 - Windows: a page of the settings window no longer smears while it is scrolled (#59). The window moved what it had already drawn and painted the strip that came into view only once the wheel paused: until then a line of the page stood repeated down to the edge. A page is now painted whole once, and scrolling shows another part of it.
 - Windows: the settings window and a page opened in it come up drawn (#59). They were shown first and their texts and fields painted after: the window opened white for a moment even in the dark scheme, and over the Mica and glass backgrounds a page opened for the first time flashed white. The page before now stays until the new one is ready.
 - Windows: in the dark scheme the names of the columns of the history, of the rules and of the abbreviations are light on dark. They stayed black on white.
