@@ -41,6 +41,12 @@ short overview are in the [README](../README.en.md).
   Win32 `SendInput` or XTEST;
 - respect for manual layout selection: the first completed word after the user
   switches languages is left unchanged; this behavior can be disabled;
+- signs after an English word whose layout the program turned on, not you: you go on
+  pressing the keys of the Russian signs, and `это docker? но` becomes
+  `это docker, но`, `nginx^` `nginx:`, `20/04` after a name `20.04`. The comma is
+  corrected with the word after it, the other signs at the space. Paths and
+  addresses (`src/main/`, `https://`) stay as typed, and nothing changes where you
+  picked the English layout yourself;
 - case preservation: `Ghbdtn` becomes `Привет`;
 - Shift held one letter too long is fixed: `ПРивет` becomes `Привет`, `ТАк!`
   becomes `Так!`, `КТо-то` becomes `Кто-то`, and a word typed in the other
