@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 /// The rows of the calibration split whose class is that of the sign-tail head.
 const SIGN_TAIL_CALIBRATION_ROWS: f64 = 2.0;
+/// The rows of it the rest of the model converts and the head of the keys of a Latin name, which only converts, does not.
+const LATIN_KEYS_LEFT_CALIBRATION_ROWS: f64 = 20.0;
 
 /// What the installed pair nets on the calibration split by the answers the program gives, of the floors.
 #[derive(Deserialize)]
@@ -96,7 +98,9 @@ fn the_installed_pair_keeps_its_margin_and_its_share() {
 
 /// Both pairs are counted by the answers the program gives (`ks-train compare`, which `promote` holds the pair to). The fit
 /// counts for the receipt a row of an own class by its head alone, and asks the sign-tail head about a word the rest of the
-/// model converts by itself, where the program never asks it: of the two such rows it counted one.
+/// model converts by itself, where the program never asks it: of the two such rows it counted one. A row the head of the keys of a
+/// Latin name is asked about it counts by that head as well, where the program answers what the rest of the model did unless the
+/// head converts it (`Nr.` typed in the Russian layout).
 #[test]
 fn calibration_recall_holds_and_the_pair_nets_at_least_the_one_it_replaced() {
     let (receipt, floors) = (receipt(), floors());
@@ -113,7 +117,7 @@ fn calibration_recall_holds_and_the_pair_nets_at_least_the_one_it_replaced() {
         assert!(answered >= number(reference), "{name}");
         let profile = &calibration["by_profile"][name];
         let counted = number(&profile["converted_correctly"]) - number(&profile["false_conversions"]);
-        assert!((0.0..=SIGN_TAIL_CALIBRATION_ROWS).contains(&(answered - counted)), "{name}: {answered} answered, {counted} counted by the fit");
+        assert!((0.0..=SIGN_TAIL_CALIBRATION_ROWS + LATIN_KEYS_LEFT_CALIBRATION_ROWS).contains(&(answered - counted)), "{name}: {answered} answered, {counted} counted by the fit");
     }
 }
 

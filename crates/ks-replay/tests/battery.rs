@@ -64,6 +64,11 @@
 //! mode, and the pair of the cycle (`context-v3-debe2a593049`) changes none. Five are right that were wrong (`gj`, `rfr`,
 //! `yf`, `yyt.` and the sign after `ghbdtn;...`), four wrong that were right, keys left on purpose in streams of random
 //! words, whose reading is a Russian word (`gj`, `Vths`, `Dhe`, `ghbdtn;...`).
+//! Written again on 25.12.2026, with the pair of cycle v113 (`context-v3-e606900141be`, `prefix-v6-304155168d4c`) installed,
+//! whose head of Latin names reads the short ones and those with signs after them, and whose word-start model switches at the
+//! second letter: 127 rows differ without Hunspell and 128 with it. 44 and 45 are right that were wrong (`фюию` is `a.b.`,
+//! `еруж` `the;`), 28 and 27 wrong that were right: keys left on purpose in streams of random words (`ytn`, `yf...`), and a sign
+//! typed by its key of the English layout right after the Russian word that key's layout was left for (`но,` came out `ноб`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
