@@ -845,6 +845,7 @@ fn a_word_typed_into_text_asks_the_field_around_it() {
     secret.sensitive = true;
     reader.show(Some(secret));
     assert!(core.field_before("ghbdtn").is_none());
+    assert!(core.insertion_holds("ghbdtn", "", "firefox"), "a password says nothing of the letters around the word");
     let mut selected = field("x ghbdtn", "");
     selected.selection = true;
     reader.show(Some(selected));

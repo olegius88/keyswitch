@@ -24,9 +24,9 @@ const WAITS: [f64; 4] = [-20.0, 1.0, 0.0, -20.0];
 const STAYS: [f64; 4] = [-20.0, -7.0, 0.0, -20.0];
 
 /// The pairs of the scenes: by the layout they are typed in, as it reads them.
-const PAIRS: [(&str, [f64; 4]); 16] = [
+const PAIRS: [(&str, [f64; 4]); 17] = [
     ("pair:1:щк", SWITCHES), ("pair:1:йк", SWITCHES), ("pair:1:пш", WAITS), ("pair:0:hf", SWITCHES), ("pair:1:ьн", SWITCHES), ("pair:0:th", SWITCHES), ("pair:0:yf", SWITCHES), ("pair:0:yt", SWITCHES),
-    ("pair:1:цф", SWITCHES), ("pair:1:кф", SWITCHES), ("pair:1:зг", SWITCHES), ("pair:1:чф", SWITCHES), ("pair:1:зк", SWITCHES), ("pair:1:кг", SWITCHES), ("pair:1:шз", SWITCHES), ("pair:1:до", STAYS),
+    ("pair:1:цф", SWITCHES), ("pair:1:кф", SWITCHES), ("pair:1:зг", SWITCHES), ("pair:1:чф", SWITCHES), ("pair:1:зк", SWITCHES), ("pair:1:кг", SWITCHES), ("pair:1:шз", SWITCHES), ("pair:1:йп", SWITCHES), ("pair:1:до", STAYS),
 ];
 
 /// The weights of an artifact, by the names of its features.
@@ -152,6 +152,8 @@ fn the_pair_holds_when_the_next_key_comes_before_its_second_is_up() {
     assert_eq!(typed(&mut bundle, "", ENGLISH, &["t", "+h", "+e", "-h", "-e"]), shown("the", ENGLISH));
     // The space: the word is over, and goes with the switch it waited for.
     assert_eq!(typed(&mut bundle, "вход по ", RUSSIAN, &["й", "+к", "+ ", "-к", "- "]), shown("вход по qr ", ENGLISH));
+    // Whatever the model makes of it, where no text writes the keys as they are.
+    assert_eq!(typed(&mut bundle, "вход по ", RUSSIAN, &["й", "+п", "+ ", "-п", "- "]), shown("вход по qg ", ENGLISH));
     // One the model converts at its end goes as any such word does.
     assert_eq!(typed(&mut bundle, "проверь ", RUSSIAN, &["ш", "+з", "+ ", "-з", "- "]), shown("проверь ip ", ENGLISH));
     // The next word too, typed while the key of the last one is still down: the switch was not planned for it.

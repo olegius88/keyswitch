@@ -97,6 +97,8 @@ fn a_word_of_few_letters_is_asked_about_though_some_text_writes_its_keys() {
     assert!(!latin_keys_question("вы", "ds", 1, RUSSIAN, &tables) && !latin_keys_question("тест", "ntcn", 1, RUSSIAN, &tables));
     // Two words at once are none.
     assert!(!latin_keys_question("и и", "b b", 1, RUSSIAN, &tables));
+    // Nor is a word typed in a third layout.
+    assert!(!latin_keys_question("гзч", "upx", 2, RUSSIAN, &tables));
     // No Russian text has anything to say for `йк`: no word, no beginning and no slip of one, though `ок` is one letter from it. `го`
     // is what is left of many a word, and a slip of `го`-something else.
     let from = |keys: &BTreeSet<String>, name: &str| keys.iter().filter(|key| key.starts_with(&format!("{name}:from:"))).count();
