@@ -28,6 +28,7 @@ mod snippet;
 mod state;
 mod types;
 mod unread;
+mod unread_keys;
 mod word_parts;
 
 pub use decide::WordOptions;
@@ -147,6 +148,11 @@ pub struct EngineCore {
     pub late_letters_typed: usize,
     pub unseen_applications: HashSet<String>,
     pub untracked_token: bool,
+    /// From here on the keys of `strokes` are not read yet: they were typed while the correction of the word before them waits
+    /// (`unread_keys`).
+    pub unread_from: Option<usize>,
+    /// Those keys are being read.
+    pub reading_unread: bool,
     pub deferred_action: Option<Stroke>,
     pub action_deadline: f64,
     pub strokes: Strokes,
@@ -417,6 +423,8 @@ impl EngineCore {
             late_letters_typed: 0,
             unseen_applications: HashSet::new(),
             untracked_token: false,
+            unread_from: None,
+            reading_unread: false,
             deferred_action: None,
             action_deadline: 0.0,
             strokes: Vec::new(),

@@ -413,7 +413,7 @@ fn each_head_asks_its_question_of_the_frames_it_is_for_and_of_no_others() {
     // `the_keys_of_a_russian_word_with_the_key_of_a_russian_sign_after_them_ask_the_sign_tail_head`). The second look and
     // the heads of the keys of a Latin name and of letters and digits are fitted on the frames of their own curricula alone, which head_frame tells by their
     // category: no frame of another head asks them.
-    let apart = [ks_context::constants::TAIL_FEATURE_PREFIX, ks_context::constants::SIGN_TAIL_FEATURE_PREFIX, ks_context::constants::SECOND_FEATURE_PREFIX, ks_context::constants::LATIN_KEYS_FEATURE_PREFIX, ks_context::constants::DIGIT_KEYS_FEATURE_PREFIX];
+    let apart = [ks_context::constants::TAIL_FEATURE_PREFIX, ks_context::constants::SIGN_TAIL_FEATURE_PREFIX, ks_context::constants::SECOND_FEATURE_PREFIX, ks_context::constants::LATIN_KEYS_FEATURE_PREFIX, ks_context::constants::DIGIT_KEYS_FEATURE_PREFIX, ks_context::constants::LONE_KEYS_FEATURE_PREFIX];
     let every: BTreeSet<String> = HEAD_PREFIXES
         .iter()
         .map(|head| head.1.to_owned())

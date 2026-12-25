@@ -761,6 +761,23 @@ pub const DIGIT_KEYS_FEATURE_PREFIX: &str = "digitkeys|";
 // That head reads the letters of a token by themselves up to this many, and of more how many they are.
 pub const DIGIT_KEYS_NAMED_LETTERS: usize = 2;
 
+// A letter alone typed with the Russian layout on for a Latin one (`Т камней` for `N камней`, `\\т` for `\\n`) has a head of its own
+// under this prefix (context_action_features::lone_keys), which speaks last as those heads do.
+pub const LONE_KEYS_FEATURE_PREFIX: &str = "lonekeys|";
+
+// The signs of code beside a letter that is a Russian word (`\\в`, `%с`) with which that head is asked about it too. The plus is none of
+// them: of the messages that name `C++` two in five write it with the Russian letter, which looks the same.
+pub const LONE_KEYS_CODE_SIGNS: &str = "#\\%$=*&<>[]{}_";
+
+// No Russian word begins with these: alone, they are the end of a word typed after the caret came back to it (`чтоб`, and `ы` a moment
+// later).
+pub const LETTERS_THAT_BEGIN_NO_WORD: &str = "ыьъ";
+
+// How many words before the letter that head reads, each by its first letters: `переменной`, `массиве` and `функции` stand before a
+// variable, whatever their endings.
+pub const LONE_KEYS_WORDS_BEFORE: usize = 6;
+pub const LONE_KEYS_STEM_CHARACTERS: usize = 5;
+
 // A token whose Latin reading is no word, a sign at its end as a rule (`ГИб`, `чб`), or of few letters (`LATIN_KEYS_FEW_LETTERS`), is
 // of the class where Russian text writes its letters fewer times than this: `гиб` 14 times, `чб` 20, `сб` 46, `зн` 10. `вм` (282),
 // `мб` (2 434) and `об` are words.
@@ -1094,8 +1111,8 @@ pub const MAX_CONTEXT_MODEL_FEATURES: usize = 50000;
 // (UPPER_FEATURE_PREFIX), the head of such tokens after Russian text (UPPER_RUSSIAN_FEATURE_PREFIX), the head of clipped words (CLIPPED_FEATURE_PREFIX) and the feel head (FEEL_FEATURE_PREFIX), each with its own budget in the recipe.
 // Raised from 100 000 with the unknown-token head (the 0.54.0 pair holds 98 498), and from 110 000 with the hypothesis
 // and short-token heads: the 0.61.0 pair holds 107 808, about 8.6 MB written one feature to a line, and
-// MAX_CONTEXT_ACTION_MODEL_BYTES bounds the file.
-pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 150_000;
+// MAX_CONTEXT_ACTION_MODEL_BYTES bounds the file. From 150 000 with the head of a letter alone: the pair before it holds 145 049.
+pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 160_000;
 
 pub const MAX_CONTEXT_FEATURE_NAME_CHARACTERS: usize = 512;
 

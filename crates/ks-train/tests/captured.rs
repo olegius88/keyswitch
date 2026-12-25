@@ -402,11 +402,13 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         tools.fits_last = fits_last.to_vec();
         let mut field = ks_backend::FieldContext::new("firefox", "1");
         "это дом ".clone_into(&mut field.before);
-        tools.features(&ContextEvidence::new(original, alternative, 1, field)).keys().all(|name| name.starts_with("latinkeys|") || name.starts_with("digitkeys|"))
+        tools.features(&ContextEvidence::new(original, alternative, 1, field)).keys().all(|name| ["latinkeys|", "digitkeys|", "lonekeys|"].iter().any(|prefix| name.starts_with(prefix)))
     };
     assert_eq!([read_alone(&["latinkeys|"], "гзч", "upx"), read_alone(&[], "гзч", "upx"), read_alone(&["latinkeys|"], "привет", "ghbdtn")], [true, false, false]);
     // So does the head of letters and digits, which reads none of the other's questions.
     assert_eq!([read_alone(&["digitkeys|"], "м2", "v2"), read_alone(&["latinkeys|"], "м2", "v2"), read_alone(&["digitkeys|"], "гзч", "upx")], [true, false, false]);
+    // And that of a letter alone.
+    assert_eq!([read_alone(&["lonekeys|"], "т", "n"), read_alone(&["digitkeys|"], "т", "n"), read_alone(&["lonekeys|"], "м2", "v2")], [true, false, false]);
 }
 
 #[test]

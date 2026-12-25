@@ -183,6 +183,11 @@ pub const UNDO_AVAILABLE_WINDOW_SECONDS: f64 = 10.0;
 /// after the word and what was typed since, three or four words. Every one of them is deleted and typed again while the
 /// keyboard is held, and on X11, where nothing holds it, typed over whatever comes meanwhile.
 pub const UNDO_REACH_MAX_KEYS: usize = 24;
+/// The most keys typed after a word that wait with its correction (`unread_keys`), as many as the undo types again after a word: all of
+/// them are deleted and typed again with it.
+pub const UNREAD_KEYS_MAX: usize = UNDO_REACH_MAX_KEYS;
+/// The mode of the plan that writes back the quote shown as `@` (`mention_write_back`).
+pub const MENTION_HIDDEN_PLAN_MODE: &str = "mention_hidden";
 /// A Backspace this soon after an automatic correction, and the Backspaces right after it, were pressed before the person
 /// could read the corrected word: the edit is of the text as they typed it, often the slip just corrected. Erasing a
 /// correction found wrong starts later, once the changed word is read. Such a run reaching a typo correction leaves the
@@ -210,6 +215,12 @@ pub const KEPT_SIGNS_AT_A_SPACE: [&str; 2] = ["?", ":"];
 /// The signs of the Russian layout no Russian word begins with, on the keys of signs an English name does: `$match` and `#include`.
 /// The Russian layout of macOS has `%` on the key of the dollar.
 pub const SIGNS_BEFORE_A_NAME: [(&str, &str); 3] = [(";", "$"), ("%", "$"), ("№", "#")];
+/// Arrows, comparisons and brackets whose keys spell no Russian word: `-Ю` stands once in 8.5 million Russian messages and sentences, `=Ю`,
+/// `Ю=`, `ХЪ` and `хъ` not at all, and `->`, `=>`, `>=`, `{}` and `[]` 15 thousand times. `{{` is not here: `ХХ` is the twentieth century.
+pub const CODE_SIGNS: [&str; 14] = ["->", "=>", "<-", "-->", ">=", "<=", ">>", "<<", "<>", "{}", "[]", "}}", "{%", "%}"];
+/// Those whose key types a letter that stands alone in Russian text too (`пункт Б`): after a Latin word, a bracket or a quote alone, where
+/// the letter was met 10 times and the sign 12 thousand.
+pub const CODE_SIGNS_AFTER_A_NAME: [&str; 4] = [">", "<", "{", "}"];
 /// So many full stops, and more, are an ellipsis.
 pub const ELLIPSIS_LENGTH: usize = 3;
 /// The mode of the plan of a typo correction (`typo_plan`), which Pause, the undo and the count of what follows ask about

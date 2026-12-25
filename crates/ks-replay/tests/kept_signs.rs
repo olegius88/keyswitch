@@ -77,6 +77,106 @@ fn a_comma_after_an_english_word_comes_back_with_the_next_word() {
     bundle.clean();
 }
 
+/// `typed`, where the signs of `english` go by their keys of the English layout.
+fn typed_with(bundle: &mut Bundle, english: &str, text: &str) -> String {
+    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    for character in text.chars() {
+        let pressed = key(&session, character, if latin(character) || english.contains(character) { ENGLISH } else { RUSSIAN });
+        session.tap(pressed);
+    }
+    session.idle(1.0);
+    let result = shown(&session);
+    bundle.give_back(session);
+    result
+}
+
+#[test]
+fn a_path_from_the_root_keeps_its_first_slash() {
+    let mut bundle = Bundle::load(None);
+    for text in ["лежит в /usr/share/nginx и всё ", "поле в /etc/passwd для входа ", "логи (/var/log/auth) и вот ", "папка /var/www и всё "] {
+        assert_eq!(typed_with(&mut bundle, "/", text), text);
+    }
+    // A name that begins with a full stop.
+    let text = "файл .gitignore и вот ";
+    assert_eq!(typed(&mut bundle, true, text), text);
+    bundle.clean();
+}
+
+/// Arrows, comparisons and brackets come by the keys of the English layout, and the Russian one stays on.
+#[test]
+fn arrows_and_brackets_typed_in_the_russian_layout() {
+    let mut bundle = Bundle::load(None);
+    for text in ["Настройки -> Ссылки ", "ключ => значение ", "пустой {} и всё ", "пустой [] и всё ", "проще <= и быстрее ", "class Picker { и вот ", "вызов foo() > вот "] {
+        assert_eq!(typed_with(&mut bundle, "<>{}[]", text), text);
+    }
+    // Letters that stand alone in Russian text too stay after a Russian word.
+    for text in ["вариант Б и всё ", "это ХХ век ", "буква Ю и всё "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    // One taken back by hand is not made again.
+    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    for character in "ключ => ".chars() {
+        let pressed = key(&session, character, if character == '>' { ENGLISH } else { RUSSIAN });
+        session.tap(pressed);
+    }
+    assert_eq!((shown(&session).as_str(), session.backend.group()), ("ключ => ", RUSSIAN));
+    bundle.give_back(session);
+    bundle.clean();
+}
+
+#[test]
+fn a_smile_and_a_colon_by_itself_after_an_english_word() {
+    let mut bundle = Bundle::load(None);
+    for text in ["напишет в Picker :) всем спасибо ", "напишет в Picker ;) всем спасибо ", "напишет в Picker :-) всем ", "удалить docker : вот так "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    // A dollar by itself is no smile.
+    assert_eq!(typed_with(&mut bundle, "$", "терминал bash $ и вот "), "терминал bash $ и вот ");
+    bundle.clean();
+}
+
+/// A comma, a Russian word of one letter and an English word: the question mark on the key of the comma ends no sentence there.
+#[test]
+fn a_letter_between_english_words_after_a_comma() {
+    let mut bundle = Bundle::load(None);
+    for text in ["есть в docker, и nginx тоже ", "возвращает null, и string тоже ", "в JSON data, а в других "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    bundle.clean();
+}
+
+/// A number goes on after a comma as a word does.
+#[test]
+fn a_comma_before_a_number() {
+    let mut bundle = Bundle::load(None);
+    for text in ["в docker, 20 и вот ", "вызов docker(table, 10, 20) и вот ", "работает в nginx 1.6, docker и вот "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    bundle.clean();
+}
+
+/// The quote that closes a quotation of several words stays one, whatever word it ends with.
+#[test]
+fn a_quotation_of_several_words_closes_with_a_quote() {
+    let mut bundle = Bundle::load(None);
+    for early in [true, false] {
+        for text in ["пункт \"ускорьте работу CSS\". вот ", "статья \"учим вместе docker\" и всё "] {
+            assert_eq!(typed(&mut bundle, early, text), text, "early={early}");
+        }
+    }
+    bundle.clean();
+}
+
+/// A Russian word that waits for the next one does not go with it into keys no text writes.
+#[test]
+fn a_known_word_does_not_follow_the_next_one() {
+    let mut bundle = Bundle::load(None);
+    for text in ["чем RDP лучше ", "чем SSH проще "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    bundle.clean();
+}
+
 #[test]
 fn the_other_signs_after_a_word_are_those_of_the_russian_layout() {
     let mut bundle = Bundle::load(None);

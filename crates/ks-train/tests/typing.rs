@@ -492,6 +492,26 @@ fn a_capture_of_letters_and_digits_holds_them_in_either_layout() {
 }
 
 #[test]
+fn a_capture_of_letters_alone_holds_them_in_either_layout() {
+    use ks_context::context_model::ACTIONS;
+    // A variable no change of layout was made for (`т` for `n`), and an abbreviation after an English word where a person goes on as if
+    // the Russian layout were on: the program left the English one there, and `т.` comes out `n/`. The first word after a layout picked
+    // by hand, a Russian word of one letter typed right, a letter with a digit and longer words are not asked about.
+    write_messages("letters-alone.jsonl.gz", &["нужно найти n элементов", "ставим docker т. е. сервер", "и вот уже v2 тут", "дом и сад у реки"]);
+    let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
+        let rows = captured_with(folder, "letters-alone.jsonl.gz", &[mode], Treatment { questions: Some("lonekeys"), ..Treatment::default() });
+        rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
+    };
+    let rows = [asked("capture-letters-forgotten", "forget_en"), asked("capture-letters", "correct"), asked("capture-letters-believed", "believe_ru")];
+    for (rows, word, label) in [(&rows[0], "т", "convert"), (&rows[1], "е", "keep"), (&rows[2], "n/", "convert")] {
+        assert!(rows.contains(&(word.to_owned(), label)), "{word} {label}: {rows:?}");
+    }
+    for (word, _) in rows.iter().flatten() {
+        assert!(word.chars().filter(|character| character.is_alphabetic()).count() == 1 && !word.contains('2') && !["и", "у"].contains(&word.as_str()), "{word}");
+    }
+}
+
+#[test]
 fn a_capture_of_the_keys_of_latin_names_holds_scraps_and_russian_words_with_signs_of_the_other_layout() {
     use ks_context::context_model::ACTIONS;
     // A name no change of layout was made for (`гзч` for `upx`), and Russian words of a person who types right: whole, they are
@@ -543,7 +563,7 @@ fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_ag
 fn a_capture_keeps_the_questions_a_recipe_names_and_verifies_against_its_files() {
     let bench = &*BENCH;
     let folder = scratch("capture");
-    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail"), Some("latinkeys"), Some("digitkeys")];
+    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail"), Some("latinkeys"), Some("digitkeys"), Some("lonekeys")];
     let path = manifest(&folder, 2, &classes);
     let results = capture(&bench.resources, &path, &bench.folder, &bench.model, None, false, 2).expect("captured");
     assert_eq!(results.as_object().expect("a table").len(), classes.len());

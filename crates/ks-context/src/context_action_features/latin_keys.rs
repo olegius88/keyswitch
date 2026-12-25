@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// The reading of a token between the signs at its ends, and those signs.
-fn edges(reading: &str) -> (&str, &str, &str) {
+pub(super) fn edges(reading: &str) -> (&str, &str, &str) {
     let core = reading.trim_matches(|character: char| !character.is_ascii_alphanumeric());
     let opens = reading.len() - reading.trim_start_matches(|character: char| !character.is_ascii_alphanumeric()).len();
     (reading.get(..opens).unwrap_or_default(), core, reading.get(opens + core.len()..).unwrap_or_default())
@@ -156,7 +156,7 @@ fn written(core: &str, tables: &TermTables) -> Checked<(u64, u64)> {
 
 /// The word right before a token without the signs around it, and what it is: a number, a word of either script or nothing, with
 /// the sign after it.
-fn previous(before: &str) -> (String, String) {
+pub(super) fn previous(before: &str) -> (String, String) {
     let word = pystr::split(before).last().copied().unwrap_or_default();
     let bare = pystr::casefold(pystr::strip_chars(word, TERM_EDGE_SIGNS));
     let kind = if !bare.is_empty() && bare.chars().all(|character| character.is_ascii_digit()) { "number" } else { script(&bare) };

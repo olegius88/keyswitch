@@ -228,6 +228,7 @@ impl EngineCore {
             self.manual_layout_word = false;
         }
         self.strokes = Vec::new();
+        self.unread_from = None;
         self.symbol_strokes = Vec::new();
         // A shown "@" followed by the arrow keys, a click or Enter was the member
         // list at work: it stays on screen and is no longer tracked. The log

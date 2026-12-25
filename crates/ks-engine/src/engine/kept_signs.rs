@@ -27,6 +27,11 @@ impl EngineCore {
         self.context_policy.stream.text.rsplit(['\n', '\r']).next().unwrap_or_default().to_owned()
     }
 
+    /// Whether a quotation is open on that line before what it ends with, just typed.
+    pub(super) fn quotation_open_before(&self, typed: &str) -> bool {
+        self.line_typed().strip_suffix(typed).is_some_and(|before| open_quote(before, ""))
+    }
+
     /// Whether that line holds Russian letters.
     fn russian_line(&self) -> bool {
         self.line_typed().chars().any(|character| matches!(character, 'а'..='я' | 'А'..='Я' | 'ё' | 'Ё'))
@@ -117,9 +122,14 @@ impl EngineCore {
     }
 
     /// Whether a word waits for the next one that the signs after `token` (`signs`) have to be left to. A number that the model waits with
-    /// for its signs alone, and an English word it knows, is what it is: with the signs as meant there is nothing to wait for.
+    /// for its signs alone, an English word it knows, and a name texts write while none writes its keys in the other layout (`nginx`),
+    /// is what it is: with the signs as meant there is nothing to wait for.
     fn waits_beside(&self, token: &str, signs: &str, group: i64) -> bool {
-        let settled = |waiting: &str| waiting == format!("{token}{signs}") && (!any_alpha(token) || self.known_reading(group, token));
+        let name = || {
+            let other = self.context_waiting.as_ref().and_then(|waiting| waiting.plan.strokes.get(..pystr::len(token)).map(|keys| text_for_group(keys, waiting.plan.target_group)));
+            self.written_anywhere(token) && other.is_some_and(|other| !self.written_anywhere(&other))
+        };
+        let settled = |waiting: &str| waiting == format!("{token}{signs}") && (!any_alpha(token) || self.known_reading(group, token) || name());
         self.context_waiting.as_ref().is_some_and(|waiting| !settled(&waiting.plan.original))
     }
 
@@ -155,6 +165,15 @@ impl EngineCore {
             [stroke] if sign(stroke) => vec![stroke.clone()],
             _ => Vec::new(),
         }
+    }
+
+    /// The slash before a word that ends with one, both typed as the full stop of the Russian layout: `.мфк.` is `/var/`. Whoever pressed
+    /// the key of the English slash after the word pressed it before the word too. `opened` are the signs before the first letter.
+    pub(super) fn slash_before(plan: &PlanRef, opened: &[Stroke]) -> Option<Stroke> {
+        let [sign] = opened else { return None };
+        let slash = |stroke: &Stroke| stroke.character_for(plan.source_group.to::<i32>()) == RUSSIAN_FULL_STOP && stroke.character_for(plan.target_group.to::<i32>()) == "/";
+        let closed = plan.sign_replayed && plan.strokes.last().is_some_and(slash);
+        (closed && plan.head.is_empty() && slash(sign)).then(|| sign.clone())
     }
 
     /// The slash that opens a path, typed as the full stop of the Russian layout before the switch: `.var/log` is `/var/log`, whose other
@@ -258,7 +277,8 @@ struct Ended<'a> {
 impl Ended<'_> {
     /// Whether the sign at a place of the run `signs` is one the Russian layout (`target`) means otherwise: a question mark, a colon or a
     /// semicolon after a word, the quote that closes a quotation, a full stop after anything but a path or an address (`C:/`, `https://`,
-    /// `localhost:8080/`), three full stops in a row, and a question mark alone at the end of the message. A dollar after a number is a
+    /// `localhost:8080/`), three full stops in a row, a question mark alone at the end of the message, and a colon or a semicolon that
+    /// begins a smile, the colon by itself too. A dollar after a number is a
     /// price, and a per cent sign is one. The comma is one of these signs in the Russian layout of macOS, on the key of `^`; elsewhere it
     /// comes as a question mark, which only the word after it tells from one.
     fn wrong(&self, signs: &[Stroke], place: usize, target: i64) -> bool {
@@ -268,6 +288,8 @@ impl Ended<'_> {
             return false;
         }
         let characters = self.token.chars().filter(char::is_ascii_alphanumeric).count();
+        // A smile (`:)`, `;-)`) or a colon by itself.
+        let face = self.token.is_empty() && place == 0 && signs[1..].iter().all(|sign| matches!(sign.character.as_str(), "-" | "(" | ")"));
         let after_number = place == 0 && self.token.ends_with(|character: char| character.is_ascii_digit());
         match meant {
             RUSSIAN_FULL_STOP => {
@@ -276,6 +298,8 @@ impl Ended<'_> {
                 !begins_an_address(self.token) && (in_a_row >= ELLIPSIS_LENGTH || (in_a_row == 1 && characters > 0 && !self.token.contains('/')))
             }
             "\"" => self.opened,
+            ":" if face => true,
+            ";" if face => signs.len() > 1,
             ";" => characters >= RUSSIAN_SIGNS_MIN_WORD_CHARACTERS && !after_number,
             "," => characters > 0 && sign.character != "?",
             ":" if after_number && sign.character == "%" => false,

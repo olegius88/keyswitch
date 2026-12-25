@@ -278,8 +278,10 @@ impl EngineCore {
             // before a word typed in the wrong layout is a name.
             pair_decision = planned_baseline;
         }
-        if !pair_decision.should_convert {
-            self.log_context_wait("context_wait_cancelled", Some(waiting), "lookahead_not_converted", &[]);
+        // A word of one language in keys no text of the other writes: `чем` before `КВЗ` went with it, `xtv RDP`.
+        let known = pair_decision.source_score.known && !self.written_anywhere(&alternative);
+        if !pair_decision.should_convert || known {
+            self.log_context_wait("context_wait_cancelled", Some(waiting), if pair_decision.should_convert { "no_text_writes_it" } else { "lookahead_not_converted" }, &[]);
             return Ok(None);
         }
         technical_event!(
@@ -298,6 +300,12 @@ impl EngineCore {
             ..CorrectionPlan::new(keys, closing, previous.source_group, group, original, replacement, pair_decision.confidence, application)
         });
         Ok(Some((plan, decision)))
+    }
+
+    /// Whether a text of either language writes a word; so taken to be where the counts cannot be read.
+    pub(super) fn written_anywhere(&self, word: &str) -> bool {
+        let word = pystr::casefold(word);
+        self.term_frequency().map_or(true, |tables| ["russian", "cyrillic", "latin", "english"].iter().any(|text| tables.term(text).count(&word) > 0))
     }
 
     /// A waiting word whose next word stayed, asked once more with that word after it.

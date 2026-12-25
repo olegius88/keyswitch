@@ -435,6 +435,7 @@ impl EngineCore {
         self.poll_current_group()?;
         self.maybe_correct_after_pause(None)?;
         self.retry_field_wait()?;
+        self.read_left_behind()?;
         self.expire_learning_prompt(None);
         self.report_input_delay();
         self.report_unseen_input()?;

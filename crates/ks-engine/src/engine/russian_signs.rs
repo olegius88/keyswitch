@@ -14,7 +14,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS};
+use crate::constants::{CODE_SIGNS, CODE_SIGNS_AFTER_A_NAME, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS};
 
 /// The signs after a converted word as the Russian layout types them.
 pub(super) struct SignsAgain {
@@ -59,8 +59,12 @@ impl EngineCore {
     }
 
     /// `plan`, the conversion of a word, with the sign that ended the word: the sign goes with the word
-    /// (`replay_sign_with_word`), unless it is one of the Russian layout in a line of Russian text.
+    /// (`replay_sign_with_word`), unless it is one of the Russian layout in a line of Russian text, or the quote that closes a
+    /// quotation of several words (`"работа CSS"`).
     pub(super) fn with_closing_sign(&self, plan: &PlanRef, opened: &[Stroke]) -> PlanRef {
+        if plan.boundary.as_ref().is_some_and(|boundary| boundary.character == "\"") && self.quotation_open_before(&format!("{}\"", plan.original)) {
+            return plan.clone();
+        }
         let replayed = Self::replay_sign_with_word(plan, opened);
         if !replayed.sign_replayed || !self.english_word_in_russian_line(plan) {
             return replayed;
@@ -211,6 +215,35 @@ impl EngineCore {
             self.pending = Some(plan);
             self.sign_key_taken(boundary);
         }
+    }
+
+    /// An arrow, a comparison or brackets typed with the Russian layout on by the keys of the English one (`-Ю` for `->`, `ХЪ` for `{}`),
+    /// a token by itself (`typed`): it is typed again as meant, and the layout stays with the Russian words around it.
+    pub(super) fn code_sign(&mut self, typed: &[Stroke], boundary: &Stroke, application: &str) {
+        let source = self.source_group;
+        if self.pending.is_some() || !(boundary.character == " " || boundary.deferred) || self.layout_name(source) != "ru" {
+            return;
+        }
+        let Some(&target) = self.other_groups(source).first() else { return };
+        let (shown, meant) = (text_for_group(typed, source), text_for_group(typed, target));
+        let closing = if boundary.deferred { "" } else { boundary.character.as_str() };
+        let after_a_name = || {
+            let before = self.context_policy.stream.text.strip_suffix(&format!("{shown}{closing}")).unwrap_or_default().trim_end();
+            before.ends_with(|character: char| character.is_ascii_alphabetic() || matches!(character, ')' | ']' | '}' | '"' | '\''))
+        };
+        let sign = CODE_SIGNS.contains(&meant.as_str()) || (CODE_SIGNS_AFTER_A_NAME.contains(&meant.as_str()) && after_a_name());
+        if !sign || !self.rejected_targets(source, &shown).is_empty() {
+            return;
+        }
+        technical_event!(self.shared, "code_sign_scheduled", "characters": typed.len(), "application": application);
+        self.context_waiting = None;
+        self.pending = Some(Arc::new(CorrectionPlan {
+            automatic: true,
+            mode: "sign",
+            context_field: self.context_field_id(),
+            ..CorrectionPlan::new(typed.to_vec(), (!boundary.deferred).then(|| boundary.clone()), source, source, shown, meant, UNSCORED_CORRECTION_CONFIDENCE, application)
+        }));
+        self.sign_key_taken(boundary);
     }
 
     /// The signs were typed again: the last correction is that of the word with them, and Pause and undo take back the

@@ -56,6 +56,13 @@ impl EngineCore {
             && !(event.control() || event.alt() || event.super_key())
     }
 
+    /// A key of text, or the space after one, that goes with the correction of a word before it. The switch of a word in progress
+    /// takes no space along: it ends that word, and its boundary decides it.
+    pub(super) fn follows_word(plan: &CorrectionPlan, event: &KeyEvent) -> bool {
+        let space = event.pressed && event.character == " " && !(event.control() || event.alt() || event.super_key());
+        Self::late_text_key(event) || (space && (plan.boundary.is_some() || plan.sign_replayed))
+    }
+
     /// The text typed after ``original``: the keys queued, and the word begun since if ``original`` is
     /// not the word in progress (a decision put off to a later key: the next word's letters are taken).
     pub fn typed_after(&self, original: &str) -> String {
@@ -296,7 +303,7 @@ impl EngineCore {
         let queued = self.shared.take_queued();
         let mut late = rollover.clone();
         let mut kept: Vec<QueueItem> = Vec::new();
-        let mut refusal: &'static str = rollover.iter().find(|stroke| !Self::late_text_key(stroke)).map_or("", |stroke| Self::late_key_kind(stroke));
+        let mut refusal: &'static str = rollover.iter().find(|stroke| !Self::follows_word(plan, stroke)).map_or("", |stroke| Self::late_key_kind(stroke));
         for item in &queued {
             match item {
                 QueueItem::Key(key) => {
@@ -320,7 +327,7 @@ impl EngineCore {
                     } else if self.typed_elsewhere(key) {
                         // The hook saw it on its way to another window: it does not stand after the word.
                         refusal = "another_window";
-                    } else if Self::late_text_key(key) && Self::safe_text_stroke(key) {
+                    } else if Self::follows_word(plan, key) && (key.character == " " || Self::safe_text_stroke(key)) {
                         late.push(key.clone());
                     } else if refusal.is_empty() {
                         refusal = Self::late_key_kind(key);
@@ -738,6 +745,9 @@ impl EngineCore {
             return false;
         }
         let late = late.unwrap_or_default();
+        self.unread_from = None;
+        // The signs among the late keys are noted once more as they come back.
+        self.sign_run.retain(|sign| !late.iter().any(|key| Arc::ptr_eq(key, sign)));
         self.late_letters_typed = late.len();
         self.snippet_after_injection(&plan);
         if self.shared.waits_behind() {

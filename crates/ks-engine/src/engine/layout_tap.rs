@@ -259,6 +259,7 @@ impl EngineCore {
         if self.track_focus().changed {
             return Ok(());
         }
+        self.read_unread()?;
         match action {
             TapAction::SwitchLayout => match first.filter(|first| self.double_tap_converts() && tap.pressed_at - first.pressed_at <= LAYOUT_DOUBLE_TAP_SECONDS) {
                 Some(first) => self.convert_by_double_tap(first, event, held),

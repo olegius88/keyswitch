@@ -717,6 +717,13 @@ fn origin_of(stroke: &KeyEvent) -> Origin {
     Origin { keycode: stroke.keycode, shift: stroke.shift() }
 }
 
+/// Whether `character` is a sign that the person's key `own` types in one of the layouts: the comma of the Russian layout after an
+/// English word (`PHP? но` is `PHP, но`) comes by the key of the English comma, and is the person's all the same.
+fn meant_by_key(own: Origin, character: &str) -> bool {
+    let sign = !character.chars().any(char::is_alphanumeric);
+    sign && characters_of(own.keycode, own.shift).is_some_and(|typed| typed.iter().any(|typed| character.chars().eq([*typed])))
+}
+
 impl InputBackend for Desk {
     fn start(&self, listener: KeyListener) -> Result<(), BackendError> {
         self.lock().listener = Some(listener);
@@ -967,6 +974,23 @@ impl InputBackend for Desk {
         self.lock().untypable != Some(stroke.keycode)
     }
 
+    /// As every system answers: without it no sign after an English word is typed as meant (`kept_signs.rs` of the engine),
+    /// and the walks met no such correction.
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        let layout = usize::try_from(group).ok()?;
+        let key = KEYS.iter().find(|key| key.characters.get(layout) == Some(&letter))?;
+        Some(KeyEvent {
+            pressed: true,
+            keycode: key.keycode,
+            key_name: key.characters[0].to_string(),
+            character: letter.to_string(),
+            characters: key.strings(),
+            group,
+            state: if key.shift { SHIFT_MASK } else { 0 },
+            ..KeyEvent::default()
+        })
+    }
+
     fn focused_window(&self) -> Option<FocusInfo> {
         Some(FocusInfo { window: self.lock().window, own: false, isolated_layout: false })
     }
@@ -1027,13 +1051,15 @@ impl InputBackend for Desk {
         let erased_text: String = erased_cells.iter().map(|cell| cell.character).collect();
         // What follows the word is typed again key for key. So is the word, unless a typo was corrected in it: then it
         // is the person's own word, and at most a letter or two of it changed.
-        let tail_kept = erased_cells.iter().skip(word).map(|cell| cell.origin).eq(typed.iter().skip(strokes.len()).map(|(_, origin)| Some(*origin)));
+        let own = |cell: &Cell, (character, origin): &(String, Origin)| cell.origin.is_some_and(|own| own == *origin || meant_by_key(own, character));
+        let (tail, retyped_tail) = (&erased_cells[word..], typed.get(strokes.len()..).unwrap_or_default());
+        let tail_kept = tail.len() == retyped_tail.len() && tail.iter().zip(retyped_tail).all(|(cell, key)| own(cell, key));
         let own_word = erased_cells.iter().take(word).all(|cell| cell.origin.is_some());
         let changed = if erased.is_some() {
             TYPO_KEYS
         } else {
             let capitals = typed.len() > 1 && erased_cells.iter().take(2).all(|cell| cell.origin.is_some_and(|own| own.shift)) && typed[0].1.shift && !typed[1].1.shift;
-            let same = |(place, (cell, (_, origin))): &(usize, (&Cell, &(String, Origin)))| cell.origin.is_some_and(|own| own.keycode == origin.keycode && (own.shift == origin.shift || capitals && *place == 1));
+            let same = |(place, (cell, key)): &(usize, (&Cell, &(String, Origin)))| own(cell, key) || cell.origin.is_some_and(|own| own.keycode == key.1.keycode && capitals && *place == 1);
             erased_cells.iter().zip(&typed).take(word).enumerate().filter(|pair| !same(pair)).count()
         };
         let allowed = if state.typos { TYPO_KEYS } else { 0 };
@@ -1047,7 +1073,9 @@ impl InputBackend for Desk {
         if matches!(injection.mode, "undo") && kept_tail != 0 {
             state.undone_across += 1;
         }
-        let cells: Vec<Cell> = typed.iter().flat_map(|(characters, origin)| characters.chars().map(|character| Cell { character, origin: Some(*origin) })).collect();
+        // A sign typed by another key than the person's stays the person's by the key they pressed: an undo types that one again.
+        let pressed = |place: usize, key: &(String, Origin)| erased_cells.get(place).filter(|cell| erased.is_none() && own(cell, key)).and_then(|cell| cell.origin).unwrap_or(key.1);
+        let cells: Vec<Cell> = typed.iter().enumerate().flat_map(|(place, key)| key.0.chars().map(move |character| Cell { character, origin: Some(pressed(place, key)) })).collect();
         let caret = state.caret;
         let added = cells.len();
         state.cells.splice(start..caret, cells);
@@ -2141,13 +2169,14 @@ fn a_correction_that_waits_for_its_field_gives_way_to_other_keys() {
     scene.idle(0.2);
     assert_eq!(scene.shown(), "перед о|");
     scene.ends_clean(&mut bundle);
-    // A bracket and a letter: the word stays as typed.
+    // A bracket and a letter go with it too.
     let mut scene = Scene::new(&mut bundle, true, true);
     scene.desk.lock().reader_lag = 2;
     scene.text("перед ", 1);
     scene.text("(о", 1);
+    scene.desk.lock().reader_lag = 1;
     scene.idle(1.0);
-    assert_eq!(scene.shown(), "gthtl (j|");
+    assert_eq!(scene.shown(), "перед (о|");
     scene.ends_clean(&mut bundle);
     // A Backspace: the same.
     let mut scene = Scene::new(&mut bundle, true, true);
@@ -2158,6 +2187,119 @@ fn a_correction_that_waits_for_its_field_gives_way_to_other_keys() {
     scene.idle(1.0);
     assert_eq!(scene.shown(), "gthtl|");
     scene.ends_clean(&mut bundle);
+    bundle.clean();
+}
+
+/// The keys of `text` pressed so that each comes up only after the next went down, with Shift held over neighbours that need it: a letter
+/// by the key of its script, a sign and a space by that of `layout`. The last key stays down where `held` says so.
+fn typed_without_a_gap(scene: &mut Scene, text: &str, layout: usize, held: bool) {
+    let mut down: Option<Raw> = None;
+    let mut shift = false;
+    for character in text.chars() {
+        let script = if character.is_ascii_alphabetic() { 0 } else if character.is_alphabetic() { 1 } else { layout };
+        let origin = key_for(character, script).expect("a key of the keyboard");
+        if let Some(same) = down.take_if(|raw| raw.keycode == origin.keycode) {
+            scene.raw(Raw { pressed: false, ..same });
+        }
+        if shift != origin.shift {
+            shift = origin.shift;
+            scene.raw(Raw { pressed: shift, keycode: SHIFT_KEYCODE, name: "Shift_L" });
+        }
+        let raw = Raw { pressed: true, keycode: origin.keycode, name: "" };
+        scene.raw(raw);
+        if let Some(before) = down.replace(raw) {
+            scene.raw(Raw { pressed: false, ..before });
+        }
+    }
+    if shift {
+        scene.raw(Raw { pressed: false, keycode: SHIFT_KEYCODE, name: "Shift_L" });
+    }
+    if let Some(last) = down.filter(|_| !held) {
+        scene.raw(Raw { pressed: false, ..last });
+    }
+    scene.idle(0.3);
+}
+
+/// Typed without a gap between the keys, or with one Shift over both brackets, the words come out as typed slowly: what is typed while a
+/// correction waits goes with it (`unread_keys` of the engine). Every such text used to keep a word in the wrong letters.
+#[test]
+fn what_is_typed_while_a_correction_waits_goes_with_it() {
+    let mut bundle = Bundle::load(None);
+    for (holds, reads_field) in [(true, true), (true, false), (false, true), (false, false)] {
+        for (layout, text) in [
+            (1, "метод map() и всё "),
+            (1, "вот console(), и вот "),
+            (1, "это console(); и вот "),
+            (1, "стоит nginx2): и вот "),
+            (1, "из файла _config (если он есть) "),
+            (1, "это ajax. И здесь всё "),
+            (1, "всё это работает в nginx и на сервере "),
+            (0, "это не то "),
+            (0, "запущен на сервере "),
+        ] {
+            let mut scene = Scene::new(&mut bundle, holds, reads_field);
+            scene.desk.lock().group = i32::try_from(layout).expect("a layout");
+            typed_without_a_gap(&mut scene, text, 1, false);
+            assert_eq!(scene.shown(), format!("{text}|"), "holds {holds}, the field read {reads_field}");
+            scene.ends_clean(&mut bundle);
+        }
+    }
+    bundle.clean();
+}
+
+/// The sign after a word, a letter and a space typed in one go: the space ends the letter's word and not the sign, and the text is that of
+/// a person who types slowly. Taken for the sign's, the space was typed again right after it: `what. xj`.
+#[test]
+fn a_letter_between_a_sign_and_a_space_keeps_its_place() {
+    let mut bundle = Bundle::load(None);
+    for (holds, reads_field) in [(true, true), (true, false), (false, true), (false, false)] {
+        let shown = [true, false].map(|slowly| {
+            let mut scene = Scene::new(&mut bundle, holds, reads_field);
+            scene.core.settings.set("detection.early_switch", false.into(), false).expect("in memory");
+            scene.desk.lock().group = 1;
+            if slowly {
+                for (text, layout) in [("what", 0), (".ч о ", 1)] {
+                    scene.text(text, layout);
+                }
+                scene.idle(0.3);
+            } else {
+                typed_without_a_gap(&mut scene, "what.ч о ", 1, false);
+            }
+            let shown = scene.shown();
+            scene.ends_clean(&mut bundle);
+            shown
+        });
+        assert_eq!(shown[0], shown[1], "holds {holds}, the field read {reads_field}");
+    }
+    bundle.clean();
+}
+
+/// Another key than one of text comes while the keys are held, or too many keys: what was not read yet is read then, in order, and nothing
+/// is typed over it.
+#[test]
+fn what_was_not_read_is_read_before_another_key() {
+    let mut bundle = Bundle::load(None);
+    for (holds, reads_field) in [(true, true), (false, true), (false, false)] {
+        // The last key stays down, so the correction of the first word waits: Backspace, an arrow, a click, Enter, Pause.
+        for (keycode, name) in [(BACKSPACE_KEYCODE, "BackSpace"), (LEFT_KEYCODE, "Left"), (RETURN_KEYCODE, "Return"), (PAUSE_KEYCODE, "Pause"), (0, "click")] {
+            let mut scene = Scene::new(&mut bundle, holds, reads_field);
+            typed_without_a_gap(&mut scene, "это не то м", 1, true);
+            if name == "click" { scene.click(); } else { scene.tap(keycode, name); }
+            let last = key_for('м', 1).expect("a key").keycode;
+            scene.raw(Raw { pressed: false, keycode: last, name: "" });
+            scene.idle(2.0);
+            scene.text("да ", 1);
+            scene.idle(1.0);
+            scene.ends_clean(&mut bundle);
+        }
+        // More keys than go with a correction, a key held all along.
+        let mut scene = Scene::new(&mut bundle, holds, reads_field);
+        typed_without_a_gap(&mut scene, "запущен на сервере, а потом ещё раз и ещё один раз для всех м", 1, true);
+        let last = key_for('м', 1).expect("a key").keycode;
+        scene.raw(Raw { pressed: false, keycode: last, name: "" });
+        scene.idle(2.0);
+        scene.ends_clean(&mut bundle);
+    }
     bundle.clean();
 }
 

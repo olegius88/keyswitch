@@ -60,7 +60,7 @@ impl EngineCore {
         let withheld = event.deferred && event.pressed;
         let completed = self.actions_completed;
         self.withheld_in_hand = withheld.then_some(completed);
-        let result = self.handle_key(event);
+        let result = self.handle_key(event).and_then(|()| self.read_left_behind());
         self.withheld_in_hand = None;
         self.sync_paste_kept();
         if withheld && self.deferred_action.is_none() && self.actions_completed == completed {
@@ -77,7 +77,6 @@ impl EngineCore {
     }
 
     fn handle_key(&mut self, event: Stroke) -> EngineResult<()> {
-        let mut event = event;
         if event.key_name == WHEEL_KEY_NAME {
             // Ctrl+wheel zooms and Shift+wheel scrolls sideways: the modifier was held for that, not tapped. The wheel
             // moves no caret, and it reaches the engine only while a key tapped alone or both Shifts are set (Shared::enqueue).
@@ -106,6 +105,7 @@ impl EngineCore {
         // Noticed once for this key: `observe_group_after` below is told of it, because a second look says the window
         // did not change.
         let focus = if event.pressed { self.track_focus() } else { FocusChange { changed: false, ignore_layout: false } };
+        self.read_before(&event)?;
         if event.key_name == "Pointer" {
             if event.pressed {
                 self.log_input_edit(&event, &self.backend.active_application());
@@ -531,6 +531,15 @@ impl EngineCore {
             self.forget_caret_right();
             return Ok(());
         }
+        if self.unread_from.is_some() {
+            self.keep_unread(&event);
+            return Ok(());
+        }
+        self.text_key(event)
+    }
+
+    /// A key that types text where the word in progress is.
+    pub(super) fn text_key(&mut self, event: Stroke) -> EngineResult<()> {
         // Asked before the abbreviations: the letter is no start of one either.
         let owed = self.owed_late_letter();
         if !owed && self.snippet_key(&event)? {
@@ -587,6 +596,12 @@ impl EngineCore {
         }
         self.note_text_key(&event);
         self.note_caret_text(&event);
+        self.word_key(event)
+    }
+
+    /// `text_key` past what is noted of every key: the key begins a word, goes on with it or ends it.
+    pub(super) fn word_key(&mut self, event: Stroke) -> EngineResult<()> {
+        let mut event = event;
         if self.russian_sign_follows(&event) {
             return Ok(());
         }
@@ -599,6 +614,9 @@ impl EngineCore {
         if Self::is_layout_letter(&event) {
             self.last_committed_stale = true;
             if !pystr::isalpha(&event.character) && self.ambiguous_key_is_boundary(&event)? {
+                if self.left_unread(&event) {
+                    return Ok(());
+                }
                 self.commit_word(&event)?;
                 return Ok(());
             }
@@ -634,6 +652,9 @@ impl EngineCore {
                 return Ok(());
             }
             if !self.strokes.is_empty() {
+                if self.left_unread(&event) {
+                    return Ok(());
+                }
                 self.commit_word(&event)?;
                 return Ok(());
             }
@@ -651,6 +672,8 @@ impl EngineCore {
                     plan.boundary = Some(event.clone());
                     plan.revisit = None;
                 }));
+            } else if self.left_unread(&event) {
+                return Ok(());
             } else {
                 self.log_pending_dropped("additional_boundary");
                 self.pending = None;
@@ -736,8 +759,11 @@ impl EngineCore {
                 return Ok(());
             }
             // A leading digit or path marker belongs to the token too:
-            // `2ghbdtn` must not be seen as the unrelated word `ghbdtn`.
-            self.pending_boundary_sign = None;
+            // `2ghbdtn` must not be seen as the unrelated word `ghbdtn`. A number goes on after a comma as a word does (`docker, 20`): in
+            // 160 thousand messages a comma stands before one after a Latin word 619 times, and a question mark 21.
+            if !event.character.chars().all(|character| character.is_ascii_digit()) {
+                self.pending_boundary_sign = None;
+            }
             self.begin_word(&event);
             self.source_group = i64::from(event.group);
             self.strokes.push(event.clone());

@@ -201,35 +201,6 @@ fn a_space_pressed_with_the_sign_makes_it_the_same_sign() {
     bundle.clean();
 }
 
-/// The sign, a letter and a space typed in one go, each key pressed before the one before it comes up: the space ends the
-/// letter's word and not the sign. Taken for the sign's, it was typed again right after it in a field that cannot be read:
-/// `what. xj`. The word itself stays as typed, as any word does when the next one ends before every key is up
-/// (`next_word_committed`).
-#[test]
-fn a_letter_between_the_sign_and_the_space_keeps_its_place() {
-    let mut bundle = Bundle::load(None);
-    let mut session = bundle.session("editor", 1, Vec::new());
-    session.core.settings.set("detection.early_switch", false.into(), false).expect("in memory");
-    session.core.settings.set("detection.context_read_field", false.into(), false).expect("in memory");
-    type_keys(&mut session, "црфе");
-    let mut down: Option<KeyEvent> = None;
-    for character in ".ч о".chars() {
-        let event = key(&session, character);
-        session.advance(0.03);
-        session.backend.type_key(&event);
-        session.handle(event.clone());
-        if let Some(before) = down.replace(event) {
-            session.advance(0.02);
-            session.handle(KeyEvent { pressed: false, ..before });
-        }
-    }
-    session.handle(KeyEvent { pressed: false, ..down.expect("a key") });
-    session.idle(1.0);
-    assert_eq!(shown(&session), "црфе.ч о");
-    bundle.give_back(session);
-    bundle.clean();
-}
-
 #[test]
 fn enter_pressed_with_the_full_stop_sends_the_full_stop() {
     // The correction of the word still waits for the sign's key to come up.

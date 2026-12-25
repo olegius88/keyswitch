@@ -17,7 +17,7 @@ use crate::replay::Replayer;
 use crate::spans::{SpanCurriculum, SpanFrame, build_span_curriculum};
 use crate::tools::{Lexicons, Options, Tools, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, LOG_LOSS_PROBABILITY_FLOOR};
-use ks_context::constants::{ALONE_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
+use ks_context::constants::{ALONE_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
 use ks_context::context_action_features::{FeatureMap, extract_action_features, sign_tail_keys, sign_tail_question, tail_question};
 use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel};
 use ks_context::flat_table::WeightTable;
@@ -48,10 +48,11 @@ pub const SEAL: &str = "candidate-seal.json";
 const SECOND_CATEGORY: &str = "second";
 const LATIN_KEYS_CATEGORY: &str = "latinkeys";
 const DIGIT_KEYS_CATEGORY: &str = "digitkeys";
+const LONE_KEYS_CATEGORY: &str = "lonekeys";
 /// The heads that speak last, by the category of their frames.
-const LAST_HEADS: [(&str, &str); 2] = [(LATIN_KEYS_CATEGORY, LATIN_KEYS_FEATURE_PREFIX), (DIGIT_KEYS_CATEGORY, DIGIT_KEYS_FEATURE_PREFIX)];
+const LAST_HEADS: [(&str, &str); 3] = [(LATIN_KEYS_CATEGORY, LATIN_KEYS_FEATURE_PREFIX), (DIGIT_KEYS_CATEGORY, DIGIT_KEYS_FEATURE_PREFIX), (LONE_KEYS_CATEGORY, LONE_KEYS_FEATURE_PREFIX)];
 /// These heads, by the category of their frames, which is also the label of their curricula, and by their feature prefix.
-const ON_OWN_FRAMES: [(&str, &str); 3] = [(SECOND_CATEGORY, SECOND_FEATURE_PREFIX), LAST_HEADS[0], LAST_HEADS[1]];
+const ON_OWN_FRAMES: [(&str, &str); 4] = [(SECOND_CATEGORY, SECOND_FEATURE_PREFIX), LAST_HEADS[0], LAST_HEADS[1], LAST_HEADS[2]];
 const SEALED_BEFORE_TEST: &str = "sealed-before-test";
 const REJECTED_BEFORE_TEST: &str = "rejected-before-test";
 
@@ -300,7 +301,7 @@ fn tail_curricula(inputs: &FitInputs, alone: Option<&[&str]>) -> Result<Curricul
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
         ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("signtail_curriculum", "signtail"), ("latinkeys_curriculum", "latinkeys"), ("digitkeys_curriculum", "digitkeys"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("signtail_curriculum", "signtail"), ("latinkeys_curriculum", "latinkeys"), ("digitkeys_curriculum", "digitkeys"), ("lonekeys_curriculum", "lonekeys"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
     ] {
         if alone.is_none_or(|labels| labels.contains(&label)) {
             add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);

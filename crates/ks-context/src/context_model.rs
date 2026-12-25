@@ -13,7 +13,7 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
-    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, LONE_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
@@ -23,6 +23,7 @@ use crate::context_action_features::{extract_action_features_for, own_class_amon
 use crate::context_policy::reads_as_a_word;
 use crate::feature_arena::FeatureArena;
 use crate::flat_table::{load_artifact, load_term_frequency, CountTable, CountTables, WeightSpec, WeightTable, ACTION_COUNT};
+use ks_lang::intent_model::CorrectionTrigger;
 use ks_lang::packaged::{packaged, write_table};
 use ks_lang::tables::{WordList, WordTable};
 use ks_lang::{py_sum, LanguageModel, LoadError, WordScore};
@@ -743,6 +744,9 @@ pub struct ContextModel {
     /// Whether a token of letters and digits typed in the other layout (`digit_keys_question`) is put to its head last so too: it has
     /// weights since cycle v114.
     pub answers_digit_keys: bool,
+    /// Whether a letter alone typed in the Russian layout for a Latin one (`lone_keys_question`) is put to its head last so too: it has
+    /// weights since cycle v115.
+    pub answers_lone_keys: bool,
     /// Whether the second look has weights here: a word that opens with a capital letter or has a sign of a sentence at its end
     /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it surely (`looks_again`).
     pub looks_twice: bool,
@@ -797,7 +801,7 @@ impl ContextModel {
         let answers_replies = weights.has_prefix(REPLY_FEATURE_PREFIX);
         let (answers_sign_keys, answers_keys) = (weights.has_prefix(SIGN_KEY_FEATURE_PREFIX), weights.has_prefix(KEYS_FEATURE_PREFIX));
         let (answers_sign_tails, answers_latin_keys) = (weights.has_prefix(SIGN_TAIL_FEATURE_PREFIX), weights.has_prefix(LATIN_KEYS_FEATURE_PREFIX));
-        let answers_digit_keys = weights.has_prefix(DIGIT_KEYS_FEATURE_PREFIX);
+        let (answers_digit_keys, answers_lone_keys) = (weights.has_prefix(DIGIT_KEYS_FEATURE_PREFIX), weights.has_prefix(LONE_KEYS_FEATURE_PREFIX));
         let looks_twice = weights.has_prefix(SECOND_FEATURE_PREFIX);
         ContextModel {
             weights,
@@ -813,6 +817,7 @@ impl ContextModel {
             answers_sign_tails,
             answers_latin_keys,
             answers_digit_keys,
+            answers_lone_keys,
             looks_twice,
             answers_variables: flags.1,
             answers_alnum: flags.2,
@@ -1005,7 +1010,11 @@ impl ContextModel {
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let answer = self.answered_before_the_last(item)?;
         let in_dictionary = item.source_known && pystr::len(&item.original) > LATIN_KEYS_FEW_LETTERS;
-        let answers = |class: &str| if class == DIGIT_KEYS_FEATURE_PREFIX { self.answers_digit_keys } else { self.answers_latin_keys && !in_dictionary };
+        let answers = |class: &str| match class {
+            DIGIT_KEYS_FEATURE_PREFIX => self.answers_digit_keys,
+            LONE_KEYS_FEATURE_PREFIX => self.answers_lone_keys,
+            _ => self.answers_latin_keys && !in_dictionary,
+        };
         let Some(lean) = self.asked_last(item).filter(|&class| answers(class)).and_then(|_| last_lean(item, &answer)) else { return Ok(answer) };
         let heads = FittedHeads { last: Some(lean), ..self.heads(OwnClasses::Shared, None) };
         let (scores, supported) = extract_action_features_for(item, &self.tables, heads, |features| self.weighed(features))?;
@@ -1014,9 +1023,11 @@ impl ContextModel {
     }
 
     /// The class a question is of whose head speaks last (`last_class`); None in one about letters typed inside a word that stood
-    /// there, which those heads never learned.
+    /// there, which those heads never learned, and in one about a letter alone at which typing stopped: a word begins with it as often.
     fn asked_last(&self, item: &ContextEvidence) -> Option<&'static str> {
-        last_class(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables).filter(|_| !item.inside)
+        let stopped = item.trigger == CorrectionTrigger::Pause.as_str();
+        last_class(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables)
+            .filter(|&class| !(item.inside || stopped && class == LONE_KEYS_FEATURE_PREFIX))
     }
 
     /// The answer of the whole model, and to a question of an own class that of its head (`leaning`). The head of clipped words
@@ -1224,7 +1235,7 @@ fn last_lean(item: &ContextEvidence, answer: &ContextPrediction) -> Option<f64> 
 
 /// Whether the feature is of a head whose class may hold a reading with no letter the weights know.
 fn reads_no_letters(name: &str) -> bool {
-    [DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
+    [DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
 }
 
 fn integer(value: Option<&Value>) -> Option<i64> {

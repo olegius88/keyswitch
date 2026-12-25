@@ -73,17 +73,17 @@ const PHRASE: &str = "f xnj gj gjdjle ghj,ktvs? rjulf yfgbcfk yjdsq rjynfrn yf "
 #[test]
 fn a_waiting_word_converts_before_a_word_typed_in_the_layout_picked_for_it() {
     let mut bundle = Bundle::load(None);
-    // `z` waits after `olegius888 ? `; the Russian layout is picked by hand and `ожидал,` typed in it. The wait was
-    // dropped with the analysis of the protected word, and `z` stayed (field typing, 10.11.2026).
-    let steps = [(None, PHRASE), (Some(0), "olegius888 ? z "), (Some(1), "j;blfk? xnj ")];
+    // `e` waits after `olegius888 ? `; the Russian layout is picked by hand and `меня,` typed in it. The wait was dropped with the
+    // analysis of the protected word, and the letter stayed (field typing, 10.11.2026).
+    let steps = [(None, PHRASE), (Some(0), "olegius888 ? e "), (Some(1), "vtyz? xnj ")];
     let (text, layout) = typed(&mut bundle, 1, &steps, After::Nothing);
-    assert_eq!(text, "а что по поводу проблемы, когда написал новый контакт на olegius888 ? я ожидал, что ");
+    assert_eq!(text, "а что по поводу проблемы, когда написал новый контакт на olegius888 ? у меня, что ");
     assert_eq!(layout, 1, "the layout picked by hand stays");
     // Pause right after the correction, and the undo hotkey, give the text back as it was typed, the picked word in
     // the layout it was typed in.
-    let steps = [(None, PHRASE), (Some(0), "olegius888 ? z "), (Some(1), "j;blfk? ")];
+    let steps = [(None, PHRASE), (Some(0), "olegius888 ? e "), (Some(1), "vtyz? ")];
     for after in [After::Pause, After::Undo] {
-        assert_eq!(typed(&mut bundle, 1, &steps, after), ("а что по поводу проблемы, когда написал новый контакт на olegius888 ? z ожидал, ".to_owned(), 1));
+        assert_eq!(typed(&mut bundle, 1, &steps, after), ("а что по поводу проблемы, когда написал новый контакт на olegius888 ? e меня, ".to_owned(), 1));
     }
     bundle.clean();
 }
@@ -101,12 +101,12 @@ fn a_waiting_capital_letter_stays_before_a_word_typed_in_the_layout_picked_for_i
 #[test]
 fn a_kept_word_converts_before_a_word_typed_in_the_layout_picked_for_it() {
     let mut bundle = Bundle::load(None);
-    // `f` is kept at its space after `github ? `, and goes with `ожидал` when that is typed in the English layout
-    // and converted; typed after the Russian layout was picked, it is the same context.
-    let steps = [(None, "yf "), (Some(0), "github ? f "), (Some(1), "j;blfk ")];
-    assert_eq!(typed(&mut bundle, 1, &steps, After::Nothing), ("на github ? а ожидал ".to_owned(), 1));
+    // `c` is kept at its space after `docker ? `, and goes with `ним` when that is typed in the English layout and converted; typed
+    // after the Russian layout was picked, it is the same context.
+    let steps = [(None, "yf "), (Some(0), "docker ? c "), (Some(1), "ybv ")];
+    assert_eq!(typed(&mut bundle, 1, &steps, After::Nothing), ("на docker ? с ним ".to_owned(), 1));
     for after in [After::Pause, After::Undo] {
-        assert_eq!(typed(&mut bundle, 1, &steps, after), ("на github ? f ожидал ".to_owned(), 1));
+        assert_eq!(typed(&mut bundle, 1, &steps, after), ("на docker ? c ним ".to_owned(), 1));
     }
     bundle.clean();
 }
@@ -209,10 +209,10 @@ fn a_waiting_word_is_asked_before_a_picked_word_only_when_all_holds() {
         press(&mut session, character);
     }
     session.select_layout(0);
-    for character in "olegius888 ? z ".chars() {
+    for character in "olegius888 ? e ".chars() {
         press(&mut session, character);
     }
-    let waiting = session.core.context_waiting.clone().expect("`z` waits for its neighbour");
+    let waiting = session.core.context_waiting.clone().expect("`e` waits for its neighbour");
     let core = &mut session.core;
     let (word, space, application) = (strokes("ожидал"), stroke(' '), waiting.plan.application.clone());
     let with_plan = |change: &dyn Fn(&mut CorrectionPlan)| {
@@ -264,11 +264,11 @@ fn kept_words_are_asked_before_a_picked_word_only_when_all_holds() {
         press(&mut session, character);
     }
     session.select_layout(0);
-    for character in "github ? f ".chars() {
+    for character in "docker ? c ".chars() {
         press(&mut session, character);
     }
     let kept = session.core.kept.clone();
-    assert!(!kept.is_empty(), "`f` is kept for the next word");
+    assert!(!kept.is_empty(), "`c` is kept for the next word");
     let core = &mut session.core;
     let (word, space, application) = (strokes("ожидал"), stroke(' '), kept[0].plan.application.clone());
     let asked = |core: &mut ks_engine::engine::EngineCore, kept: &[Arc<ks_engine::engine::KeptWord>], keys: &Strokes, picked: i64, application: &str, analyzable: bool| {

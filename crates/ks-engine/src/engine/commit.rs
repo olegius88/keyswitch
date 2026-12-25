@@ -389,6 +389,9 @@ impl EngineCore {
                 });
                 // The whole token's correction holds its signs, typed again in the layout it was begun in.
                 let mut converted = if whole.is_some() { base } else { self.with_closing_sign(&self.with_signs(&base, &signs), &opened) };
+                if let Some(slash) = Self::slash_before(&converted, &opened).filter(|_| head == 0) {
+                    converted = converted.replaced_with(|plan| plan.head = vec![slash]);
+                }
                 if boundary.deferred {
                     // Enter/Tab has not reached the editor. Do not delete it
                     // as a character or include it in the text replacement.
@@ -705,6 +708,7 @@ impl EngineCore {
         }
         if should_analyze && !excluded && self.pending.is_none() {
             self.russian_signs_after_switch(&strokes_of(&[&typed[..head], &strokes, &signs]), &trailing, boundary);
+            self.code_sign(&typed, boundary, &application);
         }
         if enabled && trigger_enabled && !excluded && !caret_unknown {
             self.remember_replayed_comma(&application);

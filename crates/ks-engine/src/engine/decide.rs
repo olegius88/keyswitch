@@ -308,7 +308,12 @@ impl EngineCore {
         // The words the engine saw typed first; a word typed into text already there (after a click)
         // has none of them, and the field's own text before it tells: `почему я не вижу в vscode d`,
         // `в vscode d` typed in the middle of the line, kept `d` (a laptop, 13.10.2026).
-        if !Self::after_russian_term(&self.context_policy.stream.before_word(original)) {
+        // Where the program left the English layout on, a question mark before the letter is the comma of the Russian one: `есть в HTTP? b
+        // nginx`. In 344 thousand messages a comma stands between a Latin word and such a Russian letter before another Latin word 956
+        // times, and a question mark before such a Latin letter not once.
+        let before = self.context_policy.stream.before_word(original);
+        let comma = before.strip_suffix("? ").filter(|_| self.program_left_english(source_group)).map(|text| format!("{text} "));
+        if !Self::after_russian_term(comma.as_deref().unwrap_or(&before)) {
             match self.field_before(original) {
                 Some(field) if Self::after_russian_term(&field) => {}
                 _ => return decision,
