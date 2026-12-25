@@ -1,0 +1,19 @@
+{
+ "schema_version": 1,
+ "scope": "The pair of the receipt beside this record, with the changed sources named here in the place of the ones its sealed test was typed by. The test was not read again and says nothing of these sources itself: the program of the receipt and the program of this tree typed the same development sequences, development messages and recorded typing, and every line came out the same; both models were fitted again from this tree byte for byte.",
+ "receipt_sha256": "72587b37b852c87007170ccf1dd7b32686408878d3c40f78d9a54b3f74c5bf39",
+ "context_sha256": "43e751613cdbabf6211b81f90a984e032b62c5d966dda72475b734ff718d311c",
+ "prefix_sha256": "46f294aeef02385fbb23566cc932b0f8f84078b0defd6d26b3b1369a5ca03f85",
+ "changed": {
+  "crates/ks-config/src/constants.rs": {
+   "was": "e6731048441670fe6cd34d286de63c3a610fc3a1cb07198e7358adfaeda64e98",
+   "now": "a9c270adbf1da9c90ea66530880d802dcf2cd742bca0eb7ae83912781e24f678"
+  }
+ },
+ "typed_alike": {
+  "sequences": 1134,
+  "messages": 76060,
+  "field_words": 149308,
+  "field_words_with_hunspell": 149308
+ }
+}
