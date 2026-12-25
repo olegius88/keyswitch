@@ -177,6 +177,10 @@ pub const VK_MENU: u32 = 0x12;
 pub const VK_PAUSE: u32 = 0x13;
 pub const VK_CAPITAL: u32 = 0x14;
 pub const VK_ESCAPE: u32 = 0x1B;
+/// The keys besides F1 to F24 that neither type nor edit nor move the caret: a hotkey of one of them alone takes nothing from the text.
+pub const HOTKEYS_OF_ONE_KEY: [u32; 4] = [VK_PAUSE, VK_CANCEL, VK_INSERT, VK_SCROLL];
+/// Ctrl+Pause comes as this key, and a hotkey written `Ctrl+Pause` fires on it (`HOTKEY_KEY_ALIASES`).
+pub const VK_CANCEL: u32 = 0x03;
 pub const VK_SPACE: u32 = 0x20;
 pub const VK_PRIOR: u32 = 0x21;
 pub const VK_NEXT: u32 = 0x22;
@@ -503,6 +507,14 @@ pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's Startup tab and Settings -> Apps -> Startup keep one approval value per Run entry here; a value marked
 /// disabled is skipped at logon however often Run is rewritten.
 pub const STARTUP_APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+/// The policy «Do not process the legacy run list» (`Logon.admx` of Windows): while its number is not zero for the user or for the
+/// computer, Windows starts nothing from `RUN_KEY` of the user, and the Startup folder works on (seen on Windows 11 26100).
+pub const EXPLORER_POLICIES_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+pub const IGNORED_RUN_LIST_VALUE: &str = "DisableCurrentUserRun";
+/// The compatibility marks of a program, under its full path: of the user, and of every user of the computer. One marked to run as
+/// administrator is not started at the logon: Windows would have to ask for it, and passes it over without a word.
+pub const COMPATIBILITY_LAYERS_KEY: &str = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+pub const RUN_AS_ADMINISTRATOR_LAYER: &str = "RUNASADMIN";
 pub const APP_PATHS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\App Paths";
 pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 /// The user's light or dark mode for apps, where the darkdetect library reads it.
@@ -572,6 +584,13 @@ pub const SETTING_CONTROL_PADDING_LEFT_PIXELS: i32 = 16;
 pub const CHOICE_CONTROL_WIDTH_PIXELS: i32 = 170;
 pub const NUMBER_CONTROL_WIDTH_PIXELS: i32 = 90;
 pub const TEXT_CONTROL_WIDTH_PIXELS: i32 = 190;
+/// The button beside the field of a hotkey that takes the hotkey from the keys pressed.
+pub const PICK_HOTKEY_BUTTON_WIDTH_PIXELS: i32 = 76;
+pub const PICK_HOTKEY_LABEL: &str = "Задать";
+pub const PICK_HOTKEY_CANCEL_LABEL: &str = "Отмена";
+/// What the field says while it waits for the keys, and after a key that is no hotkey without another beside it.
+pub const PICK_HOTKEY_PROMPT: &str = "Нажмите сочетание…";
+pub const PICK_HOTKEY_MODIFIER_PROMPT: &str = "Добавьте Ctrl, Alt или Win";
 pub const MAIN_WINDOW_WIDTH_PIXELS: i32 = 1080;
 pub const MAIN_WINDOW_HEIGHT_PIXELS: i32 = 760;
 pub const MAIN_WINDOW_MIN_WIDTH_PIXELS: i32 = 900;

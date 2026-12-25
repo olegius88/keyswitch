@@ -49,6 +49,7 @@ use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{
+    HOTKEYS_OF_ONE_KEY,
     ALT_KEYS, CF_UNICODETEXT, CHROMIUM_WINDOW_CLASS, CLIPBOARD_SNAPSHOT_MAX_BYTES, CONSOLE_WINDOW_CLASSES, CONTROL_KEYS, DWORD_MASK,
     ENGINE_HOLD_MAX_MS, HELD_KEY_RETRY_POLL_SECONDS, HELD_KEY_RETRY_SECONDS, HOOK_SILENCE_MS, KEY_IN_FLIGHT_POLL_SECONDS, KEY_IN_FLIGHT_WAIT_SECONDS,
     KEPT_ENTER_CHORD_KEYS, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LANG_ENGLISH, LANG_RUSSIAN,
@@ -59,7 +60,7 @@ use crate::constants::{
     SHORTCUT_KEY_UP_POLL_SECONDS, SHORTCUT_KEY_UP_WAIT_SECONDS, SLOW_FIELD_MAX_TEXT_UNITS, SLOW_FIELD_WAIT_PER_KEY_SECONDS, SLOW_FIELD_WAIT_SECONDS, SLOW_INPUT_FIELD_CLASSES, SUPER_KEYS,
     TEXT_EXPANSION_PASTE_SETTLE_SECONDS, TEXT_EXPANSION_REMOTE_MAX_KEYS,
     UNOWNED_HOLD_MAX_MS, UNSEEN_INPUT_MIN_TIMES, VK_0, VK_9, VK_A, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F24,
-    VK_HOME, VK_INSERT, VK_LAST, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_MENU_MASK, VK_NEXT, VK_OEM_1,
+    VK_CANCEL, VK_HOME, VK_INSERT, VK_LAST, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_MENU_MASK, VK_NEXT, VK_OEM_1,
     VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS,
     VK_PACKET, VK_PAUSE, VK_PRIOR, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SCROLL, VK_SHIFT,
     VK_SPACE, VK_TAB, VK_UP, VK_V, VK_Z, WINDOWS_LAYOUT_SETTLE_SECONDS, WINDOWS_LAYOUT_SWITCH_TIMEOUT_SECONDS, WINDOWS_TYPED_EVENT_SETTLE_SECONDS,
@@ -152,6 +153,36 @@ impl NativeInput {
 }
 
 /// Answers on the hook's thread whether the window must not get the key.
+/// What a key pressed while the settings window waits for a hotkey says (`WindowsBackend::pick_hotkey`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickedHotkey {
+    /// The hotkey pressed, as the settings write it.
+    Keys(String),
+    /// A key that types, edits or moves the caret: alone, or with Shift, it is no hotkey.
+    NeedsModifier,
+    /// Escape.
+    Cancelled,
+}
+
+pub type HotkeyPicker = Arc<dyn Fn(PickedHotkey) + Send + Sync>;
+
+/// What a key pressed with the modifiers of `state` says to a window that waits for a hotkey.
+#[must_use]
+pub fn picked_hotkey(virtual_key: u32, state: u32) -> PickedHotkey {
+    let modifiers = [("Ctrl", CONTROL_MASK), ("Alt", ALT_MASK), ("Shift", SHIFT_MASK), ("Super", SUPER_MASK)];
+    let held: Vec<&str> = modifiers.into_iter().filter(|(_, mask)| state & mask != 0).map(|(name, _)| name).collect();
+    if held.is_empty() && virtual_key == VK_ESCAPE {
+        return PickedHotkey::Cancelled;
+    }
+    let of_one_key = (VK_F1..=VK_F24).contains(&virtual_key) || HOTKEYS_OF_ONE_KEY.contains(&virtual_key);
+    if !of_one_key && held.iter().all(|&name| name == "Shift") {
+        return PickedHotkey::NeedsModifier;
+    }
+    let key = key_name(virtual_key);
+    let key = if key.len() == 1 { key.to_ascii_uppercase() } else { key };
+    PickedHotkey::Keys(held.into_iter().map(str::to_owned).chain([key]).collect::<Vec<String>>().join("+"))
+}
+
 pub type HookListener = Arc<dyn Fn(NativeKeyEvent) -> bool + Send + Sync>;
 /// Called on the hook's thread once the hooks are in place.
 pub type HookReady = Box<dyn FnOnce() + Send>;
@@ -214,6 +245,7 @@ fn named_key(virtual_key: u32) -> Option<&'static str> {
         VK_CONTROL => "Control_L",
         VK_MENU => "Alt_L",
         VK_PAUSE => "Pause",
+        VK_CANCEL => "Break",
         VK_SCROLL => "Scroll_Lock",
         VK_CAPITAL => "Caps_Lock",
         VK_ESCAPE => "Escape",
@@ -721,6 +753,8 @@ struct Inner {
     layouts: OnceLock<(i64, i64)>,
     listener: Slot<KeyListener>,
     key_filter: Slot<KeyFilter>,
+    /// The settings window waits for a hotkey: the next keys are its (`give_to_picker`).
+    hotkey_picker: Slot<HotkeyPicker>,
     thread: Mutex<Option<HookThread>>,
     /// Atomic: set on the hook's thread, read on any.
     running: AtomicBool,
@@ -804,6 +838,7 @@ impl WindowsBackend {
                 layouts: OnceLock::new(),
                 listener: Slot::new(),
                 key_filter: Slot::new(),
+            hotkey_picker: Slot::new(),
                 thread: Mutex::new(None),
                 running: AtomicBool::new(false),
                 start_error: Mutex::new(None),
@@ -828,6 +863,12 @@ impl WindowsBackend {
                 typed_key_by_key: AtomicBool::new(false),
             }),
         }
+    }
+
+    /// The keys pressed from now on are told to `picker` as hotkeys and go to nobody else, until one is a hotkey or Escape, or
+    /// None is given here.
+    pub fn pick_hotkey(&self, picker: Option<HotkeyPicker>) {
+        self.inner.hotkey_picker.set(picker);
     }
 
     /// The settings the backend reads as it types (`applications.remote_key_interval_ms`); until they are given, it types
@@ -1792,6 +1833,9 @@ impl Inner {
             self.track_key_state(native);
         }
         let state = self.normalized_state();
+        if let Some(kept) = self.give_to_picker(native, state) {
+            return kept;
+        }
         // The layouts are known before the hook starts. Were they not, the Python's callback would raise, and the key
         // would pass; so it does here.
         let Ok((english, russian)) = self.layouts() else {
@@ -1845,6 +1889,33 @@ impl Inner {
             listener(event);
         }
         consumed != KeyDisposition::Pass
+    }
+
+    /// A key while the settings window waits for a hotkey, None while it does not. A modifier goes on to the window; every other
+    /// key is kept from it, down and up. The engine is told of none: it would run the hotkey that is being changed, and take a
+    /// modifier alone, the key with it never seen, for the key that switches the layout.
+    fn give_to_picker(&self, native: NativeKeyEvent, state: u32) -> Option<bool> {
+        let picker = self.hotkey_picker.get()?;
+        if MODIFIER_KEYS.contains(&native.virtual_key) {
+            return Some(false);
+        }
+        if !native.pressed {
+            return Some(lock(&self.hook).consumed_keys.remove(native.scan_code));
+        }
+        // A key held down comes again and again.
+        let first = !lock(&self.hook).consumed_keys.contains(native.scan_code);
+        if first {
+            lock(&self.hook).consumed_keys.insert(native.scan_code);
+            if self.alt_or_super_down() {
+                self.mask_menu();
+            }
+            let picked = picked_hotkey(native.virtual_key, state);
+            if picked != PickedHotkey::NeedsModifier {
+                self.hotkey_picker.set(None);
+            }
+            picker(picked);
+        }
+        Some(true)
     }
 
     fn alt_or_super_down(&self) -> bool {

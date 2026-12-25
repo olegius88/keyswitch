@@ -30,14 +30,14 @@ use ks_ui::windows_ui_model::{
     BOTH_SHIFTS_TOGGLE_TITLE, CONVERT_LAST_HOTKEY_DESCRIPTION, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE,
     REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, RESTORE_YO_DESCRIPTION, RESTORE_YO_TITLE, SELECTION_HOTKEY_DESCRIPTIONS, snippet_template_hint, both_shifts_toggle_subtitle,
     double_tap_converts_description, hotkey_refusal, hotkey_title, settings_window_title, snippet_count_text, snippet_preview, snippet_settings,
-    sound_file_label, SnippetEditor, description_parts,
+    sound_file_label, SnippetEditor, description_parts, CONVERT_LAST_KEY_TEXT,
 };
 use ks_context::typo_correction::{
     CORRECT_TYPOS_ENGLISH_DESCRIPTION, CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_TITLE, correct_typos_description,
 };
 use ks_engine::EngineSnapshot;
 use ks_engine::engine::{
-    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, ENGLISH_KEY_TITLE, LANGUAGE_KEY_DESCRIPTION, LANGUAGE_KEY_LABELS,
+    CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, ENGLISH_KEY_TITLE, LANGUAGE_KEY_DESCRIPTION, LANGUAGE_KEY_LABELS,
     LAYOUT_SWITCH_KEY_DESCRIPTION, LAYOUT_SWITCH_KEY_LABELS, LAYOUT_SWITCH_KEY_TITLE, RUSSIAN_KEY_TITLE, single_key_conflict,
 };
 use ks_engine::constants::{
@@ -1516,9 +1516,9 @@ impl Builder<'_> {
         behavior.add(&self.switch_row(
             "detection.fix_double_capitals",
             "Исправлять ДВе заглавные",
-            "Слово, набранное с двумя заглавными в начале (ПРивет, ТАк!, HEllo), становится обычным (Привет, Так!, \
-             Hello), если словарь его раскладки знает такое слово, а слово из трёх букв — если оно из самых \
-             частых; и слово, переведённое из другой раскладки, тоже. Аббревиатуры, единицы (МВт, GHz), слова \
+            "Слово с двумя заглавными в начале становится обычным: ПРивет → Привет, ТАк! → Так!, HEllo → Hello. \
+             Меняются слова, которые знает словарь их раскладки, а из трёх букв — только самые частые; \
+             переведённые из другой раскладки тоже. Аббревиатуры, единицы (МВт, GHz), слова \
              из одних заглавных и слова из исключений не меняются",
         ));
         behavior.add(&self.spin_row(
@@ -1551,7 +1551,7 @@ impl Builder<'_> {
         behavior.add(&self.combo_row(
             "detection.context_policy",
             "Контекстный ИИ-помощник",
-            "Отдельные локальные модели для слов и префиксов. «Только наблюдать» не применяет их решения; базовая автокоррекция продолжает работать",
+            "Отдельные локальные модели для слов и их начал. В режиме «Только наблюдать» их решения не применяются, а базовая автокоррекция работает",
             &["Исправлять и предлагать", "Только наблюдать", "Выключен"],
             CONTEXT_MODES.iter().map(|mode| (*mode).to_owned()).collect(),
             index_of(&CONTEXT_MODES, &current, CONTEXT_MODE_OFF_INDEX),
@@ -1560,7 +1560,7 @@ impl Builder<'_> {
         behavior.add(&self.switch_row(
             "detection.context_read_field",
             "Читать контекст активного поля",
-            "Читать текст рядом с курсором локально через доступность ОС; распознанные защищённые поля исключаются, не все приложения сообщают о них",
+            "Читать текст рядом с курсором локально через доступность ОС. Распознанные защищённые поля исключаются, но не все приложения сообщают о них",
         ));
         let catch_up = setting_text(&settings, "detection.field_catch_up", DEFAULT_FIELD_CATCH_UP);
         let catch_up = if FIELD_CATCH_UP_CHOICES.contains(&catch_up.as_str()) { catch_up } else { DEFAULT_FIELD_CATCH_UP.to_owned() };
@@ -1592,7 +1592,7 @@ impl Builder<'_> {
             "detection.early_switch_min_length",
             "Символов до ранней смены",
             &format!(
-                "Минимум букв для проверки ({}–{}); словарный режим без модели начинает с 3, предыдущие модели (v2–v4) — с {PREFIX_MIN_CHARACTERS}. Модель ждёт при сомнении",
+                "Минимум букв для проверки ({}–{}). Словарный режим без модели начинает с 3, предыдущие модели (v2–v4) — с {PREFIX_MIN_CHARACTERS}. Модель ждёт при сомнении",
                 EARLY_SWITCH_MIN_LENGTH_SETTING_MIN.to::<i64>(),
                 EARLY_SWITCH_MIN_LENGTH_SETTING_MAX.to::<i64>()
             ),
@@ -1781,12 +1781,12 @@ impl Builder<'_> {
         // The commands are called as in the other windows: a combination another command has is refused by its title.
         commands.add(&self.hotkey_row("hotkeys.toggle", hotkey_title("hotkeys.toggle"), "Временно выключает автоматические исправления"));
         commands.add(&self.hotkey_row("hotkeys.convert_last", hotkey_title("hotkeys.convert_last"), CONVERT_LAST_HOTKEY_DESCRIPTION));
-        commands.add(&self.single_key_row(DETECTION_CONVERT_LAST_KEY.path(), CONVERT_LAST_KEY_TITLE, CONVERT_LAST_KEY_DESCRIPTION, &CONVERT_LAST_KEY_LABELS));
+        commands.add(&self.single_key_row(DETECTION_CONVERT_LAST_KEY.path(), CONVERT_LAST_KEY_TITLE, CONVERT_LAST_KEY_TEXT, &CONVERT_LAST_KEY_LABELS));
         commands.add(&self.hotkey_row(
             "hotkeys.undo",
             hotkey_title("hotkeys.undo"),
             &format!(
-                "Возвращает последнее исправленное слово таким, каким его набрали, и после пробелов за ним; после любой другой клавиши отменять уже нечего. Доступно {} после исправления",
+                "Возвращает последнее исправленное слово таким, каким его набрали. Работает и после пробелов за ним; после любой другой клавиши отменять уже нечего. Доступно {} после исправления",
                 counted(UNDO_AVAILABLE_WINDOW_SECONDS, SECONDS)
             ),
         ));
@@ -1924,7 +1924,7 @@ impl Builder<'_> {
         autostart.set_active(AutostartManager::new(None).enabled());
         autostart.connect_active_notify(|row| gtk_app::autostart_toggled(row.is_active(), row));
         startup.add(&autostart);
-        startup.add(&self.switch_row("general.start_hidden", "Запускать свёрнутым", "Окно не показывается, пока не нажать значок в панели"));
+        startup.add(&self.switch_row("general.start_hidden", "Не открывать окно при входе в систему", "Окно покажется, только если открыть программу самому"));
         page.append(&startup);
 
         let maintenance = group("Обслуживание");

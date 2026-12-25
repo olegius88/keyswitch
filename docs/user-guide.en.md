@@ -312,8 +312,10 @@ restores the previous behaviour.
 
 After launch, KeySwitch appears in the notification area. Left- or right-click
 the `EN/RU` or flag icon to open its menu. Its Switch to action always offers
-the language opposite to the current one. Startup, start minimized, indicator,
-sound and notifications can be changed on the Appearance and System page.
+the language opposite to the current one. Startup, start without a window, indicator,
+sound and notifications can be changed on the Appearance and System page. The start
+without a window is that with Windows: a click on `KeySwitch.exe` always opens the
+window.
 
 Windows 11 hides the icons of new programs behind the Show hidden icons arrow;
 only the user can bring `EN/RU` onto the taskbar: Settings → Personalization →
@@ -321,6 +323,20 @@ Taskbar → Other system tray icons, the KeySwitch switch. If the laptop keyboar
 has no `Pause` key, assign the manual conversion to another key or chord (for
 example `Ctrl+Alt+K`) on the «Горячие клавиши» (hotkeys) page, item «Преобразовать
 последнее слово» (convert the last word).
+
+A chord is typed into its field or pressed: the «Задать» (set) button beside the field
+waits for the keys and stores them at once. While it waits KeySwitch answers no keys,
+and `Esc` gives up. Letters, digits, arrows and editing keys need `Ctrl`, `Alt` or
+`Win`; `F1`–`F24`, `Pause`, `Insert` and `Scroll Lock` can stand alone.
+
+If KeySwitch does not start with Windows although «Запускать вместе с Windows» (start
+with Windows) is on, the reason stands under the setting itself and on the Overview page.
+There are four: KeySwitch is turned off in Task Manager → Startup apps; the folder of the program
+was moved; `KeySwitch.exe` is marked «Run this program as an administrator» (Windows
+passes such programs over at the logon: clear the mark in the properties of the file, on
+the Compatibility tab); the group policy «Do not process the legacy run list» keeps
+Windows from starting programs from the registry. In the last case put a shortcut with
+the parameter `--hidden` into the Startup folder (`Win+R`, `shell:startup`).
 
 Automatic checks and installation are enabled by default on the Updates page.
 Thirty seconds after startup and every six hours thereafter, KeySwitch reads

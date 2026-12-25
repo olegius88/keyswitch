@@ -61,7 +61,7 @@ use crate::windows_context::WindowsFieldReader;
 use crate::windows_backend::WindowsBackend;
 use crate::windows_instance::WindowsSingleInstance;
 use crate::windows_native::wide;
-use crate::windows_system::{WindowsApplicationCatalog, WindowsAutostartManager};
+use crate::windows_system::{StartObstacle, WindowsApplicationCatalog, WindowsAutostartManager};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
 const WM_POSTED: u32 = WM_APP + 1;
@@ -91,7 +91,7 @@ fn with_app(action: impl FnOnce(&Rc<App>)) {
 }
 
 /// `_post`: run `action` on the window's thread. Nothing is queued once the program is quitting.
-fn post(action: Posted) {
+pub(crate) fn post(action: Posted) {
     if CLOSING.load(Ordering::SeqCst) {
         return;
     }
@@ -174,6 +174,20 @@ pub fn write_standard(error: bool, text: &str) {
         }
         let mut written = 0u32;
         WriteFile(handle, text.as_ptr(), text.len().low::<u32>(), &raw mut written, null_mut());
+    }
+}
+
+/// What the window says of a program Windows does not start at the logon.
+fn start_obstacle_text(obstacle: StartObstacle) -> &'static str {
+    match obstacle {
+        StartObstacle::Policy => {
+            "Автозагрузка: на этом компьютере Windows не запускает программы, записанные в реестре (групповая политика). \
+             Положите ярлык KeySwitch в папку автозагрузки: Win+R, shell:startup."
+        }
+        StartObstacle::RunsAsAdministrator => {
+            "Автозагрузка: Windows не запускает при входе программу с отметкой «Запускать эту программу от имени администратора». \
+             Снимите её: свойства KeySwitch.exe, вкладка «Совместимость»."
+        }
     }
 }
 
@@ -444,22 +458,23 @@ impl App {
             Ok(status) => status,
             Err(error) => {
                 logsetup::warning(LOGGER, &format!("Не удалось синхронизировать автозагрузку Windows: {error}"));
-                self.set_error(&format!("Автозагрузка: {error}"));
+                settings_window::set_start_problem(&format!("Автозагрузка: {error}"));
                 return;
             }
         };
-        if requested && status.blocked_by_windows {
-            logsetup::warning(LOGGER, "Автозагрузка отключена в параметрах автозапуска Windows");
-            self.set_error(
-                "Автозагрузка выключена в Windows: включите KeySwitch в «Диспетчер задач → Автозагрузка приложений» или переключите здесь ещё раз.",
-            );
+        let problem = if requested && status.blocked_by_windows {
+            "Автозагрузка выключена в Windows: включите KeySwitch в «Диспетчер задач → Автозагрузка приложений» или переключите здесь ещё раз."
         } else if requested && status.target_missing {
-            logsetup::warning(
-                LOGGER,
-                &format!("Команда автозагрузки указывает на отсутствующий файл: {}", status.command.clone().unwrap_or_default()),
-            );
-            self.set_error("Автозагрузка указывает на другой каталог установки; переключите её заново.");
+            "Автозагрузка указывает на другой каталог установки; переключите её заново."
+        } else if requested && let Ok(Some(obstacle)) = manager.obstacle() {
+            start_obstacle_text(obstacle)
+        } else {
+            ""
+        };
+        if !problem.is_empty() {
+            logsetup::warning(LOGGER, &format!("{problem} Команда: {}", status.command.unwrap_or_default()));
         }
+        settings_window::set_start_problem(problem);
     }
 
     fn sync_tray_state(&self) {
@@ -893,6 +908,10 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
         history: history.clone(),
         engine: engine.clone(),
         backend: input_backend.clone(),
+        pick_hotkey: {
+            let backend = backend.clone();
+            Box::new(move |picker| backend.pick_hotkey(picker))
+        },
         updates: updates.clone(),
         catalog: WindowsApplicationCatalog::new(None).ok(),
         autostart_report: Box::new(crate::windows_app::autostart_status),

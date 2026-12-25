@@ -32,7 +32,7 @@ mod scenario {
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::SETTINGS_LABEL;
-    use ks_win::constants::{BAR_CLASS, BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY};
+    use ks_win::constants::{BAR_CLASS, BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::win32_controls::{scaled, text_scale_factor, work_area_at};
@@ -1552,6 +1552,54 @@ mod scenario {
         thumb_pulled(editor, window)
     }
 
+    /// A hotkey is taken from the keys pressed: «Задать» beside its field, a letter that is no hotkey alone, then the hotkey. The
+    /// hotkey it was does not fire meanwhile, and after that fires no more.
+    fn hotkey_picked(editor: &Editor, root: &Path, process: u32) -> Result<(), String> {
+        let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        // SAFETY: takes the window by value and fails if it is gone.
+        let seen = |text: &str| children_saying(window, text).into_iter().find(|child| unsafe { IsWindowVisible(*child) } != 0);
+        let title = PAGE_NAMES.iter().find(|(page, _)| *page == "hotkeys").map_or("", |(_, title)| *title);
+        if !editor.pump_until(LONG, |_| seen(title).is_some()) {
+            return Err("the settings window has no page of the hotkeys".to_owned());
+        }
+        press_button(seen(title).ok_or("the button of the page went away")?);
+        // The first button of the page: that of the pause of the program, F9 here. The line under the title names it too.
+        let first = || children_saying(window, PICK_HOTKEY_LABEL).into_iter().find(|child| child_text(*child) == PICK_HOTKEY_LABEL);
+        if !editor.pump_until(STANDARD, |_| first().is_some()) {
+            return Err("no hotkey can be taken from the keys".to_owned());
+        }
+        let button = first().ok_or("the button went away")?;
+        let place = window_rect(button);
+        let paused = || config(root, &["enabled"]).as_bool() == Some(false);
+        let press = |keys: &[u32]| -> Result<(), String> {
+            let of = |pressed: bool| move |&virtual_key: &u32| NativeInput { virtual_key, ..user(pressed) };
+            editor.send(&keys.iter().map(of(true)).chain(keys.iter().rev().map(of(false))).collect::<Vec<NativeInput>>())
+        };
+        for (keys, wanted) in [([VK_CONTROL, VK_MENU, u32::from(b'K')], "Ctrl+Alt+K"), ([VK_CONTROL, VK_MENU, u32::from(b'J')], "Ctrl+Alt+J")] {
+            click_in(window, (i32::midpoint(place.left, place.right), i32::midpoint(place.top, place.bottom)))?;
+            if !editor.pump_until(STANDARD, |_| seen(PICK_HOTKEY_PROMPT).is_some()) {
+                return Err("the field does not wait for the keys".to_owned());
+            }
+            press(&keys[2..])?;
+            if !editor.pump_until(STANDARD, |_| seen(PICK_HOTKEY_MODIFIER_PROMPT).is_some()) {
+                return Err("a letter alone was not refused".to_owned());
+            }
+            press(&keys)?;
+            if !editor.pump_until(STANDARD, |_| config(root, &["hotkeys", "toggle"]).as_str() == Some(wanted) && seen(wanted).is_some()) {
+                return Err(format!("the hotkey is {}, not {wanted}", config(root, &["hotkeys", "toggle"])));
+            }
+        }
+        if paused() {
+            return Err("the hotkey fired while another was picked for it".to_owned());
+        }
+        press(&[VK_CONTROL, VK_MENU, u32::from(b'K')])?;
+        press(&[VK_CONTROL, VK_MENU, u32::from(b'J')])?;
+        if !editor.pump_until(STANDARD, |_| paused()) {
+            return Err("the hotkey picked does not fire".to_owned());
+        }
+        Ok(())
+    }
+
     /// The settings window as it is opened and closed, at another size, its pages scrolled, and its controls under the mouse.
     fn settings_window(editor: &Editor, binary: &Path) -> Result<(), String> {
         with_program(editor, binary, "maximized", false, None, &["--hidden"], settings_reopened_maximized)?;
@@ -1562,6 +1610,8 @@ mod scenario {
         println!("WINDOWS_SETTINGS_SCROLLED_E2E_OK");
         with_program(editor, binary, "clicked", false, None, &[], settings_clicked)?;
         println!("WINDOWS_SETTINGS_CLICKED_E2E_OK");
+        with_program(editor, binary, "picked", false, None, &[], hotkey_picked)?;
+        println!("WINDOWS_HOTKEY_PICKED_E2E_OK");
         Ok(())
     }
 

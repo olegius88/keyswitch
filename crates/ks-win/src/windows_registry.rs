@@ -17,7 +17,8 @@ use windows_sys::Win32::System::Registry::{
 };
 
 use crate::constants::{
-    ACCENT_COLOR_VALUE, APP_PATHS_KEY, APPS_USE_LIGHT_THEME_VALUE, DWM_KEY, ENABLE_TRANSPARENCY_VALUE, PERSONALIZE_KEY, REGISTRY_KEY_NAME_BUFFER_CHARACTERS,
+    ACCENT_COLOR_VALUE, APP_PATHS_KEY, APPS_USE_LIGHT_THEME_VALUE, COMPATIBILITY_LAYERS_KEY, DWM_KEY, ENABLE_TRANSPARENCY_VALUE, EXPLORER_POLICIES_KEY,
+    IGNORED_RUN_LIST_VALUE, PERSONALIZE_KEY, REGISTRY_KEY_NAME_BUFFER_CHARACTERS,
     REGISTRY_VALUE_FIRST_BUFFER_BYTES, RUN_KEY, STARTUP_APPROVED_KEY, UNINSTALL_KEY,
 };
 use crate::windows_native::wide;
@@ -210,7 +211,11 @@ impl NativeWindowsRegistry {
 
 /// A number a key of the user keeps under `name`.
 fn user_number(key: &str, name: &str) -> Option<i64> {
-    let key = open(HKEY_CURRENT_USER, key, KEY_READ).ok()?;
+    number(HKEY_CURRENT_USER, key, name)
+}
+
+fn number(root: HKEY, key: &str, name: &str) -> Option<i64> {
+    let key = open(root, key, KEY_READ).ok()?;
     match query(&key, name).ok()? {
         RegistryValue::Number(value) => Some(value),
         RegistryValue::Text(_) | RegistryValue::TextList | RegistryValue::Bytes(_) | RegistryValue::Empty => None,
@@ -269,6 +274,18 @@ impl WindowsRegistry for NativeWindowsRegistry {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    fn run_list_ignored(&self) -> bool {
+        [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().any(|root| number(root, EXPLORER_POLICIES_KEY, IGNORED_RUN_LIST_VALUE).is_some_and(|value| value != 0))
+    }
+
+    fn compatibility_layers(&self, program: &str) -> Vec<String> {
+        let layers = |root| match query(&open(root, COMPATIBILITY_LAYERS_KEY, KEY_READ).ok()?, program).ok()? {
+            RegistryValue::Text(text) => Some(text),
+            RegistryValue::Number(_) | RegistryValue::TextList | RegistryValue::Bytes(_) | RegistryValue::Empty => None,
+        };
+        [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().filter_map(layers).collect()
     }
 
     /// Remove the approval record so Windows treats the value as enabled again.

@@ -28,7 +28,7 @@ use ks_engine::constants::{
     PAUSE_DELAY_SETTING_MIN_SECONDS, PREFIX_MIN_CHARACTERS, SELECTION_HOTKEYS, UNDO_AVAILABLE_WINDOW_SECONDS,
 };
 use ks_engine::engine::{
-    CONVERT_LAST_KEY_DESCRIPTION, CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, ENGLISH_KEY_TITLE, EngineSnapshot, Hotkey, HotkeyProblem,
+    CONVERT_LAST_KEY_LABELS, CONVERT_LAST_KEY_TITLE, ENGLISH_KEY_TITLE, EngineSnapshot, Hotkey, HotkeyProblem,
     LANGUAGE_KEY_DESCRIPTION, LANGUAGE_KEY_LABELS, LAYOUT_SWITCH_KEY_DESCRIPTION, LAYOUT_SWITCH_KEY_LABELS, LAYOUT_SWITCH_KEY_TITLE, RUSSIAN_KEY_TITLE,
 };
 use ks_engine::rule_editor::{action_text, condition_text, other_layout_text};
@@ -41,7 +41,7 @@ use crate::constants::{
     ACCENT_CONTRAST_MIN, NAVIGATION_HOVER_OPACITY, ON_ACCENT_CONTRAST_MIN,
     CONFIDENCE_SETTING_STEP, CONVERT_HOTKEY_NAME, CORRECTION_SOUND_LONGEST_SECONDS, HISTORY_LIMIT_SETTING_MAX, HISTORY_LIMIT_SETTING_MIN,
     HISTORY_LIMIT_SETTING_STEP, NUMBER_DISPLAY_DECIMAL_PLACES, PAUSE_DELAY_SETTING_STEP_SECONDS, RIFF_FIELD_BYTES, RIFF_WAVE_HEADER_BYTES,
-    DESCRIPTION_SHOWN_MAX_CHARACTERS, SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, TEXT_SCALE_FACTOR_MAX, TEXT_SCALE_FACTOR_MIN, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
+    SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, TEXT_SCALE_FACTOR_MAX, TEXT_SCALE_FACTOR_MIN, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
     WINDOWS_ACRYLIC_KEY_LIGHT, WINDOWS_BACKDROP_MIN_BUILD, WINDOWS_BACKDROP_MIN_MAJOR, WINDOWS_MICA_KEY_DARK, WINDOWS_MICA_KEY_LIGHT,
     WINDOWS_SOUND_HEADER_BYTES, WINDOWS_SOUND_PATH_MAX_CHARACTERS, WINDOW_SCALE_PERCENTS,
 };
@@ -84,7 +84,7 @@ pub const SELECTION_HOTKEY_TITLES: [(&str, &str); 4] = [
 pub const SELECTION_HOTKEY_DESCRIPTIONS: [(&str, &str); 4] = [
     (
         "selection_layout",
-        "Выделенный текст, набранный не в той раскладке, перепечатывается в другой (ghbdtn → привет) и раскладка \
+        "Выделенный текст, набранный не в той раскладке, перепечатывается в другой (ghbdtn → привет). Раскладка \
          переключается на неё. В выделении из двух алфавитов перепечатываются слова того, которого меньше \
          (привет vbh → привет мир). Можно задать то же сочетание, что и для преобразования последнего слова: оно \
          будет переводить последнее слово, а если слова нет, — выделенный текст",
@@ -135,9 +135,9 @@ pub const BOTH_SHIFTS_TAKEN_PLACE: &str = "{what}";
 #[must_use]
 pub fn double_tap_converts_description() -> String {
     format!(
-        "Два быстрых нажатия клавиши из настройки «{LAYOUT_SWITCH_KEY_TITLE}» делают то же, что «Преобразовать последнее \
-         слово» ({CONVERT_HOTKEY_NAME}): переводят последнее слово или возвращают только что исправленное. Если слова нет, \
-         а текст выделен, — то же, что «{}». Раскладка, переключённая первым нажатием, при этом возвращается",
+        "Два быстрых нажатия клавиши смены раскладки переводят последнее слово, а только что исправленное возвращают. \
+         Клавишу задаёт настройка «{LAYOUT_SWITCH_KEY_TITLE}». Это то же, что «Преобразовать последнее слово» \
+         ({CONVERT_HOTKEY_NAME}). Если слова нет, а текст выделен, — то же, что «{}». Раскладка, переключённая первым нажатием, при этом возвращается",
         SELECTION_HOTKEY_TITLES[0].1
     )
 }
@@ -146,8 +146,9 @@ pub fn double_tap_converts_description() -> String {
 #[must_use]
 pub fn both_shifts_toggle_description() -> String {
     format!(
-        "Левый и правый Shift, нажатые вместе без других клавиш, выключают или включают автоматическое переключение, как \
-         пункт «{AUTO_SWITCH_LABEL}» в меню значка; у курсора появляется короткая подсказка. Если система сама что-то делает \
+        "Левый и правый Shift, нажатые вместе, выключают или включают автоматическое переключение. Это то же, что пункт \
+         «{AUTO_SWITCH_LABEL}» в меню значка; других клавиш вместе с ними не нажимают, а у курсора появляется короткая \
+         подсказка. Если система сама что-то делает \
          по обоим Shift, KeySwitch это сочетание не трогает"
     )
 }
@@ -169,8 +170,8 @@ pub const RESTORE_YO_DESCRIPTION: &str = "Заменять е на ё там, г
                                           Слова с двумя написаниями (все и всё, чем и чём) не меняются";
 /// What every settings window says of `detection.remember_retyped`, beside the list of rules.
 pub const REMEMBER_RETYPED_TITLE: &str = "Запоминать слово, набранное заново после исправления";
-pub const REMEMBER_RETYPED_DESCRIPTION: &str = "Если KeySwitch сам перевёл слово, а его стёрли и набрали снова так же, в той же раскладке, \
-                                                слово становится правилом «Не переводить». У курсора появляется сообщение \
+pub const REMEMBER_RETYPED_DESCRIPTION: &str = "Слово, которое KeySwitch перевёл, а вы стёрли и набрали снова так же, становится правилом \
+                                                «Не переводить». Раскладка при этом должна быть та же. У курсора появляется сообщение \
                                                 с кнопкой «Отменить», которая убирает это правило";
 pub const FIELD_CATCH_UP_LABELS: [(&str, &str); 5] =
     [("off", "Не ждать"), ("100", "0,1 с"), ("300", "0,3 с"), ("500", "0,5 с"), ("1000", "1 с")];
@@ -268,9 +269,9 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
         spec(
             "detection.fix_double_capitals",
             "Исправлять ДВе заглавные",
-            "Слово, набранное с двумя заглавными в начале (ПРивет, ТАк!, HEllo), становится обычным (Привет, Так!, \
-             Hello), если словарь его раскладки знает такое слово, а слово из трёх букв — если оно из самых частых; \
-             и слово, переведённое из другой раскладки, тоже. Аббревиатуры, единицы (МВт, GHz), слова из одних \
+            "Слово с двумя заглавными в начале становится обычным: ПРивет → Привет, ТАк! → Так!, HEllo → Hello. \
+             Меняются слова, которые знает словарь их раскладки, а из трёх букв — только самые частые; \
+             переведённые из другой раскладки тоже. Аббревиатуры, единицы (МВт, GHz), слова из одних \
              заглавных и слова из исключений не меняются. Отменяется горячей клавишей «Отменить исправление».",
             Bool,
         ),
@@ -284,7 +285,7 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
             spec(
                 "detection.context_policy",
                 "Контекстный ИИ-помощник",
-                "Отдельные локальные модели для слов и префиксов. «Только наблюдать» не применяет их решения; базовая автокоррекция продолжает работать.",
+                "Отдельные локальные модели для слов и их начал. В режиме «Только наблюдать» их решения не применяются, а базовая автокоррекция работает.",
                 Choice,
             ),
             &[("assist", "Исправлять и предлагать"), ("shadow", "Только наблюдать"), ("off", "Выключен")],
@@ -309,9 +310,9 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
             "detection.hold_after_caret_move",
             "Не исправлять короткое слово сразу после перемещения курсора",
             &format!(
-                "Стрелки, Home и Page Up уводят курсор туда, где программа не видела набора, а чаще всего \
-                 курсор переносят внутрь уже написанного, чтобы дописать или поправить слово. Слово короче шести \
-                 букв само не переключается: оно ждёт следующего и переключается вместе с ним, если то \
+                "После стрелок, Home и Page Up короткое слово само не переключается, а ждёт следующего. Эти \
+                 клавиши уводят курсор туда, где программа не видела набора, а чаще всего внутрь уже написанного, \
+                 чтобы дописать или поправить слово. Слово короче шести букв переключается вместе с ним, если то \
                  набрано не в той раскладке; {CONVERT_HOTKEY_NAME} переключит его вручную. Более длинное \
                  слово решается сразу. Если чтение контекста активного поля работает, текст перед курсором \
                  известен и правило не применяется."
@@ -355,7 +356,7 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
                 "detection.early_switch_min_length",
                 "Символов до ранней смены",
                 &format!(
-                    "Минимум букв для проверки ({}–{}); словарный режим без модели начинает с 3, \
+                    "Минимум букв для проверки ({}–{}). Словарный режим без модели начинает с 3, \
                      предыдущие модели (v2–v4) — с {PREFIX_MIN_CHARACTERS}. Модель ждёт при сомнении.",
                     EARLY_SWITCH_MIN_LENGTH_SETTING_MIN.to::<i64>(),
                     EARLY_SWITCH_MIN_LENGTH_SETTING_MAX.to::<i64>()
@@ -370,8 +371,8 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
             "detection.learning",
             "Правила переключения",
             &format!(
-                "Правила из списка на странице «Обслуживание» действуют, а двойное нажатие клавиши \
-                 ручного преобразования ({CONVERT_HOTKEY_NAME}) предлагает правило для последнего слова. Правило \
+                "Включает правила из списка на странице «Обслуживание». Двойное нажатие клавиши ручного \
+                 преобразования ({CONVERT_HOTKEY_NAME}) предлагает правило для последнего слова. Правило \
                  появляется только по кнопке OK в окне правила."
             ),
             Bool,
@@ -379,7 +380,7 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
         spec(
             "detection.injected_input",
             "Ввод от других программ",
-            "Считать набором нажатия, которые присылают другие программы: удалённый доступ \
+            "Считать набором нажатия, которые присылают другие программы. Это удалённый доступ \
              (TeamViewer, AnyDesk), макросы, экранная клавиатура. Выключено по умолчанию: такой \
              ввод уже проверен на компьютере, где его набирают, а ожидание его отпусканий \
              задерживало Enter.",
@@ -464,7 +465,7 @@ pub fn hotkey_settings() -> Vec<SettingSpec> {
             Text,
         ),
         choice(
-            spec(DETECTION_CONVERT_LAST_KEY.path(), CONVERT_LAST_KEY_TITLE, &format!("{CONVERT_LAST_KEY_DESCRIPTION}."), Choice),
+            spec(DETECTION_CONVERT_LAST_KEY.path(), CONVERT_LAST_KEY_TITLE, &format!("{CONVERT_LAST_KEY_TEXT}."), Choice),
             &CONVERT_LAST_KEY_LABELS,
         ),
         spec(
@@ -497,8 +498,8 @@ pub fn system_settings() -> Vec<SettingSpec> {
         spec("general.autostart", "Запускать вместе с Windows", "Стартовать после входа пользователя в систему.", Bool),
         spec(
             "general.start_hidden",
-            "Запускать свёрнутым в трей",
-            "Не показывать окно настроек после автоматического запуска.",
+            "Не открывать окно при запуске с Windows",
+            "Окно покажется, только если открыть программу самому, щелчком.",
             Bool,
         ),
         spec(
@@ -1370,9 +1371,19 @@ pub fn snippet_count_text(count: usize) -> String {
     if count > 0 { format!("Сокращений: {count}") } else { "Сокращений пока нет".to_owned() }
 }
 
+/// What every settings window says of `detection.convert_last_key`: the words of the engine (`CONVERT_LAST_KEY_DESCRIPTION`) in
+/// shorter sentences, the first of which the row shows.
+pub const CONVERT_LAST_KEY_TEXT: &str = "Нажатие и отпускание выбранной клавиши без других клавиш делает то же, что «Преобразовать последнее \
+    слово». Меняется раскладка последнего слова, а если слова нет, выделенного вами текста; если нет и \
+    выделения, переключается раскладка. Двойное нажатие предлагает правило переключения для этого слова. \
+    Shift с буквой, щелчок или прокрутка с зажатой клавишей, Ctrl+C и долгое удержание ничего не меняют. \
+    Клавишу, которая уже переключает раскладку одной клавишей, выбрать нельзя. Не включайте, если система \
+    уже переключает раскладку этой клавишей. С залипанием клавиш не работает. Если включён ввод от других \
+    программ, слово преобразует и нажатие с удалённого компьютера";
+
 /// What a settings row shows of its description under the title, and the tooltip with the whole of it when that is more:
-/// the first sentence, cut at a word with an ellipsis past `DESCRIPTION_SHOWN_MAX_CHARACTERS`. A sentence ends at a stop
-/// followed by a space and a capital letter, so «т. е.» and «ICAO Doc 9303» do not end it.
+/// the first sentence, always to its end. A sentence ends at a stop followed by a space and a capital letter, so «т. е.» and
+/// «ICAO Doc 9303» do not end it.
 #[must_use]
 pub fn description_parts(description: &str) -> (String, Option<String>) {
     let characters: Vec<char> = description.chars().collect();
@@ -1380,13 +1391,7 @@ pub fn description_parts(description: &str) -> (String, Option<String>) {
         .windows(3)
         .position(|three| matches!(three[0], '.' | '!' | '?') && three[1] == ' ' && three[2].is_uppercase())
         .map_or(characters.len(), |stop| stop + 1);
-    let mut shown: String = characters[..end].iter().collect();
-    if end > DESCRIPTION_SHOWN_MAX_CHARACTERS {
-        let head = &characters[..DESCRIPTION_SHOWN_MAX_CHARACTERS];
-        let cut = head.iter().rposition(|character| *character == ' ').map_or(head, |space| &head[..space]);
-        let cut: String = cut.iter().collect();
-        shown = format!("{}…", cut.trim_end_matches([',', ';', ':', ' ', '—']));
-    }
+    let shown: String = characters[..end].iter().collect();
     let whole = (shown != description).then(|| description.to_owned());
     (shown, whole)
 }
@@ -2114,18 +2119,24 @@ mod tests {
         assert_eq!(description_parts("Одна фраза."), ("Одна фраза.".to_owned(), None));
         assert_eq!(description_parts("Первая. Вторая."), ("Первая.".to_owned(), Some("Первая. Вторая.".to_owned())));
         assert_eq!(description_parts("Т. е. одна, ICAO Doc 9303. a"), ("Т. е. одна, ICAO Doc 9303. a".to_owned(), None));
-        let long = format!("{}, хвост. Ещё.", "слово ".repeat(30).trim_end());
-        let (shown, whole) = description_parts(&long);
-        assert!(shown.ends_with("слово…") && shown.chars().count() <= DESCRIPTION_SHOWN_MAX_CHARACTERS + 1, "{shown}");
-        assert_eq!(whole.as_deref(), Some(long.as_str()));
-        let unbroken = "ы".repeat(DESCRIPTION_SHOWN_MAX_CHARACTERS + 5);
-        assert_eq!(description_parts(&unbroken).0, format!("{}…", "ы".repeat(DESCRIPTION_SHOWN_MAX_CHARACTERS)));
-        // Every row of every page: what shows is a sentence or the start of one.
-        let rows = [autocorrection_settings(), manual_switch_settings(), trigger_settings(), hotkey_settings(), snippet_settings(true, true, true)];
-        for spec in rows.iter().flatten() {
-            let (shown, _) = description_parts(&spec.description);
-            assert!(shown.ends_with(['.', '…']), "{}: {shown}", spec.path);
-        }
+        // Every row of every page says a whole sentence, of three lines of the window at the most: a longer one was cut short.
+        let rows = [
+            autocorrection_settings(),
+            manual_switch_settings(),
+            trigger_settings(),
+            hotkey_settings(),
+            snippet_settings(true, true, true),
+            system_settings(),
+            vec![windows_backdrop_setting(), windows_accent_setting("keyswitch"), windows_scale_setting()],
+        ];
+        let wrong: Vec<String> = rows
+            .iter()
+            .flatten()
+            .map(|spec| (spec, description_parts(&spec.description).0))
+            .filter(|(_, shown)| !shown.ends_with('.') || shown.chars().count() > 170)
+            .map(|(spec, shown)| format!("{}: {} characters: {shown}", spec.path, shown.chars().count()))
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     #[test]

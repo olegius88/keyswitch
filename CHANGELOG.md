@@ -4,6 +4,12 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: a hotkey can be pressed instead of written. The button «Задать» beside its field waits for the keys and stores them; meanwhile no window gets them and no hotkey of the program fires. Escape gives up, and a letter, a digit or an arrow alone asks for Ctrl, Alt or Win. A hotkey written `Ctrl+Pause` fires now: Windows sends that key as another one.
+- Windows: the settings window says why the program does not start with Windows although the setting is on, under the setting and on the first page. It knew of a start turned off in Task Manager and of a moved folder before, but the words went as soon as the models were loaded, a second after the window opened. It knows two more reasons: Windows passes over a program marked to run as administrator without a word, and starts nothing from the registry under the policy «Do not process the legacy run list», while a shortcut in the Startup folder works.
+- The description of a setting is not cut in the middle of a sentence any more: its row shows the first sentence whole, and the long ones are shorter. The rest still shows when the pointer rests on the row.
+- «Запускать свёрнутым в трей» is «Не открывать окно при запуске с Windows» now, which is what it did: a program opened by a click shows its window.
+- For developers: `WindowsBackend::pick_hotkey` hands the keys to a `HotkeyPicker` ahead of the engine; `WindowsAutostartManager::obstacle` names what `status` cannot see (`StartObstacle`).
+
 ## 0.90.0 — 2026-12-25
 
 - Windows: the settings window has an accent colour to choose (#59). The new setting «Цвет акцента» on the page «Внешний вид и система» takes the blue of KeySwitch, the accent colour of Windows or any other, which the button under it picks: the open page, the check boxes and the names of changed settings are in it, and over Mica and glass the line around the field in use. The text and the ticks on a light colour are dark, and a colour that could not be told from what it lies on is made a little stronger. A change of the colour in Windows shows in the open window. The blue of KeySwitch is the default, the window as before.

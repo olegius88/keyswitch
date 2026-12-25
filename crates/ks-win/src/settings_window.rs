@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ks_backend::backend::InputBackend;
 use ks_config::config::SettingsStore;
-use ks_config::constants::{APPEARANCE_ACCENT, APPEARANCE_WINDOW_SCALE, GENERAL_SOUND_FILE};
+use ks_config::constants::{APPEARANCE_ACCENT, APPEARANCE_WINDOW_SCALE, GENERAL_AUTOSTART, GENERAL_SOUND_FILE};
 use ks_config::history::{HistoryStore, data_dir};
 use ks_config::indicator::layout_label;
 use ks_config::logsetup::{self, log_directory, log_path, log_status, rotation_summary};
@@ -45,7 +45,7 @@ use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BM_CLICK, CB_SETCURSEL, CBN_CLOSEUP, CBN_DROPDOWN, CS_DBLCLKS, GetCursorPos, LBN_KILLFOCUS, LBN_SETFOCUS, MSG, WM_LBUTTONDBLCLK, WM_LBUTTONUP, SW_SHOWNA, WM_CAPTURECHANGED, WM_NCPAINT, WM_UPDATEUISTATE, WS_CLIPSIBLINGS,
     WM_MOUSEMOVE, WM_NCMOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
-    BS_OWNERDRAW, BS_PUSHBUTTON, BeginDeferWindowPos, CBN_SELCHANGE, CBS_DROPDOWNLIST, CW_USEDEFAULT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SIF_TRACKPOS,
+    BS_NOTIFY, BS_OWNERDRAW, BS_PUSHBUTTON, BeginDeferWindowPos, CBN_SELCHANGE, CBS_DROPDOWNLIST, CW_USEDEFAULT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SIF_TRACKPOS,
     DefWindowProcW, DeferWindowPos, EN_KILLFOCUS, EN_SETFOCUS, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, ES_WANTRETURN,
     EndDeferWindowPos, GetScrollInfo, GetWindowRect, IDC_ARROW, IsWindowVisible, IsZoomed, KillTimer, LBS_NOTIFY, LoadCursorW, LoadIconW,
     MINMAXINFO, MoveWindow, RegisterClassW, SB_BOTTOM, SB_CTL, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBTRACK, SB_TOP, SBS_VERT,
@@ -57,11 +57,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_OVERLAPPEDWINDOW, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
-use crate::constants::{CARD_CORNER_PIXELS, COLUMN_NAME_INSET_PIXELS, FACE_CORNER_PIXELS, FIELD_INSET_PIXELS, FOCUS_LINE_PIXELS, GLASS_CLASS, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, INK_SUBCLASS_ID, LIST_INSET_PIXELS, BAR_CLASS, BAR_REPEAT_DELAY_MS, BAR_REPEAT_MS, BAR_TIMER_ID, PAGE_FADE_MS, SCROLLED_SUBCLASS_ID, THUMB_INSET_PIXELS, THUMB_LEAST_PIXELS, THUMB_WIDE_PIXELS, THUMB_WIDTH_PIXELS, VK_DOWN, VK_PRIOR, SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
+use crate::constants::{PICK_HOTKEY_BUTTON_WIDTH_PIXELS, PICK_HOTKEY_CANCEL_LABEL, PICK_HOTKEY_LABEL, PICK_HOTKEY_MODIFIER_PROMPT, PICK_HOTKEY_PROMPT, CARD_CORNER_PIXELS, COLUMN_NAME_INSET_PIXELS, FACE_CORNER_PIXELS, FIELD_INSET_PIXELS, FOCUS_LINE_PIXELS, GLASS_CLASS, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, INK_SUBCLASS_ID, LIST_INSET_PIXELS, BAR_CLASS, BAR_REPEAT_DELAY_MS, BAR_REPEAT_MS, BAR_TIMER_ID, PAGE_FADE_MS, SCROLLED_SUBCLASS_ID, THUMB_INSET_PIXELS, THUMB_LEAST_PIXELS, THUMB_WIDE_PIXELS, THUMB_WIDTH_PIXELS, VK_DOWN, VK_PRIOR, SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
 use crate::hint_layout::settings_page;
 use crate::portable::Placement;
 use crate::win32_controls::{self as w32, Brushes, Fonts, Ink, MessageKind, Themed, scaled};
-use crate::windows_backend::key_name_exists;
+use crate::windows_backend::{HotkeyPicker, PickedHotkey, key_name_exists};
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
 use crate::windows_ui_model::{ACCENT, accent_colour, colours, BackdropSystem, DwmBackdrop, Glass, Rgb, ShowMessage, Span, WindowBackdrop, backdrop_key, changes_look, dwm_backdrop_request, glass, inside_any, look_rebuilds, window_backdrop};
@@ -72,6 +72,7 @@ const ID_BASE: usize = 1000;
 const IDOK: usize = 1;
 const BN_CLICKED: u32 = 0;
 const BN_DOUBLECLICKED: u32 = 5;
+const BN_KILLFOCUS: u32 = 7;
 const TIMER_CAPTURE: usize = 4;
 const WM_APP_REFRESH_RULES: u32 = 0x8000 + 40;
 /// The window tells itself to say why a hotkey was not stored, once the field that held it has let the keyboard go.
@@ -89,6 +90,8 @@ pub struct Services {
     pub history: Arc<HistoryStore>,
     pub engine: Arc<DeferredEngine>,
     pub backend: Arc<dyn InputBackend>,
+    /// `WindowsBackend::pick_hotkey`.
+    pub pick_hotkey: Box<dyn Fn(Option<HotkeyPicker>)>,
     pub updates: Arc<dyn UpdateController>,
     pub catalog: Option<WindowsApplicationCatalog>,
     /// `_autostart_diagnostics`: what the next logon will do, for the report.
@@ -146,6 +149,8 @@ enum Action {
     Navigate(usize),
     Setting(usize),
     Reset(usize),
+    /// The hotkey of a setting is taken from the keys pressed.
+    PickHotkey(usize),
     Button(Button),
     Hint(&'static str, Click),
     TestField,
@@ -170,7 +175,10 @@ struct SettingControl {
     title: HWND,
     control: HWND,
     updown: HWND,
+    /// «Задать» beside a hotkey, null beside anything else.
+    pick: HWND,
     reset: HWND,
+    description: HWND,
 }
 
 struct Label {
@@ -194,6 +202,7 @@ struct SettingNode {
     title: HWND,
     control: HWND,
     updown: HWND,
+    pick: HWND,
     reset: HWND,
     description: HWND,
     marker: RECT,
@@ -341,6 +350,8 @@ struct State {
     count: String,
     last_action: String,
     error: String,
+    /// Why Windows does not start the program at the logon (`set_start_problem`).
+    start_problem: String,
     updates: UpdateView,
     catalog: Vec<(String, String)>,
     rules: Vec<ks_config::learning::LearnedRule>,
@@ -385,6 +396,8 @@ struct Ui {
     settings_controls: RefCell<Vec<SettingControl>>,
     /// Why the hotkey just typed was not stored, until the window has said it.
     hotkey_problem: RefCell<Option<String>>,
+    /// The setting whose hotkey the keys pressed now are.
+    picking: Cell<Option<usize>>,
     actions: RefCell<Vec<Action>>,
     state: RefCell<State>,
     built: Cell<bool>,
@@ -513,6 +526,7 @@ pub fn create(services: Services) -> Option<HWND> {
         count: "Исправлений: 0".to_owned(),
         last_action: "Ожидание ввода".to_owned(),
         error: String::new(),
+        start_problem: String::new(),
         updates,
         catalog: Vec::new(),
         rules: Vec::new(),
@@ -541,6 +555,7 @@ pub fn create(services: Services) -> Option<HWND> {
         controls: RefCell::new(Controls::default()),
         settings_controls: RefCell::new(Vec::new()),
         hotkey_problem: RefCell::new(None),
+        picking: Cell::new(None),
         actions: RefCell::new(Vec::new()),
         state: RefCell::new(state),
         built: Cell::new(false),
@@ -596,6 +611,13 @@ fn unsafe_system_dpi() -> i32 {
     if dpi > 0 { dpi } else { BASE_DPI }
 }
 
+impl State {
+    /// What the first page says is wrong: the engine first.
+    fn shown_error(&self) -> &String {
+        if self.error.is_empty() { &self.start_problem } else { &self.error }
+    }
+}
+
 /// Messages the application's own code sends or posts to the frame; true when the frame has taken it.
 #[must_use]
 pub fn is_dialog_message(message: &MSG) -> bool {
@@ -641,6 +663,11 @@ pub fn set_error(text: &str) {
         text.clone_into(&mut ui.state.borrow_mut().error);
         ui.refresh_status_labels();
     });
+}
+
+/// Why Windows does not start the program at the logon, or nothing when it does: on the first page, and under the setting itself.
+pub fn set_start_problem(text: &str) {
+    with_ui(|ui| ui.show_start_problem(text));
 }
 
 pub fn set_status_override(text: &str) {
@@ -1091,7 +1118,7 @@ impl Ui {
     fn focused_setting(&self) -> Option<String> {
         // SAFETY: a plain query.
         let focus = NonNull::new(unsafe { GetFocus() })?.as_ptr();
-        self.settings_controls.borrow().iter().find(|setting| [setting.title, setting.control, setting.reset].contains(&focus)).map(|setting| setting.spec.path.clone())
+        self.settings_controls.borrow().iter().find(|setting| [setting.title, setting.control, setting.pick, setting.reset].contains(&focus)).map(|setting| setting.spec.path.clone())
     }
 
     /// The setting `path` of the open page has the keyboard, its row in view.
@@ -1240,6 +1267,7 @@ impl Ui {
         w32::destroy(self.scroll_bar.replace(null_mut()));
         // The fields of the abbreviation editor are gone with the page: what they show next is a new abbreviation.
         self.state.borrow_mut().snippet_editor.start_new();
+        self.end_picking();
         self.settings_controls.borrow_mut().clear();
         self.actions.borrow_mut().clear();
         if let Some(resources) = self.resources.borrow_mut().take() {
@@ -1518,7 +1546,7 @@ impl Ui {
                 w32::draw_navigation(item, face, ground, radius, text, resources.fonts.base, dpi);
             }
             Some(Action::Setting(_)) => w32::draw_choice(item, &resources.brushes, resources.fonts.base, self.dpi.get(), false, self.ink()),
-            Some(Action::Button(_) | Action::Reset(_) | Action::Hint(..)) => {
+            Some(Action::Button(_) | Action::Reset(_) | Action::PickHotkey(_) | Action::Hint(..)) => {
                 let (hdc, rect, palette) = (item.hDC, item.rcItem, resources.brushes.palette);
                 w32::fill_rect(hdc, &rect, resources.key);
                 if w32::shown_focus(item) {
@@ -1675,7 +1703,7 @@ impl Ui {
             "overview" => ("KeySwitch работает рядом с вами", "Автоматическая замена раскладки выполняется локально после завершения слова."),
             "autocorrection" => ("Автокоррекция", "Настройте точность распознавания, обучение и события завершения слова."),
             "layouts" => ("Раскладки EN / RU", "KeySwitch находит установленные английскую и русскую HKL и сохраняет выбранный пользователем язык."),
-            "hotkeys" => ("Горячие клавиши", "Комбинации работают глобально. Используйте названия Ctrl, Alt, Shift, Super, Pause и букв."),
+            "hotkeys" => ("Горячие клавиши", "Комбинации работают глобально. Нажмите «Задать» и само сочетание или впишите его: Ctrl, Alt, Shift, Super (клавиша Win), Pause, буквы."),
             "exclusions" => ("Исключения", "В исключённых программах KeySwitch наблюдает раскладку, но не заменяет введённые слова."),
             "appearance" => ("Внешний вид и система", "Настройте автозагрузку после входа в Windows, трей, уведомления и локальную историю."),
             "history" => ("История исправлений", "Сохраняются только пары слов, время, приложение и уверенность — не полный поток клавиатуры."),
@@ -2379,6 +2407,9 @@ impl Ui {
                 }
             }
             Action::Reset(index) if clicked => self.restore_default(index),
+            Action::PickHotkey(index) if clicked => self.pick_hotkey(index),
+            // The keyboard went elsewhere, with the window or without it: the keys pressed now are for that place.
+            Action::PickHotkey(_) if code == BN_KILLFOCUS => self.end_picking(),
             Action::Button(button) if clicked => self.button(button),
             Action::Hint(id, click) if clicked => (self.services.hints.clicked)(id, click),
             Action::TestField => match code {
@@ -2392,7 +2423,7 @@ impl Ui {
                 }
                 _ => {}
             },
-            Action::Navigate(_) | Action::Reset(_) | Action::Button(_) | Action::Hint(..) | Action::Other => {}
+            Action::Navigate(_) | Action::Reset(_) | Action::PickHotkey(_) | Action::Button(_) | Action::Hint(..) | Action::Other => {}
         }
     }
 
@@ -2613,6 +2644,50 @@ impl Ui {
         }
     }
 
+    /// «Задать» beside a hotkey: the next keys pressed are the hotkey, and nothing else gets them. Pressed again, it gives up.
+    fn pick_hotkey(&self, index: usize) {
+        let again = self.picking.get() == Some(index);
+        self.end_picking();
+        if again {
+            return;
+        }
+        self.picking.set(Some(index));
+        self.show_picking(index, PICK_HOTKEY_PROMPT, PICK_HOTKEY_CANCEL_LABEL);
+        (self.services.pick_hotkey)(Some(Arc::new(|picked| crate::desktop_app::post(Box::new(move || with_ui(|ui| ui.hotkey_picked(picked)))))));
+    }
+
+    fn show_picking(&self, index: usize, text: &str, label: &str) {
+        let settings = self.settings_controls.borrow();
+        let Some(setting) = settings.get(index) else { return };
+        w32::set_text(setting.control, text);
+        w32::set_text(setting.pick, label);
+        self.repaint_face(setting.control);
+        self.repaint_face(setting.pick);
+    }
+
+    /// The window waits for no hotkey any more, and the field says the one that is set.
+    fn end_picking(&self) {
+        let Some(index) = self.picking.take() else { return };
+        (self.services.pick_hotkey)(None);
+        let stored = self.settings_controls.borrow().get(index).map(|setting| control_text(&setting.spec, self.settings().get(&setting.spec.path).as_ref()));
+        if let Some(stored) = stored {
+            self.show_picking(index, &stored, PICK_HOTKEY_LABEL);
+        }
+    }
+
+    fn hotkey_picked(&self, picked: PickedHotkey) {
+        let Some(index) = self.picking.get() else { return };
+        match picked {
+            PickedHotkey::NeedsModifier => self.show_picking(index, PICK_HOTKEY_MODIFIER_PROMPT, PICK_HOTKEY_CANCEL_LABEL),
+            PickedHotkey::Cancelled => self.end_picking(),
+            PickedHotkey::Keys(keys) => {
+                self.end_picking();
+                self.show_picking(index, &keys, PICK_HOTKEY_LABEL);
+                self.save_control(index);
+            }
+        }
+    }
+
     fn restore_default(&self, index: usize) {
         let path = self.settings_controls.borrow()[index].spec.path.clone();
         // A setting of the look is left to the queue, which makes the controls again first (`save_control` says why).
@@ -2751,12 +2826,27 @@ impl Ui {
         self.refresh_status_labels();
     }
 
+    /// The words of the engine come with every snapshot of it, and took this problem off the window as soon as the models were loaded:
+    /// it has a place of its own.
+    fn show_start_problem(&self, text: &str) {
+        text.clone_into(&mut self.state.borrow_mut().start_problem);
+        self.refresh_status_labels();
+        let row = self.settings_controls.borrow().iter().find(|setting| setting.spec.path == GENERAL_AUTOSTART.path()).map(|setting| (setting.description, setting.spec.description.clone()));
+        let Some((label, description)) = row else { return };
+        let Some(page) = self.page_of(w32::parent_of(label)) else { return };
+        let (shown, style) = if text.is_empty() { (description_parts(&description).0, LabelStyle::Muted) } else { (text.to_owned(), LabelStyle::Error) };
+        page.styles.borrow_mut().insert(label.to::<isize>(), style);
+        w32::set_text(label, &shown);
+        self.relayout(&page);
+    }
+
     fn refresh_status_labels(&self) {
         if !self.built.get() {
             return;
         }
         let state = self.state.borrow();
         let controls = self.controls.borrow();
+        let error = state.shown_error();
         let pairs = [
             (controls.sidebar_layout, &state.layout),
             (controls.sidebar_status, &state.status),
@@ -2764,7 +2854,7 @@ impl Ui {
             (controls.overview_layout, &state.layout),
             (controls.overview_count, &state.count),
             (controls.overview_last, &state.last_action),
-            (controls.overview_error, &state.error),
+            (controls.overview_error, error),
         ];
         for (hwnd, text) in pairs {
             if !hwnd.is_null() && w32::text_of(hwnd) != *text {
@@ -3410,15 +3500,16 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
             dpi,
         );
         let gap = scaled(SETTING_CONTROL_PADDING_LEFT_PIXELS, dpi);
+        let picks = if setting.pick.is_null() { 0 } else { scaled(PICK_HOTKEY_BUTTON_WIDTH_PIXELS + STANDARD_GAP_PIXELS, dpi) };
         // In a narrow column the field gives way to its title, which lay over it otherwise.
-        let control_width = designed_width.min(body_width - gap - scaled(48, dpi));
-        let title_width = body_width - control_width - gap;
+        let control_width = designed_width.min(body_width - picks - gap - scaled(48, dpi));
+        let title_width = body_width - picks - control_width - gap;
         let title = w32::text_of(setting.title);
         let title_height = w32::wrapped_height(fonts.semibold, &title, title_width);
         let control_height = scaled(ROW_HEIGHT_PIXELS, dpi);
         let row_height = title_height.max(control_height);
         context.moves.push((setting.title, body_x, y + (row_height - title_height) / 2, title_width, title_height));
-        let control_x = body_x + body_width - control_width;
+        let control_x = body_x + body_width - picks - control_width;
         let control_y = y + (row_height - control_height) / 2;
         match setting.kind {
             ControlKind::Choice => context.moves.push((setting.control, control_x, control_y, control_width, control_height)),
@@ -3430,6 +3521,9 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
                 context.moves.push((setting.updown, control_x + control_width - arrows, control_y + inset, arrows - inset, control_height - 2 * inset));
             }
             ControlKind::Bool | ControlKind::Text => context.moves.push((setting.control, control_x, control_y, control_width, control_height)),
+        }
+        if picks > 0 {
+            context.moves.push((setting.pick, body_x + body_width - scaled(PICK_HOTKEY_BUTTON_WIDTH_PIXELS, dpi), control_y, scaled(PICK_HOTKEY_BUTTON_WIDTH_PIXELS, dpi), control_height));
         }
         (y + row_height, 0)
     };
@@ -3764,10 +3858,17 @@ impl Builder<'_> {
         } else {
             updown
         };
+        let pick = if is_hotkey_setting(&spec.path) {
+            // BS_NOTIFY: it says when it loses the keyboard.
+            self.push_button(PICK_HOTKEY_LABEL, WS_VISIBLE | BS_NOTIFY.to::<u32>(), self.id(Action::PickHotkey(index)), fonts.base)
+        } else {
+            null_mut()
+        };
         // The first sentence under the title; the whole description when the pointer rests on it (SS_NOTIFY lets the
         // label have the mouse, and with it the tooltip).
         let (shown, whole) = description_parts(&spec.description);
-        let description = self.label_window(&shown, LabelStyle::Muted);
+        let problem = if spec.path == GENERAL_AUTOSTART.path() { ui.state.borrow().start_problem.clone() } else { String::new() };
+        let description = if problem.is_empty() { self.label_window(&shown, LabelStyle::Muted) } else { self.label_window(&problem, LabelStyle::Error) };
         if let Some(whole) = whole {
             w32::add_style(description, SS_NOTIFY);
             self.add_tooltip(description, &whole);
@@ -3776,7 +3877,7 @@ impl Builder<'_> {
         let reset = self.push_button(RESET_BUTTON_LABEL, 0, reset_id, fonts.small);
         self.add_tooltip(reset, RESET_BUTTON_HINT);
         drop(fonts);
-        ui.settings_controls.borrow_mut().push(SettingControl { spec: spec.clone(), title, control, updown, reset });
+        ui.settings_controls.borrow_mut().push(SettingControl { spec: spec.clone(), title, control, updown, pick, reset, description });
         let modified = !ui.settings().is_default(&spec.path);
         if modified {
             // SAFETY: the reset button is ours.
@@ -3787,7 +3888,7 @@ impl Builder<'_> {
                 self.page.styles.borrow_mut().insert(title.to::<isize>(), LabelStyle::CardTitleModified);
             }
         }
-        Node::Setting(SettingNode { index, kind: spec.kind, title, control, updown, reset, description, marker: RECT { left: 0, top: 0, right: 0, bottom: 0 } })
+        Node::Setting(SettingNode { index, kind: spec.kind, title, control, updown, pick, reset, description, marker: RECT { left: 0, top: 0, right: 0, bottom: 0 } })
     }
 
     fn add_tooltip(&self, tool: HWND, text: &str) {
@@ -3820,7 +3921,7 @@ impl Builder<'_> {
     fn overview(&mut self) -> Vec<Node> {
         let state_texts = {
             let state = self.ui.state.borrow();
-            (state.status.clone(), state.layout.clone(), state.count.clone(), state.last_action.clone(), state.error.clone())
+            (state.status.clone(), state.layout.clone(), state.count.clone(), state.last_action.clone(), state.shown_error().clone())
         };
         let (status_node, status) = self.dynamic_label(&state_texts.0, LabelStyle::CardTitle, 0);
         let (layout_node, layout) = self.dynamic_label(&state_texts.1, LabelStyle::Normal, CARD_TITLE_GAP_PIXELS);

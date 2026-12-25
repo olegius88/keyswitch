@@ -112,9 +112,6 @@ pub const SNIPPET_GHOST_TITLE: &str = "Tab — подставить";
 pub const SNIPPET_ADDED_TITLE: &str = "Сокращение добавлено";
 pub const SNIPPET_OTHER_NAMES: &str = "Другое имя:";
 pub const SNIPPET_ADDED_NOTICE_SECONDS: f64 = 15.0;
-/// The longest first sentence a settings row shows under its title; a longer one is cut at a word with an ellipsis. The
-/// whole description is the row's tooltip (`windows_ui_model::description_parts`).
-pub const DESCRIPTION_SHOWN_MAX_CHARACTERS: usize = 120;
 /// The range of the «Text size» of Windows (Settings, Accessibility, Text size) as a factor: «The value ranges from 1 to
 /// 2.25» (`UISettings.TextScaleFactor`,
 /// https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor).

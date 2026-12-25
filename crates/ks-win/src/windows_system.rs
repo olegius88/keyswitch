@@ -11,7 +11,7 @@ use std::sync::Arc;
 pub use ks_backend::system_model::{Application, AutostartStatus};
 use ks_text::pystr;
 
-use crate::constants::{AUTOSTART_VALUE_NAME, STARTUP_APPROVAL_ENABLED_BYTES};
+use crate::constants::{AUTOSTART_VALUE_NAME, RUN_AS_ADMINISTRATOR_LAYER, STARTUP_APPROVAL_ENABLED_BYTES};
 
 /// The name the Windows frontend uses, pointing at the shared shape.
 pub type WindowsApplication = Application;
@@ -74,6 +74,10 @@ pub trait WindowsRegistry: Send + Sync {
     fn delete_autostart(&self, name: &str) -> std::io::Result<()>;
     fn read_startup_approval(&self, name: &str) -> std::io::Result<Option<Vec<u8>>>;
     fn clear_startup_approval(&self, name: &str) -> std::io::Result<()>;
+    /// Whether a policy keeps Windows from starting anything of the list the start value is in.
+    fn run_list_ignored(&self) -> bool;
+    /// The compatibility marks of a program, those of the user and those of the computer.
+    fn compatibility_layers(&self, program: &str) -> Vec<String>;
     fn application_paths(&self) -> std::io::Result<Vec<(String, String)>>;
 }
 
@@ -190,6 +194,15 @@ fn first_shell_word(command: &str) -> Result<String, WindowsSystemError> {
     }
 }
 
+/// Why Windows passes the start value over at every logon, whatever it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartObstacle {
+    /// A policy: Windows starts nothing from the registry.
+    Policy,
+    /// The program is marked to run as administrator.
+    RunsAsAdministrator,
+}
+
 pub type ExecutableCheck = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// Manage the current user's `Run` value through a narrow adapter.
@@ -246,6 +259,18 @@ impl WindowsAutostartManager {
             Some(command) if !command.is_empty() => Ok(command.to_owned()),
             _ => windows_launcher_command(start_hidden, None),
         }
+    }
+
+    /// What keeps the program of the value from being started at the logon although the value stands and nothing blocks it.
+    pub fn obstacle(&self) -> Result<Option<StartObstacle>, WindowsSystemError> {
+        let Some(command) = self.registry.read_autostart(AUTOSTART_VALUE_NAME)? else { return Ok(None) };
+        if self.registry.run_list_ignored() {
+            return Ok(Some(StartObstacle::Policy));
+        }
+        let word = first_shell_word(&command)?;
+        let layers = self.registry.compatibility_layers(pystr::strip_chars(&word, "\""));
+        let raised = layers.iter().any(|marks| marks.split_whitespace().any(|mark| mark == RUN_AS_ADMINISTRATOR_LAYER));
+        Ok(raised.then_some(StartObstacle::RunsAsAdministrator))
     }
 
     /// Whether the next logon starts another copy of `KeySwitch`: the value names a program that is there and is not this
@@ -472,6 +497,8 @@ mod tests {
     struct FakeRegistry {
         autostart: Mutex<HashMap<String, String>>,
         startup_approval: Mutex<HashMap<String, Vec<u8>>>,
+        run_list_ignored: Mutex<bool>,
+        layers: Mutex<HashMap<String, Vec<String>>>,
         apps: Mutex<Vec<(String, String)>>,
     }
 
@@ -497,6 +524,14 @@ mod tests {
         fn clear_startup_approval(&self, name: &str) -> std::io::Result<()> {
             self.startup_approval.lock().unwrap().remove(name);
             Ok(())
+        }
+
+        fn run_list_ignored(&self) -> bool {
+            *self.run_list_ignored.lock().unwrap()
+        }
+
+        fn compatibility_layers(&self, program: &str) -> Vec<String> {
+            self.layers.lock().unwrap().get(program).cloned().unwrap_or_default()
         }
 
         fn application_paths(&self) -> std::io::Result<Vec<(String, String)>> {
@@ -556,6 +591,30 @@ mod tests {
         // Its own value, whatever its letters and its switch, and the value of a copy that is gone.
         assert!(!manager(&registry, &installed.to_uppercase().replace(" --HIDDEN", ""), true).starts_another_copy().unwrap());
         assert!(!manager(&registry, portable, false).starts_another_copy().unwrap());
+    }
+
+    #[test]
+    fn what_keeps_the_program_from_starting_at_the_logon_is_named() {
+        let registry = Arc::new(FakeRegistry::default());
+        let subject = manager(&registry, &format!("\"{PRESENT}\" --hidden"), true);
+        // Without a value there is nothing to be kept from starting.
+        *registry.run_list_ignored.lock().unwrap() = true;
+        assert_eq!(subject.obstacle().unwrap(), None);
+        subject.set_enabled(true, true, false).unwrap();
+        assert_eq!(subject.obstacle().unwrap(), Some(StartObstacle::Policy));
+        *registry.run_list_ignored.lock().unwrap() = false;
+        assert_eq!(subject.obstacle().unwrap(), None);
+        // The marks of the user and of the computer; others than that of the administrator stop nothing.
+        let marked = |marks: &[&str]| {
+            registry.layers.lock().unwrap().insert(PRESENT.to_owned(), marks.iter().map(|&mark| mark.to_owned()).collect());
+            subject.obstacle().unwrap()
+        };
+        assert_eq!(marked(&["~ HIGHDPIAWARE"]), None);
+        assert_eq!(marked(&["~ RUNASADMIN HIGHDPIAWARE"]), Some(StartObstacle::RunsAsAdministrator));
+        assert_eq!(marked(&["~ WIN7RTM", "~ RUNASADMIN"]), Some(StartObstacle::RunsAsAdministrator));
+        // A value nobody can read is told of as anywhere else.
+        registry.autostart.lock().unwrap().insert(AUTOSTART_VALUE_NAME.to_owned(), "\"unterminated".to_owned());
+        assert!(subject.obstacle().is_err());
     }
 
     #[test]

@@ -849,6 +849,77 @@ fn a_mask_key_that_cannot_be_sent_is_only_noted() {
 }
 
 #[test]
+fn a_hotkey_is_written_as_the_settings_hold_it() {
+    let keys = |text: &str| PickedHotkey::Keys(text.to_owned());
+    let letter = u32::from(b'K');
+    assert_eq!(picked_hotkey(letter, CONTROL_MASK | ALT_MASK), keys("Ctrl+Alt+K"));
+    assert_eq!(picked_hotkey(letter, CONTROL_MASK | ALT_MASK | SHIFT_MASK | SUPER_MASK | LOCK_MASK), keys("Ctrl+Alt+Shift+Super+K"));
+    assert_eq!(picked_hotkey(VK_OEM_COMMA, SUPER_MASK), keys("Super+comma"));
+    // The keys that neither type nor move the caret stand alone.
+    assert_eq!(picked_hotkey(VK_F1 + 8, 0), keys("F9"));
+    assert_eq!(picked_hotkey(VK_PAUSE, 0), keys("Pause"));
+    assert_eq!(picked_hotkey(VK_PAUSE, SHIFT_MASK), keys("Shift+Pause"));
+    // Ctrl+Pause comes as a key of its own, by the other name of the key.
+    assert_eq!(picked_hotkey(VK_CANCEL, CONTROL_MASK), keys("Ctrl+Break"));
+    for (key, state) in [(letter, 0), (letter, SHIFT_MASK), (VK_RETURN, 0), (VK_LEFT, SHIFT_MASK), (VK_ESCAPE, SHIFT_MASK)] {
+        assert_eq!(picked_hotkey(key, state), PickedHotkey::NeedsModifier);
+    }
+    assert_eq!(picked_hotkey(VK_ESCAPE, 0), PickedHotkey::Cancelled);
+    assert_eq!(picked_hotkey(VK_ESCAPE, CONTROL_MASK), keys("Ctrl+Escape"));
+    // Each is one the settings take: a key of that name is there.
+    for text in ["Ctrl+Alt+K", "Super+comma", "F9", "Shift+Pause", "Ctrl+Break", "Ctrl+Escape"] {
+        assert_eq!(ks_engine::engine::Hotkey::problem(text, key_name_exists), None, "{text}");
+    }
+}
+
+/// While the settings window waits for a hotkey the keys are its: no window gets them, save the modifiers, and the engine hears of
+/// none, or it would run the hotkey being changed.
+#[test]
+fn the_keys_of_a_hotkey_being_picked_go_to_nobody_else() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    let events = collected();
+    subject.start(collecting(&events)).unwrap();
+    let hook = api.hook();
+    let picked: Arc<Mutex<Vec<PickedHotkey>>> = Arc::default();
+    let picker = || -> HotkeyPicker {
+        let picked = Arc::clone(&picked);
+        Arc::new(move |hotkey| picked.lock().unwrap().push(hotkey))
+    };
+    let told = || std::mem::take(&mut *picked.lock().unwrap());
+    subject.pick_hotkey(Some(picker()));
+    // A letter alone asks for a modifier, once however long it is held, and the picking goes on.
+    assert!(hook(native(true, VK_A, SCAN_CODE_A, false, 1)));
+    assert!(hook(native(true, VK_A, SCAN_CODE_A, false, 2)));
+    assert!(hook(native(false, VK_A, SCAN_CODE_A, false, 3)));
+    assert_eq!(told(), [PickedHotkey::NeedsModifier]);
+    assert!(!hook(native(true, ALT_KEYS[1], ALT_KEYS[1], false, 4)));
+    assert!(hook(native(true, VK_A, SCAN_CODE_A, false, 5)));
+    assert_eq!(told(), [PickedHotkey::Keys("Alt+A".to_owned())]);
+    // The window of that Alt must not take it for a call of its menu.
+    assert_eq!(api.sent(), [[NativeInput::key(true, VK_MENU_MASK), NativeInput::key(false, VK_MENU_MASK)]]);
+    assert!(events.lock().unwrap().is_empty());
+    // The hotkey is picked: its key is let go unseen by the window, and the next keys are typed as ever.
+    assert!(hook(native(false, VK_A, SCAN_CODE_A, false, 6)));
+    assert!(!hook(native(false, ALT_KEYS[1], ALT_KEYS[1], false, 7)));
+    assert!(!hook(native(true, VK_A, SCAN_CODE_A, false, 8)));
+    assert!(!hook(native(false, VK_A, SCAN_CODE_A, false, 9)));
+    assert!(told().is_empty());
+    // Escape gives up; so does the window, and then a key goes where it always goes.
+    subject.pick_hotkey(Some(picker()));
+    // A key let go that was pressed before the picking is the window's.
+    assert!(!hook(native(false, VK_RETURN, SCAN_CODE_ENTER, false, 10)));
+    assert!(hook(native(true, VK_ESCAPE, VK_ESCAPE, false, 11)));
+    assert!(hook(native(false, VK_ESCAPE, VK_ESCAPE, false, 12)));
+    assert_eq!(told(), [PickedHotkey::Cancelled]);
+    subject.pick_hotkey(Some(picker()));
+    subject.pick_hotkey(None);
+    assert!(!hook(native(true, VK_A, SCAN_CODE_A, false, 13)));
+    assert!(told().is_empty());
+    subject.stop();
+}
+
+#[test]
 fn a_stop_with_keys_that_cannot_be_given_back_leaves_the_hook_in_place() {
     let api = FakeWindowsAPI::plain();
     let subject = backend(&api);
@@ -893,6 +964,7 @@ fn layout_languages_pair_selection_and_key_names() {
     assert_eq!((key_name(VK_F1), key_name(VK_F1 + 8), key_name(VK_F24)), ("F1".to_owned(), "F9".to_owned(), "F24".to_owned()));
     assert_eq!(key_name(VK_F24 + 1), "VK_88");
     assert!(key_name_exists("f9") && key_name_exists("pause") && key_name_exists("k") && key_name_exists("scroll_lock"));
+    assert!(key_name_exists("break"));
     assert!(!key_name_exists("левый ctrl") && !key_name_exists("pausee") && !key_name_exists(""));
     // Punctuation keys carry the X11 keysym names, so a log line reads "comma", never "VK_BC".
     assert_eq!(key_name(VK_OEM_COMMA), "comma");
