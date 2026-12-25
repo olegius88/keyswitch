@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.90.0 — 2026-12-25
+
 - Windows: the settings window has an accent colour to choose (#59). The new setting «Цвет акцента» on the page «Внешний вид и система» takes the blue of KeySwitch, the accent colour of Windows or any other, which the button under it picks: the open page, the check boxes and the names of changed settings are in it, and over Mica and glass the line around the field in use. The text and the ticks on a light colour are dark, and a colour that could not be told from what it lies on is made a little stronger. A change of the colour in Windows shows in the open window. The blue of KeySwitch is the default, the window as before.
 - Windows: a page of the settings window comes up over the one before in a tenth of a second instead of jumping in (#59), unless the animations of Windows are off. A press of the page that is open already changes nothing on the screen; it painted the whole page anew, letters and check boxes blinked, and a list went back to its beginning. A changed setting repaints its own row alone, and a check box no longer goes blank for a moment when it is switched. The drop-down lists of a page rubbed out the text under them for a moment as the page opened.
 - Windows: the page of the settings window under the pointer is lit (#59), and the dotted frame a click left around the name of a page is gone: a line around it shows only while the keyboard is used, and so do the frames of the buttons and the check boxes.
