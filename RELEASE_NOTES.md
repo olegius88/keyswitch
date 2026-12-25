@@ -38,6 +38,8 @@
 ### Модель
 
 - Новая контекстная модель: `context-v3-e5ca3d6f8d12`. Остальные прежние: `prefix-v6-304155168d4c` и `intent-v1-8bccdf50b028`.
+- Закрытый тест: 1794 строки, 899 из них набраны верно. Внутри текста не испорчено ни одной, в первом слове испорчена одна из 895, та же, что у прежней модели; исправлено 893 из 895 первых слов, набранных в чужой раскладке. В сообщениях разработчиков с забытым переключением верно вышли 792 из 842.
+- Открытая проверка знаков: 2400 сообщений разработчиков набраны без единого переключения раскладки. Верно вышли 2041, в 0.89.0 — 1627.
 
 ## English
 
@@ -77,3 +79,5 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 ### Model
 
 - A new context model: `context-v3-e5ca3d6f8d12`. The others are as before: `prefix-v6-304155168d4c` and `intent-v1-8bccdf50b028`.
+- The sealed test: 1794 rows, 899 of them typed right. None was spoiled inside a text, and one of 895 first words was, the same one as with the previous model; 893 of 895 first words typed in the other layout came back. Of the messages of developers with a forgotten switch 792 of 842 came out right.
+- An open check of the signs: 2400 messages of developers were typed without a single change of layout. 2041 came out right, 1627 with 0.89.0.
