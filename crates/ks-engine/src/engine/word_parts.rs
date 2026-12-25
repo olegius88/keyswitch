@@ -676,7 +676,7 @@ impl EngineCore {
 
     /// Whether the short-token table counts `token` as Russian text writes it, at least in the bucket that makes a token a
     /// word of Russian text (`SHORT_HEAD_MIN_RUSSIAN_BUCKET`: fifty times): `вшэ`, `кз`, `тг`.
-    fn short_token_counted(&self, token: &str) -> bool {
+    pub(super) fn short_token_counted(&self, token: &str) -> bool {
         self.term_frequency().is_ok_and(|tables| {
             tables.short().is_ok_and(|short| bucket_of(short.alphabet("cyrillic").count(&pystr::casefold(token))) >= SHORT_HEAD_MIN_RUSSIAN_BUCKET)
         })

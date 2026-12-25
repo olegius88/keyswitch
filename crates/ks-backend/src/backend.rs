@@ -204,6 +204,12 @@ pub trait InputBackend: Send + Sync {
     fn types_again(&self, _stroke: &KeyEvent) -> bool {
         true
     }
+    /// A press of the key that types `letter` in layout group `group`, as the listener is told of one: its code, what it
+    /// types in every group, and Shift in its state for a capital; with Caps Lock off, whatever it is now. None where no key
+    /// types the letter by itself or with Shift alone. A correction that brings a letter nobody pressed asks for it (`ё`).
+    fn letter_key(&self, _group: i32, _letter: char) -> Option<KeyEvent> {
+        None
+    }
     fn hold_input(&self);
     /// `hold_input` where it can fail: the correction then ends as any failed injection does. A backend whose hold
     /// cannot fail has no need of it. Asked again before the release, for a correction tried again

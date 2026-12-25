@@ -4,6 +4,7 @@ use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
 use super::*;
 use crate::constants::{CONTEXT_PHRASE_PLAN_MODE, LATE_STROKE_COMMIT_MODE};
+use ks_context::constants::PREFIX_PAIR_CHARACTERS;
 use ks_lang::short_words::ISOLATED_SHORT_WORD_REASON;
 
 fn strokes_of(parts: &[&[Stroke]]) -> Strokes {
@@ -42,6 +43,7 @@ impl EngineCore {
             return Ok(());
         }
         let quote = self.quote_waits();
+        let planned_pair = self.pending.clone().filter(|plan| plan.mode == EARLY_PLAN_MODE && plan.strokes.len() == PREFIX_PAIR_CHARACTERS);
         if self.pending.as_ref().is_some_and(|pending| pending.mode != "early") {
             self.log_pending_dropped("next_word_committed");
             let dropped = self.pending.take().expect("checked above");
@@ -155,7 +157,7 @@ impl EngineCore {
         let mut decision: Option<DetectionDecision> = None;
         let waiting = self.context_waiting.take();
         let provisional = self.provisional.take();
-        let paused = self.paused_conversion.take();
+        let mut paused = self.paused_conversion.take();
         let mut pending_sign = self.pending_boundary_sign.take();
         let mut kept = std::mem::take(&mut self.kept);
         if should_analyze && !excluded {
@@ -203,13 +205,18 @@ impl EngineCore {
                 && let Some(origin) = early_switch_origin
             {
                 if trailing.is_empty() {
-                    decided = self.settle_early_switch(decided, &strokes, source_group, origin, &application, trigger, &boundary.character)?;
+                    decided = self.settle_early_switch(decided, &strokes, [source_group, origin], &application, trigger, Some(boundary), true)?;
                 } else if !decided.should_convert {
                     decided = self.settle_early_switch_with_trailing(
                         decided, &mut strokes, &mut trailing, &mut original, &mut alternatives, source_group, origin, &application, trigger,
-                        &boundary.character,
+                        Some(boundary),
                     )?;
                 }
+            }
+            // A word its early switch left in doubt is open for the next word, as one converted at a pause is.
+            paused = self.paused_conversion.take().or(paused);
+            if protected_part.is_none() && inside.is_none() && head == 0 && signs.is_empty() && trailing.is_empty() {
+                decided = self.settle_planned_pair(decided, planned_pair.as_ref(), &strokes)?;
             }
             // The layout an early switch left while the token was typed, when the part after its sign converts back to it.
             let mut begun_in: Option<i64> = None;
@@ -354,8 +361,8 @@ impl EngineCore {
             if !trailing.is_empty() || head != 0 {
                 self.log_context_wait("context_wait_cancelled", waiting.as_ref(), if trailing.is_empty() { "literal_head" } else { "literal_tail" }, &[]);
             }
-            // A typo is corrected only in a plain word typed as one (typo_plan). A word the early switch converted is such a
-            // word: its keys are all still here, and most words typed in the wrong layout go that way.
+            // A slip and a missing ё are corrected only in a plain word typed as one (spelling_plan). A word the early switch
+            // converted is such a word: its keys are all still here, and most words typed in the wrong layout go that way.
             let plain = !(head != 0
                 || !trailing.is_empty()
                 || !signs.is_empty()
@@ -421,9 +428,9 @@ impl EngineCore {
                 }
                 if plain && !waits && !self.pending.as_ref().expect("just set").sign_replayed {
                     let pending = self.pending.clone().expect("just set");
-                    if let Some(typo) = self.typo_plan(&pending, &pending.strokes)? {
+                    if let Some(spelt) = self.spelling_plan(&pending)? {
                         // Converted and misspelt: the corrected keys go in the same injection (`yhjvfkmyj` is `нормально`).
-                        self.pending = Some(typo);
+                        self.pending = Some(spelt);
                     }
                 }
                 if !waits {
@@ -456,7 +463,7 @@ impl EngineCore {
                         context_field: self.context_field_id(),
                         ..CorrectionPlan::new(strokes.clone(), (!boundary.deferred).then(|| boundary.clone()), source_group, source_group, original.clone(), original.clone(), 0.0, &application)
                     });
-                    self.typo_plan(&base, &strokes)?
+                    self.spelling_plan(&base)?
                 };
                 let has_typo = typo.is_some();
                 // A token whose head converted alone or whose typo was fixed is settled: no next word takes it
@@ -587,8 +594,8 @@ impl EngineCore {
                     context_field: self.context_field_id(),
                     ..CorrectionPlan::new(strokes.clone(), (!boundary.deferred).then(|| boundary.clone()), source_group, source_group, original.clone(), original.clone(), 0.0, &application)
                 });
-                if let Some(typo) = self.typo_plan(&base, &strokes)? {
-                    self.pending = Some(typo);
+                if let Some(spelt) = self.spelling_plan(&base)? {
+                    self.pending = Some(spelt);
                     self.learning_prompt_after = None;
                     self.pending_trigger_keycode = i64::from(boundary.keycode);
                 } else {

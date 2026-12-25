@@ -19,7 +19,7 @@ use ks_config::config::SettingsStore;
 use ks_config::constants::{
     DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_FIELD_CATCH_UP, DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS,
     DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_REMEMBER_RETYPED,
-    DETECTION_RUSSIAN_KEY, GENERAL_SOUND_FILE,
+    DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_SOUND_FILE,
 };
 use ks_config::history::HistoryStore;
 use ks_config::learning::LearnedRule;
@@ -28,7 +28,7 @@ use ks_config::constants::HINTS_SETTING;
 use ks_ui::hints::{HintView, Place};
 use ks_ui::windows_ui_model::{
     BOTH_SHIFTS_TOGGLE_TITLE, CONVERT_LAST_HOTKEY_DESCRIPTION, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE,
-    REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, SELECTION_HOTKEY_DESCRIPTIONS, snippet_template_hint, both_shifts_toggle_subtitle,
+    REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, RESTORE_YO_DESCRIPTION, RESTORE_YO_TITLE, SELECTION_HOTKEY_DESCRIPTIONS, snippet_template_hint, both_shifts_toggle_subtitle,
     double_tap_converts_description, hotkey_refusal, hotkey_title, settings_window_title, snippet_count_text, snippet_preview, snippet_settings,
     sound_file_label, SnippetEditor, description_parts,
 };
@@ -1576,6 +1576,7 @@ impl Builder<'_> {
         ));
         behavior.add(&self.switch_row("detection.correct_typos", CORRECT_TYPOS_TITLE, &correct_typos_description()));
         behavior.add(&self.switch_row("detection.correct_typos_english", CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_ENGLISH_DESCRIPTION));
+        behavior.add(&self.switch_row(DETECTION_RESTORE_YO.path(), RESTORE_YO_TITLE, RESTORE_YO_DESCRIPTION));
         behavior.add(&self.switch_row("detection.protect_code", "Защищать код и сокращения", "Не трогать URL, пути, слова с цифрами, ALL-CAPS и camelCase"));
         behavior.add(&self.switch_row(
             "detection.intent_model_enabled",

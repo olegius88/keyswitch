@@ -1,7 +1,7 @@
 //! The model editor and the fake clock a battery is typed over, and the models one replay shares between its engines.
 
 use ks_cast::To as _;
-use ks_backend::constants::{CHORD_MODIFIERS_MASK, FIELD_CONTEXT_MAX_CHARACTERS, PASTE_CHORDS};
+use ks_backend::constants::{CHORD_MODIFIERS_MASK, FIELD_CONTEXT_MAX_CHARACTERS, PASTE_CHORDS, SHIFT_MASK};
 use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, InputBackend, RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused, Injection, KeyEvent, KeyFilter, KeyListener, TextExpansion};
 use ks_config::config::SettingsStore;
 use ks_config::history::HistoryStore;
@@ -144,6 +144,8 @@ struct EditorState {
     sensitive: bool,
     /// The modifiers an Enter may be pressed with and still be kept back (`InputBackend::kept_enter_modifiers`).
     kept_enter_modifiers: u32,
+    /// The letter no key types for a correction (`set_untyped_letter`).
+    untyped_letter: Option<char>,
 }
 
 /// A correction the editor received: where it happened and what it did (`TracedEditor.corrections`).
@@ -173,7 +175,7 @@ impl Backend {
     #[must_use]
     pub fn new(application: &str, group: i32, text: Vec<char>) -> Backend {
         let caret = text.len();
-        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, selection_unreported: false, selection_refusal: None, selection_read_fails: false, selection_write_fails: false, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false, kept_enter_modifiers: 0 }) }
+        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, selection_unreported: false, selection_refusal: None, selection_read_fails: false, selection_write_fails: false, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false, kept_enter_modifiers: 0, untyped_letter: None }) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, EditorState> {
@@ -322,6 +324,12 @@ impl Backend {
     /// The field is a password field.
     pub fn set_sensitive(&self, sensitive: bool) {
         self.lock().sensitive = sensitive;
+    }
+
+    /// No key types `letter` for a correction: the layout has none (`InputBackend::letter_key`), and one that typed it
+    /// came from another program without its code (`InputBackend::types_again`). None: every key does what it did.
+    pub fn set_untyped_letter(&self, letter: Option<char>) {
+        self.lock().untyped_letter = letter;
     }
 
     /// `text[start:stop]`.
@@ -485,6 +493,24 @@ impl InputBackend for Backend {
     }
 
     fn set_key_filter(&self, _predicate: Option<KeyFilter>) {}
+
+    fn types_again(&self, stroke: &KeyEvent) -> bool {
+        self.lock().untyped_letter.is_none_or(|letter| !stroke.characters.contains(&letter.to_string()))
+    }
+
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        let key = key_for_group(usize::try_from(group).ok()?, letter).filter(|_| self.lock().untyped_letter != Some(letter))?;
+        Some(KeyEvent {
+            pressed: true,
+            keycode: key.keycode,
+            key_name: key.characters[0].to_string(),
+            character: letter.to_string(),
+            characters: key.strings(),
+            group,
+            state: if key.shift { SHIFT_MASK } else { 0 },
+            ..KeyEvent::default()
+        })
+    }
 
     fn hold_input(&self) {}
 

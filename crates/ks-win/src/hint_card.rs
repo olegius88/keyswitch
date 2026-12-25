@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
+use ks_config::config::SettingsStore;
 use ks_ui::constants::HINT_CARD_WIDTH_PIXELS;
 use ks_ui::hints::{Click, HintView};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -112,24 +113,25 @@ pub fn link_areas(dpi: i32, size: (i32, i32), ok: &str, never: &str) -> (Area, A
     row
 }
 
-/// The card above the caret, whose anchor is `(x, y)`: the bottom of the caret or the mouse pointer.
+/// The card above the caret, whose anchor is `(x, y)`: the bottom of the caret or the mouse pointer. It is as large as
+/// `settings` have the windows, and so is the one above the icon.
 #[must_use]
-pub fn show_at_caret(view: &HintView, x: i32, y: i32, callbacks: &Rc<Callbacks>) -> bool {
-    show(view, Area { left: x, top: y, right: x, bottom: y }, HINT_CARD_CARET_GAP_PIXELS, callbacks)
+pub fn show_at_caret(view: &HintView, x: i32, y: i32, settings: &SettingsStore, callbacks: &Rc<Callbacks>) -> bool {
+    show(view, Area { left: x, top: y, right: x, bottom: y }, HINT_CARD_CARET_GAP_PIXELS, settings, callbacks)
 }
 
 /// The card above the tray icon.
 #[must_use]
-pub fn show_at_icon(view: &HintView, icon: Area, callbacks: &Rc<Callbacks>) -> bool {
-    show(view, icon, LEARNING_PROMPT_ANCHOR_GAP_PIXELS, callbacks)
+pub fn show_at_icon(view: &HintView, icon: Area, settings: &SettingsStore, callbacks: &Rc<Callbacks>) -> bool {
+    show(view, icon, LEARNING_PROMPT_ANCHOR_GAP_PIXELS, settings, callbacks)
 }
 
-fn show(view: &HintView, target: Area, gap: i32, callbacks: &Rc<Callbacks>) -> bool {
+fn show(view: &HintView, target: Area, gap: i32, settings: &SettingsStore, callbacks: &Rc<Callbacks>) -> bool {
     if !register() {
         return false;
     }
     destroy_window();
-    let dpi = text_dpi(POINT { x: i32::midpoint(target.left, target.right), y: target.top });
+    let dpi = text_dpi(POINT { x: i32::midpoint(target.left, target.right), y: target.top }, settings);
     let fonts = Fonts::new(dpi);
     let layout = card_layout(&metrics(&fonts, dpi, &view.text, view.ok, view.never, &view.choices));
     let (x, y) = card_position(target, layout.size, virtual_screen(), scaled(gap, dpi), scaled(LEARNING_PROMPT_SCREEN_MARGIN_PIXELS, dpi));

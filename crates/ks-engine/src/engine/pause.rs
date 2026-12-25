@@ -365,12 +365,12 @@ impl EngineCore {
                 if self.joined_head(&stem, source_group) > 0 {
                     // As at a boundary (commit_word): settle a hyphenated early switch before deciding its joined part,
                     // so a false early switch reverts whole while a valid English head still splits cleanly.
-                    decision = self.settle_early_switch(decision, &stem, source_group, origin, &application, CorrectionTrigger::Pause, "")?;
+                    decision = self.settle_early_switch(decision, &stem, [source_group, origin], &application, CorrectionTrigger::Pause, None, false)?;
                 }
             } else {
                 decision = self.settle_early_switch_with_trailing(
                     decision, &mut strokes, &mut trailing, &mut original, &mut alternatives, source_group, origin, &application,
-                    CorrectionTrigger::Pause, "",
+                    CorrectionTrigger::Pause, None,
                 )?;
             }
         }

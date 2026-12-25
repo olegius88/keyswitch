@@ -10,6 +10,7 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 use ks_backend::backend::ScreenAnchor;
+use ks_config::config::SettingsStore;
 use ks_engine::LearningPrompt;
 use ks_engine::rule_editor::{PROMPT_HINT, PROMPT_TITLE, prompt_word_line};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -24,6 +25,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::constants::{LEARNING_PROMPT_CLASS, BASE_DPI, LEARNING_PROMPT_CARD_PADDING_X_PIXELS, LEARNING_PROMPT_CARD_PADDING_Y_PIXELS, LEARNING_PROMPT_MINIMUM_WIDTH_PIXELS, LEARNING_PROMPT_WORD_PADDING_TOP_PIXELS, LEARNING_PROMPT_WORD_PADDING_BOTTOM_PIXELS, LEARNING_PROMPT_ANCHOR_GAP_PIXELS, LEARNING_PROMPT_SCREEN_MARGIN_PIXELS};
+use crate::settings_window::contents_dpi;
 use crate::win32_controls::{self as w32, Fonts, scaled};
 use crate::windows_native::wide;
 use crate::windows_ui_model::{PROMPT_BORDER, PROMPT_CARD, PROMPT_HINT_COLOR, PROMPT_TITLE_COLOR, PROMPT_WORD_COLOR, prompt_position};
@@ -91,9 +93,9 @@ pub(crate) fn monitor_dpi(point: POINT) -> i32 {
     if result == 0 && x > 0 { x.bits::<i32>() } else { BASE_DPI }
 }
 
-/// The DPI a card at `point` lays out and draws at: the monitor's, grown by the text size of Windows.
-pub(crate) fn text_dpi(point: POINT) -> i32 {
-    crate::windows_ui_model::text_scaled_dpi(monitor_dpi(point), w32::text_scale_factor())
+/// The DPI a card at `point` lays out and draws at: the monitor's, grown as the settings window grows there.
+pub(crate) fn text_dpi(point: POINT, settings: &SettingsStore) -> i32 {
+    contents_dpi(settings, w32::text_scale_factor(), monitor_dpi(point), w32::work_area_at(point))
 }
 
 pub(crate) fn virtual_screen() -> (i32, i32, i32, i32) {
@@ -108,8 +110,9 @@ pub(crate) fn virtual_screen() -> (i32, i32, i32, i32) {
     }
 }
 
-/// `show_prompt`: the card above the anchor, or above the pointer when there is no caret to be found.
-pub fn show(prompt: &LearningPrompt, anchor: Option<ScreenAnchor>, callbacks: Rc<Callbacks>) {
+/// `show_prompt`: the card above the anchor, or above the pointer when there is no caret to be found, as large as
+/// `settings` have the windows.
+pub fn show(prompt: &LearningPrompt, anchor: Option<ScreenAnchor>, settings: &SettingsStore, callbacks: Rc<Callbacks>) {
     if !register() {
         return;
     }
@@ -121,7 +124,7 @@ pub fn show(prompt: &LearningPrompt, anchor: Option<ScreenAnchor>, callbacks: Rc
         Some(ScreenAnchor { x: point.x, y: point.y, window: None })
     });
     let Some(place) = anchor else { return };
-    let dpi = text_dpi(POINT { x: place.x, y: place.y });
+    let dpi = text_dpi(POINT { x: place.x, y: place.y }, settings);
     let fonts = Fonts::new(dpi);
     let word_line = prompt_word_line(prompt);
     let widest = [(fonts.prompt_title, PROMPT_TITLE), (fonts.prompt_word, word_line.as_str()), (fonts.prompt_hint, PROMPT_HINT)]

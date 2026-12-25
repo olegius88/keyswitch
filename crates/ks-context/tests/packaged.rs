@@ -10,6 +10,7 @@ use ks_context::typo_correction::{packaged_lexicon, TypoLexicon};
 use ks_lang::early_switch::PrefixLexicon;
 use ks_lang::intent_model::{CorrectionTrigger, IntentModelInput};
 use ks_lang::ortho_model::{artifact_path, OrthoEvidence, OrthoModel};
+use ks_lang::yo::YoTable;
 use ks_lang::{LanguageModel, Resources};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -120,6 +121,7 @@ fn a_package_answers_as_the_repository_does() {
         }
         same_counts(context.tables.russian_endings(), ready.tables.russian_endings());
         same_counts(context.tables.russian_starts(), ready.tables.russian_starts());
+        assert_eq!(YoTable::load(package()).expect("the words with ё of the package"), YoTable::load(&resources).expect("the words with ё"));
         let (capitals, own) = (context.tables.capitals().expect("a table"), ready.tables.capitals().expect("a table"));
         assert_eq!(capitals.currencies(), own.currencies());
         for token in ["USB", "ООО", "KZT", "ФИО", "Ъ"] {

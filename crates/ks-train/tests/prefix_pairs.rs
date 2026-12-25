@@ -1,0 +1,216 @@
+//! The pairs of a prefix model of schema six: how the texts are counted, what the counts make of a pair, and the artifact with their
+//! rows (`ks_train::prefix_pairs`).
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use flate2::Compression;
+use flate2::write::GzEncoder;
+use ks_context::prefix_schema::VersionedPrefixModel;
+use ks_train::artifact::canonical_of;
+use ks_train::prefix_pairs::{CountRequest, Counted, PairCounts, PairOptions, SlipShares, Starts, added, count, rows};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+fn scratch(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("prefix-pairs-{name}"));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    folder
+}
+
+fn messages(path: &Path, texts: &[&str]) -> PathBuf {
+    #[derive(Serialize)]
+    struct Message<'a> {
+        qid: u32,
+        text: &'a str,
+    }
+    let mut packed = GzEncoder::new(Vec::new(), Compression::default());
+    for (qid, text) in (0..).zip(texts) {
+        writeln!(packed, "{}", ks_text::json::dumps(&Message { qid, text }, &ks_text::JsonOptions::default())).expect("in memory");
+    }
+    std::fs::write(path, packed.finish().expect("in memory")).expect("a file");
+    path.to_path_buf()
+}
+
+fn trainer(arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_ks-train")).arg("prefix-pairs").args(arguments).output().expect("the trainer starts")
+}
+
+fn starts(words: u64, pairs: &[(&str, u64)]) -> Starts {
+    Starts { words, starts: pairs.iter().map(|(pair, count)| ((*pair).to_owned(), *count)).collect() }
+}
+
+#[test]
+fn words_are_counted_by_their_first_two_letters_as_they_are_typed() {
+    let folder = scratch("count");
+    let first = messages(&folder.join("first.jsonl.gz"), &["Поставь qr-код и QRCode, поставь_x x_qr", "mp3 3mp ёлка qrкод Ёж а I 'qr'"]);
+    let held = messages(&folder.join("held.jsonl.gz"), &["Order кода"]);
+    let list = folder.join("list.txt");
+    std::fs::write(&list, "просто 700\nйкъмсяэ 23\nпока 50\nthe 900\n— 900\nда 60\n").expect("a list");
+    let output = folder.join("pairs.json");
+    let said = trainer(&[
+        "--messages", first.to_str().expect("a path"), "--held-out", held.to_str().expect("a path"), "--subtitles", list.to_str().expect("a path"), "--least", "50", "--origin", "the test", "--license",
+        "CC0", "--output", output.to_str().expect("a path"),
+    ]);
+    assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
+    assert!(String::from_utf8_lossy(&said.stdout).contains("messages: 4 Latin words, 5 Russian ones"), "{}", String::from_utf8_lossy(&said.stdout));
+    let counts: PairCounts = ks_text::json::loads(std::fs::read(&output).expect("the counts")).expect("the counts");
+    // Counted: `qr` of `qr-код`, `qrкод` and `'qr'`, and `mp` of `mp3`; not a word with capitals inside it (`QRCode`), one after a
+    // letter of the other layout, a digit or an underscore (`код` of `qrкод`, `3mp`, `x_qr`), nor a letter by itself.
+    assert_eq!(counts.messages.latin, starts(4, &[("mp", 1), ("qr", 3)]));
+    assert_eq!(counts.messages.russian, starts(5, &[("по", 2), ("ко", 1), ("ёл", 1), ("ёж", 1)]));
+    assert_eq!((counts.held_out.latin, counts.held_out.russian), (starts(1, &[("or", 1)]), starts(1, &[("ко", 1)])));
+    // A list is read by its counts, and what it holds fewer times than asked is left out.
+    assert_eq!((counts.subtitles.russian.clone(), counts.subtitles.latin.clone()), (starts(810, &[("пр", 700), ("по", 50), ("да", 60)]), starts(900, &[("th", 900)])));
+    assert_eq!((counts.messages.license.as_str(), counts.messages.files.len()), ("CC0", 1));
+    assert!(counts.subtitles.license.contains("CC BY-SA 4.0"));
+
+    let refused = |messages: &[PathBuf], subtitles: &[PathBuf]| {
+        let request = CountRequest { messages, held_out: &[], messages_origin: "", messages_license: "", subtitles, subtitles_least: 1, output: &folder.join("none.json") };
+        count(&request).expect_err("refused")
+    };
+    let (broken, bare, wordless) = (folder.join("broken.jsonl"), folder.join("bare.txt"), folder.join("wordless.txt"));
+    std::fs::write(&broken, "{\"qid\": 1}\n").expect("a file");
+    std::fs::write(&bare, "просто\n").expect("a file");
+    std::fs::write(&wordless, "просто много\n").expect("a file");
+    assert!(refused(std::slice::from_ref(&broken), &[]).contains("broken.jsonl"));
+    for list in [&bare, &wordless] {
+        assert!(refused(&[], std::slice::from_ref(list)).contains("no count in"));
+    }
+    assert!(refused(&[folder.join("absent.jsonl.gz")], &[]).contains("absent.jsonl.gz"));
+    let nowhere = CountRequest { messages: &[], held_out: &[], messages_origin: "", messages_license: "", subtitles: &[], subtitles_least: 1, output: &folder.join("no/such/folder.json") };
+    assert!(count(&nowhere).is_err());
+    let failed = trainer(&["--messages", broken.to_str().expect("a path"), "--least", "1", "--origin", "", "--license", "", "--output", output.to_str().expect("a path")]);
+    assert!(!failed.status.success() && String::from_utf8_lossy(&failed.stderr).contains("broken.jsonl"));
+}
+
+/// The words of a tree's term table, whose first letters stand beside the counts.
+#[derive(Default, Serialize)]
+struct Table {
+    russian: BTreeMap<&'static str, u64>,
+    cyrillic: BTreeMap<&'static str, u64>,
+    latin: BTreeMap<&'static str, u64>,
+    english: BTreeMap<&'static str, u64>,
+}
+
+fn tree(name: &str, counts: &PairCounts, table: &Table) -> PathBuf {
+    let root = scratch(name);
+    std::fs::create_dir_all(root.join("resources/models")).expect("a folder");
+    std::fs::write(root.join("resources/models/context-term-frequency.json"), canonical_of(table)).expect("a table");
+    std::fs::write(root.join("pairs.json"), canonical_of(counts)).expect("the counts");
+    root
+}
+
+fn counted(latin: Starts, russian: Starts) -> Counted {
+    Counted { latin, russian, ..Counted::default() }
+}
+
+fn counts() -> PairCounts {
+    PairCounts {
+        schema_version: 1,
+        kind: "prefix-pairs".to_owned(),
+        messages: counted(starts(100_000, &[("qr", 900), ("or", 900), ("li", 900), ("vs", 900), ("a;", 0), ("gh", 1)]), starts(1_000_000, &[("пр", 50_000), ("мы", 9_000), ("эт", 9_000)])),
+        subtitles: counted(starts(1_000_000, &[("th", 90_000)]), starts(1_000_000, &[("пр", 40_000), ("щк", 2_000)])),
+        held_out: counted(starts(1_000, &[("qr", 30), ("li", 5)]), starts(2_000_000, &[("йк", 4), ("дш", 1)])),
+    }
+}
+
+fn options() -> PairOptions {
+    PairOptions {
+        counts: "pairs.json".to_owned(),
+        wrong_layout_share: 0.05,
+        unseen_words: 0.2,
+        slips: SlipShares { neighbour: 0.0, missed: 0.0, swapped: 0.0, doubled: 0.0 },
+        thresholds: [0.99, 0.99],
+        most_turned_per_million: 10.0,
+    }
+}
+
+fn table() -> Table {
+    Table {
+        russian: [("для", 900_000), ("простой", 100_000), ("мы", 10), ("ссора", 10), ("я", 10)].into(),
+        cyrillic: [("простой", 1_000)].into(),
+        latin: [("qr", 90), ("order", 90), ("list", 90), ("vs", 90), ("ghost", 700), ("c#", 10)].into(),
+        english: [("order", 900), ("the", 90_000), ("3d", 10)].into(),
+    }
+}
+
+#[test]
+fn a_pair_switches_where_the_other_language_begins_words_so_and_the_typed_one_does_not() {
+    let root = tree("rows", &counts(), &table());
+    let (found, seal) = rows(&root, &options()).expect("rows");
+    let named = |found: &BTreeMap<String, [f64; 4]>| found.keys().map(String::as_str).filter(|name| name.starts_with("pair:1:")).collect::<Vec<_>>().join(" ");
+    // `or` begins as many Latin words as `qr`, but people say `щк…` in films; `vs` is `мы`; `gh` begins words of the English layout.
+    assert_eq!(named(&found), "pair:1:дш pair:1:йк");
+    let [keep, odds, wait, suggest] = found.get("pair:1:йк").copied().expect("a row");
+    // One word in twenty is typed in the wrong layout, 9 Latin words in 1 000 begin with `qr`, and a fifth of a word of all counted with `йк`.
+    let words = 1_000_000.0 + 1_000_000.0 + 1_000_020.0 + 1_000.0;
+    let expected = (0.05_f64 / 0.95).ln() + 0.009_f64.ln() - (0.2_f64 / words).ln();
+    assert!((odds - expected).abs() < 1e-8 && (keep, wait, suggest) == (-20.0, 0.0, -20.0), "{odds} {expected}");
+    // Typed in the English layout none does: `ghost` begins with the keys of `пр`, `vs` is as common as `мы`, and those of `эт` hold a sign.
+    assert_eq!(found.keys().filter(|name| name.starts_with("pair:0:")).count(), 0);
+    // On the messages held out: 35 Latin words of 1 000 switched, 5 Russian ones of two million turned.
+    assert_eq!((seal.held_out[1].pairs, seal.held_out[1].switched, seal.held_out[1].turned_per_million), (2, 0.035, 2.5));
+    assert!(rows(&root, &PairOptions { most_turned_per_million: 2.0, ..options() }).expect_err("refused").contains("turn 2.5 words of a million"));
+    assert_eq!((seal.counts.as_str(), seal.counts_sha256.len(), seal.thresholds), ("pairs.json", 64, [0.99, 0.99]));
+
+    // A slip of `для`, one of nine words in ten of the table, begins with `дш`: the keys of `л` and `ш` are neighbours.
+    let slips = |slips: SlipShares| named(&rows(&root, &PairOptions { slips, ..options() }).expect("rows").0);
+    let none = options().slips;
+    assert_eq!(slips(SlipShares { neighbour: 0.01, ..none }), "pair:1:йк");
+    for other in [SlipShares { missed: 0.01, ..none }, SlipShares { swapped: 0.01, ..none }, SlipShares { doubled: 0.01, ..none }] {
+        assert_eq!(slips(other), "pair:1:дш pair:1:йк");
+    }
+    assert!(rows(&root, &PairOptions { counts: "absent.json".to_owned(), ..options() }).expect_err("refused").contains("absent.json"));
+    let foreign = tree("foreign", &PairCounts { kind: "other".to_owned(), ..counts() }, &table());
+    assert!(rows(&foreign, &options()).expect_err("refused").contains("not the counts of pairs"));
+    std::fs::write(foreign.join("pairs.json"), "{}").expect("a file");
+    assert!(rows(&foreign, &options()).is_err());
+    std::fs::write(root.join("resources/models/context-term-frequency.json"), "{}").expect("a file");
+    assert!(rows(&root, &options()).expect_err("refused").contains("context-term-frequency.json"));
+}
+
+#[test]
+fn the_rows_make_an_artifact_of_schema_six_that_is_the_fitted_one_from_the_third_letter() {
+    /// The installed artifact, as far as a test changes it.
+    #[derive(Clone, Serialize, Deserialize)]
+    struct Artifact {
+        actions: Vec<String>,
+        conversion_threshold: f64,
+        conversion_thresholds: [f64; 2],
+        feature_version: u32,
+        kind: String,
+        length_conversion_thresholds: [[f64; 2]; 3],
+        minimum_prefix_characters: u32,
+        prefix_feature_version: u32,
+        prefix_lexicon: String,
+        version: String,
+        weights: BTreeMap<String, [f64; 4]>,
+        weights_sha256: String,
+    }
+    let installed = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/models/prefix_policy_v1.json")).expect("the installed model");
+    let mut fitted: Artifact = ks_text::json::loads(installed).expect("a model with thresholds by length");
+    fitted.weights.retain(|name, _| !name.starts_with("pair:"));
+    (fitted.feature_version, fitted.prefix_feature_version, fitted.minimum_prefix_characters) = (5, 5, 3);
+    fitted.weights_sha256 = Sha256::digest(canonical_of(&fitted.weights).trim_ascii_end()).iter().fold(String::new(), |text, byte| text + &format!("{byte:02x}"));
+    fitted.version = format!("prefix-v5-{}", fitted.weights_sha256.get(..12).expect("a digest"));
+
+    let rows: BTreeMap<String, [f64; 4]> = [("pair:1:йк".to_owned(), [-20.0, 7.5, 0.0, -20.0])].into();
+    let (bytes, version) = added(&canonical_of(&fitted), rows.clone(), [0.99, 0.991]).expect("an artifact");
+    let path = scratch("added").join("prefix-candidate.json");
+    std::fs::write(&path, &bytes).expect("a file");
+    let model = VersionedPrefixModel::load(&path).unwrap_or_else(|error| panic!("{}", error.name));
+    assert_eq!((model.version(), model.feature_version, model.minimum_characters()), (version.as_str(), 6, 2));
+    assert!(version.starts_with("prefix-v6-"));
+    assert_eq!((model.threshold_for_length(1, 2), model.threshold_for_length(1, 3)), (0.991, fitted.length_conversion_thresholds[1][1]));
+    assert_eq!((model.pair_converts("Йк", 1), model.pair_converts("ок", 1), model.pair_converts("йка", 1)), (Some(true), Some(false), None));
+    let mut written: Artifact = ks_text::json::loads(&bytes).expect("an artifact");
+    assert!(written.weights.remove("pair:1:йк").is_some());
+    assert_eq!(canonical_of(&written.weights), canonical_of(&fitted.weights));
+
+    // Rows are added once, to a model of schema five with a threshold for each length.
+    assert!(added(&bytes, rows.clone(), [0.99, 0.99]).expect_err("refused").contains("schema 5"));
+    assert!(added(b"{}", rows, [0.99, 0.99]).is_err());
+}

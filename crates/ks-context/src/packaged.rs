@@ -20,6 +20,7 @@ use ks_lang::language_model::PackagedLexicon;
 use ks_lang::lexicon_supplement::supplement_words;
 use ks_lang::ortho_model::{self, OrthoModel};
 use ks_lang::packaged::write_table;
+use ks_lang::yo::{self, YoTable};
 use ks_lang::LoadError;
 use std::path::Path;
 
@@ -40,6 +41,7 @@ pub fn write_tables(resources: &Path, lexicons: &Path, output: &Path) -> Result<
         Ok::<PackagedLexicon, LoadError>(lexicon)
     });
     let dictionaries = [english?, russian?];
+    write_table(output, yo::RESOURCE_FILE, &YoTable::load(resources)?)?;
     write_table(&folder, intent_model::ARTIFACT_FILE, &LinearNgramModel::load(&intent_model::artifact_path(resources))?)?;
     OrthoModel::write_table(&ortho_model::artifact_path(resources), &folder)?;
     write_artifact_table(&models, CONTEXT_FILE, &folder, MAX_CONTEXT_ACTION_MODEL_BYTES, &context_model::weight_spec())?;

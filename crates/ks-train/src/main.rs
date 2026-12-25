@@ -21,7 +21,7 @@
 //! `capitals --leipzig <dir> --messages <dir> [--members <file>...] --iso4217 <xml> --minimum-count N --out <file> --double-capitals-out <file>`,
 //! `select --messages <file>|--leipzig <dir> [--members <file>...] --class <name> --development-share R --out <dir> [--prefix P] [--only-ids <file>]`, `spread --messages <file> --most N [--class capitals|clipped-russian|clipped-latin] --out <file>`,
 //! `devchat-messages --comments <dir> --dump <zst> --out <dir> [--earlier <file>...]` (each with `--tree <root>`)
-//! `ks-train typo-frequency --tree <root> [--private <folder>] [--verify]`
+//! `ks-train typo-frequency --tree <root> [--private <folder>] [--verify]`, `ks-train yo --tree <root> [--private <folder>] [--verify]`
 //! `ks-train carry --tree <root> --pair <file> --refit <head>... --output <file>`, `doctor --tree <root> [--corpus <folder>] [--ledger <folder>] [--stage <name>...]`,
 //! `supplement --tree <root> --verify | --input <file> [--output <file>] [--receipt <file>] [--removed-list <file>]`,
 //! `apt-build --tree <root> --repository <folder> --package <file>... [--passphrase-file <file>]`, `apt-verify --tree <root> --repository <folder> --expect-version <version> [--public-key <file>]`
@@ -30,6 +30,7 @@
 //! `ks-train typo-evaluation synthetic|clean|field|all|vocabulary --tree <root> --messages <folder> --manifest <file> --out <folder> [--tune] [--utc-offset S]`
 //! `ks-train prefix-corpus --tree <root> [--config <file> --base <frozen base> [--hold-out <development.jsonl.gz>...]] [--freeze <folder>|--rebuild <folder>]`, `ks-train archive --tree <root> [--write]`
 //! `ks-train prefix-zone-words --tree <root> --corpus <word corpus> --base <frozen base> --list <file> --minimum N --maximum N [--layout latin|cyrillic] --source <name> --output <rows.jsonl.gz>`
+//! `ks-train prefix-pairs --messages <file>... --held-out <file>... --origin <text> --license <text> --subtitles <list>... --least N --output <file>`
 //! `ks-train prefix-derive --from <word corpus> --namespace <name> --cut-per-mille N [--add <rows> --add-class <class>... --add-source <source>... [--add-words N]] [--exclude <file>]... --output <folder>`
 //! `ks-train gates --tree <root>`, `ks-train licenses --tree <root> [--verify]`, `ks-train deb-check --tree <root> --tables <folder ks-pack made of the tree> <package>`
 //! `ks-train retired boundary-v1|context-v2|ortho-v2|prefix-v1 --tree <root> [--replay]`, `retired context-corpus --tree <root>`, `retired context-engine --tree <root> [--output <file>]`
@@ -271,6 +272,9 @@ fn main() {
         }
         return;
     }
+    if arguments.first().map(String::as_str) == Some("prefix-pairs") {
+        std::process::exit(pairs_command(&arguments));
+    }
     if arguments.first().map(String::as_str) == Some("prefix-derive") {
         std::process::exit(derive_command(&arguments));
     }
@@ -341,6 +345,11 @@ fn main() {
         let private = option(&arguments, "--private").map_or_else(|| root.join(".t"), PathBuf::from);
         let paths = ks_train::typo_frequency::Paths::in_private(&private);
         std::process::exit(check_status(ks_train::typo_frequency::command(&root, &paths, arguments.iter().any(|argument| argument == "--verify"))));
+    }
+    if arguments.first().map(String::as_str) == Some("yo") {
+        let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));
+        let private = option(&arguments, "--private").map_or_else(|| root.join(".t"), PathBuf::from);
+        std::process::exit(check_status(ks_train::yo::command(&root, &ks_train::yo::Paths::in_private(&private), flag(&arguments, "--verify"))));
     }
     if arguments.first().map(String::as_str) == Some("engine") {
         let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));
@@ -498,6 +507,35 @@ fn zone_command(arguments: &[String]) -> i32 {
     match ks_train::prefix_zone::zone_words(&request) {
         Ok(counts) => {
             println!("{}", ks_text::json::dumps(&counts, &JsonOptions { indent: Some(ks_text::Indent::Spaces(1)), sort_keys: true, ..JsonOptions::default() }));
+            0
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            1
+        }
+    }
+}
+
+/// `prefix-pairs`: how the words of messages and subtitles begin, for the recipe of a prefix model of schema six.
+fn pairs_command(arguments: &[String]) -> i32 {
+    use ks_train::prefix_pairs::{CountRequest, count};
+    let required = |name: &str| option(arguments, name).unwrap_or_else(|| panic!("{name} is required"));
+    let paths = |name: &str| all_of(arguments, name).into_iter().map(PathBuf::from).collect::<Vec<_>>();
+    let (messages, held_out, subtitles) = (paths("--messages"), paths("--held-out"), paths("--subtitles"));
+    let request = CountRequest {
+        messages: &messages,
+        held_out: &held_out,
+        messages_origin: required("--origin"),
+        messages_license: required("--license"),
+        subtitles: &subtitles,
+        subtitles_least: required("--least").parse().expect("--least is a number"),
+        output: Path::new(required("--output")),
+    };
+    match count(&request) {
+        Ok(counts) => {
+            for (name, text) in [("messages", &counts.messages), ("subtitles", &counts.subtitles), ("held out", &counts.held_out)] {
+                println!("{name}: {} Latin words, {} Russian ones", text.latin.words, text.russian.words);
+            }
             0
         }
         Err(error) => {
@@ -670,11 +708,17 @@ fn typing_command(arguments: &[String]) -> i32 {
         "mixed" => {
             let number = |name: &str, default: f64| option(arguments, name).map_or(default, |value| value.parse().expect("a number"));
             let kinds: Vec<&str> = option(arguments, "--kinds").unwrap_or("comment").split(',').collect();
-            let recipe = serde_json::json!({"seed": option(arguments, "--seed").unwrap_or("mixbench-v1"), "kinds": kinds, "count": number("--count", 0.0).to::<i64>(), "russian_share": number("--russian-share", 0.25),
-                "typo_rate": number("--typo-rate", 0.0), "prefix_rate": number("--prefix-rate", 0.0), "edit": arguments.iter().any(|argument| argument == "--edit")});
+            // A recipe in a file, as a capture's manifest has it, or the few parts of one the options name.
+            let recipe = option(arguments, "--recipe").map_or_else(
+                || {
+                    Ok(serde_json::json!({"seed": option(arguments, "--seed").unwrap_or("mixbench-v1"), "kinds": kinds, "count": number("--count", 0.0).to::<i64>(), "russian_share": number("--russian-share", 0.25),
+                        "typo_rate": number("--typo-rate", 0.0), "prefix_rate": number("--prefix-rate", 0.0), "edit": arguments.iter().any(|argument| argument == "--edit")}))
+                },
+                |file| ks_train::corpus::read_json(Path::new(file)),
+            );
             let code = option(arguments, "--code").map(PathBuf::from);
             let model = option(arguments, "--model").map_or_else(|| installed.clone(), PathBuf::from);
-            ks_train::mixed::evaluate(&resource_dir, &required("--messages"), &recipe, code.as_deref(), &model, &required("--output"), jobs)
+            recipe.and_then(|recipe| ks_train::mixed::evaluate(&resource_dir, &required("--messages"), &recipe, code.as_deref(), &model, &required("--output"), jobs))
         }
         _ => {
             let ledger_root = root.join(".t/reliable-release-2026-09-12");

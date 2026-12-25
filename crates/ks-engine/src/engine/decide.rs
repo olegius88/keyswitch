@@ -2,7 +2,10 @@
 
 use super::logging::technical_event;
 use super::*;
+use super::russian_signs::sign_in_both;
 use crate::constants::{FIELD_CONTRADICTION_SHOWN_CHARACTERS, ORTHO_DECISION_SOURCE, RUSSIAN_LAYOUT_GROUP};
+use ks_context::constants::PREFIX_PAIR_CHARACTERS;
+use ks_context::context_model::ContextAction;
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
 use ks_lang::detector::DecideOptions as DetectorOptions;
 use ks_lang::intent_model::CorrectionTrigger;
@@ -375,45 +378,71 @@ impl EngineCore {
     /// word of the lexicon or the identifier index is not taken back: the prefix model was right
     /// about a term typed in the other layout that the context model, asked about the unknown
     /// typed reading alone, kept (an English word typed in the Russian layout after Russian prose).
+    ///
+    /// A pair of keys says how often words begin with it, and nothing of the word. So one switched by its pair alone
+    /// (`switched_by_its_pair`) is asked about once it has ended (`doubted`), a word of the lexicon too, and comes out as it would
+    /// without the switch. What reads as no word goes back in any doubt (`цфо` came out `waj`), and so does what texts write as
+    /// typed (`зги`, the keys of `pub`). Any other word stands till the next one, which may take it back: one the model converts
+    /// as it takes back a word converted at its end (`open yt and`), and one it doubts as it would have had the word that waited
+    /// converted (`WaitingContextWord`). Nearly every pair is a word of some lexicon, and `зк` is `pr` far oftener than itself:
+    /// one goes back at once only where the model keeps it.
+    #[expect(clippy::too_many_arguments, reason = "what the end of a word is asked with")]
     pub fn settle_early_switch(
-        &mut self, shown: DetectionDecision, strokes: &[Stroke], shown_group: i64, origin: i64, application: &str, trigger: CorrectionTrigger,
-        boundary_text: &str,
+        &mut self, shown: DetectionDecision, strokes: &[Stroke], [shown_group, origin]: [i64; 2], application: &str, trigger: CorrectionTrigger,
+        boundary: Option<&Stroke>, doubted: bool,
     ) -> EngineResult<DetectionDecision> {
         if origin == shown_group || !self.in_models(origin) || shown.should_convert {
             return Ok(shown);
         }
-        if shown.source_score.known || self.context_policy.shared_identifiers().is_some_and(|identifiers| identifiers.contains(&shown.original)) {
-            return Ok(shown);
-        }
-        let result = self.context_result.clone();
-        let baseline = self.last_baseline.clone();
-        let Some(asked) = result.clone().filter(|result| result.prediction.is_some()) else {
+        // Known or not is asked of the word without the signs after it: `mysql/` is `mysql` and the full stop of the Russian layout.
+        let signs = strokes.iter().rev().take_while(|stroke| sign_in_both(stroke, [origin, shown_group])).count();
+        let (word, signs) = strokes.split_at(strokes.len() - signs);
+        let (typed, read) = (text_for_group(word, origin), text_for_group(word, shown_group));
+        let Some(field) = self.context_result.as_ref().filter(|result| result.prediction.is_some()).map(|result| result.field.clone()) else {
             return Ok(shown);
         };
-        let typed = text_for_group(strokes, origin);
-        let verdict = self.decide_word(&typed, &vec![(shown_group, shown.original.clone())], origin, application, trigger, WordOptions {
-            boundary_text: boundary_text.to_owned(),
-            field_override: asked.field.clone(),
-            ..WordOptions::default()
-        })?;
-        let judged = self.context_result.clone();
-        let prediction = judged.as_ref().and_then(|judged| judged.prediction.clone());
+        let pair = word.len() == PREFIX_PAIR_CHARACTERS;
+        let known = !pair && self.known_word_or_term(self.model(shown_group).score(&read).known, &read);
+        let by_pair = doubted && self.switched_by_its_pair(word, origin, shown_group, field.as_ref())?;
+        if known && !by_pair {
+            return Ok(shown);
+        }
+        let (verdict, asked, baseline) = self.asked_as_typed(word, signs, [origin, shown_group], application, trigger, boundary)?;
+        let inline_term = asked.as_ref().is_some_and(|asked| origin == RUSSIAN_LAYOUT_GROUP && asked.decision_source == ORTHO_DECISION_SOURCE);
+        let prediction = asked.and_then(|asked| asked.prediction.clone());
         let action = prediction.as_ref().map(|prediction| prediction.action.as_str());
         technical_event!(
             self.shared, "early_switch_settled", "verdict": if verdict.should_convert { "convert" } else { action.unwrap_or("baseline") },
-            "word_characters": pystr::len(&typed), "origin_group": origin,
+            "word_characters": strokes.len(), "origin_group": origin,
         );
-        self.context_result = result;
-        self.last_baseline = baseline;
-        let reads_better = verdict.source_score.value > shown.source_score.value;
-        let Some(prediction) = prediction.filter(|_| !verdict.should_convert && (action == Some("keep") || reads_better)) else {
+        let kept = action == Some("keep");
+        let written = self.written_as_typed(origin, &typed)?;
+        let back = !verdict.should_convert
+            && if pair {
+                kept && written
+            } else {
+                by_pair && (written || !known && pystr::isalpha(&read)) || !known && (kept || verdict.source_score.value > shown.source_score.value)
+            };
+        if by_pair && !back && !inline_term {
+            self.paused_conversion = Some(ProvisionalWord {
+                plan: Arc::new(CorrectionPlan {
+                    revisit: Some(Arc::new((baseline, field))),
+                    ..CorrectionPlan::new(strokes.to_vec(), None, origin, shown_group, typed, read, verdict.confidence, application)
+                }),
+                between: Vec::new(),
+                window: self.focus_or_zero(),
+                deadline: self.monotonic() + ks_context::input_context::CONTEXT_TTL,
+                doubted: !verdict.should_convert,
+            });
+        }
+        let Some(prediction) = prediction.filter(|_| back) else {
             return Ok(shown);
         };
         // Taken back: the word is not offered for a revisit by the next word.
         self.last_baseline = None;
         Ok(DetectionDecision {
             should_convert: true,
-            replacement: typed,
+            replacement: text_for_group(strokes, origin),
             target_group: origin,
             // The model's share for the keys as typed (`keep`, the first action), whether it kept them or doubted.
             confidence: prediction.probabilities[0],
@@ -422,24 +451,95 @@ impl EngineCore {
         })
     }
 
+    /// What a finished word shown in the layout `shown_group` is answered in `origin`, the one it was typed in: the question of its
+    /// end when nothing switched it, in the field the shown word was judged in, the signs after it and the key that ended it read in
+    /// that layout too. The decision, all that was answered and what the detector had. The answer to the shown word stays the last one.
+    fn asked_as_typed(
+        &mut self, word: &[Stroke], signs: &[Stroke], [origin, shown_group]: [i64; 2], application: &str, trigger: CorrectionTrigger, boundary: Option<&Stroke>,
+    ) -> EngineResult<(DetectionDecision, Option<Arc<ContextResult>>, DetectionDecision)> {
+        let (result, baseline) = (self.context_result.clone(), self.last_baseline.clone());
+        let closing: Strokes = signs.iter().chain(boundary).cloned().collect();
+        let ended = boundary.map_or("", |key| Some(key.character_for(origin.to::<i32>())).filter(|text| !text.is_empty()).unwrap_or(&key.character));
+        let options = WordOptions {
+            literal_tail: text_for_group(signs, origin),
+            boundary_text: ended.to_owned(),
+            following: Some(vec![(shown_group, text_for_group(&closing, shown_group))]),
+            field_override: result.as_ref().and_then(|result| result.field.clone()),
+            ..WordOptions::default()
+        };
+        let verdict = self.decide_word(&text_for_group(word, origin), &vec![(shown_group, text_for_group(word, shown_group))], origin, application, trigger, options)?;
+        let judged = std::mem::replace(&mut self.context_result, result);
+        let detected = std::mem::replace(&mut self.last_baseline, baseline).expect("every decision leaves what the detector had");
+        Ok((verdict, judged, detected))
+    }
+
+    fn known_word_or_term(&self, known: bool, text: &str) -> bool {
+        known || self.context_policy.shared_identifiers().is_some_and(|identifiers| identifiers.contains(text))
+    }
+
+    /// Whether texts write `text` as it was typed in the layout `group`: a word of its language, a term of the lists or of the
+    /// technical texts (`gh`), or a token of few letters that web and news text counts (`фк`).
+    fn written_as_typed(&self, group: i64, text: &str) -> EngineResult<bool> {
+        let technical = if group == RUSSIAN_LAYOUT_GROUP { "cyrillic" } else { "latin" };
+        let term = self.detector.is_protected_token(text) || self.term_frequency()?.term(technical).contains(&pystr::casefold(text)) || self.short_token_counted(text);
+        Ok(term || self.known_word_or_term(self.word_of_its_language(group, text)?, text))
+    }
+
+    /// Whether the two keys `word` begins with switched its layout alone: the prefix model, which reads more of a word from its third
+    /// letter on, would have switched it at none of them.
+    fn switched_by_its_pair(&self, word: &[Stroke], origin: i64, shown_group: i64, field: Option<&FieldContext>) -> EngineResult<bool> {
+        let pair = text_for_group(&word[..word.len().min(PREFIX_PAIR_CHARACTERS)], origin);
+        if self.prefix_model.as_ref().and_then(|model| model.pair_converts(&pair, origin)) != Some(true) {
+            return Ok(false);
+        }
+        for length in PREFIX_PAIR_CHARACTERS + 1..=word.len() {
+            if self.predict_prefix(&text_for_group(&word[..length], origin), &text_for_group(&word[..length], shown_group), [origin, shown_group], [None, None], field)?.is_some_and(|found| found.action == ContextAction::Convert) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The word of two letters whose switch, planned at its second key (`planned`), waited for that key when the word ended: the
+    /// space of a quick typist comes sooner than the key is up. The word goes as the switch would have taken it, unless texts
+    /// write it as typed (`settle_early_switch`): then it is as the model decided.
+    pub(super) fn settle_planned_pair(&self, decided: DetectionDecision, planned: Option<&PlanRef>, strokes: &[Stroke]) -> EngineResult<DetectionDecision> {
+        let Some(plan) = planned.filter(|plan| !decided.should_convert && plan.strokes[..] == *strokes) else {
+            return Ok(decided);
+        };
+        if self.written_as_typed(plan.source_group, &plan.original)? {
+            return Ok(decided);
+        }
+        Ok(DetectionDecision {
+            should_convert: true,
+            replacement: plan.replacement.clone(),
+            target_group: plan.target_group,
+            confidence: plan.confidence,
+            reason: "ранняя смена: слово кончилось раньше, чем отпущена её клавиша".to_owned(),
+            ..decided
+        })
+    }
+
     /// Settles a false early switch when `completed_word` split a trailing sign off `strokes`:
     /// first re-joins a trailing layout-letter key when the full origin reading is known, and
-    /// otherwise settles the stem while keeping literal trailing punctuation (`-`, `!`, `)`).
+    /// otherwise settles the stem while keeping literal trailing punctuation (`-`, `!`, `)`). In doubt a stem stands before a key
+    /// that types a letter in the layout it was typed in: whoever means `зк` ends it with the comma of that layout, not with the
+    /// `б` of `зкб`, which is `pr,`.
     pub(super) fn settle_early_switch_with_trailing(
         &mut self, decided: DetectionDecision, strokes: &mut Strokes, trailing: &mut Strokes, original: &mut String,
         alternatives: &mut Alternatives, source_group: i64, origin: i64, application: &str, trigger: CorrectionTrigger,
-        boundary_text: &str,
+        boundary: Option<&Stroke>,
     ) -> EngineResult<DetectionDecision> {
         let whole_strokes: Strokes = strokes.iter().chain(trailing.iter()).cloned().collect();
         let typed_whole = text_for_group(&whole_strokes, origin);
-        if self.model(origin).score(&typed_whole).known {
+        if self.model(origin).score(&typed_whole).known || self.written_as_typed(origin, &typed_whole)? {
             let whole_original = text_for_group(&whole_strokes, source_group);
             let shown_whole = DetectionDecision {
                 source_score: self.model(source_group).score(&whole_original),
                 original: whole_original,
                 ..decided.clone()
             };
-            let settled = self.settle_early_switch(shown_whole, &whole_strokes, source_group, origin, application, trigger, boundary_text)?;
+            let settled = self.settle_early_switch(shown_whole, &whole_strokes, [source_group, origin], application, trigger, boundary, boundary.is_some())?;
             if settled.should_convert {
                 *strokes = whole_strokes;
                 trailing.clear();
@@ -448,7 +548,8 @@ impl EngineCore {
                 return Ok(settled);
             }
         }
-        self.settle_early_switch(decided, strokes, source_group, origin, application, trigger, boundary_text)
+        let doubted = boundary.is_some() && !pystr::isalpha(&typed_whole);
+        self.settle_early_switch(decided, strokes, [source_group, origin], application, trigger, boundary, doubted)
     }
 
     /// Whether the last decision converted a Russian-layout token to Latin solely on orthotactic proof (`ortho_model`):

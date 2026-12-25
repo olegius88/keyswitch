@@ -2,7 +2,7 @@
 #![expect(clippy::disallowed_types, clippy::disallowed_macros, clippy::disallowed_methods, reason = "temporary: these tests still build and read their JSON as untyped trees; step 7 of the strict-json plan types them and removes this")]
 mod support;
 
-use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction, ContextModel};
+use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel};
 use ks_context::flat_table::WeightTable;
 use ks_lang::Resources;
 use ks_train::captured::{SecondOptions, second_curriculum, after_origin_of, captured_head_curriculum, captured_head_curriculum_with_wait, captured_rows, captured_source_curriculum, captured_sources, group_of_word, role_of};
@@ -355,12 +355,16 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         question(2, "yf", "на", 0, &[("label", "convert".into())]),
         // Such keys with the key of a Russian sentence sign after them (`&` is `?`).
         question(2, "fzn", "аят", 0, &[("literal_tail", "&".into()), ("label", "convert".into())]),
+        // The keys of a Latin name typed in the Russian layout, a scrap of a Russian word, and a word Russian text writes.
+        question(2, "гзч", "upx", 1, &[("label", "convert".into())]),
+        question(2, "теб", "nt,", 1, &[]),
+        question(2, "привет", "ghbdtn", 1, &[]),
     ];
     let manifest = manifest_of("planned.jsonl.xz", 2, &rows);
     let mut wanted = recipe();
     let held = ["да", "ща"];
     let mut framed = BTreeMap::new();
-    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail"] {
+    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys"] {
         let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
@@ -374,14 +378,33 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     // Three Latin letters no text writes, `ljv` beside the planned reading among them; two are not asked about.
     assert_eq!(framed.get("keys"), Some(&vec![("ljv".to_owned(), "это дом ".to_owned()), ("gtc".to_owned(), "это дом ".to_owned())]));
     assert_eq!(framed.get("signtail"), Some(&vec![("fzn".to_owned(), "это дом ".to_owned())]));
+    let names = |frames: Option<&Vec<(String, String)>>| frames.expect("the head's frames").iter().map(|frame| frame.0.clone()).collect::<BTreeSet<_>>();
+    assert_eq!(names(framed.get("latinkeys")), BTreeSet::from(["гзч".to_owned(), "теб".to_owned()]));
     // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
-    let onto = |entries: Vec<(&'static str, [f64; 4])>| {
+    // That of the keys of a Latin name frames what it leaves and what a rule would refuse.
+    let onto = |entries: Vec<(&'static str, [f64; 4])>, head: &str| {
         let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
         tools.fitted_onto = Some(ContextModel::new(WeightTable::from_entries(entries), "context-v3-onto", 0.99, TOOLS.tables.clone()));
-        own_curriculum(&tools, "signkey", "train", &[], &wanted).expect("the frames").0.len()
+        own_curriculum(&tools, head, "train", &[], &wanted).expect("the frames").0.len()
     };
-    assert_eq!(onto(Vec::new()), 1);
-    assert_eq!(onto(vec![("bias", [0.0, 30.0, 0.0, 0.0]), ("serial|bias", [1.0, 0.0, 0.0, 0.0]), ("source:char:0:2:im", [0.0; 4]), ("target:char:0:2:шь", [0.0; 4])]), 0);
+    let converts = || {
+        let letters = ["source:char:0:2:im", "target:char:0:2:шь", "source:char:1:2:гз", "target:char:1:2:up", "source:char:1:2:те", "target:char:1:2:nt"];
+        let mut entries = vec![("bias", [0.0, 30.0, 0.0, 0.0]), ("serial|bias", [1.0, 0.0, 0.0, 0.0])];
+        entries.extend(letters.map(|letters| (letters, [0.0; 4])));
+        entries
+    };
+    assert_eq!((onto(Vec::new(), "signkey"), onto(converts(), "signkey")), (1, 0));
+    assert_eq!((onto(Vec::new(), "latinkeys"), onto(converts(), "latinkeys")), (2, 1));
+    // That head alone reads its questions where it is fitted; in the fit of another head they are read as any others.
+    let read_alone = |fits_latin_keys: bool, original: &str, alternative: &str| {
+        let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
+        tools.fitted_onto = Some(ContextModel::new(WeightTable::from_entries(Vec::new()), "context-v3-onto", 0.99, TOOLS.tables.clone()));
+        tools.fits_latin_keys = fits_latin_keys;
+        let mut field = ks_backend::FieldContext::new("firefox", "1");
+        "это дом ".clone_into(&mut field.before);
+        tools.features(&ContextEvidence::new(original, alternative, 1, field)).keys().all(|name| name.starts_with("latinkeys|"))
+    };
+    assert_eq!([read_alone(true, "гзч", "upx"), read_alone(false, "гзч", "upx"), read_alone(true, "привет", "ghbdtn")], [true, false, false]);
 }
 
 #[test]

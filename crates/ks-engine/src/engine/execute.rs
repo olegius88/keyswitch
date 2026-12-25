@@ -922,7 +922,7 @@ impl EngineCore {
         self.last_committed_stale = !context_reset_reason.is_empty() || plan.mode == "sign" || plan.typed_after != 0;
         let deadline = self.monotonic() + CONTEXT_TTL;
         let window = self.focus_or_zero();
-        let open = (plan.revisit.is_some() && context_reset_reason.is_empty()).then(|| ProvisionalWord { plan: plan.clone(), between: Vec::new(), window, deadline });
+        let open = (plan.revisit.is_some() && context_reset_reason.is_empty()).then(|| ProvisionalWord { plan: plan.clone(), between: Vec::new(), window, deadline, doubted: false });
         (self.provisional, self.paused_conversion) = if plan.boundary.is_some() { (open, None) } else { (None, open) };
         // An undo that typed the text after its word again leaves the word in progress as it was: the last keys it typed.
         if plan.boundary.is_none()

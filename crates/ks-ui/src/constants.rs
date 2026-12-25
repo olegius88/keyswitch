@@ -120,3 +120,6 @@ pub const DESCRIPTION_SHOWN_MAX_CHARACTERS: usize = 120;
 /// https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor).
 pub const TEXT_SCALE_FACTOR_MIN: f64 = 1.0;
 pub const TEXT_SCALE_FACTOR_MAX: f64 = 2.25;
+/// The sizes of its windows KeySwitch offers on Windows (`appearance.window_scale`), in per cent of the size the scale of
+/// the screen and the text size of Windows give them; the first is that size itself.
+pub const WINDOW_SCALE_PERCENTS: [u32; 6] = [100, 110, 125, 150, 175, 200];

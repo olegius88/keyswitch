@@ -5,7 +5,7 @@ use ks_config::constants::{EITHER_SHIFT_KEY, HINTS_SETTING, HOTKEY_SELECTION_CAS
 use ks_config::indicator::layout_label;
 use ks_context::typo_correction::CORRECT_TYPOS_TITLE;
 use ks_engine::CorrectionPlan;
-use ks_engine::constants::UNDO_AVAILABLE_WINDOW_SECONDS;
+use ks_engine::constants::{UNDO_AVAILABLE_WINDOW_SECONDS, YO_PLAN_MODE};
 use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 use ks_updates::{RELEASE_PAGE_PREFIX, SemanticVersion};
@@ -40,8 +40,9 @@ pub const MODE_TYPO: &str = "typo";
 pub const MODE_MANUAL: &str = "manual";
 pub const MODE_SYMBOLS: &str = "symbols";
 pub const MODE_UNDO: &str = "undo";
-/// Automatic corrections that are no plain change of the layout of a finished word: they have hints of their own.
-const NOT_LAYOUT_MODES: [&str; 3] = [MODE_EARLY, MODE_TYPO, MODE_SYMBOLS];
+/// Automatic corrections that are no plain change of the layout of a finished word: they have hints of their own, and `ё`
+/// put in a word needs none, for the user has turned it on.
+const NOT_LAYOUT_MODES: [&str; 4] = [MODE_EARLY, MODE_TYPO, MODE_SYMBOLS, YO_PLAN_MODE];
 /// The manual conversions: Pause on a word, and on signs alone.
 const MANUAL_MODES: [&str; 2] = [MODE_MANUAL, MODE_SYMBOLS];
 
@@ -993,6 +994,7 @@ mod tests {
         let mode = hint(Trigger::Mode(MODE_TYPO));
         assert!(mode.fired_by(correction(MODE_TYPO, true, false), none, always));
         assert!(!mode.fired_by(correction(MODE_EARLY, true, false), none, always));
+        assert!([layout, mode].iter().all(|hint| !hint.fired_by(correction(YO_PLAN_MODE, true, false), none, always)));
         let manual = hint(Trigger::ManualConversion);
         assert!(manual.fired_by(correction(MODE_MANUAL, false, false), none, always));
         assert!(!manual.fired_by(correction(MODE_SYMBOLS, false, false), none, always));

@@ -43,6 +43,8 @@ ln -s "$app_name" "$bundle/Contents/MacOS/keyswitch-bin"
 "$target_dir/release/ks-pack" "$project_dir" "$bundle/Contents/Resources/resources"
 cp "$project_dir"/resources/*.svg "$project_dir/resources/protected_tokens.txt" "$bundle/Contents/Resources/resources/"
 cp "$project_dir/resources/models/boundary-v2.json" "$bundle/Contents/Resources/resources/models/"
+# The icon Finder and the system settings show, drawn once from resources/keyswitch.svg (iconutil) and kept in the repository.
+cp "$project_dir/packaging/macos/keyswitch.icns" "$bundle/Contents/Resources/keyswitch.icns"
 mkdir -p "$bundle/Contents/Resources/licenses"
 cp "$project_dir/LICENSE" "$bundle/Contents/Resources/licenses/LICENSE.KeySwitch.txt"
 cp "$frozen_model_sources/COPYRIGHT.onboard-data" "$bundle/Contents/Resources/licenses/COPYRIGHT.onboard-data.txt"
@@ -55,6 +57,7 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <dict>
     <key>CFBundleDisplayName</key><string>$app_name</string>
     <key>CFBundleExecutable</key><string>$app_name</string>
+    <key>CFBundleIconFile</key><string>keyswitch</string>
     <key>CFBundleIdentifier</key><string>$bundle_identifier</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$app_name</string>

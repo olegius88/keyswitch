@@ -13,13 +13,14 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
-    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
     SHORT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX,
 };
-use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, letter_question, letter_question_legacy, resume_question_for, second_question, FeatureMap};
+use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, latin_keys_question, letter_question, letter_question_legacy, resume_question_for, second_question, FeatureMap};
+use crate::context_policy::reads_as_a_word;
 use crate::feature_arena::FeatureArena;
 use crate::flat_table::{load_artifact, load_term_frequency, CountTable, CountTables, WeightSpec, WeightTable, ACTION_COUNT};
 use ks_lang::packaged::{packaged, write_table};
@@ -266,6 +267,9 @@ pub struct ContextPrediction {
     /// Whether the rest of the model leaned to the other layout and the head of clipped words did not confirm it, or the second
     /// look leaned to the keys as typed: the token stays so, whatever the detector and the orthotactic model say of its keys.
     pub doubted: bool,
+    /// Whether it is the head of the keys of a Latin name that converts the token: the policy's rule on a reading that is no word
+    /// yields to it (`ContextPolicy::spelling_a_word`).
+    pub latin_name: bool,
 }
 
 #[must_use]
@@ -733,6 +737,9 @@ pub struct ContextModel {
     /// Whether the keys of a Russian word with the key of a Russian sentence sign typed after them (`sign_tail_question`) are
     /// put to their head so too: it has weights since cycle v112.
     pub answers_sign_tails: bool,
+    /// Whether the keys of a Latin name typed with the Russian layout on (`latin_keys_question`) are put to their head last here:
+    /// it has weights since cycle v113. The policy's rule on a reading that is no word yields to its conversion alone.
+    pub answers_latin_keys: bool,
     /// Whether the second look has weights here: a word that opens with a capital letter or has a sign of a sentence at its end
     /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it surely (`looks_again`).
     pub looks_twice: bool,
@@ -786,7 +793,7 @@ impl ContextModel {
         let own_classes = weights.has_prefix(SERIAL_FEATURE_PREFIX);
         let answers_replies = weights.has_prefix(REPLY_FEATURE_PREFIX);
         let (answers_sign_keys, answers_keys) = (weights.has_prefix(SIGN_KEY_FEATURE_PREFIX), weights.has_prefix(KEYS_FEATURE_PREFIX));
-        let answers_sign_tails = weights.has_prefix(SIGN_TAIL_FEATURE_PREFIX);
+        let (answers_sign_tails, answers_latin_keys) = (weights.has_prefix(SIGN_TAIL_FEATURE_PREFIX), weights.has_prefix(LATIN_KEYS_FEATURE_PREFIX));
         let looks_twice = weights.has_prefix(SECOND_FEATURE_PREFIX);
         ContextModel {
             weights,
@@ -800,6 +807,7 @@ impl ContextModel {
             answers_sign_keys,
             answers_keys,
             answers_sign_tails,
+            answers_latin_keys,
             looks_twice,
             answers_variables: flags.1,
             answers_alnum: flags.2,
@@ -930,7 +938,7 @@ impl ContextModel {
 
 
     fn unsupported(&self) -> ContextPrediction {
-        ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: self.version.clone(), supported: false, doubted: false }
+        ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: self.version.clone(), supported: false, doubted: false, latin_name: false }
     }
 
     /// The frozen baseline of the sealed tests answers on features of its own, with no check beyond its threshold.
@@ -950,7 +958,7 @@ impl ContextModel {
         if action == ContextAction::Convert && probabilities[selected] < self.conversion_threshold {
             action = ContextAction::Suggest;
         }
-        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported: self.supports_features(&features), doubted: false }
+        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported: self.supports_features(&features), doubted: false, latin_name: false }
     }
 
     /// Whether this model's single-letter head covers `(original, alternative, before)`.
@@ -981,7 +989,33 @@ impl ContextModel {
     }
 
     fn heads(&self, own_classes: OwnClasses, second: Option<f64>) -> FittedHeads {
-        FittedHeads { compact_letter: self.compact_letter_head, own_classes, second }
+        FittedHeads { compact_letter: self.compact_letter_head, own_classes, second, latin_keys: None }
+    }
+
+    /// The answer of the model, and after it that of the head of the keys of a Latin name, where it is asked
+    /// (`latin_lean`). The head only converts: any other answer of its leaves the one before, a conversion the policy then refuses
+    /// among them. It learned on words of the dictionary of the layout they were typed in as well, and is not asked about one of more
+    /// than `LATIN_KEYS_FEW_LETTERS` letters: of 130 thousand such it was taught one in two hundred was a Latin word, and `иудею`,
+    /// the keys of `belt.`, which no text it counts writes, came out one.
+    fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
+        let answer = self.answered_before_latin_keys(item)?;
+        let in_dictionary = item.source_known && pystr::len(&item.original) > LATIN_KEYS_FEW_LETTERS;
+        let Some(lean) = (self.answers_latin_keys && !in_dictionary).then(|| self.latin_lean(item, &answer)).flatten() else { return Ok(answer) };
+        let heads = FittedHeads { latin_keys: Some(lean), ..self.heads(OwnClasses::Shared, None) };
+        let (scores, supported) = extract_action_features_for(item, &self.tables, heads, |features| self.weighed(features))?;
+        let own = self.finish_prediction(&scores, supported);
+        Ok(if own.action == ContextAction::Convert { ContextPrediction { latin_name: true, ..own } } else { answer })
+    }
+
+    /// How far `answer`, what the rest of the model and the heads before it say, leans to the Latin reading in a question the head
+    /// of the keys of a Latin name is asked: one of its class that is not converted, or whose conversion the policy would refuse, its
+    /// reading being no word (`reads_as_a_word`); None in any other, and in one about letters typed inside a word that stood there,
+    /// which the head never learned.
+    fn latin_lean(&self, item: &ContextEvidence, answer: &ContextPrediction) -> Option<f64> {
+        let asked = !item.inside && latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables)
+            && (answer.action != ContextAction::Convert || !reads_as_a_word(&item.original, &item.alternative));
+        let part = |place: usize| answer.probabilities[place].max(f64::MIN_POSITIVE).ln();
+        asked.then(|| part(1) - part(0))
     }
 
     /// The answer of the whole model, and to a question of an own class that of its head (`leaning`). The head of clipped words
@@ -991,7 +1025,7 @@ impl ContextModel {
     /// convert is asked of the head that answered it before: `leif&` for `душа?` is one the keys head converts. A question of no
     /// own class is weighed again with the second look at it, where it is one of its class and the rest does not convert it surely
     /// (`looks_again`).
-    fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
+    fn answered_before_latin_keys(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let asked = |own_classes, second| extract_action_features_for(item, &self.tables, self.heads(own_classes, second), |features| self.weighed(features));
         let shared = asked(OwnClasses::Shared, None)?;
         let answer = self.finish_prediction(&shared.0, shared.1);
@@ -1111,6 +1145,23 @@ impl ContextModel {
         Ok(again.then_some(lean))
     }
 
+    /// How far this model leans in a question that a head of the keys of a Latin name fitted onto it is asked (`latin_lean`); None
+    /// in any other.
+    pub fn latin_lean_fitted_onto(&self, item: &ContextEvidence) -> Result<Option<f64>, FeatureError> {
+        if item.inside || !latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &self.tables) {
+            return Ok(None);
+        }
+        Ok(self.latin_lean(item, &self.answered_before_latin_keys(item)?))
+    }
+
+    /// The features of such a question as that head reads them, which reads it alone; None in any other. Apart from
+    /// `features_fitted_onto`: a question of the class may be one of another head too, which is fitted on it as before.
+    pub fn latin_features_fitted_onto(&self, item: &ContextEvidence) -> Result<Option<FeatureMap>, FeatureError> {
+        let Some(lean) = self.latin_lean_fitted_onto(item)? else { return Ok(None) };
+        let heads = FittedHeads { latin_keys: Some(lean), ..self.heads(OwnClasses::Shared, None) };
+        extract_action_features_for(item, &self.tables, heads, FeatureArena::to_index_map).map(Some)
+    }
+
     /// The features of a question as a model whose heads are fitted onto this one reads them, the heads of the own classes
     /// (`OwnClasses`) and the second look among them.
     pub fn features_fitted_onto(&self, item: &ContextEvidence) -> Result<FeatureMap, FeatureError> {
@@ -1146,7 +1197,7 @@ impl ContextModel {
         if !supported && matches!(action, ContextAction::Keep | ContextAction::Convert) {
             action = ContextAction::Suggest;
         }
-        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported, doubted: false }
+        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported, doubted: false, latin_name: false }
     }
 }
 
@@ -1163,7 +1214,7 @@ fn looks_again(item: &ContextEvidence, answer: &ContextPrediction) -> bool {
 
 /// Whether the feature is of a head whose class may hold a reading with no letter the weights know.
 fn reads_no_letters(name: &str) -> bool {
-    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
+    [DIGIT_DOT_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
 }
 
 fn integer(value: Option<&Value>) -> Option<i64> {

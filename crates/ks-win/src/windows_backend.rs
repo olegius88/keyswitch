@@ -918,6 +918,10 @@ impl InputBackend for WindowsBackend {
         stroke.keycode != 0
     }
 
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        self.inner.letter_key(group, letter)
+    }
+
     /// Ctrl and Shift (`KEPT_ENTER_CHORD_KEYS`): `complete_action` types the ones let go of since around the Enter.
     fn kept_enter_modifiers(&self) -> u32 {
         KEPT_ENTER_CHORD_KEYS.iter().fold(0, |modifiers, (modifier, _, _)| modifiers | modifier)
@@ -2409,16 +2413,8 @@ impl Inner {
         let (Some(character), None) = (characters.next(), characters.next()) else {
             return None;
         };
-        let (virtual_key, scan_code, shift_state) = self.api.key_for_character(character, layout)?;
-        let shift = match shift_state {
-            VK_KEY_SCAN_UNSHIFTED => 0,
-            VK_KEY_SCAN_SHIFT => SHIFT_MASK,
-            _ => return None,
-        };
-        let state = shift | if self.caps_lock.load(Ordering::Relaxed) { LOCK_MASK } else { 0 };
-        if self.translated(virtual_key, scan_code, state, layout) != stroke.character {
-            return None;
-        }
+        let lock = if self.caps_lock.load(Ordering::Relaxed) { LOCK_MASK } else { 0 };
+        let (_, scan_code, state) = self.typing_key(character, layout, lock)?;
         Some(KeyEvent {
             keycode: scan_code,
             key_name: String::new(),
@@ -2426,6 +2422,43 @@ impl Inner {
             group,
             state,
             ..stroke.clone()
+        })
+    }
+
+    /// The key of `layout` that types `character` alone or with Shift alone while Caps Lock is as `lock` says: its virtual
+    /// key, its scan code and the state it is typed in (`key_in_layout`).
+    fn typing_key(&self, character: char, layout: i64, lock: u32) -> Option<(u32, u32, u32)> {
+        let (virtual_key, scan_code, shift_state) = self.api.key_for_character(character, layout)?;
+        let shift = match shift_state {
+            VK_KEY_SCAN_UNSHIFTED => 0,
+            VK_KEY_SCAN_SHIFT => SHIFT_MASK,
+            _ => return None,
+        };
+        let state = shift | lock;
+        (self.translated(virtual_key, scan_code, state, layout) == character.to_string()).then_some((virtual_key, scan_code, state))
+    }
+
+    /// The key of the pair's layout for `group` that types `letter`, as the hook would tell of its press
+    /// (`InputBackend::letter_key`). A window whose layout is of the group already keeps it through a correction, and that
+    /// may be another one of the language (`group_for_layout`): the key has to type the letter there too. `ё` of the
+    /// Russian typewriter layout is on another key.
+    fn letter_key(&self, group: i32, letter: char) -> Option<KeyEvent> {
+        let (english, russian) = self.layouts().ok()?;
+        let (virtual_key, scan_code, state) = self.typing_key(letter, self.layout_of_group(group).ok()?, 0)?;
+        let typed = |layout: i64| self.translated(virtual_key, scan_code, state, layout);
+        let (front, character) = (self.api.foreground_layout(), letter.to_string());
+        if self.group_for_layout(front).is_ok_and(|shown| shown == group) && typed(front) != character {
+            return None;
+        }
+        Some(KeyEvent {
+            pressed: true,
+            keycode: scan_code,
+            key_name: key_name(virtual_key),
+            character,
+            characters: vec![typed(english), typed(russian)],
+            group,
+            state,
+            ..KeyEvent::default()
         })
     }
 

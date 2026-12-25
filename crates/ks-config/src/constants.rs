@@ -261,13 +261,17 @@ pub const DEFAULT_REMOTE_KEY_INTERVAL_MS: i64 = 15;
 pub const APPEARANCE_BACKDROP_SOLID: &str = "solid";
 pub const APPEARANCE_BACKDROP_MICA: &str = "mica";
 pub const APPEARANCE_BACKDROP_ACRYLIC: &str = "acrylic";
+/// Default of `appearance.window_scale`: how large the windows of KeySwitch are shown on Windows, in per cent of the size
+/// the scale of the screen and the text size of Windows give them. The text a drop-down list stores, not a number, as
+/// `detection.field_catch_up` is; the settings window has the list of them.
+pub const DEFAULT_WINDOW_SCALE_PERCENT: &str = "100";
 /// Settings the Python program never had. Each default leaves the engine as the Python's was in what the traces of the
 /// Python's engine type (`detection.remember_retyped` acts only on a word converted, erased and typed again as first
 /// typed, which none of them does; `applications.remote_key_interval_ms` is read by the Windows backend alone, and
 /// `general.sound_file` by the desktop programs that play the correction sound and by their settings windows, never by
-/// the engine; the engine never reads `appearance.backdrop`, the look of a window), so those traces hold none of these
-/// keys and name the defaults without them (`settings_diagnostics::defaults_sha256`).
-pub const SETTINGS_SINCE_PYTHON: [&str; 15] = [
+/// the engine; the engine never reads `appearance.backdrop` and `appearance.window_scale`, the look of the windows), so
+/// those traces hold none of these keys and name the defaults without them (`settings_diagnostics::defaults_sha256`).
+pub const SETTINGS_SINCE_PYTHON: [&str; 17] = [
     DETECTION_LAYOUT_SWITCH_KEY.path(),
     DETECTION_CONVERT_LAST_KEY.path(),
     DETECTION_ENGLISH_KEY.path(),
@@ -283,6 +287,8 @@ pub const SETTINGS_SINCE_PYTHON: [&str; 15] = [
     APPLICATIONS_REMOTE_KEY_INTERVAL_MS.path(),
     GENERAL_SOUND_FILE.path(),
     APPEARANCE_BACKDROP.path(),
+    DETECTION_RESTORE_YO.path(),
+    APPEARANCE_WINDOW_SCALE.path(),
 ];
 /// Their defaults are the ones Punto Switcher has for the same commands, so a user coming from it finds them where
 /// the hands expect; none of them is taken by another hotkey here.
@@ -354,6 +360,7 @@ macro_rules! for_each_setting {
             DETECTION_INTENT_MODEL_ENABLED, DetectionIntentModelEnabled, bool, "detection.intent_model_enabled";
             DETECTION_CORRECT_TYPOS, DetectionCorrectTypos, bool, "detection.correct_typos";
             DETECTION_CORRECT_TYPOS_ENGLISH, DetectionCorrectTyposEnglish, bool, "detection.correct_typos_english";
+            DETECTION_RESTORE_YO, DetectionRestoreYo, bool, "detection.restore_yo";
             DETECTION_LEARNING, DetectionLearning, bool, "detection.learning";
             DETECTION_REMEMBER_RETYPED, DetectionRememberRetyped, bool, "detection.remember_retyped";
             DETECTION_INJECTED_INPUT, DetectionInjectedInput, bool, "detection.injected_input";
@@ -370,6 +377,7 @@ macro_rules! for_each_setting {
             EXCLUSIONS_WORDS, ExclusionsWords, Vec<String>, "exclusions.words";
             APPEARANCE_THEME, AppearanceTheme, String, "appearance.theme";
             APPEARANCE_BACKDROP, AppearanceBackdrop, String, "appearance.backdrop";
+            APPEARANCE_WINDOW_SCALE, AppearanceWindowScale, String, "appearance.window_scale";
             APPEARANCE_SHOW_INDICATOR, AppearanceShowIndicator, bool, "appearance.show_indicator";
             APPEARANCE_INDICATOR_STYLE, AppearanceIndicatorStyle, String, "appearance.indicator_style";
             UPDATES_CHECK_AUTOMATICALLY, UpdatesCheckAutomatically, bool, "updates.check_automatically";
@@ -391,7 +399,7 @@ use super::{
     DEFAULT_ENGLISH_KEY, DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_REMOTE_KEY_INTERVAL_MS, DEFAULT_RUSSIAN_KEY,
     DEFAULT_SELECTION_CASE_HOTKEY,
     DEFAULT_SELECTION_LAYOUT_HOTKEY, DEFAULT_SELECTION_SNIPPET_HOTKEY, DEFAULT_SELECTION_TRANSLITERATE_HOTKEY, DEFAULT_SNIPPETS_GHOST, DEFAULT_SNIPPETS_INSTANT,
-    EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, HOTKEY_CONVERT_LAST, HOTKEY_SELECTION_CASE, HOTKEY_SELECTION_LAYOUT, HOTKEY_SELECTION_SNIPPET,
+    DEFAULT_WINDOW_SCALE_PERCENT, EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, HOTKEY_CONVERT_LAST, HOTKEY_SELECTION_CASE, HOTKEY_SELECTION_LAYOUT, HOTKEY_SELECTION_SNIPPET,
     HOTKEY_SELECTION_TRANSLITERATE,
 };
 use serde_json::{json, Map, Value};
@@ -458,6 +466,9 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
             // English words are corrected too only when the user asks for it: in technical text and code an unknown
             // English word is more often an identifier than a slip (constants.typo.TYPO_ENGLISH_LOCALE).
             "correct_typos_english": false,
+            // A Russian word written with ё alone gets it at its boundary (`ks_lang::yo`). Off: many write without ё on
+            // purpose.
+            "restore_yo": false,
             // Switching rules from the rule window act, and a double press of the conversion hotkey offers one.
             "learning": true,
             // A word the program converted by itself, erased with Backspace and typed again as it was first typed, in the
@@ -490,6 +501,7 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
         "appearance": {
             "theme": "system",
             "backdrop": "solid",
+            "window_scale": DEFAULT_WINDOW_SCALE_PERCENT,
             "show_indicator": true,
             "indicator_style": "letters",
         },

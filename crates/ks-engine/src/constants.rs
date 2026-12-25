@@ -203,8 +203,11 @@ pub const RUSSIAN_FULL_STOP: &str = ".";
 pub const RUSSIAN_SIGNS_MIN_WORD_CHARACTERS: usize = 2;
 /// A word holding one of these is an address or a path: it may end with a slash of its own.
 pub const PATH_SIGNS: [char; 6] = ['/', '\\', ':', '@', '_', '='];
-/// The mode of the plan of a typo correction (`typo_plan`), which Pause, the undo and the count of what follows ask about.
+/// The mode of the plan of a typo correction (`typo_plan`), which Pause, the undo and the count of what follows ask about
+/// (`CorrectionPlan::respells`).
 pub const TYPO_PLAN_MODE: &str = "typo";
+/// The mode of the plan that puts `ё` in a word (`yo_plan`); it is taken back as a typo correction is.
+pub const YO_PLAN_MODE: &str = "yo";
 /// The mode of the plan that converts a word together with its neighbours (`context_phrase_plan`).
 pub const CONTEXT_PHRASE_PLAN_MODE: &str = "context_phrase";
 pub const FIELD_READER_RETRY_DELAYS_SECONDS: [f64; 3] = [5.0, 15.0, 60.0];

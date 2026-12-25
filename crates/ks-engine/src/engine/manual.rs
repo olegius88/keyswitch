@@ -36,7 +36,7 @@ impl EngineCore {
             self.schedule_undo(trigger_keycode);
             return;
         }
-        if let Some((plan, _)) = self.undo_past_spaces().filter(|_| self.last_correction.as_ref().is_some_and(|previous| previous.mode == TYPO_PLAN_MODE)) {
+        if let Some((plan, _)) = self.undo_past_spaces().filter(|_| self.last_correction.as_ref().is_some_and(|previous| previous.respells())) {
             // So it does past the spaces typed after it, as the undo hotkey does (undo_past_spaces): Pause reaches the
             // word past them, and converted, the corrected word only turned into letters of the other layout.
             self.queue_undo(plan, trigger_keycode);
@@ -180,15 +180,15 @@ impl EngineCore {
     }
 
     /// A plain space pressed while an automatic correction made at a sign, not at a space, waits for its keys to
-    /// come up: a layout switch, a typo correction or a fix of two capitals, which is made once they are up, with the sign
-    /// and the space where they were typed. A correction at a space may wait for the next word (`start_context_wait`),
+    /// come up: a layout switch, a word spelt otherwise or a fix of two capitals, which is made once they are up, with the
+    /// sign and the space where they were typed. A correction at a space may wait for the next word (`start_context_wait`),
     /// and one of another kind (Pause, the early switch, a mention) reaches text of its own: those still give way to the
     /// second boundary.
     pub fn space_follows_pending_sign(&self, event: &KeyEvent) -> bool {
         let Some(plan) = &self.pending else {
             return false;
         };
-        matches!(plan.mode, "boundary" | TYPO_PLAN_MODE | "case")
+        (plan.respells() || matches!(plan.mode, "boundary" | "case"))
             && plan.automatic
             && plan.kept_tail == 0
             && plan.head.is_empty()
@@ -220,7 +220,7 @@ impl EngineCore {
         // correction or a change of layout starts at the signs and the boundary it typed after its word.
         self.typed_after_correction = plan.automatic.then(Vec::new);
         self.corrected_word = self.corrected_word_of(plan);
-        self.after_correction = (plan.automatic && (plan.mode == TYPO_PLAN_MODE || self.corrected_word.is_some()))
+        self.after_correction = (plan.automatic && (plan.respells() || self.corrected_word.is_some()))
             .then(|| plan.trailing.len() + usize::from(plan.boundary.is_some()));
         self.erase_unseen = false;
     }

@@ -2,17 +2,20 @@
 
 use super::logging::technical_event;
 use super::*;
+use crate::constants::YO_PLAN_MODE;
 use ks_backend::constants::{FIELD_CONTEXT_MAX_CHARACTERS, OBSERVED_FIELD_SOURCE};
-use ks_context::context_model::ContextAction;
+use ks_config::constants::DETECTION_RESTORE_YO;
+use ks_context::context_model::{ContextAction, ContextPrediction};
 use ks_context::context_policy::{caret_lag, typed_short_of};
 use ks_context::packaged::PACKAGED_LOCALES;
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
 use ks_context::prefix_terms::PrefixTerms;
-use ks_context::constants::{TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUNT};
+use ks_context::constants::{PREFIX_PAIR_CHARACTERS, TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUNT};
 use ks_context::typo_correction::{corrected_keys, known_elsewhere, written_section, Reason, ShiftDirection};
 use ks_lang::constants::{SYNTHETIC_FREQUENCY_DIVISOR, SYNTHETIC_FREQUENCY_FLOOR};
-use ks_lang::early_switch::{early_switch_decision, EarlySwitchDecision, EarlySwitchPolicy, PrefixScorer};
+use ks_lang::early_switch::{early_switch_decision, EarlySwitchDecision, EarlySwitchPolicy, PrefixEvidence, PrefixScorer};
+use ks_lang::yo::YoTable;
 use serde_json::json;
 
 /// `type(error).__name__` of an operating system error.
@@ -25,6 +28,18 @@ pub(crate) fn os_error_name(error: &std::io::Error) -> &'static str {
         std::io::ErrorKind::IsADirectory => "IsADirectoryError",
         _ => "OSError",
     }
+}
+
+/// What a decision of the prefix model gives as its reason.
+fn prefix_reason(action: ContextAction) -> String {
+    format!("префиксная модель: {}", action.as_str())
+}
+
+/// Whether a word typed after what stands in `field` begins there: a space or a sign is before it, or nothing in a field that was
+/// read. Nothing in the keys the engine saw (another window, a click) may be the word it goes on with: `шь`, which begins no word,
+/// ends `пишешь` typed in two goes.
+fn word_begins_after(field: &FieldContext) -> bool {
+    field.before.chars().next_back().map_or(field.source != OBSERVED_FIELD_SOURCE, |last| !last.is_alphanumeric())
 }
 
 impl EngineCore {
@@ -87,6 +102,10 @@ impl EngineCore {
         }
         let strokes = self.strokes.clone();
         let original = text_for_group(&strokes, source_group);
+        if self.prefix_model.as_ref().and_then(|model| model.pair_converts(&original, source_group)) == Some(false) {
+            // Two keys that begin no word of the other layout: nothing else is read about them, the field least of all.
+            return Ok(());
+        }
         let alternatives = self.alternatives_of(&strokes, source_group);
         let baseline_policy = EarlySwitchPolicy { minimum_length: policy.minimum_length.max(EARLY_SWITCH_FALLBACK_MIN_LENGTH), ..policy };
         let mut decision = {
@@ -108,8 +127,8 @@ impl EngineCore {
         if !excluded && protection.is_empty() {
             let (found, refused) = self.early_prefix_field(&original, &application);
             self.shared.log_field(&found.before);
+            protection = if refused.is_empty() && strokes.len() == PREFIX_PAIR_CHARACTERS && !word_begins_after(&found) { "word_start_unknown" } else { refused };
             field = Some(found);
-            protection = refused;
             excluded = self.application_excluded(&application);
         }
         if !protection.is_empty() {
@@ -163,6 +182,11 @@ impl EngineCore {
         // model left waiting holds no switch back, and neither does one no read has shown yet.
         if self.context_waiting.as_ref().is_some_and(|waiting| waiting.converted && waiting.unread.is_none()) {
             return "context_word_waiting";
+        }
+        // A word just converted goes back with the next one, if that is converted from the layout the first went into at its own
+        // end (`revert_with_next_word`). The pair leaves the question to that end, and to the letters after it as before.
+        if pystr::len(original) == PREFIX_PAIR_CHARACTERS && self.provisional.as_ref().is_some_and(|word| word.plan.target_group == source && word.plan.revisit.is_some()) {
+            return "converted_word_before";
         }
         let ahead = self.typed_ahead(&self.strokes);
         if self.insertion_holds(original, &ahead, &self.backend.active_application()) {
@@ -256,6 +280,43 @@ impl EngineCore {
             .map(|short| (pystr::slice(&field.before, None, Some(-pystr::len(&short).to::<i64>())).to_owned(), field.after.clone()))
     }
 
+    /// The prefix model, where what its schema reads is there: one that reads the keys with the orthotactic models, or the term
+    /// lists, answers only beside them.
+    fn usable_prefix_model(&self) -> Option<&VersionedPrefixModel> {
+        let model = self.prefix_model.as_deref()?;
+        prefix_model_usable(model, self.context_policy.ortho.is_some(), model.needs_terms() && self.prefix_terms().is_some()).then_some(model)
+    }
+
+    /// What the prefix model says of the first letters of a word, as typed (`original`) and in the other layout; None where it is not
+    /// asked. `groups` are the two layouts, and `evidence` what their lexicons say of the letters, where that is known.
+    pub(super) fn predict_prefix(
+        &self, original: &str, replacement: &str, groups: [i64; 2], evidence: [Option<PrefixEvidence>; 2], field: Option<&FieldContext>,
+    ) -> EngineResult<Option<ContextPrediction>> {
+        let upper_after_first = |text: &str| text.chars().skip(1).any(ks_text::ucd::isupper);
+        let (Some(model), Some(field)) = (self.usable_prefix_model(), field) else {
+            return Ok(None);
+        };
+        let supported = (model.minimum_characters()..=PREFIX_MAX_CHARACTERS).contains(&pystr::len(original))
+            && pystr::isalpha(replacement)
+            && !upper_after_first(original)
+            && !upper_after_first(replacement)
+            && (groups == [0, 1] || groups == [1, 0])
+            && self.in_models(0)
+            && self.in_models(1)
+            && self.prefix_indexes.len() > 1;
+        if !supported {
+            return Ok(None);
+        }
+        let terms = if model.needs_terms() { self.prefix_terms() } else { None };
+        let sides = [
+            PrefixSide { index: &self.prefix_indexes[0], model: &self.models[0] },
+            PrefixSide { index: &self.prefix_indexes[1], model: &self.models[1] },
+        ];
+        let item = PrefixInput { original: original.to_owned(), alternative: replacement.to_owned(), source_group: groups[0], field: field.clone() };
+        let readers = PrefixReaders { ortho: self.context_policy.ortho.as_deref(), terms: terms.as_deref(), typed_terms: None };
+        Ok(Some(model.predict_with_evidence(&item, [&sides[0], &sides[1]], readers, evidence)?))
+    }
+
     /// The prefix model's verdict on the first letters of a word, at the threshold it was calibrated with for their length.
     /// A return to the layout an early switch left is asked the same question at the same threshold: the 0.90 a return
     /// once had of its own was no threshold the model was sealed with.
@@ -265,37 +326,13 @@ impl EngineCore {
             return Ok((baseline, EARLY_SWITCH_CONFIDENCE));
         }
         let length = pystr::len(&baseline.original);
-        let upper_after_first = |text: &str| text.chars().skip(1).any(ks_text::ucd::isupper);
-        // A schema that reads the keys with the orthotactic models, or the term lists, answers only beside them.
-        let terms = self.prefix_model.as_ref().filter(|model| model.needs_terms()).and_then(|_| self.prefix_terms());
-        let usable = self.prefix_model.as_ref().filter(|model| prefix_model_usable(model, self.context_policy.ortho.is_some(), terms.is_some()));
-        let model_min = usable.map_or(PREFIX_MIN_CHARACTERS, |model| model.minimum_characters());
-        let supported = (model_min..=PREFIX_MAX_CHARACTERS).contains(&length)
-            && pystr::isalpha(&baseline.replacement)
-            && !upper_after_first(&baseline.original)
-            && !upper_after_first(&baseline.replacement)
-            && (baseline.source_group == 0 || baseline.source_group == 1)
-            && baseline.target_group == 1 - baseline.source_group
-            && self.in_models(0)
-            && self.in_models(1)
-            && self.prefix_indexes.len() > 1;
-        let (Some(model), Some(field), true) = (usable, field, supported) else {
-            let reason = if usable.is_none() { "prefix_model_unavailable" } else { "prefix_input_unsupported" };
+        let groups = [baseline.source_group, baseline.target_group];
+        let asked = self.predict_prefix(&baseline.original, &baseline.replacement, groups, [baseline.source_evidence, baseline.target_evidence], field)?;
+        let (Some(prediction), Some(field), Some(model)) = (asked, field, self.usable_prefix_model()) else {
+            let reason = if self.usable_prefix_model().is_none() { "prefix_model_unavailable" } else { "prefix_input_unsupported" };
             let result = if mode == "assist" { EarlySwitchDecision { should_switch: false, reason: reason.to_owned(), ..baseline } } else { baseline };
             return Ok((result, EARLY_SWITCH_CONFIDENCE));
         };
-        let sides = [
-            PrefixSide { index: &self.prefix_indexes[0], model: &self.models[0] },
-            PrefixSide { index: &self.prefix_indexes[1], model: &self.models[1] },
-        ];
-        let item = PrefixInput {
-            original: baseline.original.clone(),
-            alternative: baseline.replacement.clone(),
-            source_group: baseline.source_group,
-            field: field.clone(),
-        };
-        let readers = PrefixReaders { ortho: self.context_policy.ortho.as_deref(), terms: terms.as_deref(), typed_terms: None };
-        let prediction = model.predict_with_evidence(&item, [&sides[0], &sides[1]], readers, [baseline.source_evidence, baseline.target_evidence])?;
         let action = prediction.action.as_str();
         let convert = prediction.action == ContextAction::Convert;
         let score = prediction.probability;
@@ -311,7 +348,7 @@ impl EngineCore {
         if mode == "shadow" {
             return Ok((baseline, EARLY_SWITCH_CONFIDENCE));
         }
-        let reason = format!("префиксная модель: {action}");
+        let reason = prefix_reason(prediction.action);
         Ok((EarlySwitchDecision { should_switch: convert, reason, ..baseline }, score))
     }
 
@@ -369,11 +406,18 @@ impl EngineCore {
                 source_evidence: None,
                 target_evidence: None,
             };
+            // Two keys that begin a word of the other layout begin one still with a third behind them, unless the model, which
+            // reads more from there on, keeps the word: in doubt it is the pair that answered.
+            let pair = prefix == PREFIX_PAIR_CHARACTERS
+                && self.prefix_model.as_ref().and_then(|model| model.pair_converts(&plan.original, plan.source_group)) == Some(true);
             let (decision, decided) = self.decide_prefix(scheduled, Some(&field))?;
-            if !decision.should_switch {
+            let pair_stands = pair && decision.reason != prefix_reason(ContextAction::Keep);
+            if !(decision.should_switch || pair_stands) {
                 return Ok(None);
             }
-            confidence = decided;
+            if decision.should_switch {
+                confidence = decided;
+            }
         }
         Ok(Some(plan.replaced_with(|refreshed| {
             refreshed.strokes = strokes;
@@ -574,6 +618,42 @@ impl EngineCore {
         Ok(self.typo.clone())
     }
 
+    /// The word of `base`, kept as typed or converted, spelt as the settings ask: its slip undone (`typo_plan`), and `ё`
+    /// put in the word as it then stands (`yo_plan`). None when it is right as it is.
+    pub fn spelling_plan(&mut self, base: &PlanRef) -> EngineResult<Option<PlanRef>> {
+        let corrected = self.typo_plan(base, &base.strokes)?;
+        let dotted = self.yo_plan(corrected.as_ref().unwrap_or(base));
+        Ok(dotted.or(corrected))
+    }
+
+    /// The word is the user's own (`personal_words`), or a rule of theirs keeps it as it is.
+    fn kept_as_written(&self, group: i64, word: &str) -> bool {
+        self.personal.contains(word) || (self.flag("detection.learning", true) && self.learning.keeps(group, word))
+    }
+
+    /// The words the user excluded, as `LanguageDetector::token_key` names them.
+    fn excluded_words(&self) -> HashSet<String> {
+        self.words_setting("exclusions.words").iter().map(|item| LanguageDetector::token_key(item)).collect()
+    }
+
+    /// Whether the word of `base` stands at the start of a message or of a sentence, where a capital opens any word; one in
+    /// the middle of a sentence is a name's. The observed text says where a sentence begins; with the context off nothing
+    /// does.
+    fn opens_sentence(&self, base: &PlanRef) -> bool {
+        let observed = self.flag("detection.context_aware", true) && self.text_setting("detection.context_policy", "assist") != "off";
+        let mut before_word = self.context_policy.stream.before_word(&base.original);
+        if before_word.is_empty()
+            && let Some(result) = self.context_result.as_ref().filter(|result| result.decision.original == base.original)
+            && let Some(field) = &result.field
+        {
+            // Nothing is remembered after a click, in another window and after a long pause: the line the field shows
+            // before the word says then whether a sentence goes on.
+            field.before.rsplit(['\n', '\r']).next().unwrap_or_default().clone_into(&mut before_word);
+        }
+        let before = pystr::rstrip(&before_word);
+        observed && (before.is_empty() || before.chars().next_back().is_some_and(|last| SENTENCE_END_SIGNS.contains(last)))
+    }
+
     /// `base` with the slip in its word undone, or None.
     ///
     /// `base` is the word's final plan: kept as typed (both layouts the same) or converted, and the reading of `keys`,
@@ -606,8 +686,7 @@ impl EngineCore {
             );
             return Ok(None);
         }
-        if self.personal.contains(&word) || (self.flag("detection.learning", true) && self.learning.keeps(group, &word)) {
-            // The word is the user's own (personal_words), or a rule of theirs keeps it as it is.
+        if self.kept_as_written(group, &word) {
             return Ok(None);
         }
         let readings: Vec<(String, String)> = self
@@ -616,24 +695,12 @@ impl EngineCore {
             .map(|other| (self.model(other).locale.clone(), text_for_group(keys, other)))
             .collect();
         let reading_refs: Vec<(&str, &str)> = readings.iter().map(|(locale, text)| (locale.as_str(), text.as_str())).collect();
-        // The observed text says where a sentence begins; with the context off nothing does, and a capital is left.
-        let observed = self.flag("detection.context_aware", true) && self.text_setting("detection.context_policy", "assist") != "off";
-        let mut before_word = self.context_policy.stream.before_word(&base.original);
-        if before_word.is_empty()
-            && let Some(result) = self.context_result.as_ref().filter(|result| result.decision.original == base.original)
-            && let Some(field) = &result.field
-        {
-            // Nothing is remembered after a click, in another window and after a long pause: the line the field shows
-            // before the word says then whether a sentence goes on.
-            field.before.rsplit(['\n', '\r']).next().unwrap_or_default().clone_into(&mut before_word);
-        }
-        let before = pystr::rstrip(&before_word);
-        let excluded: HashSet<String> = self.words_setting("exclusions.words").iter().map(|item| LanguageDetector::token_key(item)).collect();
+        let excluded = self.excluded_words();
         let lexicons: Vec<&ks_lang::WordTable> = self.models.iter().map(|model| &*model.frequencies).collect();
         let terms = self.term_frequency()?;
         let identifiers = self.context_policy.shared_identifiers();
         let protected = self.detector.protected_tokens.clone();
-        let capital_allowed = observed && (before.is_empty() || before.chars().next_back().is_some_and(|last| SENTENCE_END_SIGNS.contains(last)));
+        let capital_allowed = self.opens_sentence(base);
         let locale = self.model(group).locale.clone();
         let section = written_section(&locale);
         let written = |form: &str| section.map_or(0, |section| terms.term(section).count(form));
@@ -735,6 +802,75 @@ impl EngineCore {
         })))
     }
 
+    /// `base` with `ё` in its word, where the word is written with `ё` alone (`еще` is `ещё`), or None.
+    ///
+    /// `base` is the word's final plan, a typo correction among them: the word judged is the one it leaves on screen. The
+    /// word is left on the terms of a typo correction: one the user erased the correction of or took back, one of their own
+    /// or excluded, and one with a capital in the middle of a sentence. The plan of a typo stays one of a typo. The list of
+    /// such words is read once per process, for the first word judged; where it cannot be read, every word stays as typed.
+    fn yo_plan(&mut self, base: &PlanRef) -> Option<PlanRef> {
+        let group = base.target_group;
+        if !self.flag(DETECTION_RESTORE_YO.path(), false)
+            || !self.in_models(group)
+            || self.model(group).locale != TYPO_RUSSIAN_LOCALE
+            || self.typo_erased.is_some()
+        {
+            return None;
+        }
+        let word = text_for_group(&base.strokes, group);
+        let dotted = match YoTable::shared(&self.resource_dir) {
+            Ok(table) => table.dotted(&word)?,
+            Err(error) => {
+                technical_event!(self.shared, "yo_correction_declined", "reason": "no_list", "error": error.name);
+                self.shared.update(Update { last_error: Some(format!("Список слов с ё не прочитан: {error}")), ..Update::default() });
+                return None;
+            }
+        };
+        if self.kept_as_written(group, &word)
+            || self.excluded_words().contains(&pystr::casefold(&word))
+            || (word.starts_with(char::is_uppercase) && !self.opens_sentence(base))
+        {
+            return None;
+        }
+        let letters = pystr::len(&word);
+        let typed_group = base.strokes[0].group;
+        let keys = base.strokes.iter().zip(dotted.chars().zip(word.chars())).map(|(stroke, (letter, typed))| {
+            if letter == typed { Some(stroke.clone()) } else { self.letter_key(group.to::<i32>(), letter, typed_group).map(key_of) }
+        });
+        // The word is typed again whole. With a key that cannot be, the correction would be given up as it is made, and
+        // the text observed before the word forgotten with it (`execute_correction`).
+        let keys = keys.collect::<Option<Strokes>>().filter(|keys| keys.iter().all(|key| Self::safe_text_stroke(key) && self.backend.types_again(key)));
+        let Some(strokes) = keys else {
+            technical_event!(
+                self.shared, "yo_correction_declined", "reason": "no_key", "letters": letters, "source_group": base.source_group, "target_group": group,
+            );
+            return None;
+        };
+        self.personal_pending = String::new();
+        technical_event!(self.shared, "yo_correction_planned", "letters": letters, "source_group": base.source_group, "target_group": group);
+        Some(base.replaced_with(|plan| {
+            let typed = std::mem::replace(&mut plan.strokes, strokes);
+            plan.replacement = dotted;
+            plan.revisit = None;
+            if !plan.respells() {
+                plan.replaced_strokes = typed;
+                plan.mode = YO_PLAN_MODE;
+                if base.source_group == group {
+                    plan.confidence = UNSCORED_CORRECTION_CONFIDENCE;
+                }
+            }
+        }))
+    }
+
+    /// The key that types `letter` in `group`, as if typed in `typed_group` like its word's keys: the last one pressed for
+    /// it, or the one the backend names when none was in this session, which is kept with those from then on.
+    fn letter_key(&mut self, group: i32, letter: char, typed_group: i32) -> Option<KeyEvent> {
+        if self.typo_keys.key(group, letter, typed_group).is_none() {
+            self.typo_keys.observe(&self.backend.letter_key(group, letter)?);
+        }
+        self.typo_keys.key(group, letter, typed_group)
+    }
+
     /// Undo a space typed one letter too early (`ест ьвремя` -> `есть время`) or too late (`естьв ремя` -> `есть время`).
     ///
     /// Reuses the exact physical keystrokes of both words and the space between them, preserving total length and key state.
@@ -773,7 +909,7 @@ impl EngineCore {
         {
             return Ok(None);
         }
-        let excluded: HashSet<String> = self.words_setting("exclusions.words").iter().map(|item| LanguageDetector::token_key(item)).collect();
+        let excluded = self.excluded_words();
         let lexicons: Vec<&ks_lang::WordTable> = self.models.iter().map(|model| &*model.frequencies).collect();
         let terms = self.term_frequency()?;
         let identifiers = self.context_policy.shared_identifiers();
@@ -866,12 +1002,13 @@ impl EngineCore {
         }
     }
 
-    /// Whether the last correction is a typo correction that undo can still take back (`schedule_undo`).
+    /// Whether the last correction is a typo correction, or `ё` put in a word, that undo can still take back
+    /// (`schedule_undo`).
     pub fn typo_correction_reversible(&self) -> bool {
         let (Some(previous), Some(committed)) = (&self.last_correction, &self.last_committed) else {
             return false;
         };
-        previous.mode == "typo"
+        previous.respells()
             && self.strokes.is_empty()
             && self.symbol_strokes.is_empty()
             && !self.last_committed_stale

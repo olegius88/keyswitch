@@ -366,7 +366,7 @@ fn the_small_tools_do_what_they_say() {
     refused(&run(&mut trainer()), "usage");
     let no_tree = run(trainer().args(["gates"]));
     assert!(!no_tree.status.success());
-    for command in ["prefix", "evaluate", "messages", "intent", "typo-evaluation", "deb-check", "coverage-gate", "licenses", "archive", "prefix-corpus", "detector", "ortho", "typo-frequency", "engine", "boundary", "doctor", "carry", "fit", "compare", "holdout", "capture", "retired"] {
+    for command in ["prefix", "evaluate", "messages", "intent", "typo-evaluation", "deb-check", "coverage-gate", "licenses", "archive", "prefix-corpus", "detector", "ortho", "typo-frequency", "yo", "engine", "boundary", "doctor", "carry", "fit", "compare", "holdout", "capture", "retired"] {
         assert!(!run(trainer().arg(command)).status.success(), "{command}");
     }
     refused(&run(&mut on(&root, &["base"])), "base freeze|reconcile");

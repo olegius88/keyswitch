@@ -6,7 +6,7 @@ use crate::constants::{
     WORD_QUOTES,
 };
 use crate::context_action_features::{
-    alnum_question, cyrletter_question, digit_dot_question, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
+    alnum_question, cyrletter_question, digit_dot_question, reads_typos, sign_tail_keys, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
 };
 use crate::context_model::{one_typo_from_word, term_bucket, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, TermTables};
 use crate::input_context::{Clock, FieldContext, FieldReader, InputContext};
@@ -186,6 +186,14 @@ pub fn word_shaped(token: &str) -> bool {
         }
     }
     true
+}
+
+/// Whether the other reading of a token of letters has a shape a word may have (`ContextPolicy::spelling_a_word` says which):
+/// `ext,` of `учеб` has none. A token typed with a sign or a digit in it is no word to begin with, and is not judged by it.
+#[must_use]
+pub fn reads_as_a_word(original: &str, reading: &str) -> bool {
+    let body = reading.strip_prefix('.').unwrap_or(reading);
+    !pystr::isalpha(original) || pystr::isalpha(body) || word_shaped(body) || body.split('.').all(pystr::isalpha) || quoted_or_scoped(body, original)
 }
 
 /// `_one_typo_from_word`: the typo check reads a frequency lexicon; a scorer without one never reports a typo.
@@ -640,8 +648,10 @@ impl ContextPolicy {
             revisit: options.revisit,
             before_origin: options.before_origin,
         };
-        // `source_typo`/`target_typo` are only read by the unknown-token head (or a custom replay `answer` hook); skip
-        // hundreds of edit-distance lexicon probes on every ordinary word whose head does not read them.
+        // `source_typo`/`target_typo` are read by the unknown-token head and the heads of the keys of words (`reads_typos`), or by
+        // a custom replay `answer` hook; skip hundreds of edit-distance lexicon probes on every ordinary word whose head does
+        // not read them. Until cycle v113 the heads of the keys of Russian words, fitted on the flags as they are, were given
+        // none here.
         let evidence = evidence_for_decision_with_typos(
             &baseline,
             alternative,
@@ -652,11 +662,9 @@ impl ContextPolicy {
             &evidence_options,
             self.shared_identifiers(),
             |source_known| {
-                model.answer.is_some()
-                    || (model.feature_version == ACTION_MODEL
-                        && options.after_origin != AfterOrigin::KeptNextWord
-                        && !source_known
-                        && unknown_question(&baseline.original, &field.before, &model.tables))
+                let unknown = || options.after_origin != AfterOrigin::KeptNextWord && !source_known && unknown_question(&baseline.original, &field.before, &model.tables);
+                let keys = || reads_typos(&baseline.original, alternative, baseline.source_group, &field.before, sign_tail_keys(options.literal_tail, options.boundary_text), &model.tables);
+                model.answer.is_some() || (model.feature_version == ACTION_MODEL && (unknown() || keys()))
             },
         )?;
         let source = evidence.source_score.clone().expect("evidence_for_decision scores both readings");
@@ -725,6 +733,10 @@ impl ContextPolicy {
             baseline.reason = SHORT_WORD_GOES_ON_REASON.to_string();
         }
         let tables = self.tables();
+        // The head of the keys of a Latin name has learned the readings that are no word (latin_keys_question): `ГИб` for `UB,` and
+        // `чб` for `x,`, and `теб` cut short of `тебя`. What it converts there stands. What the rest of the model converts there,
+        // or another layer at a suggestion, is spelled as a word or refused (spelling_a_word).
+        let latin_name = prediction.latin_name && prediction.action == ContextAction::Convert;
         let learned = (model.answers_letters && model.asks_letter(&baseline.original, alternative, &field.before))
             || (model.answers_variables && variable_question(&baseline.original, alternative, &field.before, trigger))
             || (model.answers_alnum && alnum_question(&baseline.original, alternative, &field.before, tables)?)
@@ -828,7 +840,7 @@ impl ContextPolicy {
             // typed at a suggestion, while the baseline pair converted them on that licence. Its keep and wait stand.
             result = self.licensed(result, &baseline, alternative, target_group, &field, Some(detector));
         }
-        let mut result = Self::spelling_a_word(result);
+        let mut result = if latin_name { result } else { Self::spelling_a_word(result) };
         result.withheld_after_characters = withheld;
         Ok(result)
     }
@@ -848,13 +860,10 @@ impl ContextPolicy {
     /// `ыевЖЖыцфз`, and the model converts them, most at p=1.0, which this refusal overruled in 146 messages of the
     /// developer-chat development set (19.10.2026); a sign after a word without a quote stays refused, since `б` and `ю`
     /// end Russian words (`учеб` is `ext,`). The refusal is recorded as a safety decision, not as the model's opinion.
+    #[must_use]
     pub fn spelling_a_word(result: ContextResult) -> ContextResult {
         let decision = &result.decision;
-        if !decision.should_convert || !pystr::isalpha(&decision.original) {
-            return result;
-        }
-        let body = decision.replacement.strip_prefix('.').unwrap_or(&decision.replacement);
-        if pystr::isalpha(body) || word_shaped(body) || body.split('.').all(pystr::isalpha) || quoted_or_scoped(body, &decision.original) {
+        if !decision.should_convert || reads_as_a_word(&decision.original, &decision.replacement) {
             return result;
         }
         let mut vetoed = decision.clone();

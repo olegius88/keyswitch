@@ -9,8 +9,8 @@ use std::sync::{Mutex, PoisonError};
 
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
-    APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, DETECTION_BOTH_SHIFTS_TOGGLE,
-    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_REMEMBER_RETYPED, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
+    APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, APPEARANCE_WINDOW_SCALE, DETECTION_BOTH_SHIFTS_TOGGLE,
+    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_REMEMBER_RETYPED, DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_SNIPPET, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
@@ -42,7 +42,7 @@ use crate::constants::{
     HISTORY_LIMIT_SETTING_STEP, NUMBER_DISPLAY_DECIMAL_PLACES, PAUSE_DELAY_SETTING_STEP_SECONDS, RIFF_FIELD_BYTES, RIFF_WAVE_HEADER_BYTES,
     DESCRIPTION_SHOWN_MAX_CHARACTERS, SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, TEXT_SCALE_FACTOR_MAX, TEXT_SCALE_FACTOR_MIN, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
     WINDOWS_ACRYLIC_KEY_LIGHT, WINDOWS_BACKDROP_MIN_BUILD, WINDOWS_BACKDROP_MIN_MAJOR, WINDOWS_MICA_KEY_DARK, WINDOWS_MICA_KEY_LIGHT,
-    WINDOWS_SOUND_HEADER_BYTES, WINDOWS_SOUND_PATH_MAX_CHARACTERS,
+    WINDOWS_SOUND_HEADER_BYTES, WINDOWS_SOUND_PATH_MAX_CHARACTERS, WINDOW_SCALE_PERCENTS,
 };
 
 /// The titles of the pages the hints name (`hints`); the GTK window's pages have the same titles, and the macOS window
@@ -162,6 +162,10 @@ pub fn both_shifts_toggle_subtitle(taken: Option<&str>) -> String {
 pub const FIELD_CATCH_UP_TITLE: &str = "Ждать отстающее поле";
 pub const FIELD_CATCH_UP_DESCRIPTION: &str = "Браузеры и редакторы на Electron показывают набранное с задержкой. Сколько ждать, \
                                               пока поле покажет слово, прежде чем отказаться от его исправления";
+/// What every settings window says of `detection.restore_yo`, under the correction of typos.
+pub const RESTORE_YO_TITLE: &str = "Расставлять ё";
+pub const RESTORE_YO_DESCRIPTION: &str = "Заменять е на ё там, где слово пишется только так: еще → ещё, самолет → самолёт. \
+                                          Слова с двумя написаниями (все и всё, чем и чём) не меняются";
 /// What every settings window says of `detection.remember_retyped`, beside the list of rules.
 pub const REMEMBER_RETYPED_TITLE: &str = "Запоминать слово, набранное заново после исправления";
 pub const REMEMBER_RETYPED_DESCRIPTION: &str = "Если KeySwitch сам перевёл слово, а его стёрли и набрали снова так же, в той же раскладке, \
@@ -318,6 +322,7 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
             &format!("{CORRECT_TYPOS_ENGLISH_DESCRIPTION}."),
             Bool,
         ),
+        spec(DETECTION_RESTORE_YO.path(), RESTORE_YO_TITLE, &format!("{RESTORE_YO_DESCRIPTION}."), Bool),
         spec(
             "detection.intent_model_enabled",
             "Базовая модель слов (KSLM)",
@@ -623,11 +628,11 @@ impl ShowMessage {
     }
 }
 
-/// Whether a setting is one of the look of the settings window, its scheme or its background: a change of it may make
-/// the controls again, so the window leaves the old ones alone until it knows.
+/// Whether a setting is one of the look of the settings window, its scheme, its background or its size: a change of it may
+/// make the controls again, so the window leaves the old ones alone until it knows.
 #[must_use]
 pub fn changes_look(path: &str) -> bool {
-    path == APPEARANCE_THEME.path() || path == APPEARANCE_BACKDROP.path()
+    path == APPEARANCE_THEME.path() || path == APPEARANCE_BACKDROP.path() || path == APPEARANCE_WINDOW_SCALE.path()
 }
 
 /// Whether `point` lies in one of `rects`, each `(left, top, right, bottom)` with the right and bottom edges outside, as
@@ -762,16 +767,18 @@ fn sound_file_description(windows: bool) -> String {
     )
 }
 
-/// The page of the system settings as the Windows window shows it: the sound file is a WAV there, and the background
-/// of the window comes under the scheme on a Windows that can draw a material (`backdrop_supported`).
+/// The page of the system settings as the Windows window shows it: the sound file is a WAV there, the background of the
+/// window comes under the scheme on a Windows that can draw a material (`backdrop_supported`), and the size of the windows
+/// under both.
 #[must_use]
 pub fn windows_system_settings(major: u32, build: u32) -> Vec<SettingSpec> {
     let mut specs = system_settings();
     for spec in specs.iter_mut().filter(|spec| spec.path == GENERAL_SOUND_FILE.path()) {
         spec.description = sound_file_description(true);
     }
+    let position = specs.iter().position(|spec| spec.path == APPEARANCE_THEME.path()).map_or(specs.len(), |index| index + 1);
+    specs.insert(position, windows_scale_setting());
     if backdrop_supported(major, build) {
-        let position = specs.iter().position(|spec| spec.path == APPEARANCE_THEME.path()).map_or(specs.len(), |index| index + 1);
         specs.insert(position, windows_backdrop_setting());
     }
     specs
@@ -789,6 +796,20 @@ pub fn windows_backdrop_setting() -> SettingSpec {
         ),
         &[(APPEARANCE_BACKDROP_SOLID, "Сплошной"), (APPEARANCE_BACKDROP_MICA, "Mica"), (APPEARANCE_BACKDROP_ACRYLIC, "Стекло (Acrylic)")],
     )
+}
+
+/// The size of the program's windows, a row of the Windows settings page alone: on Linux and macOS the system draws the
+/// windows and has a scale of its own for them.
+#[must_use]
+pub fn windows_scale_setting() -> SettingSpec {
+    let mut size = spec(
+        APPEARANCE_WINDOW_SCALE.path(),
+        "Размер окон",
+        "Во сколько раз крупнее показывать окна KeySwitch. Добавляется к масштабу экрана и размеру текста Windows. Крупнее, чем помещается на экране, окна не становятся.",
+        Choice,
+    );
+    size.choices = WINDOW_SCALE_PERCENTS.iter().map(|percent| (percent.to_string(), format!("{percent} %"))).collect();
+    size
 }
 
 /// Why Windows will not play the sound file at `path` (`PlaySound`), in words for the user; None when nothing stands in
@@ -1170,13 +1191,31 @@ pub fn settings_window_title(version: &str) -> String {
     format!("KeySwitch {version}")
 }
 
-/// The DPI the windows of the program lay out and draw at: the monitor's `dpi` grown by the «Text size» of Windows
-/// (`text_scale`, Settings, Accessibility, Text size). The whole window grows with its text, so a control keeps room for
-/// the text it holds. A factor outside the documented range, or none the system gave (NaN), is taken at its nearest edge.
+/// How many times larger the windows of the program are shown for the stored value of `appearance.window_scale`: a size of
+/// the list the settings window offers, or the size they have without the setting for any other value.
 #[must_use]
-pub fn text_scaled_dpi(dpi: i32, text_scale: f64) -> i32 {
-    let factor = if text_scale.is_nan() { TEXT_SCALE_FACTOR_MIN } else { text_scale.clamp(TEXT_SCALE_FACTOR_MIN, TEXT_SCALE_FACTOR_MAX) };
+pub fn window_scale_factor(stored: &str) -> f64 {
+    WINDOW_SCALE_PERCENTS.into_iter().find(|percent| percent.to_string() == stored).map_or(1.0, |percent| f64::from(percent) / 100.0)
+}
+
+/// The DPI the windows of the program lay out and draw at: the monitor's `dpi` grown by the «Text size» of Windows
+/// (Settings, Accessibility, Text size) and the size chosen for them in the settings (`window_scale_factor`), whose
+/// product `scale` is. The whole window grows with its text, so a control keeps room for the text it holds. A factor
+/// outside the documented range of the text size, or none the system gave (NaN), is taken at its nearest edge.
+#[must_use]
+pub fn text_scaled_dpi(dpi: i32, scale: f64) -> i32 {
+    let factor = if scale.is_nan() { TEXT_SCALE_FACTOR_MIN } else { scale.clamp(TEXT_SCALE_FACTOR_MIN, TEXT_SCALE_FACTOR_MAX) };
     (dpi.to::<f64>() * factor).round().to::<i32>()
+}
+
+/// `text_scaled_dpi` with the size chosen for the windows in the settings (`window_scale`), which grows them no further than
+/// `widest`, the DPI at which the least width designed for the settings window is as wide as the screen. Past it that window
+/// came out broken: twice as large on a 1920 x 1080 screen at 150 %, it had fields over their titles, buttons past its edge
+/// and no room in the sidebar for the last four pages. The text size of Windows (`text_scale`) grows the windows as it did
+/// without the setting.
+#[must_use]
+pub fn window_scaled_dpi(dpi: i32, text_scale: f64, window_scale: f64, widest: i32) -> i32 {
+    text_scaled_dpi(dpi, text_scale * window_scale).min(widest.max(text_scaled_dpi(dpi, text_scale)))
 }
 
 /// The last engine snapshot the tray and the status of the settings window were handed. They show whether the engine runs
@@ -1606,8 +1645,8 @@ mod tests {
         let windows = find(&windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD), "general.sound_file").description.clone();
         assert_eq!(everywhere, "Звуковой файл для сигнала исправления; пустое поле — системный звук. Длинный файл обрывается через 5 секунд.");
         assert_eq!(windows, "Файл WAV для сигнала исправления (другие форматы Windows не играет); пустое поле — системный звук. Длинный файл обрывается через 5 секунд.");
-        // The rest of the page is the same on both, on a Windows that has no background row.
-        let others = |specs: Vec<SettingSpec>| specs.into_iter().filter(|spec| spec.path != "general.sound_file").map(|spec| spec.description).collect::<Vec<_>>();
+        // The rest of the page is the same on both but the size of the windows, on a Windows that has no background row.
+        let others = |specs: Vec<SettingSpec>| specs.into_iter().filter(|spec| spec.path != "general.sound_file" && spec.path != "appearance.window_scale").map(|spec| spec.description).collect::<Vec<_>>();
         assert_eq!(others(system_settings()), others(windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD - 1)));
     }
 
@@ -1799,6 +1838,46 @@ mod tests {
     }
 
     #[test]
+    fn the_size_of_the_windows_is_a_factor_beside_the_text_size_of_windows() {
+        let setting = windows_scale_setting();
+        assert_eq!((setting.path.as_str(), setting.title.as_str(), setting.kind), ("appearance.window_scale", "Размер окон", Choice));
+        assert_eq!(description_parts(&setting.description).0, "Во сколько раз крупнее показывать окна KeySwitch.");
+        // Every size of the list: what is stored, what the list shows, how many times larger the windows are.
+        let sizes: Vec<(&str, &str, f64)> = setting.choices.iter().map(|(stored, label)| (stored.as_str(), label.as_str(), window_scale_factor(stored))).collect();
+        assert_eq!(
+            sizes,
+            [("100", "100 %", 1.0), ("110", "110 %", 1.1), ("125", "125 %", 1.25), ("150", "150 %", 1.5), ("175", "175 %", 1.75), ("200", "200 %", 2.0)]
+        );
+        // The shipped setting is the size of the windows as it was; so is anything the list does not have.
+        assert_eq!(default_settings(Some("windows"))["appearance"]["window_scale"], json!("100"));
+        for unknown in ["", " ", "0", "99", "120", "150%", "1.5", "300", "-150", "x"] {
+            assert_eq!(window_scale_factor(unknown).to_bits(), 1.0_f64.to_bits(), "{unknown:?}");
+        }
+        // It grows the DPI together with the scale of the screen and the text size of Windows, up to the largest text size.
+        let shown = |dpi: i32, text_size: f64, stored: &str| text_scaled_dpi(dpi, text_size * window_scale_factor(stored));
+        assert_eq!((shown(96, 1.0, "100"), shown(96, 1.5, "100"), shown(96, 1.0, "150")), (96, 144, 144));
+        assert_eq!((shown(120, 1.0, "110"), shown(96, 1.25, "125"), shown(96, 1.5, "150")), (132, 150, 216));
+        assert_eq!((shown(96, 1.0, "200"), shown(96, 1.5, "200"), shown(96, 2.25, "200")), (192, 216, 216));
+    }
+
+    #[test]
+    fn the_size_chosen_grows_the_windows_as_far_as_the_screen_is_wide() {
+        // A 1920 pixels wide screen holds the least width of the settings window, 900 pixels, at 204 DPI: twice the size at
+        // 100 %, 1.4 times at 150 %. A 2560 pixels wide one holds every size at 125 %.
+        let (full_hd, quad_hd) = (1920 * 96 / 900, 2560 * 96 / 900);
+        assert_eq!((full_hd, quad_hd), (204, 273));
+        assert_eq!((window_scaled_dpi(96, 1.0, 2.0, full_hd), window_scaled_dpi(120, 1.0, 1.5, full_hd)), (192, 180));
+        assert_eq!((window_scaled_dpi(120, 1.0, 2.0, full_hd), window_scaled_dpi(144, 1.0, 2.0, full_hd)), (204, 204));
+        assert_eq!(window_scaled_dpi(120, 1.0, 2.0, quad_hd), 240);
+        // The size of the windows left as it is: the DPI of the monitor and of the text size of Windows, on any screen.
+        for (dpi, text_scale) in [(96, 1.0), (144, 1.0), (144, 1.5), (144, 2.25), (288, 1.0)] {
+            assert_eq!(window_scaled_dpi(dpi, text_scale, 1.0, full_hd), text_scaled_dpi(dpi, text_scale), "{dpi} {text_scale}");
+        }
+        // Where the text size alone is past the screen, the size chosen adds nothing and takes nothing away.
+        assert_eq!(window_scaled_dpi(144, 2.0, 1.5, full_hd), 288);
+    }
+
+    #[test]
     fn python_truth_and_python_text_of_every_kind_of_value() {
         for (value, truth, text) in [
             (json!(null), false, "None"),
@@ -1858,7 +1937,7 @@ mod tests {
             snippet_settings(true, true, true),
             diagnostic_settings(),
             application_settings(),
-            vec![windows_backdrop_setting()],
+            vec![windows_backdrop_setting(), windows_scale_setting()],
         ];
         let mut count = 0;
         for group in &groups {
@@ -1867,7 +1946,7 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 18 + 1 + 6 + 13 + 12 + 2 + 1 + 3 + 1 + 1 + 1);
+        assert_eq!(count, 19 + 1 + 6 + 13 + 12 + 2 + 1 + 3 + 1 + 1 + 2);
     }
 
     #[test]
@@ -1961,15 +2040,16 @@ mod tests {
     }
 
     #[test]
-    fn the_background_row_follows_the_scheme_only_where_windows_draws_a_material() {
+    fn the_size_row_follows_the_scheme_and_the_background_where_windows_draws_a_material() {
         let paths = |specs: Vec<SettingSpec>| specs.into_iter().map(|spec| spec.path).collect::<Vec<_>>();
+        // The other systems have neither row.
         let shared = paths(system_settings());
-        assert_eq!(paths(windows_system_settings(10, 19_045)), shared);
-        assert_eq!(paths(windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD - 1)), shared);
-        let windows_11 = paths(windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD));
-        let theme = windows_11.iter().position(|path| path == "appearance.theme").unwrap();
-        assert_eq!(windows_11[theme + 1], "appearance.backdrop");
-        assert_eq!(windows_11.len(), shared.len() + 1);
+        let theme = shared.iter().position(|path| path == "appearance.theme").unwrap();
+        let with = |rows: &[&str]| [&shared[..=theme], &rows.iter().map(|row| (*row).to_owned()).collect::<Vec<_>>(), &shared[theme + 1..]].concat();
+        for build in [19_045, WINDOWS_BACKDROP_MIN_BUILD - 1] {
+            assert_eq!(paths(windows_system_settings(10, build)), with(&["appearance.window_scale"]), "{build}");
+        }
+        assert_eq!(paths(windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD)), with(&["appearance.backdrop", "appearance.window_scale"]));
     }
 
     #[test]
@@ -2017,8 +2097,8 @@ mod tests {
     }
 
     #[test]
-    fn the_scheme_and_the_background_are_the_settings_of_the_look() {
-        assert!(changes_look(APPEARANCE_THEME.path()) && changes_look(APPEARANCE_BACKDROP.path()));
+    fn the_scheme_the_background_and_the_size_are_the_settings_of_the_look() {
+        assert!(changes_look(APPEARANCE_THEME.path()) && changes_look(APPEARANCE_BACKDROP.path()) && changes_look(APPEARANCE_WINDOW_SCALE.path()));
         assert!(!changes_look(DETECTION_BOTH_SHIFTS_TOGGLE.path()));
     }
 
@@ -2118,6 +2198,16 @@ mod tests {
         shared.retain(|path| path != DETECTION_INJECTED_INPUT.path());
         assert_eq!(paths(mac_autocorrection_settings()), shared);
         assert_eq!(shared.len() + 1, autocorrection_settings().len());
+    }
+
+    #[test]
+    fn the_setting_of_yo_stands_under_the_typos_in_both_windows() {
+        for settings in [autocorrection_settings(), mac_autocorrection_settings()] {
+            let typos = settings.iter().position(|spec| spec.path == "detection.correct_typos_english").unwrap();
+            let row = &settings[typos + 1];
+            assert_eq!((row.path.as_str(), row.kind, row.title.as_str()), ("detection.restore_yo", Bool, "Расставлять ё"));
+            assert_eq!(description_parts(&row.description).0, "Заменять е на ё там, где слово пишется только так: еще → ещё, самолет → самолёт.");
+        }
     }
 
     #[test]

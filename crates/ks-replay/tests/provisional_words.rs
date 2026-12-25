@@ -44,7 +44,7 @@ fn shown(session: &Session) -> String {
 fn prediction(action: ContextAction) -> ContextPrediction {
     let mut probabilities = [0.0; 4];
     probabilities[usize::from(action == ContextAction::Convert)] = 1.0;
-    ContextPrediction { action, probability: 1.0, probabilities, model_version: "test".to_owned(), supported: true, doubted: false }
+    ContextPrediction { action, probability: 1.0, probabilities, model_version: "test".to_owned(), supported: true, doubted: false, latin_name: false }
 }
 
 /// `first` typed in English, then `next` with the keys of the Russian layout the conversion of `first` switched to, the

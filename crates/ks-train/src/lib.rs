@@ -40,6 +40,7 @@ pub mod prefix_acceptance;
 pub mod prefix_cache;
 pub mod prefix_corpus;
 pub mod prefix_derive;
+pub mod prefix_pairs;
 pub mod prefix_words;
 pub mod prefix_zone;
 pub mod rows;
@@ -56,6 +57,7 @@ pub mod spans;
 pub mod tools;
 pub mod typo_evaluation;
 pub mod typo_frequency;
+pub mod yo;
 
 pub const ACTIONS: usize = 4;
 pub const FEATURE_MASS_TOLERANCE: f64 = 1e-9;

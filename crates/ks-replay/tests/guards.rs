@@ -214,7 +214,7 @@ fn hinder_waiting(session: &mut Session, way: usize) {
 fn a_waiting_word_settles_only_with_nothing_in_its_way() {
     let mut bundle = Bundle::load(None);
     let mut waited = 0;
-    for first in ["tot", "ещ", "yt", "lf", "да", "z", "я", "x", "ч", "gj", "по", "rfr", "как", "qr", "йк", "d", "в", "c", "с"] {
+    for first in ["tot", "ещ", "yt", "jr", "lf", "да", "z", "я", "x", "ч", "gj", "по", "rfr", "как", "qr", "йк", "d", "в", "c", "с"] {
         for way in 0..17 {
             for at in ["pause", "Return", "deferred Return", "pause then word", "word", "deferred word"] {
                 let mut session = bundle.session("firefox", 0, "начало ".chars().collect());
@@ -373,7 +373,7 @@ fn a_word_of_another_window_is_not_corrected_in_the_window_in_front() {
     for own in [false, true] {
         let mut session = bundle.session("app", 0, Vec::new());
         log_technically(&mut session);
-        for character in "ytn".chars() {
+        for character in "nfr".chars() {
             press_in(&mut session, character, 1);
         }
         assert!(session.backend.corrections().is_empty(), "three letters are not converted as they are typed");
@@ -387,7 +387,7 @@ fn a_word_of_another_window_is_not_corrected_in_the_window_in_front() {
 
     let mut session = bundle.session("app", 0, Vec::new());
     session.backend.focus(0, "app");
-    for character in "ytn ".chars() {
+    for character in "nfr ".chars() {
         press_in(&mut session, character, 7);
     }
     assert_eq!(session.backend.corrections().len(), 1);
@@ -399,7 +399,7 @@ fn a_word_of_another_window_is_not_corrected_in_the_window_in_front() {
         let mut session = bundle.session("app", 0, Vec::new());
         session.backend.set_key_window(Some(7));
         session.backend.focus(70, "app");
-        for character in "ytn ".chars() {
+        for character in "nfr ".chars() {
             press_in(&mut session, character, window);
         }
         assert_eq!(session.backend.corrections().len(), corrected, "typed into window {window}, window 7 in front");

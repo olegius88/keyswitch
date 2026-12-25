@@ -1,7 +1,7 @@
 //! A fit of the context action model (`train_context_action_model.fit`): the curricula, the features, the epochs, the
 //! threshold and the seal. Every value that reaches the candidate is the one the Python trainer computed, to the bit.
 use ks_cast::To as _;
-use crate::captured::{CapturedSource, captured_source_curriculum, captured_sources};
+use crate::captured::{CapturedSource, captured_source_curriculum, captured_sources, taken};
 use crate::corpus::{CALIBRATION, CorpusRow, DEVELOPMENT, FITTING_SPLITS, TRAIN, checksum, load_split, read_json};
 use crate::curricula::{self, Curriculum, Decide};
 use crate::evidence::{evidence, frame_evidence, sorted_features};
@@ -17,7 +17,7 @@ use crate::replay::Replayer;
 use crate::spans::{SpanCurriculum, SpanFrame, build_span_curriculum};
 use crate::tools::{Lexicons, Options, Tools, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, LOG_LOSS_PROBABILITY_FLOOR};
-use ks_context::constants::{ALONE_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
+use ks_context::constants::{ALONE_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
 use ks_context::context_action_features::{FeatureMap, extract_action_features, sign_tail_keys, sign_tail_question, tail_question};
 use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel};
 use ks_context::flat_table::WeightTable;
@@ -41,8 +41,13 @@ const VERSION_HASH_CHARACTERS: usize = 12;
 const REPORT_JSON_INDENT: usize = 2;
 pub const ARTIFACT: &str = "context-action.json";
 pub const SEAL: &str = "candidate-seal.json";
-/// The category of the frames of the second look's curriculum.
+/// The category of the frames of the second look's curriculum, and that of the head of the keys of a Latin name: they fit no
+/// other head, whose labels they are not, and these heads are fitted on no other frame. Both are asked by how the model they are
+/// fitted onto answers, and are kept where it still asks them with the detector's and the orthotactic model's evidence.
 const SECOND_CATEGORY: &str = "second";
+const LATIN_KEYS_CATEGORY: &str = "latinkeys";
+/// These heads, by the category of their frames, which is also the label of their curricula, and by their feature prefix.
+const ON_OWN_FRAMES: [(&str, &str); 2] = [(SECOND_CATEGORY, SECOND_FEATURE_PREFIX), (LATIN_KEYS_CATEGORY, LATIN_KEYS_FEATURE_PREFIX)];
 const SEALED_BEFORE_TEST: &str = "sealed-before-test";
 const REJECTED_BEFORE_TEST: &str = "rejected-before-test";
 
@@ -230,9 +235,10 @@ pub fn load_inputs(root: &Path, resource_dir: &Path, corpus: &Path, options: Val
         detectors.insert(profile.clone(), LanguageDetector::new(scorers, intent.clone(), resources.protected_tokens()).map_err(|error| error.name.to_string())?);
     }
     let ortho = OrthoModel::load(&artifact_path(resource_dir), None, None, Some(resources)).map_err(|error| error.name.to_string())?;
-    let onto_heads = !frozen_heads(&options)?.is_empty();
+    let heads = frozen_heads(&options)?;
+    tools.fits_latin_keys = heads.contains_key(LATIN_KEYS_FEATURE_PREFIX);
     let frozen = named_base(root, &models_dir, &options, "frozen_base")?;
-    let base = if onto_heads { tools.fitted_onto = frozen; None } else { frozen };
+    let base = if heads.is_empty() { frozen } else { tools.fitted_onto = frozen; None };
     Ok(FitInputs { options, source_rows, frames, tools, ortho, lexicons_spelling, profiles, base, detectors, models_dir })
 }
 
@@ -261,8 +267,15 @@ fn curriculum_or_absent(part: Option<&Value>, build: impl FnOnce(&Value) -> Curr
     part.map_or_else(|| (Vec::new(), json!({"frames": 0, "scope": "not used"})), build)
 }
 
-/// `tail_curricula`: the TRAIN frames that join after the lookahead curricula, with their reports by curriculum.
-fn tail_curricula(inputs: &FitInputs) -> Result<Curriculum, String> {
+/// The labels of the heads a fit moves, where every one of them is fitted on the frames of its own curriculum alone
+/// (`ON_OWN_FRAMES`); None for any other fit, which frames the rest of TRAIN too.
+fn on_own_frames(heads: Option<&BTreeSet<String>>) -> Option<Vec<&'static str>> {
+    heads?.iter().map(|prefix| ON_OWN_FRAMES.iter().find(|head| head.1 == prefix).map(|head| head.0)).collect()
+}
+
+/// `tail_curricula`: the TRAIN frames that join after the lookahead curricula, with their reports by curriculum; those of the
+/// heads `alone` names (`on_own_frames`), where it does.
+fn tail_curricula(inputs: &FitInputs, alone: Option<&[&str]>) -> Result<Curriculum, String> {
     let tools = &inputs.tools;
     let rows = &inputs.source_rows[TRAIN];
     let portable = &tools.portable;
@@ -272,26 +285,30 @@ fn tail_curricula(inputs: &FitInputs) -> Result<Curriculum, String> {
         frames.append(&mut new);
         reports.insert(key.to_owned(), report);
     };
-    add("kept_neighbour_curriculum", curricula::kept_neighbour_curriculum(tools, rows, &inputs.options["kept_neighbour_curriculum"], portable));
-    add("counted_token_curriculum", curricula::counted_token_curriculum(tools, rows, &inputs.options["counted_token_curriculum"]));
-    add("abbreviation_curriculum", curriculum_or_absent(inputs.recipe_part("abbreviation_curriculum"), |options| curricula::abbreviation_curriculum(tools, TRAIN, rows, options)));
-    add("latin_abbreviation_curriculum", curriculum_or_absent(inputs.recipe_part("latin_abbreviation_curriculum"), |options| curricula::latin_abbreviation_curriculum(tools, TRAIN, rows, options)));
-    add("unknown_token_curriculum", curriculum_or_absent(inputs.recipe_part("unknown_token_curriculum"), |options| curricula::unknown_token_curriculum(tools, TRAIN, rows, options)));
+    if alone.is_none() {
+        add("kept_neighbour_curriculum", curricula::kept_neighbour_curriculum(tools, rows, &inputs.options["kept_neighbour_curriculum"], portable));
+        add("counted_token_curriculum", curricula::counted_token_curriculum(tools, rows, &inputs.options["counted_token_curriculum"]));
+        add("abbreviation_curriculum", curriculum_or_absent(inputs.recipe_part("abbreviation_curriculum"), |options| curricula::abbreviation_curriculum(tools, TRAIN, rows, options)));
+        add("latin_abbreviation_curriculum", curriculum_or_absent(inputs.recipe_part("latin_abbreviation_curriculum"), |options| curricula::latin_abbreviation_curriculum(tools, TRAIN, rows, options)));
+        add("unknown_token_curriculum", curriculum_or_absent(inputs.recipe_part("unknown_token_curriculum"), |options| curricula::unknown_token_curriculum(tools, TRAIN, rows, options)));
+    }
     for (key, label) in [
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
         ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("signtail_curriculum", "signtail"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("signtail_curriculum", "signtail"), ("latinkeys_curriculum", "latinkeys"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
     ] {
-        add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
+        if alone.is_none_or(|labels| labels.contains(&label)) {
+            add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
+        }
     }
     Ok((frames, Value::Object(reports)))
 }
 
-/// `frame_chain`: the curricula one profile adds to the frames of one split, and their reports.
-fn frame_chain(inputs: &FitInputs, labelling: Option<&ContextModel>, profile: &str, split: &'static str, rows: Vec<ActionRow>, tail: &[ActionRow]) -> Result<Curriculum, String> {
-    if split == TRAIN && inputs.base.is_some() {
-        // A frozen base keeps every weight of the word decided at its own boundary: nothing else is framed for TRAIN.
+/// `frame_chain`: the curricula one profile adds to the frames of one split, and their reports; the TRAIN frames of the tail
+/// alone where `only_tail` says so.
+fn frame_chain(inputs: &FitInputs, labelling: Option<&ContextModel>, profile: &str, split: &'static str, rows: Vec<ActionRow>, tail: &[ActionRow], only_tail: bool) -> Result<Curriculum, String> {
+    if split == TRAIN && only_tail {
         return Ok((tail.to_vec(), json!({})));
     }
     let options = &inputs.options;
@@ -367,13 +384,14 @@ fn prepared_frames(rows: Vec<ActionRow>, spans: Vec<SpanFrame>, split: &str) -> 
 fn head_frame(tools: &Tools, frame: &Frame, prefixes: &BTreeSet<String>) -> bool {
     // The tail head's class is read from the signs after the word, which the other heads' questions do not take. The second
     // look is fitted on the frames of its own curriculum alone: a corpus row of its class is one the base was fitted on, and its
-    // frames fit no other head.
+    // frames fit no other head. So is the head of the keys of a Latin name, whose curriculum has its answers as often as they
+    // are typed.
     let tail = |original: &str, literal_tail: &str, group: i64| prefixes.contains(TAIL_FEATURE_PREFIX) && tail_question(original, literal_tail, group);
     // So is the sign-tail head's, from the key typed after the word, as the engine asks it (`sign_tail_keys`).
     let sign_tail = |original: &str, alternative: &str, group: i64, before: &str, keys: &str| prefixes.contains(SIGN_TAIL_FEATURE_PREFIX) && sign_tail_question(original, alternative, group, before, keys, &tools.tables);
     match frame {
-        // Its frames fit no other head: those labels are the second look's, which the other heads were not fitted on.
         Frame::Row(row) if row.category == SECOND_CATEGORY => prefixes.contains(SECOND_FEATURE_PREFIX),
+        Frame::Row(row) if row.category == LATIN_KEYS_CATEGORY => prefixes.contains(LATIN_KEYS_FEATURE_PREFIX),
         Frame::Row(row) => {
             let alternative = reading(&row.original, row.group);
             tail(&row.original, &row.literal_tail, row.group)
@@ -558,9 +576,12 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
     let root = inputs.tools.root.clone();
     let options = &inputs.options;
     let keep_importance = options.float("keep_importance");
-    let frozen = inputs.base.is_some();
     let sources = captured_sources(&root.join(options["captured_curriculum"]["manifest"].as_str().ok_or("captured_curriculum.manifest")?))?;
     let heads = trainable_prefixes(&inputs.tools.root, &inputs.models_dir, options)?;
+    let alone = on_own_frames(heads.as_ref());
+    // A frozen base keeps every weight of the word decided at its own boundary, and heads fitted on their own frames alone take no
+    // other: nothing but the tail is framed for TRAIN.
+    let only_tail = inputs.base.is_some() || alone.is_some();
     let labelling = labelling_base(&root, &inputs.models_dir, options)?;
     let mut captured_report = Map::new();
     let file_name = |source: &CapturedSource| source.path.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
@@ -577,8 +598,7 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
         }
         capitals_report = skipped.clone();
         english_report = skipped;
-    } else if frozen {
-        // Nothing but the tail is framed for TRAIN: the other TRAIN curricula are not built.
+    } else if only_tail {
         let unused = json!({"scope": "not used: a frozen base keeps the word decided at its own boundary"});
         for source in &sources {
             captured_report.insert(file_name(source), unused.clone());
@@ -607,7 +627,7 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
         extra.extend(rows);
         english_report = report;
     }
-    let (tail, tail_report) = if train_built { tail_curricula(inputs)? } else { (Vec::new(), json!({"scope": "not built: TRAIN is not featurised"})) };
+    let (tail, tail_report) = if train_built { tail_curricula(inputs, alone.as_deref())? } else { (Vec::new(), json!({"scope": "not built: TRAIN is not featurised"})) };
     stages.rows("tail", &tail);
     eprintln!("tail: {} frames; extra: {} frames", tail.len(), extra.len());
     let first = inputs.lexical_models(&inputs.profiles[0]).clone();
@@ -621,7 +641,7 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
     for profile in &inputs.profiles {
         for split in splits.iter().copied() {
             let natural = inputs.frames[split].clone();
-            let rows = if split == TRAIN && !frozen {
+            let rows = if split == TRAIN && !only_tail {
                 let mut all = natural;
                 all.extend_from_slice(&extra);
                 training_order(&mut all);
@@ -629,9 +649,9 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
             } else {
                 natural
             };
-            let (chain_rows, chain_report) = frame_chain(inputs, labelling.as_ref(), profile, split, rows, if split == TRAIN { &tail } else { &[] })?;
+            let (chain_rows, chain_report) = frame_chain(inputs, labelling.as_ref(), profile, split, rows, if split == TRAIN { &tail } else { &[] }, only_tail)?;
             stages.rows(&format!("chain-{profile}-{split}"), &chain_rows);
-            let curriculum = if frozen && split == TRAIN {
+            let curriculum = if only_tail && split == TRAIN {
                 SpanCurriculum::default()
             } else {
                 let folder = std::env::temp_dir().join(format!("ks-train-{}", std::process::id()));
@@ -640,7 +660,7 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
                 let _ = std::fs::remove_dir_all(folder);
                 built
             };
-            if !(frozen && split == TRAIN) {
+            if !(only_tail && split == TRAIN) {
                 spans.insert((profile.clone(), split), curriculum.report());
             }
             stages.frames(&format!("spans-{profile}-{split}"), &curriculum.frames.iter().cloned().map(Frame::Span).collect::<Vec<_>>());
@@ -649,15 +669,18 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
             if split == TRAIN
                 && let Some(prefixes) = &heads {
                     entries.retain(|frame| head_frame(tools, frame, prefixes));
-                    if prefixes.contains(SECOND_FEATURE_PREFIX) {
+                    if prefixes.contains(SECOND_FEATURE_PREFIX) || prefixes.contains(LATIN_KEYS_FEATURE_PREFIX) {
                         // A question of the second look's curriculum that a head answers alone as its frame is read, with the
                         // detector's and the orthotactic model's evidence, would fit that head on the second look's labels.
                         let detector = inputs.detector(profile);
-                        let onto = tools.fitted_onto.as_ref().ok_or("the second look is fitted onto a frozen model")?;
-                        entries.retain(|frame| match frame {
-                            Frame::Row(row) if row.category == SECOND_CATEGORY => onto.second_lean_fitted_onto(&frame_evidence(tools, row, split, detector, Some(&inputs.ortho))).is_ok_and(|lean| lean.is_some()),
+                        let onto = tools.fitted_onto.as_ref().ok_or("such a head is fitted onto a frozen model")?;
+                        let question = |row: &ActionRow| frame_evidence(tools, row, split, detector, Some(&inputs.ortho));
+                        let mut asked = taken(&entries, &|frame| match frame {
+                            Frame::Row(row) if row.category == SECOND_CATEGORY => onto.second_lean_fitted_onto(&question(row)).is_ok_and(|lean| lean.is_some()),
+                            Frame::Row(row) if row.category == LATIN_KEYS_CATEGORY => onto.latin_lean_fitted_onto(&question(row)).is_ok_and(|lean| lean.is_some()),
                             Frame::Row(_) | Frame::Span(_) => true,
-                        });
+                        }).into_iter();
+                        entries.retain(|_| asked.next().expect("an answer for each frame"));
                     }
                     eprintln!("{profile}/{split}: {} frames ask a question of a head", entries.len());
                 }
@@ -1608,5 +1631,24 @@ mod tests {
         };
         assert!([row("&"), span("&")].iter().all(|frame| head_frame(&tools, frame, &heads) && !head_frame(&tools, frame, &BTreeSet::new())));
         assert!([row("!"), span("!"), span("")].iter().all(|frame| !head_frame(&tools, frame, &heads)));
+    }
+
+    #[test]
+    fn a_frame_of_the_keys_of_a_latin_name_fits_their_head_alone() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let resources = Resources::new(root.join("resources"));
+        let portable = reference_models(&root, &resources, false).unwrap();
+        let tools = Tools::new(&root, resources, portable, BTreeSet::new()).unwrap();
+        let row = |category: &'static str| Frame::Row(ActionRow::new("name", "гзч", 1, crate::rows::public_field("Telegram", "собери через ", ""), "space", ContextAction::Convert, category, " "));
+        let only = |prefix: &str| -> BTreeSet<String> { [prefix.to_owned()].into() };
+        // The frame of its curriculum asks no other head, and a frame of another curriculum about the same keys asks not this one.
+        assert!(head_frame(&tools, &row(LATIN_KEYS_CATEGORY), &only(LATIN_KEYS_FEATURE_PREFIX)));
+        let every: BTreeSet<String> = HEAD_PREFIXES.iter().map(|head| head.1.to_owned()).filter(|prefix| prefix != LATIN_KEYS_FEATURE_PREFIX).collect();
+        assert!(!head_frame(&tools, &row(LATIN_KEYS_CATEGORY), &every) && !head_frame(&tools, &row("term"), &only(LATIN_KEYS_FEATURE_PREFIX)));
+        // Fitted alone or with another such head, it needs nothing else framed; beside a head that asks other frames, it does.
+        let moved = |prefixes: &[&str]| on_own_frames(Some(&prefixes.iter().map(|prefix| (*prefix).to_owned()).collect()));
+        assert_eq!(moved(&[LATIN_KEYS_FEATURE_PREFIX]), Some(vec!["latinkeys"]));
+        assert_eq!(moved(&[LATIN_KEYS_FEATURE_PREFIX, SECOND_FEATURE_PREFIX]), Some(vec!["latinkeys", "second"]));
+        assert_eq!((moved(&[LATIN_KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX]), on_own_frames(None)), (None, None));
     }
 }

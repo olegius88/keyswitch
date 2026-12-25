@@ -188,7 +188,7 @@ fn a_word_whose_field_was_read_wrong_is_asked_once_a_read_shows_it() {
         (vec![Gives(Elsewhere), Keys("tot "), Gives(Right), Keys("ghbdtn ")], "еще привет "),
         (vec![Gives(Elsewhere), Keys("ghbdtn "), Gives(Right), Keys("claude ")], "привет claude "),
         // Before a next word converted at a pause, its space not yet typed, and one switched early, at its space.
-        (vec![Gives(Elsewhere), Keys("d "), Gives(Right), Keys("yt"), Idle(2.0)], "в не"),
+        (vec![Gives(Elsewhere), Keys("d "), Gives(Right), Keys("ktc"), Idle(2.0)], "в лес"),
         (vec![Gives(Elsewhere), Keys("d "), Gives(Right), Keys("ghjabkt"), Idle(2.0), Keys(" ")], "в профиле "),
         // Before a word that Enter ends, and at Enter itself.
         (vec![Gives(Elsewhere), Keys("d "), Gives(Right), Keys("claude"), Enter], "в claude"),
@@ -256,7 +256,7 @@ fn a_click_between_the_words_leaves_the_word_to_the_read_of_the_next_one() {
     assert_scenes(vec![
         (vec![Gives(Elsewhere), Keys("d "), Click, Gives(Right), Keys("claude code ")], "в claude code "),
         (vec![Gives(Elsewhere), Keys("d "), Click, Gives(Right), Keys("ghjabkt ")], "в профиле "),
-        (vec![Gives(Elsewhere), Keys("d "), Click, Gives(Right), Keys("yt"), Idle(2.0)], "в не"),
+        (vec![Gives(Elsewhere), Keys("d "), Click, Gives(Right), Keys("ktc"), Idle(2.0)], "в лес"),
         // Text stands between the two, or before the letter: another word, and the one typed is not looked for further.
         (vec![Gives(Elsewhere), Keys("d "), Click, Appears("code "), Gives(Right), Keys("ghjabkt ")], "d code профиле "),
         (vec![Gives(Elsewhere), Keys("d "), Click, Appears("cod "), Gives(Right), Keys("ghjabkt ")], "d cod профиле "),
