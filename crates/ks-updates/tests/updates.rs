@@ -751,23 +751,27 @@ fn installer_path_and_arguments_are_strict() {
         Ok(())
     };
     let missing = directory.join("KeySwitch-Setup-1.0.0-x64.exe");
-    assert!(launch_windows_installer(&missing, &spawn).unwrap_err().0.contains("не найден"));
+    assert!(launch_windows_installer(&missing, None, &spawn).unwrap_err().0.contains("не найден"));
     for name in ["setup.exe", "KeySwitch-Setup-1.0.0-x64.exe.part", "KeySwitch-Setup-1.0.0-ia64.exe", "KeySwitch-Setup-01.0.0-x64.exe"] {
         let path = directory.join(name);
         std::fs::write(&path, b"x").unwrap();
-        assert!(launch_windows_installer(&path, &spawn).unwrap_err().0.contains("не прошло проверку"), "{name}");
+        assert!(launch_windows_installer(&path, None, &spawn).unwrap_err().0.contains("не прошло проверку"), "{name}");
     }
     assert!(spawned.lock().unwrap().is_empty());
     std::fs::write(&missing, b"x").unwrap();
-    launch_windows_installer(&missing, &spawn).unwrap();
+    launch_windows_installer(&missing, None, &spawn).unwrap();
+    // A portable copy is replaced where it stands, whatever its folder is called.
+    launch_windows_installer(&missing, Some(Path::new("/tools/Key Switch")), &spawn).unwrap();
     let calls = spawned.lock().unwrap();
+    assert_eq!(calls[1].1[..7], calls[0].1);
+    assert_eq!(calls[1].1[7..], ["/KEYSWITCHPORTABLE=1", "/DIR=/tools/Key Switch"]);
     assert_eq!(calls[0].0, missing);
     assert_eq!(
         calls[0].1,
         ["/SP-", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/KEYSWITCHUPDATE=1"]
     );
     let failing = |_: &Path, _: &[&str]| -> io::Result<()> { Err(io::Error::other("denied")) };
-    assert!(launch_windows_installer(&missing, &failing).is_err());
+    assert!(launch_windows_installer(&missing, None, &failing).is_err());
     std::fs::remove_dir_all(&directory).unwrap();
 }
 

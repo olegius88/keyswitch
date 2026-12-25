@@ -50,6 +50,8 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed={#ArchitecturesSupported}
 ArchitecturesInstallIn64BitMode={#ArchitecturesIn64BitMode}
+; An update of a portable copy leaves nothing outside its folder, and no uninstaller in it.
+Uninstallable=not IsPortableUpdate
 UninstallDisplayIcon={app}\resources\keyswitch.ico
 VersionInfoVersion={#MyAppVersion}.0
 VersionInfoCompany=Oleg Shevchuk
@@ -84,7 +86,7 @@ Source: "{#SourceDir}\resources\*"; DestDir: "{app}\resources"; Flags: ignorever
 Source: "{#SourceDir}\KeySwitch.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"
+Name: "{group}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"; Check: not IsPortableUpdate
 Name: "{autodesktop}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"; Tasks: desktopicon; Check: not IsKeySwitchAutoUpdate
 
 [Run]
@@ -134,6 +136,14 @@ function IsKeySwitchAutoUpdate: Boolean;
 begin
   Result := CompareText(
     ExpandConstant('{param:KEYSWITCHUPDATE|0}'),
+    '1') = 0;
+end;
+
+// The program updates its portable copy, in the folder /DIR names (PORTABLE_INSTALLER_ARGUMENT of ks-updates).
+function IsPortableUpdate: Boolean;
+begin
+  Result := CompareText(
+    ExpandConstant('{param:KEYSWITCHPORTABLE|0}'),
     '1') = 0;
 end;
 

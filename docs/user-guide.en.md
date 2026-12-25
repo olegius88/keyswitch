@@ -503,8 +503,9 @@ folder and the history, rules, dictionaries and log in the `data` folder next to
 of the archive turns this on: without it the copy keeps everything in the profile, as the installed one does. The first
 start of a portable copy copies the settings and data of the profile to it, except downloaded updates; the profile stays
 as it was. If the program's folder cannot be written (unpacked into `Program Files`, for example), the settings and data
-stay in the profile, and the log says why. A portable copy is updated by hand: the Updates page tells of a new version and
-opens its release, and the archive is unpacked over the program's folder with KeySwitch closed. The autostart entry
+stay in the profile, and the log says why. A portable copy updates itself as an installed one does, right in its folder:
+`config` and `data` are kept, and nothing appears outside the folder. A copy in a folder it cannot write is updated by hand:
+the archive is unpacked over the program's folder with KeySwitch closed. The autostart entry
 in the registry is one for all copies: a portable copy takes it from another copy that is still there only when its own
 start with Windows setting is switched.
 

@@ -2883,7 +2883,7 @@ impl Ui {
         w32::set_text(controls.update_version, &view.version);
         w32::set_text(controls.update_status, &view.status);
         w32::set_text(controls.update_progress, &view.progress);
-        // A portable copy is updated by hand (`portable`): it has nothing to install.
+        // A portable copy in a folder it cannot write is updated by hand (`portable`): it has nothing to install.
         let install_enabled = view.install_enabled && !crate::portable::updated_by_hand();
         for (button, enabled) in [(controls.update_check, view.check_enabled), (controls.update_install, install_enabled), (controls.update_release, view.release_enabled)] {
             // SAFETY: the button is ours.
@@ -4079,7 +4079,7 @@ impl Builder<'_> {
         let note = self.label(
             match crate::portable::placement() {
                 Some(Placement::Portable { .. }) => {
-                    "Это портативная копия: настройки и данные лежат в папках config и data рядом с KeySwitch.exe. Обновляется она вручную: откройте выпуск, скачайте архив для своей системы, закройте KeySwitch и распакуйте архив поверх этой папки. Настройки и данные при этом сохранятся."
+                    "Это портативная копия: настройки и данные лежат в папках config и data рядом с KeySwitch.exe. Обновляется она прямо в своей папке, настройки и данные при этом сохраняются. При обновлении окно закроется и KeySwitch запустится снова."
                 }
                 Some(Placement::Unwritable { .. }) => {
                     "Это портативная копия, но в её папку нельзя записывать: настройки и данные хранятся в профиле пользователя. Обновляется она вручную: откройте выпуск, скачайте архив для своей системы, закройте KeySwitch и распакуйте архив поверх папки программы."

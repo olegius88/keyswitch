@@ -23,6 +23,9 @@ pub const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/olegius88/key
 pub const RELEASE_PAGE_PREFIX: &str = "https://github.com/olegius88/keyswitch/releases/tag/";
 pub const RELEASE_DOWNLOAD_PREFIX: &str = "https://github.com/olegius88/keyswitch/releases/download/";
 pub const GITHUB_API_VERSION: &str = "2026-03-10";
+/// With it the installer replaces the program in the folder `/DIR` names and does nothing else: no shortcut, no uninstaller, no
+/// entry among the installed programs (`IsPortableUpdate` of KeySwitch.iss).
+pub const PORTABLE_INSTALLER_ARGUMENT: &str = "/KEYSWITCHPORTABLE=1";
 /// The arguments of the update installer; the last one tells the installer to relaunch `KeySwitch` afterwards.
 pub const WINDOWS_INSTALLER_ARGUMENTS: [&str; 7] = [
     "/SP-",
@@ -732,8 +735,7 @@ impl UpdateManager {
     }
 
     /// A manager that finds and offers each new version, with its release page, but never downloads or installs one: the
-    /// copy it serves is replaced by hand (a portable copy of the Windows program, which the installer would move into the
-    /// profile).
+    /// copy it serves is replaced by hand (a portable copy of the Windows program in a folder it cannot write).
     #[must_use]
     pub fn offering_only(self) -> Self {
         self.rebuilt(|inner| inner.offer_only = true)
@@ -970,9 +972,11 @@ impl UpdateController for UpdateManager {
     }
 }
 
-/// Check the name and existence of the installer, then start it with the arguments of an update.
+/// Check the name and existence of the installer, then start it with the arguments of an update: of the installed copy, or of
+/// the portable one in the folder `portable`.
 pub fn launch_windows_installer(
     path: &Path,
+    portable: Option<&Path>,
     spawn: &dyn Fn(&Path, &[&str]) -> io::Result<()>,
 ) -> Result<(), UpdateError> {
     if !path.is_file() {
@@ -982,7 +986,12 @@ pub fn launch_windows_installer(
     if !named {
         return fail("Имя установщика обновления не прошло проверку");
     }
-    spawn(path, &WINDOWS_INSTALLER_ARGUMENTS).map_err(|error| UpdateError::new(error.to_string()))
+    let folder = portable.map(|folder| format!("/DIR={}", folder.display()));
+    let mut arguments = WINDOWS_INSTALLER_ARGUMENTS.to_vec();
+    if let Some(folder) = &folder {
+        arguments.extend([PORTABLE_INSTALLER_ARGUMENT, folder]);
+    }
+    spawn(path, &arguments).map_err(|error| UpdateError::new(error.to_string()))
 }
 
 /// The automatic checks: the first one after [`UPDATE_CHECK_INITIAL_DELAY`], then one every

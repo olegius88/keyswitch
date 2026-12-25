@@ -447,7 +447,7 @@ impl App {
         // The value is one for every copy. A portable copy started once, from a stick or for a try, took it from the
         // installed one, which then started with Windows no more once the portable folder was gone. It takes the value from
         // a copy that is there only when the user asks for it here.
-        if !user_request && crate::portable::updated_by_hand() && manager.starts_another_copy().unwrap_or(false) {
+        if !user_request && crate::portable::is_portable() && manager.starts_another_copy().unwrap_or(false) {
             return;
         }
         let requested = setting_bool(&self.settings, "general.autostart", true);
@@ -883,14 +883,13 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
         data_dir().join(UPDATES_FOLDER_NAME),
         Arc::new(crate::winhttp::WinHttpOpener),
     ) {
-        // A portable copy is offered the release page instead: the installer would put the program into the profile and
-        // leave the portable folder, with its settings, behind.
+        // A portable copy the installer cannot write into is offered the release page instead.
         Ok(manager) if crate::portable::updated_by_hand() => Arc::new(manager.offering_only()),
         Ok(manager) => {
             let request: ks_updates::InstallRequest = Arc::new(|path: &std::path::Path| {
                 let path = path.to_path_buf();
                 request_install(Box::new(move || {
-                    crate::winhttp::launch_windows_installer(&path).map_err(|error| error.to_string())
+                    crate::winhttp::launch_windows_installer(&path, crate::portable::folder_to_update()).map_err(|error| error.to_string())
                 }));
                 Ok(())
             });

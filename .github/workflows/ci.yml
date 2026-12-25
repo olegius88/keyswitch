@@ -208,6 +208,47 @@ jobs:
           if ($process.ExitCode -notin @(0, 1)) { throw "the unpacked program's --diagnose exited with $($process.ExitCode)" }
           if (-not (Test-Path -LiteralPath (Join-Path $folder "config") -PathType Container)) { throw "the portable program made no config folder" }
           if (-not (Get-ChildItem -LiteralPath (Join-Path $folder "data") -File -ErrorAction SilentlyContinue)) { throw "the portable program wrote nothing into its data folder" }
+      - name: The installer updates a portable copy in its folder and leaves nothing outside
+        shell: pwsh
+        run: |
+          # A name with a space, beside the installed copy of the step before.
+          $folder = Join-Path $env:RUNNER_TEMP "Key Switch portable"
+          Expand-Archive -LiteralPath (Get-ChildItem out\KeySwitch-*-windows-*.zip).FullName -DestinationPath $folder
+          $exe = Join-Path $folder "KeySwitch.exe"
+          $new = (Get-FileHash -LiteralPath $exe).Hash
+          $registry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E630D23-C19A-4B31-9D59-0F75F925BB95}_is1"
+          $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "KeySwitch\KeySwitch.lnk"
+          $target = { (New-Object -ComObject WScript.Shell).CreateShortcut($menu).TargetPath }
+          $before = @((Get-ItemProperty -LiteralPath $registry).InstallLocation, (& $target)) -join "|"
+          $process = Start-Process -FilePath $exe -ArgumentList "--diagnose" -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP "portable-first.json") -PassThru
+          $null = $process.Handle
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); throw "the portable program did not finish --diagnose" }
+          # The settings are the user's, and the program and one of its tables are of another version.
+          Set-Content -LiteralPath (Join-Path $folder "config\mark.txt") -Value "kept"
+          Set-Content -LiteralPath $exe -Value "old"
+          Set-Content -LiteralPath (Join-Path $folder "resources\identifiers.kst") -Value "old"
+          $setup = (Get-ChildItem out\KeySwitch-Setup-*.exe).FullName
+          $update = Start-Process -FilePath $setup -ArgumentList "/SP-", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/KEYSWITCHUPDATE=1", "/KEYSWITCHPORTABLE=1", "`"/DIR=$folder`"" -PassThru
+          $null = $update.Handle
+          if (-not $update.WaitForExit(300000)) { $update.Kill(); throw "the update did not finish in five minutes" }
+          if ($update.ExitCode -ne 0) { throw "the update exited with $($update.ExitCode)" }
+          $started = $null
+          for ($attempt = 0; $attempt -lt 120 -and -not $started; $attempt++) {
+            Start-Sleep -Milliseconds 250
+            $started = Get-Process -Name "KeySwitch" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
+          }
+          if (-not $started) { throw "the update did not start the portable copy" }
+          $started | Stop-Process -Force
+          $started.WaitForExit()
+          if ((Get-FileHash -LiteralPath $exe).Hash -ne $new) { throw "the program was not replaced" }
+          if ((Get-Item -LiteralPath (Join-Path $folder "resources\identifiers.kst")).Length -lt 1000) { throw "the resources were not replaced" }
+          $left = Get-ChildItem -LiteralPath $folder -Name
+          "after the update: $($left -join ', ')"
+          $foreign = $left | Where-Object { $_ -notin @("KeySwitch.exe", "resources", "portable.txt", "config", "data") }
+          if ($foreign) { throw "the update left in the folder: $($foreign -join ', ')" }
+          if ((Get-Content -LiteralPath (Join-Path $folder "config\mark.txt")) -ne "kept") { throw "the settings are gone" }
+          $after = @((Get-ItemProperty -LiteralPath $registry).InstallLocation, (& $target)) -join "|"
+          if ($after -ne $before) { throw "the update moved the installed copy: $before became $after" }
       - name: The installed program against a real window
         timeout-minutes: 15
         shell: pwsh

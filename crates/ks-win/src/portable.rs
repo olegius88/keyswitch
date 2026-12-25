@@ -7,17 +7,17 @@
 //! any thread runs and before anything reads a folder.
 //!
 //! - A folder that cannot be written (unpacked into Program Files, a read-only stick) keeps the folders of the profile, and
-//!   the log says why. Such a copy is updated by hand all the same (`updated_by_hand`).
+//!   the log says why. Such a copy is updated by hand (`updated_by_hand`): it offers the release page, whose archive is
+//!   unpacked over the folder.
 //! - The first start of a portable copy copies what the profile holds into its folders (an earlier version of the same
 //!   archive kept everything there), except the downloaded updates; the profile keeps its own files. A start whose folders
 //!   are empty is a first one, whoever made them.
 //! - Folders already given by the environment stay as they are, except those of a portable copy. A child process inherits
 //!   the environment of its parent: a browser a portable copy started to open a page passes them on to an installer
 //!   downloaded in it, and the installer to the program it starts at its end. A copy without the marker gives them up and
-//!   keeps the profile; a portable copy keeps its own folders and is updated by hand.
-//! - A portable copy is not updated by the installer, which would install the program into the profile and leave the
-//!   portable folder behind: it offers the release page instead, whose archive unpacked over the folder keeps `config` and
-//!   `data` (`desktop_app`).
+//!   keeps the profile; a portable copy keeps its own folders.
+//! - Any other portable copy updates itself as an installed one does. The installer is told the folder (`folder_to_update`),
+//!   replaces the program there and makes nothing outside it; `config`, `data` and the marker are not among its files.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -56,8 +56,19 @@ pub enum Placement {
 }
 
 impl Placement {
-    const fn updated_by_hand(&self) -> bool {
+    const fn is_portable(&self) -> bool {
         matches!(self, Placement::Portable { .. } | Placement::Unwritable { .. })
+    }
+
+    const fn updated_by_hand(&self) -> bool {
+        matches!(self, Placement::Unwritable { .. })
+    }
+
+    fn folder_to_update(&self) -> Option<&Path> {
+        match self {
+            Placement::Portable { folder, .. } => Some(folder),
+            Placement::Profile | Placement::Unwritable { .. } => None,
+        }
     }
 }
 
@@ -181,12 +192,23 @@ pub fn placement() -> Option<&'static Placement> {
     PLACEMENT.get()
 }
 
-/// The installer does not update this copy: it carries the marker of the portable archive, whether its folder can be
-/// written or not. The installer would put a second program into the profile and leave this one as it is, to find the
-/// same update at its next start.
+/// This copy carries the marker of the portable archive, whether its folder can be written or not.
+#[must_use]
+pub fn is_portable() -> bool {
+    placement().is_some_and(Placement::is_portable)
+}
+
+/// The installer cannot update this copy: it is a portable one whose folder cannot be written. Told of no folder, the installer
+/// would put a second program into the profile and leave this one as it is, to find the same update at its next start.
 #[must_use]
 pub fn updated_by_hand() -> bool {
     placement().is_some_and(Placement::updated_by_hand)
+}
+
+/// The folder the installer has to update a portable copy in; None for the installed one, which it finds itself.
+#[must_use]
+pub fn folder_to_update() -> Option<&'static Path> {
+    placement().and_then(Placement::folder_to_update)
 }
 
 /// The line of the log about the placement, with its level; nothing for a copy in the profile.
@@ -349,10 +371,14 @@ mod tests {
         std::fs::write(root.0.join(PORTABLE_CONFIG_FOLDER_NAME), "").unwrap();
         let (placement, set) = run(Some(&root.0), &nothing, &profile_in(&root.0));
         assert!(matches!(&placement, Placement::Unwritable { folder, .. } if *folder == root.0), "{placement:?}");
-        // The installer does not update it, as it does not update one whose folder can be written.
-        assert!(placement.updated_by_hand());
-        assert!(Placement::Portable { folder: root.0.clone(), copied: Copied::default() }.updated_by_hand());
-        assert!(!Placement::Profile.updated_by_hand());
+        // The installer does not update it, and updates one whose folder can be written where it stands.
+        assert!(placement.updated_by_hand() && placement.is_portable());
+        assert_eq!(placement.folder_to_update(), None);
+        let portable = Placement::Portable { folder: root.0.clone(), copied: Copied::default() };
+        assert!(!portable.updated_by_hand() && portable.is_portable());
+        assert_eq!(portable.folder_to_update(), Some(root.0.as_path()));
+        assert!(!Placement::Profile.updated_by_hand() && !Placement::Profile.is_portable());
+        assert_eq!(Placement::Profile.folder_to_update(), None);
         assert!(set.is_empty());
         std::fs::remove_file(root.0.join(PORTABLE_CONFIG_FOLDER_NAME)).unwrap();
         std::fs::write(root.0.join(PORTABLE_DATA_FOLDER_NAME), "").unwrap();
@@ -430,19 +456,20 @@ mod tests {
         if let Some(folder) = std::env::var_os(FOLDER).filter(|_| std::env::var_os(CHILD).is_some()) {
             let folder = PathBuf::from(folder);
             assert_eq!(placement(), None);
-            assert!(!updated_by_hand());
+            assert!(!updated_by_hand() && !is_portable() && folder_to_update().is_none());
             log_placement();
             start(Some(&folder));
             if let Some(portable) = std::env::var_os(INSTALLED).map(PathBuf::from) {
                 // The folders a portable copy passed on through the programs it started are given up.
-                assert!(!updated_by_hand());
+                assert!(!is_portable() && folder_to_update().is_none());
                 assert_eq!(std::env::var_os(CONFIG_FOLDER_VARIABLE), None);
                 assert_eq!(std::env::var_os(DATA_FOLDER_VARIABLE), None);
                 assert!(!ks_config::config::config_dir().starts_with(&portable));
                 assert!(!ks_config::history::data_dir().starts_with(&portable));
                 return;
             }
-            assert!(updated_by_hand());
+            assert!(is_portable() && !updated_by_hand());
+            assert_eq!(folder_to_update(), Some(folder.as_path()));
             assert_eq!(ks_config::config::config_dir(), folder.join(PORTABLE_CONFIG_FOLDER_NAME));
             assert_eq!(ks_config::history::data_dir(), folder.join(PORTABLE_DATA_FOLDER_NAME));
             log_placement();
@@ -523,7 +550,7 @@ mod tests {
         let environments: [&dyn Fn(&str) -> Option<String>; 2] = [&of_other, &of_itself];
         for environment in environments {
             let (placement, set) = run(Some(&portable), environment, &profile);
-            assert!(placement.updated_by_hand(), "{placement:?}");
+            assert!(placement.is_portable(), "{placement:?}");
             assert!(matches!(&placement, Placement::Portable { folder, .. } if *folder == portable), "{placement:?}");
             assert_eq!(set, own);
         }

@@ -4,6 +4,7 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: a portable copy updates itself, right in its folder. The installer replaces the program there, keeps `config` and `data`, and makes no shortcut, no uninstaller and no entry among the installed programs. A copy in a folder it cannot write is still updated by hand.
 - Windows: a hotkey can be pressed instead of written. The button «Задать» beside its field waits for the keys and stores them; meanwhile no window gets them and no hotkey of the program fires. Escape gives up, and a letter, a digit or an arrow alone asks for Ctrl, Alt or Win. A hotkey written `Ctrl+Pause` fires now: Windows sends that key as another one.
 - Windows: the settings window says why the program does not start with Windows although the setting is on, under the setting and on the first page. It knew of a start turned off in Task Manager and of a moved folder before, but the words went as soon as the models were loaded, a second after the window opened. It knows two more reasons: Windows passes over a program marked to run as administrator without a word, and starts nothing from the registry under the policy «Do not process the legacy run list», while a shortcut in the Startup folder works.
 - The description of a setting is not cut in the middle of a sentence any more: its row shows the first sentence whole, and the long ones are shorter. The rest still shows when the pointer rests on the row.

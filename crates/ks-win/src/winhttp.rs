@@ -9,12 +9,12 @@ use std::io;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use ks_updates::{UpdateError, WINDOWS_INSTALLER_ARGUMENTS};
+use ks_updates::UpdateError;
 
-/// Run the installer of an update, detached, after the updater has checked its name and digest.
-pub fn launch_windows_installer(path: &Path) -> Result<(), UpdateError> {
-    ks_updates::launch_windows_installer(path, &|path: &Path, arguments: &[&str]| -> io::Result<()> {
-        debug_assert_eq!(arguments, WINDOWS_INSTALLER_ARGUMENTS);
+/// Run the installer of an update, detached, after the updater has checked its name and digest. It updates the portable copy in
+/// the folder `portable`, or the installed one.
+pub fn launch_windows_installer(path: &Path, portable: Option<&Path>) -> Result<(), UpdateError> {
+    ks_updates::launch_windows_installer(path, portable, &|path: &Path, arguments: &[&str]| -> io::Result<()> {
         // The installer must not share the standard handles of a program that is about to be closed.
         Command::new(path).args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
     })
