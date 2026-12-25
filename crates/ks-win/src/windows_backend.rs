@@ -175,7 +175,7 @@ pub fn picked_hotkey(virtual_key: u32, state: u32) -> PickedHotkey {
         return PickedHotkey::Cancelled;
     }
     let of_one_key = (VK_F1..=VK_F24).contains(&virtual_key) || HOTKEYS_OF_ONE_KEY.contains(&virtual_key);
-    if !of_one_key && held.iter().all(|&name| name == "Shift") {
+    if !of_one_key && state & (CONTROL_MASK | ALT_MASK | SUPER_MASK) == 0 {
         return PickedHotkey::NeedsModifier;
     }
     let key = key_name(virtual_key);

@@ -1558,7 +1558,8 @@ mod scenario {
         let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
         // SAFETY: takes the window by value and fails if it is gone.
         let seen = |text: &str| children_saying(window, text).into_iter().find(|child| unsafe { IsWindowVisible(*child) } != 0);
-        let title = PAGE_NAMES.iter().find(|(page, _)| *page == "hotkeys").map_or("", |(_, title)| *title);
+        let title_of = |name: &str| PAGE_NAMES.iter().find(|(page, _)| *page == name).map_or("", |(_, title)| *title);
+        let title = title_of("hotkeys");
         if !editor.pump_until(LONG, |_| seen(title).is_some()) {
             return Err("the settings window has no page of the hotkeys".to_owned());
         }
