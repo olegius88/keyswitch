@@ -473,14 +473,17 @@ fn a_capture_of_letters_and_digits_holds_them_in_either_layout() {
     // layout picked by hand is not asked about), and a Russian unit typed right. The first word of a field, a word without digits and
     // the rest of a decimal number are not asked about either.
     write_messages("digits.jsonl.gz", &["нужно нажать F5 сегодня", "нужно в docker F5 нажать", "дом у docker это 60см всего", "v2 стоит между 3,3в уже"]);
-    let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
-        let rows = captured_with(folder, "digits.jsonl.gz", &[mode], Treatment { questions: Some("digitkeys"), ..Treatment::default() });
+    let asked = |folder: &str, mode: &str, hold_share: f64| -> BTreeSet<(String, &'static str)> {
+        let rows = captured_with(folder, "digits.jsonl.gz", &[mode], Treatment { questions: Some("digitkeys"), hold_share, ..Treatment::default() });
         rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
     };
     let held = |rows: &BTreeSet<(String, &'static str)>, word: &str, label: &'static str| rows.contains(&(word.to_owned(), label));
-    let forgotten = asked("capture-digits-forgotten", "forget_en");
+    let forgotten = asked("capture-digits-forgotten", "forget_en", 0.0);
     assert!(held(&forgotten, "А5", "convert"), "{forgotten:?}");
-    let right = asked("capture-digits", "correct");
+    // Held back until the next word, the name is asked about once more beside it.
+    let held_back = asked("capture-digits-held", "forget_en", 1.0);
+    assert!(held(&held_back, "А5", "convert"), "{held_back:?}");
+    let right = asked("capture-digits", "correct", 0.0);
     assert!(held(&right, "F5", "keep") && held(&right, "60см", "keep"), "{right:?}");
     let known = BTreeSet::from(["А5", "F5", "60см", "60cv"]);
     for rows in [&forgotten, &right] {

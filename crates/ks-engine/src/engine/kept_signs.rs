@@ -32,25 +32,23 @@ impl EngineCore {
         self.line_typed().chars().any(|character| matches!(character, 'а'..='я' | 'А'..='Я' | 'ё' | 'Ё'))
     }
 
-    /// Whether a remembered comma still stands right before what was typed since: in the same window and program, soon enough, and
-    /// with its space.
+    /// Whether a remembered comma still stands right before what was typed since: in the same program, soon enough, and with its space.
+    /// Another window forgets it with the rest of the text.
     fn comma_stands(&self, pending: &PendingBoundarySign, application: &str) -> bool {
         matches!(pending.kind, BoundarySignKind::Comma)
             && pending.space.is_some()
             && self.context_assists()
             && self.monotonic() <= pending.deadline
-            && pending.window == self.focus_or_zero()
             && pending.application == application
     }
 
     /// The comma and its space before a word the early switch puts into the Russian layout, which go with it.
-    pub(super) fn comma_before(&self, original: &str, replacement: &str, source_group: i64, target_group: i64, application: &str) -> Strokes {
+    pub(super) fn comma_before(&self, original: &str, replacement: &str, source_group: i64, application: &str) -> Strokes {
         let Some(pending) = self.pending_boundary_sign.as_ref().filter(|pending| self.comma_stands(pending, application)) else {
             return Vec::new();
         };
         let keys: Strokes = std::iter::once(&pending.sign).chain(&pending.space).cloned().collect();
-        let stands = [pending.source_group, pending.target_group] == [source_group, target_group]
-            && Self::boundary_sign_matches(pending.kind, replacement)
+        let stands = Self::boundary_sign_matches(pending.kind, replacement)
             && self.context_policy.stream.text.ends_with(&format!("{}{original}", text_for_group(&keys, source_group)));
         if stands { keys } else { Vec::new() }
     }
@@ -71,9 +69,8 @@ impl EngineCore {
         // The signs after the token go with it, as they would alone (`kept_signs_at_end`).
         let ends = boundary.character == " " || boundary.deferred;
         let run = if ends { self.run_on_screen(boundary, [pending.source_group, pending.target_group]) } else { Vec::new() };
-        let token = text_for_group(typed, pending.source_group);
-        let after = if token.ends_with(&text_for_group(&run, pending.source_group)) { run.len() } else { 0 };
-        let (word, target) = (token.get(..token.len() - text_for_group(&run[run.len() - after..], pending.source_group).len()).unwrap_or_default(), pending.target_group);
+        let (token, after, target) = (text_for_group(typed, pending.source_group), run.len(), pending.target_group);
+        let word = token.strip_suffix(&text_for_group(&run, pending.source_group)).unwrap_or(&token);
         let line = self.line_typed();
         let ended = Ended { token: word, opened: open_quote(line.strip_suffix(shown.get(pending.sign.character.len()..).unwrap_or_default()).unwrap_or(&line), word), action: boundary.deferred };
         let place = |index: usize| index == 0 || (index >= keys.len() - after && ended.wrong(&keys[keys.len() - after..], index + after - keys.len(), target));
@@ -119,17 +116,20 @@ impl EngineCore {
         self.pending_trigger_keycode = i64::from(boundary.keycode);
     }
 
+    /// Whether a word waits for the next one that the signs after `token` (`signs`) have to be left to. A number that the model waits with
+    /// for its signs alone, and an English word it knows, is what it is: with the signs as meant there is nothing to wait for.
+    fn waits_beside(&self, token: &str, signs: &str, group: i64) -> bool {
+        let settled = |waiting: &str| waiting == format!("{token}{signs}") && (!any_alpha(token) || self.known_reading(group, token));
+        self.context_waiting.as_ref().is_some_and(|waiting| !settled(&waiting.plan.original))
+    }
+
     /// A version after an English word, typed with the full stops of the Russian layout where the program left the English one on:
     /// `Qt 5/8` is `Qt 5.8`. In 282 thousand messages the number after an English word holds a full stop 50 times as often as a slash.
     pub(super) fn version_with_stops(&mut self, typed: &[Stroke], boundary: &Stroke, application: &str) {
         let group = i64::from(boundary.group);
-        if self.pending.is_some() || !self.program_left_english(group) || !self.russian_line() {
-            return;
-        }
-        let Some(&target) = self.other_groups(group).first() else { return };
+        let Some(&target) = self.other_groups(group).first().filter(|_| self.pending.is_none() && self.program_left_english(group) && self.russian_line()) else { return };
         let shown = text_for_group(typed, group);
-        // The model waits with a number of two parts for what comes after it; with the stops there is nothing to wait for.
-        if self.context_waiting.as_ref().is_some_and(|waiting| waiting.plan.original != shown) {
+        if self.waits_beside(&shown, "", group) {
             return;
         }
         let stops = text_for_group(typed, target);
@@ -152,7 +152,7 @@ impl EngineCore {
             i64::from(stroke.group) == source_group && SIGNS_BEFORE_A_NAME.contains(&(stroke.character.as_str(), read(target_group)))
         };
         match self.symbol_strokes.as_slice() {
-            [stroke] if self.mention_shown.is_none() && self.layout_name(source_group) == "ru" && self.layout_name(target_group) == "us" && sign(stroke) => vec![stroke.clone()],
+            [stroke] if sign(stroke) => vec![stroke.clone()],
             _ => Vec::new(),
         }
     }
@@ -196,14 +196,18 @@ impl EngineCore {
         let target = self.other_groups(group).first().copied().filter(|_| self.program_left_english(group));
         let run = target.map_or_else(Vec::new, |target| self.run_on_screen(event, [group, target]));
         self.sign_run = Vec::new();
-        let Some(target) = target.filter(|_| !run.is_empty() && self.pending.is_none() && self.context_waiting.is_none() && self.russian_line()) else { return };
+        let Some(target) = target.filter(|_| !run.is_empty() && self.pending.is_none() && self.russian_line()) else { return };
         let shown: String = run.iter().map(|sign| sign.character.as_str()).collect();
         let line = self.line_typed();
-        let Some(before) = line.trim_end_matches(' ').strip_suffix(shown.as_str()) else { return };
+        let before = line.trim_end_matches(' ').strip_suffix(shown.as_str()).unwrap_or_default();
         let token = before.rsplit(char::is_whitespace).next().unwrap_or_default();
+        if self.waits_beside(token, &shown, group) {
+            return;
+        }
         let ended = Ended { token, opened: open_quote(before.strip_suffix(token).unwrap_or_default(), token), action: event.deferred };
         let wrong = |index: usize| ended.wrong(&run, index, target);
         let Some(first) = (0..run.len()).find(|&index| wrong(index)) else { return };
+        self.context_waiting = None;
         let keys = run[first..].to_vec();
         let shown: String = keys.iter().map(|sign| sign.character.as_str()).collect();
         let meant: String = keys.iter().enumerate().map(|(index, stroke)| if wrong(first + index) { literal(stroke, target).character.clone() } else { stroke.character.clone() }).collect();
@@ -213,11 +217,11 @@ impl EngineCore {
     /// The comma typed again as `?` with the word a sign ended (`replay_sign_with_word`): it is remembered as one typed after the
     /// word is.
     pub(super) fn remember_replayed_comma(&mut self, application: &str) {
-        let Some(plan) = self.pending.clone().filter(|plan| plan.sign_replayed && plan.automatic) else { return };
-        let (source, target) = (plan.target_group, plan.source_group);
-        let Some(sign) = plan.strokes.last().map(|stroke| literal(stroke, source)) else { return };
-        if self.layout_name(source) == "us" && sign.character == "?" && sign.character_for(target.to::<i32>()) == "," {
-            self.remember_sign(BoundarySignKind::Comma, sign, None, [source, target], application);
+        let replayed = self.pending.as_ref().filter(|plan| plan.sign_replayed && plan.automatic);
+        let sign = replayed.and_then(|plan| Some((literal(plan.strokes.last()?, plan.target_group), [plan.target_group, plan.source_group])));
+        let comma = |sign: &Stroke, typed_in: i64| (sign.character.as_str(), sign.character_for(typed_in.to::<i32>())) == ("?", ",");
+        if let Some((sign, groups)) = sign.filter(|(sign, groups)| comma(sign, groups[1])) {
+            self.remember_sign(BoundarySignKind::Comma, sign, None, groups, application);
         }
     }
 
@@ -236,9 +240,9 @@ fn open_quote(before: &str, token: &str) -> bool {
     (before.matches('"').count() + token.matches('"').count()) % 2 == 1
 }
 
-/// Whether a token is a host with its port (`localhost:8080`): the slash after it is one.
-fn ends_with_a_port(token: &str) -> bool {
-    token.rsplit_once(':').is_some_and(|(_, port)| !port.is_empty() && port.chars().all(|character| character.is_ascii_digit()))
+/// Whether a token is the start of an address (`https:`) or a host with its port (`localhost:8080`): the slash after it is one.
+fn begins_an_address(token: &str) -> bool {
+    token.rsplit_once(':').is_some_and(|(_, port)| port.chars().all(|character| character.is_ascii_digit()))
 }
 
 /// A token of the English layout and what ended it.
@@ -253,10 +257,10 @@ struct Ended<'a> {
 
 impl Ended<'_> {
     /// Whether the sign at a place of the run `signs` is one the Russian layout (`target`) means otherwise: a question mark, a colon or a
-    /// semicolon after a word, the quote that closes a quotation, a full stop after anything but a path or an address (`https://`,
+    /// semicolon after a word, the quote that closes a quotation, a full stop after anything but a path or an address (`C:/`, `https://`,
     /// `localhost:8080/`), three full stops in a row, and a question mark alone at the end of the message. A dollar after a number is a
-    /// price, and a per cent sign is one. The comma is one of these signs in the Russian layout of macOS, on the key of `^`; elsewhere it comes as a question
-    /// mark, which only the word after it tells from one.
+    /// price, and a per cent sign is one. The comma is one of these signs in the Russian layout of macOS, on the key of `^`; elsewhere it
+    /// comes as a question mark, which only the word after it tells from one.
     fn wrong(&self, signs: &[Stroke], place: usize, target: i64) -> bool {
         let sign = &signs[place];
         let meant = sign.character_for(target.to::<i32>());
@@ -269,8 +273,7 @@ impl Ended<'_> {
             RUSSIAN_FULL_STOP => {
                 let stop = |sign: &&Stroke| sign.character_for(target.to::<i32>()) == RUSSIAN_FULL_STOP;
                 let in_a_row = signs[place..].iter().take_while(stop).count() + signs[..place].iter().rev().take_while(stop).count();
-                let address = signs[..place].iter().any(|sign| sign.character == ":") || ends_with_a_port(self.token);
-                !address && (in_a_row >= ELLIPSIS_LENGTH || (in_a_row == 1 && characters > 0 && !self.token.contains('/')))
+                !begins_an_address(self.token) && (in_a_row >= ELLIPSIS_LENGTH || (in_a_row == 1 && characters > 0 && !self.token.contains('/')))
             }
             "\"" => self.opened,
             ";" => characters >= RUSSIAN_SIGNS_MIN_WORD_CHARACTERS && !after_number,

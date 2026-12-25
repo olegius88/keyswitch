@@ -1,85 +1,79 @@
-# KeySwitch 0.90.0
+# KeySwitch 0.91.0
 
 ## Русский
 
-Окно настроек в Windows стало плавнее: страницы сменяются без рывков, полосы прокрутки тонкие, а цвет акцента можно выбрать свой.
+Если раскладку вы не переключаете, а оставляете программе, запятые, точки и двоеточия после английских слов теперь выходят правильно. Названия с цифрами вроде `F5` и `h1` тоже исправляются чаще.
 
 ### Файлы выпуска
 
-- `KeySwitch-Setup-0.90.0-x64.exe` — установщик для Windows 10/11 x64. Он не подписан сертификатом издателя: SmartScreen покажет предупреждение.
-- `KeySwitch-0.90.0-windows-x64.zip` — переносимый архив для Windows x64.
-- `KeySwitch-Setup-0.90.0-arm64.exe` — установщик для Windows 11 на ARM. Тоже не подписан сертификатом издателя.
-- `KeySwitch-0.90.0-windows-arm64.zip` — переносимый архив для Windows на ARM.
-- `KeySwitch-Setup-0.90.0-x86.exe` — установщик для 32-битной Windows 10. Тоже не подписан сертификатом издателя.
-- `KeySwitch-0.90.0-windows-x86.zip` — переносимый архив для 32-битной Windows.
-- `keyswitch_0.90.0_amd64.deb` — Ubuntu/Xubuntu и Linux Mint 22 (Cinnamon), сеанс X11 или Wayland (GNOME, KDE Plasma 6, sway). Если стоит 0.28.0 или новее, эта версия придёт через обычное обновление системы.
-- `KeySwitch-0.90.0-macos-arm64.zip` — Mac на Apple Silicon (M1 и новее), macOS 13 и новее.
-- `KeySwitch-0.90.0-macos-x86_64.zip` — Mac на процессоре Intel, macOS 13 и новее.
+- `KeySwitch-Setup-0.91.0-x64.exe` — установщик для Windows 10/11 x64. Он не подписан сертификатом издателя: SmartScreen покажет предупреждение.
+- `KeySwitch-0.91.0-windows-x64.zip` — переносимый архив для Windows x64.
+- `KeySwitch-Setup-0.91.0-arm64.exe` — установщик для Windows 11 на ARM. Тоже не подписан сертификатом издателя.
+- `KeySwitch-0.91.0-windows-arm64.zip` — переносимый архив для Windows на ARM.
+- `KeySwitch-Setup-0.91.0-x86.exe` — установщик для 32-битной Windows 10. Тоже не подписан сертификатом издателя.
+- `KeySwitch-0.91.0-windows-x86.zip` — переносимый архив для 32-битной Windows.
+- `keyswitch_0.91.0_amd64.deb` — Ubuntu/Xubuntu и Linux Mint 22 (Cinnamon), сеанс X11 или Wayland (GNOME, KDE Plasma 6, sway). Если стоит 0.28.0 или новее, эта версия придёт через обычное обновление системы.
+- `KeySwitch-0.91.0-macos-arm64.zip` — Mac на Apple Silicon (M1 и новее), macOS 13 и новее.
+- `KeySwitch-0.91.0-macos-x86_64.zip` — Mac на процессоре Intel, macOS 13 и новее.
 - `SHA256SUMS` — контрольные суммы всех файлов; сверьте их перед установкой.
 
 Архив для Mac нужен ровно один: сборка для Apple Silicon не запускается на Intel и наоборот.
 
 ### Что изменилось
 
-- Windows: страницы окна настроек сменяются плавно, за десятую долю секунды. Раньше новая страница появлялась рывком, а повторный щелчок по открытой вкладке перерисовывал её целиком, и текст на ней дёргался. Если анимация в Windows выключена, страница меняется сразу.
-- Windows: вкладка под указателем подсвечивается, а пунктирной рамки после щелчка больше нет. Рамка видна, только когда вы управляете окном с клавиатуры.
-- Windows: с фоном Mica или «Стекло» полосы прокрутки стали тонкими и без подложки. В тёмной теме полосы у текстов и длинных списков теперь тёмные, раньше они были белыми.
-- Windows: меню у значка возле часов в тёмной теме тоже тёмное.
-- Windows: новая настройка «Цвет акцента» на странице «Внешний вид и система»: синий KeySwitch, цвет из параметров Windows или любой другой. По умолчанию цвет прежний.
-- На Linux и Mac эта версия ничего не меняет.
+- Знаки после английского слова выходят такими, какими вы их набрали. Программа включала для слова английскую раскладку, и следующая запятая печаталась вопросительным знаком: `купил iPhone? а зарядки нет`. Теперь будет `купил iPhone, а зарядки нет`, `открой Google Maps: там видно`, `есть в Google Chrome?`. Запятая исправляется вместе со следующим словом, остальные знаки — после пробела.
+- Если вы сами переключились на английский, знаки не меняются. Пути и адреса вроде `src/main/` и `https://` тоже остаются как набраны.
+- Английские названия из букв и цифр исправляются чаще: `нажми А5 и обнови страницу` становится `нажми F5 и обнови страницу`, `размер заголовка р1 на странице` — `размер заголовка h1 на странице`. Русские остаются: `трасса А5 закрыта`, `квартира 40 м2 в центре`.
+- Номер версии после английского слова сохраняет точку: `работает на Node 26.1 и новее`, а не `26/1`.
+- Знак перед английским названием меняется вместе с ним: `данные в $config и дальше`, а не `;config`.
+- Mac: всё это работает и в раскладке «Русская», где запятая и точка стоят на других клавишах, чем в «Русской – ПК».
+- Отмена исправления срабатывает и после английского слова с точкой. Раньше она в этом месте ничего не делала.
 
-### Спасибо
+### Если нужно вернуться на 0.90.0
 
-- @Frumkin13 — прислал записи экрана и подробно описал, что в окне настроек дёргается и чего не хватает (#59).
-
-### Если нужно вернуться на 0.89.0
-
-- Windows: выключите в настройках «Автоматически устанавливать обновления» и поставьте поверх `KeySwitch-Setup-0.89.0-<архитектура>.exe` со [страницы выпуска 0.89.0](https://github.com/olegius88/keyswitch/releases/tag/v0.89.0). Переносимую копию замените архивом 0.89.0, оставив папки `config` и `data`.
-- Ubuntu: `sudo apt install --allow-downgrades keyswitch=0.89.0`, затем `sudo apt-mark hold keyswitch`, чтобы система не обновила его снова.
-- Mac: замените программу архивом 0.89.0.
+- Windows: выключите в настройках «Автоматически устанавливать обновления» и поставьте поверх `KeySwitch-Setup-0.90.0-<архитектура>.exe` со [страницы выпуска 0.90.0](https://github.com/olegius88/keyswitch/releases/tag/v0.90.0). Переносимую копию замените архивом 0.90.0, оставив папки `config` и `data`.
+- Ubuntu: `sudo apt install --allow-downgrades keyswitch=0.90.0`, затем `sudo apt-mark hold keyswitch`, чтобы система не обновила его снова.
+- Mac: замените программу архивом 0.90.0.
 
 ### Модель
 
-- Модели те же, что в 0.89.0: `context-v3-e606900141be`, `prefix-v6-304155168d4c` и `intent-v1-8bccdf50b028`.
+- Новая контекстная модель: `context-v3-e5ca3d6f8d12`. Остальные прежние: `prefix-v6-304155168d4c` и `intent-v1-8bccdf50b028`.
 
 ## English
 
-The settings window on Windows is smoother: its pages change without jumps, the scroll bars are thin, and the accent colour can be your own.
+If you leave the layout to the program and do not switch it, the commas, full stops and colons after English words come out right now. Names with digits such as `F5` and `h1` are corrected more often too.
 
 ### Release files
 
-- `KeySwitch-Setup-0.90.0-x64.exe` — the installer for Windows 10/11 x64. It carries no publisher certificate: SmartScreen will warn about it.
-- `KeySwitch-0.90.0-windows-x64.zip` — the portable archive for Windows x64.
-- `KeySwitch-Setup-0.90.0-arm64.exe` — the installer for Windows 11 on ARM. It carries no publisher certificate either.
-- `KeySwitch-0.90.0-windows-arm64.zip` — the portable archive for Windows on ARM.
-- `KeySwitch-Setup-0.90.0-x86.exe` — the installer for 32-bit Windows 10. It carries no publisher certificate either.
-- `KeySwitch-0.90.0-windows-x86.zip` — the portable archive for 32-bit Windows.
-- `keyswitch_0.90.0_amd64.deb` — Ubuntu/Xubuntu and Linux Mint 22 (Cinnamon), an X11 or Wayland session (GNOME, KDE Plasma 6, sway). With 0.28.0 or newer installed, this version arrives through the usual system update.
-- `KeySwitch-0.90.0-macos-arm64.zip` — a Mac on Apple Silicon (M1 and newer), macOS 13 and newer.
-- `KeySwitch-0.90.0-macos-x86_64.zip` — a Mac on an Intel processor, macOS 13 and newer.
+- `KeySwitch-Setup-0.91.0-x64.exe` — the installer for Windows 10/11 x64. It carries no publisher certificate: SmartScreen will warn about it.
+- `KeySwitch-0.91.0-windows-x64.zip` — the portable archive for Windows x64.
+- `KeySwitch-Setup-0.91.0-arm64.exe` — the installer for Windows 11 on ARM. It carries no publisher certificate either.
+- `KeySwitch-0.91.0-windows-arm64.zip` — the portable archive for Windows on ARM.
+- `KeySwitch-Setup-0.91.0-x86.exe` — the installer for 32-bit Windows 10. It carries no publisher certificate either.
+- `KeySwitch-0.91.0-windows-x86.zip` — the portable archive for 32-bit Windows.
+- `keyswitch_0.91.0_amd64.deb` — Ubuntu/Xubuntu and Linux Mint 22 (Cinnamon), an X11 or Wayland session (GNOME, KDE Plasma 6, sway). With 0.28.0 or newer installed, this version arrives through the usual system update.
+- `KeySwitch-0.91.0-macos-arm64.zip` — a Mac on Apple Silicon (M1 and newer), macOS 13 and newer.
+- `KeySwitch-0.91.0-macos-x86_64.zip` — a Mac on an Intel processor, macOS 13 and newer.
 - `SHA256SUMS` — the checksums of every file; check them before installing.
 
 Exactly one Mac archive is the right one: the Apple Silicon build does not run on Intel and the other way round.
 
 ### Changed
 
-- Windows: the pages of the settings window change smoothly, in a tenth of a second. A new page used to jump in, and another click on the open tab painted the whole page anew, so its text twitched. With the animations of Windows turned off a page changes at once.
-- Windows: the tab under the pointer is lit, and the dotted frame a click left is gone. A frame shows only while the window is used with the keyboard.
-- Windows: with the Mica or glass background the scroll bars are thin and have no strip under them. In the dark scheme the bars of the texts and of the long lists are dark now; they were white.
-- Windows: the menu of the icon by the clock is dark in the dark scheme too.
-- Windows: a new setting «Цвет акцента» (accent colour) on the page «Внешний вид и система» (look and system): the blue of KeySwitch, the colour chosen in Windows, or any other. The default is the colour as before.
-- On Linux and Mac this version changes nothing.
+- The signs after an English word come out as you typed them. The program turned the English layout on for the word, and the comma after it was typed as a question mark: `купил iPhone? а зарядки нет`. It is `купил iPhone, а зарядки нет` now, and so with `открой Google Maps: там видно` and `есть в Google Chrome?`. The comma is corrected with the word after it, the other signs after the space.
+- Where you switched to English yourself, the signs do not change. Paths and addresses such as `src/main/` and `https://` stay as typed too.
+- English names of letters and digits are corrected more often: `нажми А5 и обнови страницу` becomes `нажми F5 и обнови страницу`, and `размер заголовка р1 на странице` becomes `размер заголовка h1 на странице`. Russian ones stay: `трасса А5 закрыта`, `квартира 40 м2 в центре`.
+- The number of a version after an English word keeps its full stop: `работает на Node 26.1 и новее`, not `26/1`.
+- A sign before an English name changes with it: `данные в $config и дальше`, not `;config`.
+- Mac: all of this works in the layout «Русская» (Russian) too, where the comma and the full stop are on other keys than in «Русская – ПК» (Russian – PC).
+- Undoing a correction works after an English word with a full stop as well. It did nothing there before.
 
-### Thanks
+### Going back to 0.90.0
 
-- @Frumkin13 sent recordings of the screen and told in detail what twitched in the settings window and what it lacked (#59).
-
-### Going back to 0.89.0
-
-- Windows: turn off «Автоматически устанавливать обновления» (install updates automatically) in the settings, then install `KeySwitch-Setup-0.89.0-<architecture>.exe` from the [0.89.0 release page](https://github.com/olegius88/keyswitch/releases/tag/v0.89.0) over it. Replace a portable copy with the 0.89.0 archive and keep its `config` and `data` folders.
-- Ubuntu: `sudo apt install --allow-downgrades keyswitch=0.89.0`, then `sudo apt-mark hold keyswitch`, so the system does not update it again.
-- Mac: replace the program with the 0.89.0 archive.
+- Windows: turn off «Автоматически устанавливать обновления» (install updates automatically) in the settings, then install `KeySwitch-Setup-0.90.0-<architecture>.exe` from the [0.90.0 release page](https://github.com/olegius88/keyswitch/releases/tag/v0.90.0) over it. Replace a portable copy with the 0.90.0 archive and keep its `config` and `data` folders.
+- Ubuntu: `sudo apt install --allow-downgrades keyswitch=0.90.0`, then `sudo apt-mark hold keyswitch`, so the system does not update it again.
+- Mac: replace the program with the 0.90.0 archive.
 
 ### Model
 
-- The models are the same as in 0.89.0: `context-v3-e606900141be`, `prefix-v6-304155168d4c` and `intent-v1-8bccdf50b028`.
+- A new context model: `context-v3-e5ca3d6f8d12`. The others are as before: `prefix-v6-304155168d4c` and `intent-v1-8bccdf50b028`.

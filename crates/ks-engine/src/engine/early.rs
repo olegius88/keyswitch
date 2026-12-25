@@ -145,7 +145,7 @@ impl EngineCore {
         }
         let mut head = self.mention_head(&application);
         if head.is_empty() {
-            head = self.comma_before(&original, &decision.replacement, source_group, decision.target_group, &application);
+            head = self.comma_before(&original, &decision.replacement, source_group, &application);
         }
         if head.is_empty() {
             head = self.sign_before_name(source_group, decision.target_group);

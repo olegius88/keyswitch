@@ -85,6 +85,7 @@ fn the_other_signs_after_a_word_are_those_of_the_russian_layout() {
         "это docker или podman: вот так ",
         "это docker или podman; вот так ",
         "это docker или podman? нет ",
+        "это docker 100: вот так ",
         "стоит ubuntu 20.04 и вот ",
         "стоит ubuntu 20.04, и вот ",
         "это docker и forever... вот так ",
@@ -234,6 +235,10 @@ fn a_price_a_path_and_a_number_of_one_part_stay() {
         ("это docker ", "20$ ", "это docker 20$ "),
         ("это docker ", "src/main/ ", "это docker src/main/ "),
         ("это docker ", "/usr/lib/ ", "это docker /usr/lib/ "),
+        ("диск docker ", "file:/ ", "диск docker file:/ "),
+        ("это docker ", "docker/nginx/ ", "это docker docker/nginx/ "),
+        ("это docker ", "nginx// ", "это docker nginx// "),
+        ("это docker ", "/ ", "это docker / "),
         ("это docker 20 ", "1/2 ", "это docker 20 1/2 "),
         ("это docker ", "a|b ", "это docker a|b "),
         ("открой ", "https:// ", "открой https:// "),
@@ -260,7 +265,8 @@ fn a_price_a_path_and_a_number_of_one_part_stay() {
 /// a number is one.
 #[test]
 fn the_signs_of_the_russian_layout_of_macos_are_known_by_their_meaning() {
-    const SIGNS: [(char, &str, u32); 4] = [(',', "^", 15), ('.', "&", 16), (':', "%", 14), (';', "*", 17)];
+    // The question mark alone is on one key in both.
+    const SIGNS: [(char, &str, u32); 5] = [(',', "^", 15), ('.', "&", 16), (':', "%", 14), (';', "*", 17), ('?', "?", 61)];
     let mut bundle = Bundle::load(None);
     for (text, expected) in [
         ("это docker, но ", "это docker, но "),
@@ -268,6 +274,7 @@ fn the_signs_of_the_russian_layout_of_macos_are_known_by_their_meaning() {
         ("это docker: вот ", "это docker: вот "),
         ("ставлю nodemon; вот ", "ставлю nodemon; вот "),
         ("это docker 100: вот ", "это docker 100% вот "),
+        ("зову docker()? Вот так ", "зову docker()? Вот так "),
     ] {
         let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
         for character in text.chars() {
@@ -303,6 +310,45 @@ fn enter(session: &mut Session) {
     session.handle(event.clone());
     session.handle(KeyEvent { pressed: false, ..event });
     session.idle(0.3);
+}
+
+/// The comma waits for its word in the window it was typed in, for as long as text is remembered, and while the program reads the text
+/// around at all; and a layout picked by hand before the next word leaves the question mark one.
+#[test]
+fn a_comma_whose_word_does_not_come_stays_a_question_mark() {
+    let mut bundle = Bundle::load(None);
+    let disturbances: [(fn(&mut Session), &str); 4] = [
+        (|session| session.core.settings.set("detection.context_policy", "off".into(), false).expect("in memory"), "но "),
+        (|session| session.idle(60.0), "но "),
+        (|session| session.backend.focus(7, "firefox"), "но "),
+        (|session| session.backend.set_group(RUSSIAN), "docker "),
+    ];
+    for (disturb, next) in disturbances {
+        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        type_keys(&mut session, "это docker, ");
+        assert_eq!(shown(&session), "это docker? ");
+        disturb(&mut session);
+        type_keys(&mut session, next);
+        session.idle(1.0);
+        assert!(shown(&session).starts_with("это docker? "), "{}", shown(&session));
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
+/// A question mark alone is one at the end of the message; before a space it is the sign it came as, which stands between words too.
+#[test]
+fn a_question_mark_alone_is_one_at_the_end() {
+    let mut bundle = Bundle::load(None);
+    for (at_the_end, expected) in [(true, "это docker ?"), (false, "это docker & ")] {
+        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        type_keys(&mut session, "это docker ?");
+        if at_the_end { enter(&mut session) } else { type_keys(&mut session, " ") }
+        session.idle(1.0);
+        assert_eq!(shown(&session).trim_end_matches('\r'), expected);
+        bundle.give_back(session);
+    }
+    bundle.clean();
 }
 
 #[test]

@@ -42,8 +42,8 @@ short overview are in the [README](../README.en.md).
 - respect for manual layout selection: the first completed word after the user
   switches languages is left unchanged; this behavior can be disabled;
 - signs after an English word whose layout the program turned on, not you: you go on
-  pressing the keys of the Russian signs, and `это docker? но` becomes
-  `это docker, но`, `nginx^` `nginx:`, `20/04` after a name `20.04`. The comma is
+  pressing the keys of the Russian signs, and `купил iPhone? а` becomes
+  `купил iPhone, а`, `Google Maps^` `Google Maps:`, `Node 26/1` `Node 26.1`. The comma is
   corrected with the word after it, the other signs at the space. Paths and
   addresses (`src/main/`, `https://`) stay as typed, and nothing changes where you
   picked the English layout yourself;

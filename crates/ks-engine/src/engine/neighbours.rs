@@ -1280,8 +1280,7 @@ impl EngineCore {
 /// A converted word as the model was asked about it (`asked`): without the sign before it that went into the other layout with it, the
 /// `@` of `@login` or the `$` of `$config`. Asked again about the two together, the model knew no such word and took it back.
 fn without_its_head(applied: &PlanRef, asked: &str) -> PlanRef {
-    let sign = |head: &str| !head.is_empty() && !head.chars().any(|character| character.is_alphanumeric() || character.is_whitespace());
-    let Some(head) = applied.original.strip_suffix(asked).filter(|head| sign(head)) else {
+    let Some(head) = applied.original.strip_suffix(asked).filter(|head| !head.is_empty()) else {
         return applied.clone();
     };
     applied.clone().replaced_with(|plan| {

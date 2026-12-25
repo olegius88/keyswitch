@@ -685,8 +685,8 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
                         let question = |row: &ActionRow| frame_evidence(tools, row, split, detector, Some(&inputs.ortho));
                         let mut asked = taken(&entries, &|frame| match frame {
                             Frame::Row(row) if row.category == SECOND_CATEGORY => onto.second_lean_fitted_onto(&question(row)).is_ok_and(|lean| lean.is_some()),
-                            Frame::Row(row) => last_head(row).is_none_or(|prefix| onto.last_lean_fitted_onto(&question(row), prefix).is_ok_and(|lean| lean.is_some())),
-                            Frame::Span(_) => true,
+                            Frame::Row(row) if last_head(row).is_some() => last_head(row).is_some_and(|prefix| onto.last_lean_fitted_onto(&question(row), prefix).is_ok_and(|lean| lean.is_some())),
+                            Frame::Row(_) | Frame::Span(_) => true,
                         }).into_iter();
                         entries.retain(|_| asked.next().expect("an answer for each frame"));
                     }
