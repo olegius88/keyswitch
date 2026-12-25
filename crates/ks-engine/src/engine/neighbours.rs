@@ -709,12 +709,13 @@ impl EngineCore {
         // one an early switch took back, or past signs or a word that waited, it took terms back (`css - это`): there the
         // question is for the second look, which is fitted on it. So is the one beside a word typed right.
         let beyond = switched || next.picked_tail != 0 || !provisional.between.is_empty() || next.mode == CONTEXT_PHRASE_PLAN_MODE;
+        let word = without_its_head(&applied, &baseline.original);
         let stays = if provisional.doubted {
             // The model was never sure of it: it stands where the word, waiting as typed, would convert before this one.
             let after = PolicyOptions { after: &next.replacement, field_override: field.clone(), boundary_text: &applied_boundary.character, after_origin: AfterOrigin::KeptNextWord, ..PolicyOptions::default() };
-            self.context_policy.decide(baseline, &applied.replacement, applied.target_group, &self.detector, "space", "assist", &after)?.decision.should_convert
+            self.context_policy.decide(baseline, &word.replacement, word.target_group, &self.detector, "space", "assist", &after)?.decision.should_convert
         } else {
-            (beyond && !self.looked_at_again(&applied, field.as_ref(), &next.replacement)) || self.stays_converted(&applied, baseline, field.as_ref(), &next.replacement)?
+            (beyond && !self.looked_at_again(&word, field.as_ref(), &next.replacement)) || self.stays_converted(&word, baseline, field.as_ref(), &next.replacement)?
         };
         if stays {
             return Ok(None);
@@ -1136,7 +1137,10 @@ impl EngineCore {
         let target = target_group.to::<i32>();
         let (kind, stem_strokes, sign, space) = if boundary.character == "?" && boundary.character_for(target) == "," {
             let text = text_for_group(strokes, source_group);
-            if !any_alpha(&text) || text.contains(['/', '\\', ':']) {
+            // After a number too, where the program put the English layout on (`PHP 8, но`).
+            let left = self.program_left_english(source_group);
+            let ends_a_token = any_alpha(&text) || (left && text.chars().any(|character| character.is_ascii_digit()));
+            if !ends_a_token || (!left && text.contains(['/', '\\', ':'])) {
                 return;
             }
             (BoundarySignKind::Comma, strokes, boundary.clone(), None)
@@ -1165,6 +1169,10 @@ impl EngineCore {
         if !self.known_reading(source_group, &stem_source) && self.known_reading(target_group, &stem_target) {
             return;
         }
+        self.remember_sign(kind, sign, space, [source_group, target_group], application);
+    }
+
+    pub(super) fn remember_sign(&mut self, kind: BoundarySignKind, sign: Stroke, space: Option<Stroke>, [source_group, target_group]: [i64; 2], application: &str) {
         self.pending_boundary_sign = Some(PendingBoundarySign {
             kind,
             sign,
@@ -1181,7 +1189,7 @@ impl EngineCore {
     /// word that follows: `?` -> `,` only before a lowercase word (`docker? ghbdtn` -> `docker, привет`, leaving
     /// questions like `docker? Ghbdtn` as `docker? Привет`), and `/` -> `.` only before an uppercase word
     /// (`docker/ Ghbdtn` -> `docker. Привет`, leaving paths like `src/ ghbdtn` as `src/ привет`).
-    fn boundary_sign_matches(kind: BoundarySignKind, replacement: &str) -> bool {
+    pub(super) fn boundary_sign_matches(kind: BoundarySignKind, replacement: &str) -> bool {
         let Some(first) = replacement.chars().next() else {
             return false;
         };
@@ -1204,7 +1212,6 @@ impl EngineCore {
             || !plan.automatic
             || plan.respells()
             || !plan.head.is_empty()
-            || plan.kept_tail != 0
             || plan.picked_tail != 0
             || plan.source_group != pending.source_group
             || plan.target_group != pending.target_group
@@ -1268,6 +1275,19 @@ impl EngineCore {
         let attached = self.attach_boundary_sign(pending_sign, &base);
         (!Arc::ptr_eq(&attached, &base)).then_some(attached)
     }
+}
+
+/// A converted word as the model was asked about it (`asked`): without the sign before it that went into the other layout with it, the
+/// `@` of `@login` or the `$` of `$config`. Asked again about the two together, the model knew no such word and took it back.
+fn without_its_head(applied: &PlanRef, asked: &str) -> PlanRef {
+    let sign = |head: &str| !head.is_empty() && !head.chars().any(|character| character.is_alphanumeric() || character.is_whitespace());
+    let Some(head) = applied.original.strip_suffix(asked).filter(|head| sign(head)) else {
+        return applied.clone();
+    };
+    applied.clone().replaced_with(|plan| {
+        plan.replacement = plan.replacement.chars().skip(head.chars().count()).collect();
+        asked.clone_into(&mut plan.original);
+    })
 }
 
 /// Whether a word is written in capitals: `CAPITALS_STAY_MIN_LETTERS` letters or more, every one a capital (`PR`, `ФЗШ`).

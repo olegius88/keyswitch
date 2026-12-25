@@ -14,6 +14,12 @@ use ks_lang::detector::DecideOptions as DetectorOptions;
 use ks_lang::intent_model::CorrectionTrigger;
 use ks_lang::short_words::is_short_word_override;
 
+/// Whether a quotation stands open in `text` with something in it, for a quote after it to close: `name="john` and not `id="`, where
+/// the sign on that key is the `@` of `id="@+id/value"`.
+fn closes_a_quotation(text: &str) -> bool {
+    text.rsplit_once('"').is_some_and(|(before, inside)| before.matches('"').count() % 2 == 0 && inside.chars().any(char::is_alphanumeric))
+}
+
 /// How many words of `model` longer than `start` begin with it. The lexicon is sorted: they stand between the first
 /// string after `start` and the last one that begins with it.
 fn words_begun_with(model: &LanguageModel, start: &str) -> usize {
@@ -715,8 +721,8 @@ impl EngineCore {
     /// `ltkf&` is `дела?`; `support@mail.ru` typed in the Russian layout has `"` where
     /// `@` was meant. A key that is a sign in both layouts but a different one was
     /// pressed for the layout the word was meant in - unless it is a quotation mark and
-    /// one opened the word (`opened`): then it closes the quotation, and `"john"` keeps
-    /// both quotes.
+    /// one opened the word (`opened`, or one inside it: `name="john"`): then it closes the
+    /// quotation, and `"john"` keeps both quotes.
     #[must_use]
     pub fn replay_sign_with_word(plan: &PlanRef, opened: &[Stroke]) -> PlanRef {
         let Some(boundary) = plan.boundary.clone() else {
@@ -726,7 +732,7 @@ impl EngineCore {
             || !plan.trailing.is_empty()
             || !plan.head.is_empty()
             || pystr::isspace(&boundary.character)
-            || (boundary.character == "\"" && opened.iter().any(|stroke| stroke.character == "\""))
+            || (boundary.character == "\"" && (opened.iter().any(|stroke| stroke.character == "\"") || closes_a_quotation(&plan.replacement)))
         {
             return plan.clone();
         }
@@ -972,5 +978,18 @@ impl EngineCore {
     pub fn word_of_its_language(&self, group: i64, text: &str) -> EngineResult<bool> {
         let prose = if group == 1 { "russian" } else { "english" };
         Ok(self.known_reading(group, text) || self.term_frequency()?.term(prose).count(&pystr::casefold(text)) >= KEPT_WORD_PROSE_MIN_COUNT)
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quote_closes_a_quotation_with_something_in_it() {
+        for (text, closes) in [("name=\"john", true), ("id=\"", false), ("id=\"+", false), ("name=\"john\"", false), ("a=\"b\"c=\"d", true), ("name", false)] {
+            assert_eq!(closes_a_quotation(text), closes, "{text}");
+        }
     }
 }

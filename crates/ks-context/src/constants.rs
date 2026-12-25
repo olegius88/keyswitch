@@ -754,6 +754,13 @@ pub const SIGN_KEY_LETTERS_CAP: usize = 7;
 // before it converted the token, or where a rule of the policy would refuse the reading. It converts or leaves what was answered.
 pub const LATIN_KEYS_FEATURE_PREFIX: &str = "latinkeys|";
 
+// A token of letters and digits typed in the layout of the other language (`А5` for `F5`, `м2` for `v2`, `60cv` for `60см`) has a head
+// of its own under this prefix (context_action_features::digit_keys), which speaks last as that head does.
+pub const DIGIT_KEYS_FEATURE_PREFIX: &str = "digitkeys|";
+
+// That head reads the letters of a token by themselves up to this many, and of more how many they are.
+pub const DIGIT_KEYS_NAMED_LETTERS: usize = 2;
+
 // A token whose Latin reading is no word, a sign at its end as a rule (`ГИб`, `чб`), or of few letters (`LATIN_KEYS_FEW_LETTERS`), is
 // of the class where Russian text writes its letters fewer times than this: `гиб` 14 times, `чб` 20, `сб` 46, `зн` 10. `вм` (282),
 // `мб` (2 434) and `об` are words.

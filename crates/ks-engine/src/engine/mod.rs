@@ -20,6 +20,7 @@ mod mention;
 mod neighbours;
 mod pause;
 mod retyped;
+mod kept_signs;
 mod russian_signs;
 mod selection;
 mod shared;
@@ -117,6 +118,12 @@ pub struct EngineCore {
     pub provisional: Option<ProvisionalWord>,
     pub paused_conversion: Option<ProvisionalWord>,
     pub pending_boundary_sign: Option<PendingBoundarySign>,
+    /// The window where the engine, and nobody since, put the layout from Russian to English (`program_left_english`).
+    pub left_by_program: Option<i64>,
+    /// The signs typed since the last letter, digit or space, each a sign in both layouts (`note_sign_run`).
+    pub sign_run: Strokes,
+    /// The comma and its space the early switch of the word being typed took along (`comma_before`), which its undo gives back.
+    pub comma_taken: Strokes,
     pub kept: Vec<Arc<KeptWord>>,
     pub last_baseline: Option<DetectionDecision>,
     pub context_wait_sequence: i64,
@@ -393,6 +400,9 @@ impl EngineCore {
             provisional: None,
             paused_conversion: None,
             pending_boundary_sign: None,
+            left_by_program: None,
+            sign_run: Vec::new(),
+            comma_taken: Vec::new(),
             kept: Vec::new(),
             last_baseline: None,
             context_wait_sequence: 0,

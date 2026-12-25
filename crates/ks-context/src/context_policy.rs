@@ -735,14 +735,16 @@ impl ContextPolicy {
         let tables = self.tables();
         // The head of the keys of a Latin name has learned the readings that are no word (latin_keys_question): `ГИб` for `UB,` and
         // `чб` for `x,`, and `теб` cut short of `тебя`. What it converts there stands. What the rest of the model converts there,
-        // or another layer at a suggestion, is spelled as a word or refused (spelling_a_word).
+        // or another layer at a suggestion, is spelled as a word or refused (spelling_a_word). So does what the head of letters and
+        // digits converts, which has learned a token of one letter as well (digit_keys_question).
         let latin_name = prediction.latin_name && prediction.action == ContextAction::Convert;
         let learned = (model.answers_letters && model.asks_letter(&baseline.original, alternative, &field.before))
             || (model.answers_variables && variable_question(&baseline.original, alternative, &field.before, trigger))
             || (model.answers_alnum && alnum_question(&baseline.original, alternative, &field.before, tables)?)
             || (model.answers_resume && model.asks_resume(&baseline.original, alternative, &field.before, &field.after, options.after_origin))
             || (model.answers_cyrletter && cyrletter_question(&baseline.original, alternative, &field.before, trigger))
-            || (model.answers_digit_dot && digit_dot_question(&baseline.original, alternative, trigger));
+            || (model.answers_digit_dot && digit_dot_question(&baseline.original, alternative, trigger))
+            || latin_name;
         let letter_kept = prediction.action == ContextAction::Keep && model.compact_letter_head && model.asks_letter(&baseline.original, alternative, &field.before);
         let action_model = model.feature_version == ACTION_MODEL;
         let lone = action_model

@@ -238,6 +238,7 @@ impl EngineCore {
         if let Some(typed) = self.typed_after_correction.as_mut() {
             typed.push(event.clone());
         }
+        self.note_sign_run(event);
     }
 
     /// Backspace: the text after the last correction is no longer known key by key, and the count after a typo correction

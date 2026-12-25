@@ -503,6 +503,8 @@ impl EngineCore {
                     } else {
                         self.settle_context_wait_at_action(&event)?;
                         self.russian_signs_at_action(&event, after.as_ref());
+                        let application = self.backend.active_application();
+                        self.kept_signs_at_end(&event, &application);
                     }
                     return Ok(());
                 }
@@ -668,12 +670,17 @@ impl EngineCore {
             if let Some(mut pending) = self.pending_boundary_sign.take()
                 && pending.space.is_none()
                 && event.character == " "
-                && i64::from(event.group) == pending.source_group
+                && (i64::from(event.group) == pending.source_group || self.pending.is_some())
                 && self.monotonic() <= pending.deadline
                 && pending.window == self.focus_or_zero()
             {
                 pending.space = Some(event.clone());
                 self.pending_boundary_sign = Some(pending);
+            }
+            if self.flag("enabled", true) && !self.shared.front_excluded() {
+                let application = self.backend.active_application();
+                self.remember_comma_after_sign(&event, &application);
+                self.kept_signs_at_end(&event, &application);
             }
             if self.pause_reaches_past(std::slice::from_ref(&event)) {
                 self.extend_last_committed(std::slice::from_ref(&event));

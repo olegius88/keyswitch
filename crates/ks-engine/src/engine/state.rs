@@ -450,6 +450,9 @@ impl EngineCore {
         // A layout that arrived together with another window is that window's
         // own layout (Windows keeps one per window), not a choice of the user.
         let protects = current_group >= 0 && respect && !initiated_by_engine && !focus.changed;
+        if !initiated_by_engine {
+            self.left_by_program = None;
+        }
         technical_event!(
             self.shared, if protects { "manual_layout_observed" } else { "layout_change_observed" },
             "source": source,

@@ -59,7 +59,7 @@ const KEEPS: [(&str, [f64; 4]); 3] = [("latinkeys|bias:few:end", KEEP), ("latink
 
 /// The features of the head of a question the rest of a model leaves, without its prefix.
 fn head(item: &ContextEvidence, tables: &Arc<TermTables>) -> BTreeSet<String> {
-    let features = model(tables, LEAVE, &[]).latin_features_fitted_onto(item).expect("features").expect("a question of the head");
+    let features = model(tables, LEAVE, &[]).last_features_fitted_onto(item, LATIN_KEYS_FEATURE_PREFIX).expect("features").expect("a question of the head");
     assert!(features.keys().all(|name| name.starts_with(LATIN_KEYS_FEATURE_PREFIX)), "{features:?}");
     features.keys().filter_map(|name| name.strip_prefix(LATIN_KEYS_FEATURE_PREFIX)).map(str::to_owned).collect()
 }
@@ -204,20 +204,20 @@ fn the_head_speaks_last_and_only_converts() {
     // Nor is the first word of a field, or one letters are typed into.
     assert_eq!(answer(&asked("гзч", "upx", ""), LEAVE, &TURNS), kept);
     let within = ContextEvidence { inside: true, ..name.clone() };
-    assert_eq!((answer(&within, LEAVE, &TURNS), model(&tables, LEAVE, &[]).latin_lean_fitted_onto(&within).expect("no question")), (kept, None));
+    assert_eq!((answer(&within, LEAVE, &TURNS), model(&tables, LEAVE, &[]).last_lean_fitted_onto(&within, LATIN_KEYS_FEATURE_PREFIX).expect("no question")), (kept, None));
     // Nor is a word of the dictionary, though the head learns on it; one of few letters is.
     let (word, short) = (ContextEvidence { source_known: true, ..asked("иудею", "belt.", RUSSIAN) }, ContextEvidence { source_known: true, ..name.clone() });
     assert_eq!((answer(&word, LEAVE, &TURNS), answer(&short, LEAVE, &TURNS)), (answer(&word, LEAVE, &[]), own));
     assert!(!answer(&word, LEAVE, &TURNS).1);
-    assert!(model(&tables, LEAVE, &[]).latin_lean_fitted_onto(&word).expect("a question").is_some());
+    assert!(model(&tables, LEAVE, &[]).last_lean_fitted_onto(&word, LATIN_KEYS_FEATURE_PREFIX).expect("a question").is_some());
     // The head is fitted onto the questions it is asked: how far the rest leans in them.
-    let lean = |item: &ContextEvidence, rest: [f64; 4]| model(&tables, rest, &[]).latin_lean_fitted_onto(item).expect("a lean");
+    let lean = |item: &ContextEvidence, rest: [f64; 4]| model(&tables, rest, &[]).last_lean_fitted_onto(item, LATIN_KEYS_FEATURE_PREFIX).expect("a lean");
     assert!(lean(&name, LEAVE).is_some_and(|lean| (lean + 3.0).abs() < 1e-9) && lean(&signed, CONVERT).is_some_and(|lean| lean > 8.0));
     assert_eq!((lean(&name, CONVERT), lean(&asked("привет", "ghbdtn", RUSSIAN), LEAVE)), (None, None));
     // A fit of the other heads reads such a question as they do, and this head reads none of what the rest converts.
     let onto = model(&tables, LEAVE, &[]);
     assert!(onto.features_fitted_onto(&name).expect("features").keys().all(|feature| !feature.starts_with(LATIN_KEYS_FEATURE_PREFIX)));
-    assert_eq!(model(&tables, CONVERT, &[]).latin_features_fitted_onto(&name), Ok(None));
+    assert_eq!(model(&tables, CONVERT, &[]).last_features_fitted_onto(&name, LATIN_KEYS_FEATURE_PREFIX), Ok(None));
 }
 
 #[test]

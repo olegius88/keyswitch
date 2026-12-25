@@ -396,15 +396,17 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     assert_eq!((onto(Vec::new(), "signkey"), onto(converts(), "signkey")), (1, 0));
     assert_eq!((onto(Vec::new(), "latinkeys"), onto(converts(), "latinkeys")), (2, 1));
     // That head alone reads its questions where it is fitted; in the fit of another head they are read as any others.
-    let read_alone = |fits_latin_keys: bool, original: &str, alternative: &str| {
+    let read_alone = |fits_last: &[&'static str], original: &str, alternative: &str| {
         let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
         tools.fitted_onto = Some(ContextModel::new(WeightTable::from_entries(Vec::new()), "context-v3-onto", 0.99, TOOLS.tables.clone()));
-        tools.fits_latin_keys = fits_latin_keys;
+        tools.fits_last = fits_last.to_vec();
         let mut field = ks_backend::FieldContext::new("firefox", "1");
         "это дом ".clone_into(&mut field.before);
-        tools.features(&ContextEvidence::new(original, alternative, 1, field)).keys().all(|name| name.starts_with("latinkeys|"))
+        tools.features(&ContextEvidence::new(original, alternative, 1, field)).keys().all(|name| name.starts_with("latinkeys|") || name.starts_with("digitkeys|"))
     };
-    assert_eq!([read_alone(true, "гзч", "upx"), read_alone(false, "гзч", "upx"), read_alone(true, "привет", "ghbdtn")], [true, false, false]);
+    assert_eq!([read_alone(&["latinkeys|"], "гзч", "upx"), read_alone(&[], "гзч", "upx"), read_alone(&["latinkeys|"], "привет", "ghbdtn")], [true, false, false]);
+    // So does the head of letters and digits, which reads none of the other's questions.
+    assert_eq!([read_alone(&["digitkeys|"], "м2", "v2"), read_alone(&["latinkeys|"], "м2", "v2"), read_alone(&["digitkeys|"], "гзч", "upx")], [true, false, false]);
 }
 
 #[test]

@@ -143,7 +143,13 @@ impl EngineCore {
         if !decision.should_switch || excluded {
             return Ok(());
         }
-        let head = self.mention_head(&application);
+        let mut head = self.mention_head(&application);
+        if head.is_empty() {
+            head = self.comma_before(&original, &decision.replacement, source_group, decision.target_group, &application);
+        }
+        if head.is_empty() {
+            head = self.sign_before_name(source_group, decision.target_group);
+        }
         let plan = CorrectionPlan {
             automatic: true,
             mode: "early",
@@ -513,6 +519,7 @@ impl EngineCore {
         // pick; otherwise that pick would revive when the engine returned to
         // its group minutes later.
         self.manual_layout_group = None;
+        self.left_by_program = None;
     }
 
     /// A layout asked for and not confirmed in time is still the engine's when it arrives.
@@ -553,10 +560,18 @@ impl EngineCore {
         };
         let original = text_for_group(&strokes, origin);
         let replacement = text_for_group(&strokes, final_group);
+        // The comma that went with the word goes back with it.
+        let mut keys = std::mem::take(&mut self.comma_taken);
+        keys.extend(strokes.iter().cloned());
+        let closing: String = trailing.iter().chain(boundary.iter().filter(|boundary| !boundary.deferred)).map(|stroke| stroke.character.as_str()).collect();
+        if !self.context_policy.stream.text.ends_with(&format!("{}{closing}", text_for_group(&keys, final_group))) {
+            keys.clone_from(&strokes);
+        }
+        let (whole_original, whole_replacement) = (text_for_group(&keys, origin), text_for_group(&keys, final_group));
         let plan = CorrectionPlan {
             mode: "early",
             trailing: trailing.clone(),
-            ..CorrectionPlan::new(strokes.clone(), boundary.clone(), origin, final_group, original.clone(), replacement.clone(), self.early_switch_confidence, application)
+            ..CorrectionPlan::new(keys.clone(), boundary.clone(), origin, final_group, whole_original.clone(), whole_replacement.clone(), self.early_switch_confidence, application)
         };
         let plan = Arc::new(plan);
         self.remember_correction(&plan);
@@ -566,7 +581,7 @@ impl EngineCore {
         self.last_committed = Some(Arc::new(CorrectionPlan {
             automatic: false,
             trailing,
-            ..CorrectionPlan::new(strokes.clone(), boundary, final_group, origin, replacement.clone(), original.clone(), self.early_switch_confidence, application)
+            ..CorrectionPlan::new(keys, boundary, final_group, origin, whole_replacement, whole_original, self.early_switch_confidence, application)
         }));
         self.last_committed_stale = false;
         let excluded = self.application_excluded(application);

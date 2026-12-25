@@ -120,7 +120,7 @@ fn slipped_russian(original: &str, alternative: &str, before: &str, tables: &Ter
 }
 
 /// Whether typing stopped at the token, which may go on, and nothing ended it yet.
-fn stopped(item: &ContextEvidence) -> bool {
+pub(super) fn stopped(item: &ContextEvidence) -> bool {
     item.trigger == CorrectionTrigger::Pause.as_str()
 }
 
@@ -243,7 +243,7 @@ fn slipped_russian_evidence(item: &ContextEvidence, tables: &TermTables, lean: O
 
 /// What stands around a token of the class, after the facts of the token itself (`readings`: as typed and as meant); how often a
 /// Latin word follows the word before it.
-fn around(item: &ContextEvidence, readings: [&str; 2], tables: &TermTables, facts: &mut Vec<String>) -> Checked<i64> {
+pub(super) fn around(item: &ContextEvidence, readings: [&str; 2], tables: &TermTables, facts: &mut Vec<String>) -> Checked<i64> {
     let tail = last(&item.field.before, VARIABLE_CODE_CONTEXT_CHARACTERS);
     let (word, previous) = previous(&item.field.before);
     let follows = follows(&word, tables)?;

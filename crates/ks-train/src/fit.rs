@@ -17,7 +17,7 @@ use crate::replay::Replayer;
 use crate::spans::{SpanCurriculum, SpanFrame, build_span_curriculum};
 use crate::tools::{Lexicons, Options, Tools, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, LOG_LOSS_PROBABILITY_FLOOR};
-use ks_context::constants::{ALONE_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
+use ks_context::constants::{ALONE_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
 use ks_context::context_action_features::{FeatureMap, extract_action_features, sign_tail_keys, sign_tail_question, tail_question};
 use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel};
 use ks_context::flat_table::WeightTable;
@@ -41,13 +41,17 @@ const VERSION_HASH_CHARACTERS: usize = 12;
 const REPORT_JSON_INDENT: usize = 2;
 pub const ARTIFACT: &str = "context-action.json";
 pub const SEAL: &str = "candidate-seal.json";
-/// The category of the frames of the second look's curriculum, and that of the head of the keys of a Latin name: they fit no
-/// other head, whose labels they are not, and these heads are fitted on no other frame. Both are asked by how the model they are
-/// fitted onto answers, and are kept where it still asks them with the detector's and the orthotactic model's evidence.
+/// The category of the frames of the second look's curriculum, and those of the heads that speak last, of the keys of a Latin name and
+/// of letters and digits: they fit no other head, whose labels they are not, and these heads are fitted on no other frame. All are
+/// asked by how the model they are fitted onto answers, and are kept where it still asks them with the detector's and the
+/// orthotactic model's evidence.
 const SECOND_CATEGORY: &str = "second";
 const LATIN_KEYS_CATEGORY: &str = "latinkeys";
+const DIGIT_KEYS_CATEGORY: &str = "digitkeys";
+/// The heads that speak last, by the category of their frames.
+const LAST_HEADS: [(&str, &str); 2] = [(LATIN_KEYS_CATEGORY, LATIN_KEYS_FEATURE_PREFIX), (DIGIT_KEYS_CATEGORY, DIGIT_KEYS_FEATURE_PREFIX)];
 /// These heads, by the category of their frames, which is also the label of their curricula, and by their feature prefix.
-const ON_OWN_FRAMES: [(&str, &str); 2] = [(SECOND_CATEGORY, SECOND_FEATURE_PREFIX), (LATIN_KEYS_CATEGORY, LATIN_KEYS_FEATURE_PREFIX)];
+const ON_OWN_FRAMES: [(&str, &str); 3] = [(SECOND_CATEGORY, SECOND_FEATURE_PREFIX), LAST_HEADS[0], LAST_HEADS[1]];
 const SEALED_BEFORE_TEST: &str = "sealed-before-test";
 const REJECTED_BEFORE_TEST: &str = "rejected-before-test";
 
@@ -236,7 +240,7 @@ pub fn load_inputs(root: &Path, resource_dir: &Path, corpus: &Path, options: Val
     }
     let ortho = OrthoModel::load(&artifact_path(resource_dir), None, None, Some(resources)).map_err(|error| error.name.to_string())?;
     let heads = frozen_heads(&options)?;
-    tools.fits_latin_keys = heads.contains_key(LATIN_KEYS_FEATURE_PREFIX);
+    tools.fits_last = LAST_HEADS.iter().map(|head| head.1).filter(|prefix| heads.contains_key(*prefix)).collect();
     let frozen = named_base(root, &models_dir, &options, "frozen_base")?;
     let base = if heads.is_empty() { frozen } else { tools.fitted_onto = frozen; None };
     Ok(FitInputs { options, source_rows, frames, tools, ortho, lexicons_spelling, profiles, base, detectors, models_dir })
@@ -296,7 +300,7 @@ fn tail_curricula(inputs: &FitInputs, alone: Option<&[&str]>) -> Result<Curricul
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
         ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("signtail_curriculum", "signtail"), ("latinkeys_curriculum", "latinkeys"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("signtail_curriculum", "signtail"), ("latinkeys_curriculum", "latinkeys"), ("digitkeys_curriculum", "digitkeys"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
     ] {
         if alone.is_none_or(|labels| labels.contains(&label)) {
             add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
@@ -381,17 +385,21 @@ fn prepared_frames(rows: Vec<ActionRow>, spans: Vec<SpanFrame>, split: &str) -> 
     prepared.into_iter().map(|entry| entry.1).collect()
 }
 
+/// The head that speaks last whose curriculum a frame is of.
+fn last_head(row: &ActionRow) -> Option<&'static str> {
+    LAST_HEADS.iter().find(|head| head.0 == row.category).map(|head| head.1)
+}
+
 fn head_frame(tools: &Tools, frame: &Frame, prefixes: &BTreeSet<String>) -> bool {
     // The tail head's class is read from the signs after the word, which the other heads' questions do not take. The second
     // look is fitted on the frames of its own curriculum alone: a corpus row of its class is one the base was fitted on, and its
-    // frames fit no other head. So is the head of the keys of a Latin name, whose curriculum has its answers as often as they
-    // are typed.
+    // frames fit no other head. So are the heads that speak last, whose curricula have their answers as often as they are typed.
     let tail = |original: &str, literal_tail: &str, group: i64| prefixes.contains(TAIL_FEATURE_PREFIX) && tail_question(original, literal_tail, group);
     // So is the sign-tail head's, from the key typed after the word, as the engine asks it (`sign_tail_keys`).
     let sign_tail = |original: &str, alternative: &str, group: i64, before: &str, keys: &str| prefixes.contains(SIGN_TAIL_FEATURE_PREFIX) && sign_tail_question(original, alternative, group, before, keys, &tools.tables);
     match frame {
         Frame::Row(row) if row.category == SECOND_CATEGORY => prefixes.contains(SECOND_FEATURE_PREFIX),
-        Frame::Row(row) if row.category == LATIN_KEYS_CATEGORY => prefixes.contains(LATIN_KEYS_FEATURE_PREFIX),
+        Frame::Row(row) if last_head(row).is_some() => last_head(row).is_some_and(|prefix| prefixes.contains(prefix)),
         Frame::Row(row) => {
             let alternative = reading(&row.original, row.group);
             tail(&row.original, &row.literal_tail, row.group)
@@ -669,7 +677,7 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
             if split == TRAIN
                 && let Some(prefixes) = &heads {
                     entries.retain(|frame| head_frame(tools, frame, prefixes));
-                    if prefixes.contains(SECOND_FEATURE_PREFIX) || prefixes.contains(LATIN_KEYS_FEATURE_PREFIX) {
+                    if ON_OWN_FRAMES.iter().any(|head| prefixes.contains(head.1)) {
                         // A question of the second look's curriculum that a head answers alone as its frame is read, with the
                         // detector's and the orthotactic model's evidence, would fit that head on the second look's labels.
                         let detector = inputs.detector(profile);
@@ -677,8 +685,8 @@ pub fn build_features_of_splits(inputs: &FitInputs, jobs: usize, stages: &mut dy
                         let question = |row: &ActionRow| frame_evidence(tools, row, split, detector, Some(&inputs.ortho));
                         let mut asked = taken(&entries, &|frame| match frame {
                             Frame::Row(row) if row.category == SECOND_CATEGORY => onto.second_lean_fitted_onto(&question(row)).is_ok_and(|lean| lean.is_some()),
-                            Frame::Row(row) if row.category == LATIN_KEYS_CATEGORY => onto.latin_lean_fitted_onto(&question(row)).is_ok_and(|lean| lean.is_some()),
-                            Frame::Row(_) | Frame::Span(_) => true,
+                            Frame::Row(row) => last_head(row).is_none_or(|prefix| onto.last_lean_fitted_onto(&question(row), prefix).is_ok_and(|lean| lean.is_some())),
+                            Frame::Span(_) => true,
                         }).into_iter();
                         entries.retain(|_| asked.next().expect("an answer for each frame"));
                     }

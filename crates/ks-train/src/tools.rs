@@ -33,22 +33,26 @@ pub struct Tools {
     onboard_capitals: OnceLock<HashSet<String>>,
     /// The model the heads of a fit are fitted onto: those that answer a class alone read how far it leans.
     pub fitted_onto: Option<ContextModel>,
-    /// Whether the head of the keys of a Latin name is one of them: it speaks last, and reads a question it is asked alone.
-    pub fits_latin_keys: bool,
+    /// The heads that speak last among them, by their prefixes (`last_class`): each reads a question it is asked alone.
+    pub fits_last: Vec<&'static str>,
 }
 
 impl Tools {
     pub fn new(root: &Path, resources: Arc<Resources>, portable: Lexicons, refused: BTreeSet<String>) -> Result<Tools, String> {
         let tables = TermTables::load(&resources.resource_dir().join("models")).map_err(|error| error.name.to_string())?;
         let identifiers = resources.identifier_lexicon().0;
-        Ok(Tools { root: root.to_path_buf(), resources, tables: Arc::new(tables), identifiers, portable, refused, onboard_capitals: OnceLock::new(), fitted_onto: None, fits_latin_keys: false })
+        Ok(Tools { root: root.to_path_buf(), resources, tables: Arc::new(tables), identifiers, portable, refused, onboard_capitals: OnceLock::new(), fitted_onto: None, fits_last: Vec::new() })
     }
 
     /// The features of a frame as the model being fitted reads them.
     pub fn features(&self, item: &ContextEvidence) -> FeatureMap {
         let onto = |model: &ContextModel| {
-            let latin = if self.fits_latin_keys { model.latin_features_fitted_onto(item)? } else { None };
-            latin.map_or_else(|| model.features_fitted_onto(item), Ok)
+            for class in &self.fits_last {
+                if let Some(features) = model.last_features_fitted_onto(item, class)? {
+                    return Ok(features);
+                }
+            }
+            model.features_fitted_onto(item)
         };
         self.fitted_onto.as_ref().map_or_else(|| features::extract_action_features(item, &self.tables), onto).expect("the features of a frame")
     }
