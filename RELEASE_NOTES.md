@@ -22,7 +22,7 @@
 ### Что изменилось
 
 - Раскладка меняется на второй букве слова, если слова так не начинаются: `щк` сразу становится `or`, `пщ` — `go`, `gj` — `по`. Раньше программа ждала третьей буквы. Когда слово закончено, его проверяет вся модель, поэтому русские сокращения вроде `цфо` остаются как набраны.
-- Короткие английские слова из двух и трёх букв исправляются чаще: `собери это через псс и запусти` становится `собери это через gcc и запусти`, `открой мь и проверь` — `открой vm и проверь`.
+- Короткие английские слова из двух и трёх букв исправляются чаще: `собери это через псс и запусти` становится `собери это через gcc и запусти`, `запусти мь на сервере` — `запусти vm на сервере`.
 - Русское слово с опечаткой сразу после английского больше не остаётся латинскими буквами: `поставил python ctxqfc проверю` становится `поставил python сейчас проверю`.
 - Английское название, набранное с забытым переключением, исправляется чаще, особенно со знаками внутри или сразу после него: `раньше писал на С№ и на Java` становится `раньше писал на C# и на Java`, `сайт на тучеюоыб а` — `сайт на next.js, а`, `возьми фкпмх0ъ и` — `возьми argv[0] и`, `собери через мсзлп а` — `собери через vcpkg а`.
 - Новая настройка «Расставлять ё» рядом с исправлением опечаток, по умолчанию выключена. Слово, которое пишется только с «ё», получает её после пробела или знака: `еще` становится `ещё`, `самолет` — `самолёт`. Слова с двумя написаниями, например `все` и `всё`, не меняются. Отменяется такая замена так же, как исправление опечатки.
@@ -69,7 +69,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 ### Changed
 
 - The layout changes at the second letter of a word where words do not begin so: `щк` becomes `or` at once, `пщ` becomes `go`, and `gj` becomes `по`. It used to wait for the third letter. When the word is finished the whole model checks it, so Russian abbreviations such as `цфо` stay as typed.
-- Short English words of two and three letters are corrected more often: `собери это через псс и запусти` becomes `собери это через gcc и запусти`, and `открой мь и проверь` becomes `открой vm и проверь`.
+- Short English words of two and three letters are corrected more often: `собери это через псс и запусти` becomes `собери это через gcc и запусти`, and `запусти мь на сервере` becomes `запусти vm на сервере`.
 - A Russian word with a typo right after an English one no longer stays in Latin letters: `поставил python ctxqfc проверю` becomes `поставил python сейчас проверю`.
 - An English name typed with the switch forgotten is corrected more often, above all with signs in it or right after it: `раньше писал на С№ и на Java` becomes `раньше писал на C# и на Java`, `сайт на тучеюоыб а` becomes `сайт на next.js, а`, `возьми фкпмх0ъ и` becomes `возьми argv[0] и`, and `собери через мсзлп а` becomes `собери через vcpkg а`.
 - A new setting «Расставлять ё» (put the letter ё in) beside the correction of typos, off by default. A Russian word that is written with ё alone gets it after a space or a sign: `еще` becomes `ещё`, and `самолет` becomes `самолёт`. Words with two spellings, such as `все` and `всё`, stay. It is undone the way a corrected typo is.

@@ -746,13 +746,18 @@ mod scenario {
         }
     }
 
+    /// The locale `pbcopy` and `pbpaste` read and write text in. It is given as the one that wins over all the others: a category
+    /// of a locale macOS does not have (`LC_COLLATE=C.UTF-8`, taken over from a Linux session) sends both back to the plain C
+    /// locale, and Cyrillic text comes out spoilt.
+    const PASTEBOARD_LOCALE: &str = "en_US.UTF-8";
+
     fn pasteboard() -> String {
-        Command::new("pbpaste").env("LC_CTYPE", "UTF-8").output().map_or_else(|_| String::new(), |output| String::from_utf8_lossy(&output.stdout).into_owned())
+        Command::new("pbpaste").env("LC_ALL", PASTEBOARD_LOCALE).output().map_or_else(|_| String::new(), |output| String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
     fn set_pasteboard(text: &str) -> Result<(), String> {
         use std::io::Write;
-        let mut child = Command::new("pbcopy").env("LC_CTYPE", "UTF-8").stdin(Stdio::piped()).spawn().map_err(|error| error.to_string())?;
+        let mut child = Command::new("pbcopy").env("LC_ALL", PASTEBOARD_LOCALE).stdin(Stdio::piped()).spawn().map_err(|error| error.to_string())?;
         child.stdin.as_mut().ok_or("no input")?.write_all(text.as_bytes()).map_err(|error| error.to_string())?;
         child.wait().map_err(|error| error.to_string())?;
         Ok(())
