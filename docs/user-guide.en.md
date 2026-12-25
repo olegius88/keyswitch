@@ -499,9 +499,9 @@ When only the windows of KeySwitch look small, the setting «Размер око
 It applies to the settings window, the rule window and the hint cards; the open settings window takes it at once. The
 windows grow no larger than the screen has room for.
 
-The colour of the open page, the check boxes and the frames in the settings window is «Цвет акцента» (accent colour) on
-the same page: the blue of KeySwitch, the colour chosen in Windows (Settings → Personalization → Colors), or any other,
-picked with the button «Выбрать свой цвет…» (pick a colour of your own).
+The colour of the open page, the check boxes and the changed settings is «Цвет акцента» (accent colour) on the same page:
+the blue of KeySwitch, the colour chosen in Windows (Settings → Personalization → Colors), or any other, picked with the
+button «Выбрать свой цвет…» (pick a colour of your own).
 
 On Linux:
 

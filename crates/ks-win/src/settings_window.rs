@@ -43,7 +43,7 @@ use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem, G
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, ReleaseCapture, SetCapture, SetFocus};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BM_CLICK, CB_SETCURSEL, CBN_CLOSEUP, CBN_DROPDOWN, CS_DBLCLKS, GetCursorPos, LBN_KILLFOCUS, LBN_SETFOCUS, MSG, WM_LBUTTONDBLCLK, WM_LBUTTONUP, SW_SHOWNA, WM_CAPTURECHANGED, WM_NCPAINT, WS_CLIPSIBLINGS,
+    BM_CLICK, CB_SETCURSEL, CBN_CLOSEUP, CBN_DROPDOWN, CS_DBLCLKS, GetCursorPos, LBN_KILLFOCUS, LBN_SETFOCUS, MSG, WM_LBUTTONDBLCLK, WM_LBUTTONUP, SW_SHOWNA, WM_CAPTURECHANGED, WM_NCPAINT, WM_UPDATEUISTATE, WS_CLIPSIBLINGS,
     WM_MOUSEMOVE, WM_NCMOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
     BS_OWNERDRAW, BS_PUSHBUTTON, BeginDeferWindowPos, CBN_SELCHANGE, CBS_DROPDOWNLIST, CW_USEDEFAULT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SIF_TRACKPOS,
     DefWindowProcW, DeferWindowPos, EN_KILLFOCUS, EN_SETFOCUS, ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, ES_WANTRETURN,
@@ -57,14 +57,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_OVERLAPPEDWINDOW, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
-use crate::constants::{CARD_CORNER_PIXELS, COLUMN_NAME_INSET_PIXELS, FACE_CORNER_PIXELS, FIELD_INSET_PIXELS, FOCUS_LINE_PIXELS, GLASS_CLASS, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, INK_SUBCLASS_ID, LIST_INSET_PIXELS, BAR_CLASS, PAGE_FADE_MS, SCROLLED_SUBCLASS_ID, THUMB_INSET_PIXELS, THUMB_LEAST_PIXELS, THUMB_WIDE_PIXELS, THUMB_WIDTH_PIXELS, SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
+use crate::constants::{CARD_CORNER_PIXELS, COLUMN_NAME_INSET_PIXELS, FACE_CORNER_PIXELS, FIELD_INSET_PIXELS, FOCUS_LINE_PIXELS, GLASS_CLASS, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, INK_SUBCLASS_ID, LIST_INSET_PIXELS, BAR_CLASS, BAR_REPEAT_DELAY_MS, BAR_REPEAT_MS, BAR_TIMER_ID, PAGE_FADE_MS, SCROLLED_SUBCLASS_ID, THUMB_INSET_PIXELS, THUMB_LEAST_PIXELS, THUMB_WIDE_PIXELS, THUMB_WIDTH_PIXELS, VK_DOWN, VK_PRIOR, SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
 use crate::hint_layout::settings_page;
 use crate::portable::Placement;
 use crate::win32_controls::{self as w32, Brushes, Fonts, Ink, MessageKind, Themed, scaled};
 use crate::windows_backend::key_name_exists;
 use crate::windows_native::wide;
 use crate::windows_system::{WindowsApplicationCatalog, open_directory};
-use crate::windows_ui_model::{ACCENT, accent_colour, BackdropSystem, DwmBackdrop, Glass, Rgb, ShowMessage, Span, WindowBackdrop, backdrop_key, changes_look, dwm_backdrop_request, glass, inside_any, look_rebuilds, window_backdrop};
+use crate::windows_ui_model::{ACCENT, accent_colour, colours, BackdropSystem, DwmBackdrop, Glass, Rgb, ShowMessage, Span, WindowBackdrop, backdrop_key, changes_look, dwm_backdrop_request, glass, inside_any, look_rebuilds, window_backdrop};
 use crate::windows_ui_model::{description_parts, hotkey_refusal, is_hotkey_setting, settings_window_title, window_scale_factor, window_scaled_dpi, PROMPT_BORDER, UpdateController, SettingSpec, ControlKind, UpdateView, dark_from_apps_use_light_theme, update_view, PAGE_NAMES, UpdateSnapshot, py_str, truthy, Palette, palette, dark_theme, stepped_text, choice_value, parse_number, control_text, status_line, string_list, sorted_casefold, with_application, capture_hint_text, catalog_label, with_word, without, history_row, learning_count_text, rule_row, log_state_text, DiagnosticsInput, diagnostics_text, RESET_BUTTON_LABEL, RESET_BUTTON_HINT, autocorrection_settings, trigger_settings, application_settings, manual_switch_settings, hotkey_settings, windows_accent_setting, windows_system_settings, windows_sound_file_problem, sound_file_head, update_settings, diagnostic_settings, rule_settings, locations_text, snippet_template_hint, snippet_count_text, snippet_row, snippet_settings, SnippetEditor};
 
 const LOGGER: &str = "keyswitch.desktop_ui";
@@ -247,6 +247,16 @@ struct Bar {
     shown: Option<Span>,
 }
 
+/// A press of the mouse on a scroll bar of the window's own, which is still held.
+#[derive(Clone, Copy)]
+struct Grab {
+    bar: HWND,
+    /// How far down the bar the mouse was pressed, and beside the thumb where it is now.
+    at: i32,
+    /// What the bar told of as its thumb was pressed; none beside the thumb, where the list goes on page by page.
+    thumb: Option<Span>,
+}
+
 struct Page {
     panel: HWND,
     /// Over a material the layer under the page with the cards and the faces of the controls (`Glass`); null with the solid
@@ -258,6 +268,8 @@ struct Page {
     placed: RefCell<HashMap<isize, RECT>>,
     /// Over a material the scroll bars of its lists, which the window draws.
     bars: RefCell<Vec<Bar>>,
+    /// The columns of its tables as wide as they were designed.
+    columns: RefCell<HashMap<isize, Vec<i32>>>,
     nodes: RefCell<Vec<Node>>,
     scroll: Cell<i32>,
     content_height: Cell<i32>,
@@ -353,8 +365,7 @@ struct Ui {
     /// The page of the sidebar, the scroll bar, or over a material the face of a control the pointer is over; null when it is
     /// over none.
     hovered: Cell<HWND>,
-    /// The scroll bar of the window's own whose thumb is held, and where in the thumb.
-    grabbed: Cell<Option<(HWND, i32)>>,
+    grabbed: Cell<Option<Grab>>,
     /// Under the sidebar over a material the layer that lights up the page the pointer is at.
     sidebar_glass: Cell<HWND>,
     /// The sidebar's own window while the window shows a material; null with the solid background, where the sidebar is
@@ -599,6 +610,8 @@ pub fn is_dialog_message(message: &MSG) -> bool {
     match message.message {
         WM_MOUSEMOVE | WM_MOUSELEAVE | WM_NCMOUSEMOVE => ui.follow_pointer(message),
         WM_LBUTTONDOWN | WM_RBUTTONDOWN => w32::hide_keyboard(ui.window),
+        // Page Up and Down, End and Home, and the arrows, one after another in the codes of the keys.
+        WM_KEYDOWN if (VK_PRIOR..=VK_DOWN).contains(&message.wParam.low::<u32>()) => w32::show_keyboard(ui.window),
         _ => {}
     }
     // SAFETY: plain queries around a call for our window with the message the loop just read.
@@ -994,6 +1007,8 @@ impl Ui {
             return;
         }
         if !self.opened.replace(true) {
+            // The controls take it from the frame as they are made.
+            w32::hide_keyboard(self.window);
             (self.services.hints.opened)();
             self.follow_scale();
             let theme = self.theme_setting();
@@ -1138,7 +1153,7 @@ impl Ui {
 
     fn set_colours(&self, dark: bool) {
         let (backdrop, accent) = (self.backdrop.get(), self.accent.get());
-        self.colours.set((palette(dark).with_accent(accent), glass(dark, backdrop).with_accent(dark, backdrop, accent)));
+        self.colours.set(colours(dark, backdrop, accent));
     }
 
     /// Asks DWM for the material, only when it changes; one Windows refuses leaves the window solid.
@@ -1194,7 +1209,6 @@ impl Ui {
             w32::paint_now(self.sidebar_glass.get());
             w32::set_layer(self.sidebar_glass.get(), self.layer_key(), NAVIGATION_HOVER_OPACITY);
         }
-        w32::hide_keyboard(self.window);
         w32::set_menu_scheme(dark);
         w32::update_now(self.window);
     }
@@ -1494,7 +1508,7 @@ impl Ui {
                     (palette.sidebar, 0, palette.sidebar_text)
                 };
                 let (face, text) = if selected {
-                    (palette.accent, palette.on_accent)
+                    (palette.open, palette.on_open)
                 } else if self.hovered.get() == item.hwndItem && !self.has_backdrop() {
                     (palette.navigation_hover, text)
                 } else {
@@ -1525,11 +1539,14 @@ impl Ui {
         if !self.built.get() {
             return;
         }
-        if before != index {
-            // The sidebar tells of the press at once: a page opened for the first time takes a moment to make.
-            for button in [before, index] {
-                w32::paint_now(self.controls.borrow().navigation[button]);
-            }
+        if before == index && self.open_page().is_some_and(|page| w32::not_hidden(page.panel)) {
+            // The page in sight stays as it is: it was painted anew on the screen, half drawn for a moment, and its lists went
+            // back to their beginning.
+            return;
+        }
+        // The sidebar tells of the press at once: a page opened for the first time takes a moment to make.
+        for button in [before, index] {
+            w32::paint_now(self.controls.borrow().navigation[button]);
         }
         let page = self.ensure_page(index);
         match PAGE_NAMES[index].0 {
@@ -1550,10 +1567,7 @@ impl Ui {
             _ => {}
         }
         self.relayout(&page);
-        // The page already in sight stays as it is: painted again on the screen, it was seen half drawn.
-        if !w32::not_hidden(page.panel) {
-            self.reveal(&page);
-        }
+        self.reveal(&page);
     }
 
     /// Shows the page in place of the one that was open once it is painted whole: the page before stays in sight until
@@ -1615,6 +1629,7 @@ impl Ui {
             faces: RefCell::new(HashMap::new()),
             placed: RefCell::new(HashMap::new()),
             bars: RefCell::new(Vec::new()),
+            columns: RefCell::new(HashMap::new()),
             nodes: RefCell::new(Vec::new()),
             scroll: Cell::new(0),
             content_height: Cell::new(0),
@@ -1728,6 +1743,12 @@ impl Ui {
         // Each window moved is painted anew rather than from its old pixels: a text that wraps at another width kept the
         // pieces of its old lines where they still fell inside the new rectangle.
         apply_moves(&moves, SWP_NOCOPYBITS);
+        for &(control, _, _, width, _) in &moves {
+            let columns = page.columns.borrow().get(&control.to::<isize>()).cloned();
+            if let Some(columns) = columns {
+                w32::list_view_fit(control, &columns, width - w32::scroll_bar_width(self.window));
+            }
+        }
         let (before, height) = (w32::client_rect(page.panel), content.max(place.bottom));
         apply_moves(&page.layers().map(|layer| (layer, place.left, -page.scroll.get(), width, height)).collect::<Vec<_>>(), 0);
         // With nothing moved the page is as it was, and is not painted again.
@@ -1826,6 +1847,16 @@ impl Ui {
             WM_PAINT => {
                 self.paint_page(panel);
                 Some(0)
+            }
+            WM_UPDATEUISTATE => {
+                // Windows does not know of the line around a list that has the keyboard, which the window draws.
+                // SAFETY: a plain query.
+                let focus = unsafe { GetFocus() };
+                if w32::parent_of(focus) == panel {
+                    self.repaint_face(focus);
+                    w32::invalidate(focus);
+                }
+                None
             }
             WM_MOUSEWHEEL => {
                 let page = self.page_of(panel)?;
@@ -2153,6 +2184,17 @@ impl Ui {
         }
     }
 
+    /// A press beside the thumb takes the list a page towards the pointer, which is `at` pixels down the bar.
+    fn turn_bar(&self, bar: HWND, at: i32) {
+        let Some(span) = self.bar_span(bar) else { return };
+        let Some((top, length)) = span.thumb(w32::client_rect(bar).bottom, scaled(THUMB_LEAST_PIXELS, self.dpi.get())) else { return };
+        if at < top {
+            self.scroll_bar_to(bar, span.from - span.seen);
+        } else if at >= top + length {
+            self.scroll_bar_to(bar, span.from + span.seen);
+        }
+    }
+
     /// A list was scrolled, filled or given another size: its bar tells of it as it is, and is there while the list has one.
     fn follow_scrolled(&self, control: HWND) {
         let Some(page) = self.page_of(w32::parent_of(control)) else { return };
@@ -2171,49 +2213,70 @@ impl Ui {
     fn bar_message(&self, bar: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         let dpi = self.dpi.get();
         let (size, least) = (w32::client_rect(bar), scaled(THUMB_LEAST_PIXELS, dpi));
-        let grabbed = self.grabbed.get().filter(|(own, _)| *own == bar);
+        let grab = self.grabbed.get().filter(|grab| grab.bar == bar);
         match message {
             WM_ERASEBKGND => Some(1),
             WM_PAINT => {
                 let resources = self.resources.borrow();
                 let key = resources.as_ref()?.key;
                 let thumb = self.bar_span(bar).and_then(|span| span.thumb(size.bottom, least));
-                let wide = grabbed.is_some() || self.hovered.get() == bar;
+                let wide = grab.is_some_and(|grab| grab.thumb.is_some()) || self.hovered.get() == bar;
                 w32::paint(bar, |hdc, part| {
                     w32::fill_rect(hdc, part, key);
                     if let Some((top, length)) = thumb {
-                        let width = scaled(if wide { THUMB_WIDE_PIXELS } else { THUMB_WIDTH_PIXELS }, dpi);
-                        let right = size.right - scaled(THUMB_INSET_PIXELS, dpi);
+                        // The bar is as wide as that of Windows, which does not grow with the contents (`appearance.window_scale`).
+                        let width = scaled(if wide { THUMB_WIDE_PIXELS } else { THUMB_WIDTH_PIXELS }, dpi).min(size.right * 2 / 3);
+                        let right = size.right - scaled(THUMB_INSET_PIXELS, dpi).min((size.right - width) / 2);
                         w32::fill_round(hdc, &RECT { left: right - width, top, right, bottom: top + length }, width / 2, self.fills().thumb, self.key());
                     }
                 });
                 Some(0)
             }
-            WM_LBUTTONDOWN => {
+            // The second press of a quick pair comes as a double one from the layer under a page.
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
                 let span = self.bar_span(bar)?;
                 let (top, length) = span.thumb(size.bottom, least)?;
-                let y = w32::point_of(lparam).y;
-                if (top..top + length).contains(&y) {
-                    self.grabbed.set(Some((bar, y - top)));
-                    // SAFETY: a plain request for a window of this thread.
-                    unsafe { SetCapture(bar) };
-                    w32::invalidate(bar);
-                } else {
-                    self.scroll_bar_to(bar, span.from + if y < top { -span.seen } else { span.seen });
+                let at = w32::point_of(lparam).y;
+                let on_thumb = (top..top + length).contains(&at);
+                self.grabbed.set(Some(Grab { bar, at, thumb: on_thumb.then_some(span) }));
+                // SAFETY: plain requests for a window of this thread.
+                unsafe {
+                    SetCapture(bar);
+                    if !on_thumb {
+                        SetTimer(bar, BAR_TIMER_ID, BAR_REPEAT_DELAY_MS, None);
+                    }
                 }
+                self.turn_bar(bar, at);
+                w32::invalidate(bar);
+                Some(0)
+            }
+            WM_TIMER => {
+                let grab = grab.filter(|grab| grab.thumb.is_none())?;
+                self.turn_bar(bar, grab.at);
+                // SAFETY: a timer of a window of this thread, set again.
+                unsafe { SetTimer(bar, BAR_TIMER_ID, BAR_REPEAT_MS, None) };
                 Some(0)
             }
             WM_MOUSEMOVE => {
-                let (_, held) = grabbed?;
-                self.scroll_bar_to(bar, self.bar_span(bar)?.pulled(size.bottom, least, w32::point_of(lparam).y - held));
+                let grab = grab?;
+                let at = w32::point_of(lparam).y;
+                if let Some(span) = grab.thumb {
+                    self.scroll_bar_to(bar, span.pulled(size.bottom, least, at - grab.at));
+                } else {
+                    self.grabbed.set(Some(Grab { at, ..grab }));
+                }
                 Some(0)
             }
             WM_LBUTTONUP | WM_CAPTURECHANGED => {
-                grabbed?;
+                grab?;
                 self.grabbed.set(None);
+                // SAFETY: a timer of a window of this thread; one that is not set is left.
+                unsafe { KillTimer(bar, BAR_TIMER_ID) };
                 w32::invalidate(bar);
-                // SAFETY: gives back what the press took.
-                unsafe { ReleaseCapture() };
+                if message == WM_LBUTTONUP {
+                    // SAFETY: gives back what the press took; taken by another window, it is that one's.
+                    unsafe { ReleaseCapture() };
+                }
                 Some(0)
             }
             WM_MOUSEWHEEL => Some(w32::send(self.scrolled_by(bar).or_else(|| Some(self.open_page()?.panel))?, message, wparam, lparam)),
@@ -2264,7 +2327,7 @@ impl Ui {
                 w32::paint(glass, |hdc, part| {
                     w32::fill_rect(hdc, part, resources.key);
                     if let Some((_, &page)) = lit {
-                        w32::fill_round(hdc, &window_rect_in(glass, page), scaled(FACE_CORNER_PIXELS, self.dpi.get()), resources.brushes.palette.accent, self.key());
+                        w32::fill_round(hdc, &window_rect_in(glass, page), scaled(FACE_CORNER_PIXELS, self.dpi.get()), resources.brushes.palette.open, self.key());
                     }
                 });
                 Some(0)
@@ -2566,7 +2629,9 @@ impl Ui {
     fn show_change(&self, path: &str) {
         self.update_modified(path);
         self.relayout_open();
-        w32::update_now(self.window);
+        for layer in self.open_page().iter().flat_map(|page| page.layers()) {
+            w32::update_now(layer);
+        }
     }
 
     /// `_apply_control_value`: every control of this setting shows the stored value.
@@ -3620,7 +3685,9 @@ impl Builder<'_> {
         let hwnd = w32::create_window(w32::LIST_VIEW_CLASS, "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | self.edge(WS_BORDER) | w32::list_view_styles(), 0, self.panel, 0, (0, 0, 10, 10));
         w32::set_font(hwnd, self.ui.fonts().base);
         w32::apply_control_theme(hwnd, self.ui.dark.get().unwrap_or(false), Themed::Explorer);
-        w32::list_view_setup(hwnd, columns, self.dpi());
+        let widths: Vec<i32> = columns.iter().map(|(_, width)| self.px(*width)).collect();
+        w32::list_view_setup(hwnd, &columns.iter().map(|(title, _)| *title).zip(widths.iter().copied()).collect::<Vec<_>>());
+        self.page.columns.borrow_mut().insert(hwnd.to::<isize>(), widths);
         let palette = self.ui.palette();
         let ground = if self.ui.has_backdrop() { self.ui.key() } else { palette.field };
         w32::list_view_colors(hwnd, ground.colorref(), palette.foreground.colorref());

@@ -41,7 +41,7 @@ use windows_sys::Win32::UI::Controls::{
     BPBF_COMPATIBLEBITMAP, BeginBufferedPaint, EndBufferedPaint,
     CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, DRAWITEMSTRUCT, LVM_GETITEMRECT, LVM_SCROLL, ODS_FOCUS, ODS_NOFOCUSRECT,
     HDI_TEXT, HDITEMW, HDM_GETITEMCOUNT, HDM_GETITEMRECT, HDM_GETITEMW, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETHEADER, LVM_GETNEXTITEM,
-    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMCOUNT, LVM_SETITEMTEXTW, LVM_SETBKCOLOR,
+    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMCOUNT, LVM_SETITEMTEXTW, LVM_SETBKCOLOR,
     LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVNI_SELECTED, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_REPORT,
     LVS_SHOWSELALWAYS, MARGINS, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, SetWindowTheme,
 };
@@ -50,7 +50,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, TME_LEAVE
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BS_OWNERDRAW, BS_TYPEMASK, GetClassNameW, GetScrollInfo, HWND_TOP, SB_THUMBPOSITION, SB_VERT, SCROLLINFO, SIF_ALL, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, UIS_SET, UISF_HIDEFOCUS, WM_CHANGEUISTATE, WM_QUERYUISTATE, WM_VSCROLL, WS_VSCROLL,
+    SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, UIS_CLEAR, UIS_SET, UISF_HIDEFOCUS, WM_CHANGEUISTATE, WM_QUERYUISTATE, WM_VSCROLL, WS_VSCROLL,
     BM_GETSTATE, BST_PUSHED, GetQueueStatus, QS_KEY, QS_MOUSEBUTTON, SPI_GETCLIENTAREAANIMATION, CB_GETDROPPEDSTATE, GA_ROOT, GetAncestor, RealChildWindowFromPoint, WindowFromPoint,
     CB_ADDSTRING, CB_FINDSTRINGEXACT, CB_GETCURSEL, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_RESETCONTENT, CB_SETCURSEL, CB_SETITEMHEIGHT,
     CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GWL_STYLE, GWLP_USERDATA, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect,
@@ -707,6 +707,14 @@ pub fn hide_keyboard(window: HWND) {
     }
 }
 
+/// Shows where the keyboard is: `IsDialogMessage` does it for the keys that go from one control to another, and a list keeps
+/// the arrow keys to itself.
+pub fn show_keyboard(window: HWND) {
+    if !shows_keyboard(window) {
+        send(window, WM_CHANGEUISTATE, (UIS_CLEAR | UISF_HIDEFOCUS << 16).to::<WPARAM>(), 0);
+    }
+}
+
 /// Whether the window shows where the keyboard is.
 #[must_use]
 pub fn shows_keyboard(window: HWND) -> bool {
@@ -1204,17 +1212,26 @@ pub fn list_view_styles() -> u32 {
     LVS_REPORT | LVS_SHOWSELALWAYS
 }
 
-/// Report-style list with whole-row selection and the given columns (title, width at 96 dpi).
-pub fn list_view_setup(window: HWND, columns: &[(&str, i32)], dpi: i32) {
+/// Report-style list with whole-row selection and the given columns (title, width).
+pub fn list_view_setup(window: HWND, columns: &[(&str, i32)]) {
     send(window, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER).to::<LPARAM>());
     for (index, (title, width)) in columns.iter().enumerate() {
         let mut text = wide(title);
         // SAFETY: LVCOLUMNW is plain data; the text pointer lives through the SendMessage call.
         let mut column: LVCOLUMNW = unsafe { std::mem::zeroed() };
         column.mask = LVCF_TEXT | LVCF_WIDTH;
-        column.cx = scaled(*width, dpi);
+        column.cx = *width;
         column.pszText = text.as_mut_ptr();
         send(window, LVM_INSERTCOLUMNW, index, std::ptr::from_ref(&column).to::<LPARAM>());
+    }
+}
+
+/// The columns of a table, `designed` as wide, all narrower by the same share where it has no `room` for them: a table wider
+/// than its place is scrolled sideways, on a bar of Windows.
+pub fn list_view_fit(window: HWND, designed: &[i32], room: i32) {
+    let whole = designed.iter().sum::<i32>().max(1);
+    for (index, width) in designed.iter().enumerate() {
+        send(window, LVM_SETCOLUMNWIDTH, index, (width * room.min(whole) / whole).to::<LPARAM>());
     }
 }
 

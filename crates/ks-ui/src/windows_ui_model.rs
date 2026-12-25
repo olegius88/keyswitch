@@ -691,17 +691,28 @@ pub struct Glass {
     pub thumb: Rgb,
 }
 
-impl Glass {
-    /// The fills with another accent colour than KeySwitch's own, whose text on a card is picked by hand: the text in it reads
-    /// on the card as well as that one does.
-    #[must_use]
-    pub fn with_accent(self, dark: bool, backdrop: WindowBackdrop, accent: Rgb) -> Glass {
-        if accent == ACCENT {
-            return self;
-        }
-        let card = self.card.mixed(backdrop_key(dark, backdrop), self.opacity.to::<i32>(), 255);
-        Glass { accent_text: accent.told_from(card, palette(dark).foreground, self.accent_text.contrast(card)), ..self }
+/// The colours of the settings window for its scheme, its background and its accent colour, and its fills over a material.
+/// An own colour is told from what it lies on, the sidebar or a page, its text is no harder to read than that of KeySwitch's
+/// own colour, and what stands on it is white or dark, whichever is seen on it. KeySwitch's own is as it was picked by hand.
+#[must_use]
+pub fn colours(dark: bool, backdrop: WindowBackdrop, accent: Rgb) -> (Palette, Glass) {
+    let (own, fills) = (palette(dark), glass(dark, backdrop));
+    if accent == ACCENT {
+        return (own, fills);
     }
+    let material = backdrop_key(dark, backdrop);
+    let (sidebar, page) = if backdrop == WindowBackdrop::Solid { (own.sidebar, own.content) } else { (material, fills.card.mixed(material, fills.opacity.to::<i32>(), 255)) };
+    let (open, face) = (accent.told_from(sidebar, ACCENT_CONTRAST_MIN), accent.told_from(page, ACCENT_CONTRAST_MIN));
+    let palette = Palette {
+        accent: face,
+        accent_text: accent.told_from(page, ACCENT.contrast(own.content)),
+        on_accent: face.text_on(),
+        open,
+        on_open: open.text_on(),
+        navigation_hover: open.mixed(own.sidebar, NAVIGATION_HOVER_OPACITY.to::<i32>(), 255),
+        ..own
+    };
+    (palette, Glass { accent_text: accent.told_from(page, fills.accent_text.contrast(page)), ..fills })
 }
 
 /// The fills over a material. Over Mica, which is nearly plain, a card is a little lighter than the material, by about as
@@ -805,12 +816,14 @@ impl Span {
         Some(((i64::from(height - length) * from / i64::from(self.whole - self.seen)).low::<i32>(), length))
     }
 
-    /// Where the part in view begins with the thumb pulled to `top`.
+    /// Where the part in view begins with the thumb pulled `by` pixels from where it stands: a thumb that is only held leaves
+    /// it where it was.
     #[must_use]
-    pub fn pulled(self, height: i32, least: i32, top: i32) -> i32 {
+    pub fn pulled(self, height: i32, least: i32, by: i32) -> i32 {
         let Some((_, length)) = self.thumb(height, least) else { return self.from };
-        let room = (height - length).max(1);
-        (i64::from(top.clamp(0, room)) * i64::from(self.whole - self.seen) / i64::from(room)).low::<i32>()
+        let (room, hidden) = (i64::from(height - length), i64::from(self.whole - self.seen));
+        let moved = i64::from(by) * hidden;
+        (i64::from(self.from) + (moved + moved.signum() * (room / 2)) / room).clamp(0, hidden).low::<i32>()
     }
 }
 
@@ -864,7 +877,7 @@ pub fn windows_accent_setting(stored: &str) -> SettingSpec {
         spec(
             APPEARANCE_ACCENT.path(),
             "Цвет акцента",
-            "Цвет открытой страницы, флажков и рамок в этом окне. Синий KeySwitch, цвет акцента из настроек Windows или свой.",
+            "Цвет открытой страницы, флажков и изменённых настроек в этом окне. Синий KeySwitch, цвет акцента из настроек Windows или свой.",
             Choice,
         ),
         &[(APPEARANCE_ACCENT_KEYSWITCH, "Синий KeySwitch"), (APPEARANCE_ACCENT_WINDOWS, "Как в Windows")],
@@ -1677,9 +1690,17 @@ impl Rgb {
         (one.max(other) + 0.05) / (one.min(other) + 0.05)
     }
 
-    /// This colour with as little of `towards` in it as gives it the contrast `least` to `ground`.
-    fn told_from(self, ground: Rgb, towards: Rgb, least: f64) -> Rgb {
-        (0..=255).map(|part| towards.mixed(self, part, 255)).find(|colour| colour.contrast(ground) >= least).unwrap_or(towards)
+    /// Text on a ground of this colour: white, or dark where white is not seen.
+    #[must_use]
+    pub fn text_on(self) -> Rgb {
+        let white = Rgb(0xff, 0xff, 0xff);
+        if white.contrast(self) >= ON_ACCENT_CONTRAST_MIN { white } else { palette(false).foreground }
+    }
+
+    /// This colour with as little of the text of `ground` in it as gives it the contrast `least` to that ground.
+    fn told_from(self, ground: Rgb, least: f64) -> Rgb {
+        let text = ground.text_on();
+        (0..=255).map(|part| text.mixed(self, part, 255)).find(|colour| colour.contrast(ground) >= least).unwrap_or(text)
     }
 }
 
@@ -1703,9 +1724,12 @@ pub struct Palette {
     pub foreground: Rgb,
     pub muted: Rgb,
     pub accent: Rgb,
-    /// Text in the accent colour, and the text and the ticks on it.
+    /// Text in the accent colour, and the ticks on it.
     pub accent_text: Rgb,
     pub on_accent: Rgb,
+    /// The face of the page of the sidebar that is open, the accent colour told from the sidebar, and its name on it.
+    pub open: Rgb,
+    pub on_open: Rgb,
     pub navigation_hover: Rgb,
     pub error: Rgb,
     pub sidebar_text: Rgb,
@@ -1733,29 +1757,14 @@ pub fn palette(dark: bool) -> Palette {
         accent: ACCENT,
         accent_text: ACCENT,
         on_accent: Rgb(0xff, 0xff, 0xff),
+        open: ACCENT,
+        on_open: Rgb(0xff, 0xff, 0xff),
         navigation_hover: ACCENT.mixed(sidebar, NAVIGATION_HOVER_OPACITY.to::<i32>(), 255),
         error: Rgb(0xe5, 0x48, 0x4d),
         sidebar_text: Rgb(0xff, 0xff, 0xff),
         sidebar_muted: Rgb(0xae, 0xbb, 0xd1),
         line,
         field,
-    }
-}
-
-impl Palette {
-    /// The colours with another accent colour: told from the page it lies on, its text there no harder to read than that of
-    /// KeySwitch's own, and what stands on it white or dark, whichever is seen on it.
-    #[must_use]
-    pub fn with_accent(self, accent: Rgb) -> Palette {
-        let accent = accent.told_from(self.content, self.foreground, ACCENT_CONTRAST_MIN);
-        let white = Rgb(0xff, 0xff, 0xff);
-        Palette {
-            accent,
-            accent_text: accent.told_from(self.content, self.foreground, ACCENT.contrast(self.content)),
-            on_accent: if white.contrast(accent) >= ON_ACCENT_CONTRAST_MIN { white } else { palette(false).foreground },
-            navigation_hover: accent.mixed(self.sidebar, NAVIGATION_HOVER_OPACITY.to::<i32>(), 255),
-            ..self
-        }
     }
 }
 
@@ -2287,9 +2296,8 @@ mod tests {
                     assert!(fills.muted.contrast(ground) >= 4.5, "{backdrop:?} {dark} muted {ground:?}");
                 }
                 for accent in [ACCENT, GOLD, RED, BLACK, WHITE] {
-                    assert!(fills.with_accent(dark, backdrop, accent).accent_text.contrast(shown[0]) >= 4.5, "{backdrop:?} {dark} {accent:?} {:?}", shown[0]);
+                    assert!(colours(dark, backdrop, accent).1.accent_text.contrast(shown[0]) >= 4.5, "{backdrop:?} {dark} {accent:?} {:?}", shown[0]);
                 }
-                assert_eq!(fills.with_accent(dark, backdrop, ACCENT), fills);
                 assert!(shown[0] != material && shown[1] != shown[0] && shown[2] != shown[1] && shown[3] != shown[1] && seen(fills.field_line) != shown[0]);
                 for colour in [fills.card, fills.card_line, fills.button, fills.button_hover, fills.button_pressed, fills.button_line, fills.field, fills.field_line] {
                     assert_ne!(colour, material, "a fill in the colour key would not be seen");
@@ -2328,23 +2336,28 @@ mod tests {
 
     #[test]
     fn the_colours_follow_the_accent_and_stay_readable() {
-        for dark in [false, true] {
-            let own = palette(dark);
-            assert_eq!(own.with_accent(ACCENT), own);
-            assert_eq!((own.accent, own.on_accent), (ACCENT, WHITE));
-            for accent in [GOLD, RED, BLACK, WHITE] {
-                let colours = own.with_accent(accent);
-                assert!(colours.accent.contrast(colours.content) >= ACCENT_CONTRAST_MIN, "{dark} {accent:?}");
-                assert!(colours.accent_text.contrast(colours.content) >= ACCENT.contrast(own.content), "{dark} {accent:?}");
-                assert!(colours.on_accent.contrast(colours.accent) >= ON_ACCENT_CONTRAST_MIN, "{dark} {accent:?}");
-                assert_eq!(Palette { accent: own.accent, accent_text: own.accent_text, on_accent: own.on_accent, navigation_hover: own.navigation_hover, ..colours }, own);
+        use WindowBackdrop::{Acrylic, Mica, Solid};
+        for (dark, backdrop) in [false, true].into_iter().flat_map(|dark| [Solid, Mica, Acrylic].map(|backdrop| (dark, backdrop))) {
+            let (own, fills) = (palette(dark), glass(dark, backdrop));
+            assert_eq!(colours(dark, backdrop, ACCENT), (own, fills));
+            assert_eq!([own.accent, own.on_accent, own.open, own.on_open], [ACCENT, WHITE, ACCENT, WHITE]);
+            // What the names of the pages and the controls of a page stand on.
+            let material = backdrop_key(dark, backdrop);
+            let (sidebar, page) = if backdrop == Solid { (own.sidebar, own.content) } else { (material, fills.card.mixed(material, fills.opacity.to::<i32>(), 255)) };
+            for accent in [GOLD, RED, BLACK, WHITE, sidebar, page] {
+                let (shown, over) = colours(dark, backdrop, accent);
+                assert!(shown.open.contrast(sidebar) >= ACCENT_CONTRAST_MIN && shown.accent.contrast(page) >= ACCENT_CONTRAST_MIN, "{dark} {backdrop:?} {accent:?}");
+                assert!(shown.accent_text.contrast(page) >= ACCENT.contrast(own.content) && over.accent_text.contrast(page) >= fills.accent_text.contrast(page), "{dark} {backdrop:?} {accent:?}");
+                assert!(shown.on_accent.contrast(shown.accent) >= ON_ACCENT_CONTRAST_MIN && shown.on_open.contrast(shown.open) >= ON_ACCENT_CONTRAST_MIN, "{dark} {backdrop:?} {accent:?}");
+                assert_ne!(shown.navigation_hover, own.sidebar);
+                assert_eq!((shown.content, shown.foreground, over.card), (own.content, own.foreground, fills.card));
             }
-            // A colour the page can be told from stays as it was chosen; what stands on a light one is dark.
-            assert_eq!((own.with_accent(RED).accent, own.with_accent(RED).on_accent), (RED, WHITE));
-            assert_eq!(own.with_accent(GOLD).accent, GOLD);
-            assert_eq!(own.with_accent(GOLD).on_accent, palette(false).foreground);
+            // A colour told from both stays as it was chosen; what stands on a light one is dark.
+            let (red, _) = colours(dark, backdrop, RED);
+            assert_eq!([red.accent, red.on_accent, red.open, red.on_open], [RED, WHITE, RED, WHITE]);
         }
-        assert_eq!((palette(true).with_accent(WHITE).accent, palette(false).with_accent(BLACK).accent), (WHITE, BLACK));
+        let (gold, _) = colours(true, Mica, GOLD);
+        assert_eq!([gold.accent, gold.on_accent, gold.open, gold.on_open], [GOLD, palette(false).foreground, GOLD, palette(false).foreground]);
     }
 
     #[test]
@@ -2362,8 +2375,14 @@ mod tests {
             assert_eq!(none.pulled(300, 30, 120), none.from);
         }
         assert_eq!(page.thumb(20, 30), None);
-        // Pulled to an end or past it the whole ends there; halfway, halfway.
-        assert_eq!([page.pulled(800, 30, -5), page.pulled(800, 30, 300), page.pulled(800, 30, 600), page.pulled(800, 30, 900)], [0, 1125, 2250, 2250]);
+        // Pulled to an end or past it the whole ends there; halfway, halfway, and from the end back the same.
+        assert_eq!([-5, 300, 600, 900].map(|by| page.pulled(800, 30, by)), [0, 1125, 2250, 2250]);
+        assert_eq!([5, -300, -900].map(|by| Span { from: 2250, ..page }.pulled(800, 30, by)), [2250, 1125, 0]);
+        // Held and moved by less than a row, a list of rows stays where it is, wherever it stands.
+        for from in 0..=7 {
+            let rows = Span { whole: 12, seen: 5, from };
+            assert_eq!([-2, 0, 2].map(|by| rows.pulled(100, 30, by)), [from; 3]);
+        }
     }
 
     #[test]

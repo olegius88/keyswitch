@@ -671,6 +671,10 @@ pub const THUMB_WIDE_PIXELS: i32 = 8;
 pub const THUMB_LEAST_PIXELS: i32 = 28;
 /// Between the thumb and the edge its bar stands at.
 pub const THUMB_INSET_PIXELS: i32 = 4;
+/// A press held beside the thumb goes on page by page, first after the longer time.
+pub const BAR_TIMER_ID: usize = 1;
+pub const BAR_REPEAT_DELAY_MS: u32 = 300;
+pub const BAR_REPEAT_MS: u32 = 60;
 /// The line around what has the keyboard there.
 pub const FOCUS_LINE_PIXELS: i32 = 2;
 /// The signs of the lists and the arrows there are letters of this font, which comes with Windows 11
