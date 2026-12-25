@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::shared::QueueItem;
 use super::*;
-use crate::constants::{CORRECTION_ATTEMPTS, LATE_STROKE_COMMIT_MODE, SNIPPET_PLAN_MODE};
+use crate::constants::{CORRECTION_ATTEMPTS, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE, SNIPPET_PLAN_MODE};
 use ks_backend::constants::CHORD_MODIFIERS_MASK;
 use ks_backend::{BackendError, Injection, TextExpansion};
 use ks_context::context_policy::{caret_lag, ends_with_typed, typed_short_of};
@@ -551,8 +551,9 @@ impl EngineCore {
             });
             self.symbol_strokes = Vec::new();
             self.mention_shown = None;
+            let taken = if head.len() == 1 { "mention_head_applied" } else { "boundary_sign_converted" };
             technical_event!(
-                self.shared, "mention_head_applied",
+                self.shared, taken,
                 "mode": plan.mode,
                 "application": plan.application,
                 "application_excluded": self.application_excluded(&plan.application),
@@ -625,7 +626,7 @@ impl EngineCore {
             // does this: its next letter reads the field again, and its boundary decides it. Dropped with the word as
             // below, a word whose field a page rebuilt mid-word stayed unconverted.
             let kept_earlier = self.early_field.as_ref().is_some_and(|kept| {
-                plan.strokes.first().is_some_and(|first| Arc::ptr_eq(&kept.first, first)) && kept.letters < pystr::len(&plan.original)
+                requested.strokes.first().is_some_and(|first| Arc::ptr_eq(&kept.first, first)) && kept.letters < pystr::len(&requested.original)
             });
             if !refusal.is_empty() && early && kept_earlier {
                 self.early_field = None;
@@ -747,7 +748,14 @@ impl EngineCore {
         let typed_presses = self.shared.typed_presses.load(Ordering::Relaxed);
         // A word converted before a kept neighbour leaves the layout where the neighbour was typed.
         let layout_after = if plan.kept_tail != 0 { plan.source_group } else { plan.target_group };
+        // A correction that leaves the layout as it was says nothing of who chose it.
+        let left = if plan.source_group == layout_after {
+            self.left_by_program
+        } else {
+            (self.layout_name(plan.source_group) == "ru" && self.layout_name(layout_after) == "us").then(|| self.focus_or_zero())
+        };
         self.note_engine_switch(layout_after);
+        self.left_by_program = left;
         let replayed_only_releases = held > 0 && typed_events - typed_before == held && typed_presses == presses_before;
         // The keys held back while the word was replaced are typed again after it, in order, and reach
         // the engine after this line like any typed key: the text before them is still the context.
@@ -858,7 +866,13 @@ impl EngineCore {
                 } else {
                     self.early_switch_origin = Some(plan.source_group);
                     self.early_switch_at = Some(self.monotonic());
-                    self.early_switch_length = plan.strokes.len();
+                    self.early_switch_length = requested.strokes.len();
+                    self.comma_taken = Vec::new();
+                    if requested.head.len() > 1 {
+                        // The comma before the word went with it (`comma_before`).
+                        self.pending_boundary_sign = None;
+                        self.comma_taken.clone_from(&requested.head);
+                    }
                 }
                 self.early_switch_confidence = plan.confidence;
             }
@@ -889,6 +903,12 @@ impl EngineCore {
                 last_error: Some(String::new()),
                 ..Update::default()
             });
+            return true;
+        }
+        if plan.mode == KEPT_SIGNS_PLAN_MODE {
+            // The words stand as they were, and what Pause and undo reach of them with them, but for the keys between.
+            self.typed_after_correction = None;
+            self.shared.update(Update { last_error: Some(String::new()), ..Update::default() });
             return true;
         }
         if let Some(whole) = &plan.signs_of {
@@ -1024,8 +1044,9 @@ impl EngineCore {
             });
         }
         let strokes = owned(&plan.strokes);
-        let trailing = owned(&plan.trailing);
-        let boundary = plan.boundary.as_ref().map(|boundary| (**boundary).clone());
+        let mut trailing = owned(&plan.trailing);
+        let mut boundary = plan.boundary.as_ref().map(|boundary| (**boundary).clone());
+        one_layout(&mut trailing, boundary.as_mut());
         let mut injection = Injection {
             strokes: &strokes,
             target_group: plan.target_group.to::<i32>(),
@@ -1049,6 +1070,21 @@ impl EngineCore {
     }
 }
 
+/// Puts the signs after a word and its boundary into one layout, where one types them all as they are: a system types the literals of a
+/// correction in one layout and refuses any other. The full stop typed again after `github` is of the Russian layout and the
+/// space after it of the English one, and the undo of the two was refused.
+fn one_layout(trailing: &mut [KeyEvent], boundary: Option<&mut KeyEvent>) {
+    let mut literals: Vec<&mut KeyEvent> = trailing.iter_mut().chain(boundary).collect();
+    let mut groups = literals.iter().map(|literal| literal.group);
+    let Some(first) = groups.next().filter(|&first| literals.iter().any(|literal| literal.group != first)) else { return };
+    let alike = |group: i32| literals.iter().all(|literal| literal.character_for(group) == literal.character);
+    if let Some(group) = std::iter::once(first).chain(groups).find(|&group| alike(group)) {
+        for literal in &mut literals {
+            literal.group = group;
+        }
+    }
+}
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -1057,6 +1093,25 @@ mod tests {
 
     fn key(name: &str, character: &str, state: u32) -> KeyEvent {
         KeyEvent { pressed: true, key_name: name.to_owned(), character: character.to_owned(), state, ..KeyEvent::default() }
+    }
+
+    #[test]
+    fn signs_of_two_layouts_go_into_one_that_types_them_all() {
+        let sign = |group: i32, english: &str, russian: &str| {
+            let characters = vec![english.to_owned(), russian.to_owned()];
+            KeyEvent { group, character: characters[usize::try_from(group).expect("a layout")].clone(), characters, ..key("sign", "", 0) }
+        };
+        let groups = |trailing: &[KeyEvent], boundary: &KeyEvent| trailing.iter().chain([boundary]).map(|event| event.group).collect::<Vec<_>>();
+        // The full stop of the Russian layout and the space typed after the switch; then the full stops of both, which no layout types.
+        for (mut trailing, mut boundary, expected) in [
+            (vec![sign(1, "/", ".")], sign(0, " ", " "), [1, 1]),
+            (vec![sign(0, " ", " ")], sign(1, "/", "."), [1, 1]),
+            (vec![sign(1, "/", ".")], sign(1, " ", " "), [1, 1]),
+            (vec![sign(1, "/", ".")], sign(0, ".", "ю"), [1, 0]),
+        ] {
+            one_layout(&mut trailing, Some(&mut boundary));
+            assert_eq!(groups(&trailing, &boundary), expected);
+        }
     }
 
     #[test]

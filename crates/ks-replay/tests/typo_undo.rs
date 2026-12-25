@@ -722,11 +722,10 @@ fn boundary_sign_short_typo_and_shifted_space_guards_one_at_a_time() {
     core.settings.set("detection.context_policy", "shadow".into(), false).expect("in memory");
     assert!(Arc::ptr_eq(&core.attach_boundary_sign(Some(&valid_sign), &base_ref), &base_ref));
     core.settings.set("detection.context_policy", "assist".into(), false).expect("in memory");
-    let mutators: [fn(&mut CorrectionPlan); 9] = [
+    let mutators: [fn(&mut CorrectionPlan); 8] = [
         |p| p.automatic = false,
         |p| p.mode = "typo",
         |p| p.head.push(Arc::new(KeyEvent::default())),
-        |p| p.kept_tail = 1,
         |p| p.picked_tail = 1,
         |p| p.source_group = 1,
         |p| p.target_group = 0,

@@ -25,7 +25,7 @@ pub(super) struct SignsAgain {
 }
 
 /// The key as it types in `group`, whatever layout it was pressed in.
-fn literal(stroke: &Stroke, group: i64) -> Stroke {
+pub(super) fn literal(stroke: &Stroke, group: i64) -> Stroke {
     let group = group.to::<i32>();
     key_of(KeyEvent { group, character: stroke.character_for(group).to_owned(), ..(**stroke).clone() })
 }

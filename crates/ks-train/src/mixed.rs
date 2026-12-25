@@ -415,6 +415,7 @@ const SECOND_QUESTIONS: &str = "second";
 const SECOND_AGAIN_QUESTIONS: &str = "second-again";
 const SIGN_TAIL_QUESTIONS: &str = "signtail";
 const LATIN_KEYS_QUESTIONS: &str = "latinkeys";
+const DIGIT_KEYS_QUESTIONS: &str = "digitkeys";
 /// The probability from which a word converts while such questions are captured. The model converts from 0.99 up, wrongly
 /// once in thousands of words, and a word it converted wrongly is what these questions are about: from 0.6 up sixty thousand
 /// pieces of English sentences gave 141 of them (cycle v106).
@@ -440,6 +441,8 @@ pub enum Tokens {
     Converted,
     /// Every word and every letter alone; those asked about may be the keys of a Latin name (`latin_keys_question`).
     LatinKeys,
+    /// A token of letters and digits, asked about in either layout (`digit_keys_question`).
+    DigitKeys,
 }
 
 impl Tokens {
@@ -453,6 +456,7 @@ impl Tokens {
             Some(SECOND_QUESTIONS | SIGN_TAIL_QUESTIONS) => Tokens::Word,
             Some(SECOND_AGAIN_QUESTIONS) => Tokens::Converted,
             Some(LATIN_KEYS_QUESTIONS) => Tokens::LatinKeys,
+            Some(DIGIT_KEYS_QUESTIONS) => Tokens::DigitKeys,
             _ => Tokens::LettersAndDigits,
         }
     }
@@ -460,7 +464,7 @@ impl Tokens {
     /// Whether a token without the signs around it is one of them.
     fn named(self, token: &str) -> bool {
         match self {
-            Tokens::LettersAndDigits => features::letters_and_digits(token),
+            Tokens::LettersAndDigits | Tokens::DigitKeys => features::letters_and_digits(token),
             Tokens::Letter => token.chars().count() == 1 && pystr::isalpha(token),
             Tokens::Serial => features::serial_token(token),
             Tokens::Capitals => (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&token.chars().count()) && pystr::isalpha(token) && pystr::isupper(token),
@@ -482,6 +486,7 @@ impl Tokens {
             Tokens::Clipped => features::clipped_question(original, alternative, before, tables).unwrap_or(false),
             Tokens::Word | Tokens::Converted => features::second_question(original, alternative, before, &item.literal_tail, &item.field.after, item.after_origin, item.revisit),
             Tokens::LatinKeys => features::latin_keys_question(original, alternative, item.source_group, before, tables),
+            Tokens::DigitKeys => features::digit_keys_question(original, alternative, item.source_group, before),
         }
     }
 }
@@ -1273,10 +1278,12 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         SECOND_QUESTIONS => features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         SECOND_AGAIN_QUESTIONS => revisit && features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
-        SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS => {
+        SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS | DIGIT_KEYS_QUESTIONS => {
             let group = row[place("source_group").expect("a field of the schema")].as_i64().unwrap_or(1);
             if name == LATIN_KEYS_QUESTIONS {
                 features::latin_keys_question(original, alternative, group, before, tables)
+            } else if name == DIGIT_KEYS_QUESTIONS {
+                features::digit_keys_question(original, alternative, group, before)
             } else {
                 features::sign_tail_question(original, alternative, group, before, features::sign_tail_keys(at("literal_tail"), at("boundary_text")), tables)
             }

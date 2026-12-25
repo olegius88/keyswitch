@@ -69,6 +69,11 @@
 //! second letter: 127 rows differ without Hunspell and 128 with it. 44 and 45 are right that were wrong (`фюию` is `a.b.`,
 //! `еруж` `the;`), 28 and 27 wrong that were right: keys left on purpose in streams of random words (`ytn`, `yf...`), and a sign
 //! typed by its key of the English layout right after the Russian word that key's layout was left for (`но,` came out `ноб`).
+//! Written again on 25.12.2026, in cycle v114, when the signs after an English word came to be read as the Russian layout has
+//! them while the program is the one that put the English layout on (`kept_signs.rs`), with the pair of the cycle
+//! (`context-v3-e5ca3d6f8d12`): 227 rows differ without Hunspell and 232 with it, and nearly all in a sign alone. 32 are right that
+//! were wrong (`at^` is `at:`), 36 and 38 wrong that were right: a question mark typed by its key of the English layout between
+//! two words of a random stream, which is the comma between two words of a sentence. The rest change a sign off the label either way.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

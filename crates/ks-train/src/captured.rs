@@ -518,13 +518,13 @@ pub fn own_class_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> b
     })
 }
 
-/// Whether a captured question is one the head of the keys of a Latin name answers: one of its class, as its frame asks it, that
-/// all of the model the head is fitted onto leaves, or converts where a rule would refuse it
-/// (`ContextModel::latin_lean_fitted_onto`), every one of its class where it is fitted onto none.
-pub fn latin_keys_asked(tools: &Tools, item: &ContextEvidence) -> bool {
+/// Whether a captured question is one the head that speaks last whose prefix is given answers (`last_class`): one of its class, as its
+/// frame asks it, that all of the model the head is fitted onto leaves, or converts where a rule would refuse it
+/// (`ContextModel::last_lean_fitted_onto`), every one of its class where it is fitted onto none.
+pub fn last_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> bool {
     framed_question(item).is_some_and(|item| {
-        features::latin_keys_question(&item.original, &item.alternative, item.source_group, &item.field.before, &tools.tables)
-            && tools.fitted_onto.as_ref().is_none_or(|model| model.latin_lean_fitted_onto(&item).is_ok_and(|lean| lean.is_some()))
+        features::last_class(&item.original, &item.alternative, item.source_group, &item.field.before, &tools.tables) == Some(prefix)
+            && tools.fitted_onto.as_ref().is_none_or(|model| model.last_lean_fitted_onto(&item, prefix).is_ok_and(|lean| lean.is_some()))
     })
 }
 

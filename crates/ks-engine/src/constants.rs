@@ -203,6 +203,15 @@ pub const RUSSIAN_FULL_STOP: &str = ".";
 pub const RUSSIAN_SIGNS_MIN_WORD_CHARACTERS: usize = 2;
 /// A word holding one of these is an address or a path: it may end with a slash of its own.
 pub const PATH_SIGNS: [char; 6] = ['/', '\\', ':', '@', '_', '='];
+/// The mode of the plan that types signs of the Russian layout again among words left as they stand (`kept_signs`).
+pub const KEPT_SIGNS_PLAN_MODE: &str = "kept_signs";
+/// The signs of the Russian layout such a plan types at the space or Enter after a word.
+pub const KEPT_SIGNS_AT_A_SPACE: [&str; 2] = ["?", ":"];
+/// The signs of the Russian layout no Russian word begins with, on the keys of signs an English name does: `$match` and `#include`.
+/// The Russian layout of macOS has `%` on the key of the dollar.
+pub const SIGNS_BEFORE_A_NAME: [(&str, &str); 3] = [(";", "$"), ("%", "$"), ("№", "#")];
+/// So many full stops, and more, are an ellipsis.
+pub const ELLIPSIS_LENGTH: usize = 3;
 /// The mode of the plan of a typo correction (`typo_plan`), which Pause, the undo and the count of what follows ask about
 /// (`CorrectionPlan::respells`).
 pub const TYPO_PLAN_MODE: &str = "typo";

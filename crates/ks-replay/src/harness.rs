@@ -669,6 +669,12 @@ impl InputBackend for Backend {
         } else {
             (String::new(), state.group, state.caret)
         };
+        let mut literals = injection.trailing.iter().chain(injection.boundary).map(|stroke| stroke.group);
+        let first = literals.next();
+        if literals.any(|group| Some(group) != first) {
+            // No system types signs of two layouts in one correction: each backend refuses them so.
+            return Err(BackendError::Failed("signs of two layouts in one correction".to_owned()));
+        }
         let word = injection.strokes;
         let count = word.len() + injection.trailing.len() + usize::from(injection.boundary.is_some()) + injection.late.len();
         if state.caret < count {

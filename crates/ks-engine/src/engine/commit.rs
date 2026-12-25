@@ -3,7 +3,7 @@
 use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
 use super::*;
-use crate::constants::{CONTEXT_PHRASE_PLAN_MODE, LATE_STROKE_COMMIT_MODE};
+use crate::constants::{CONTEXT_PHRASE_PLAN_MODE, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE};
 use ks_context::constants::PREFIX_PAIR_CHARACTERS;
 use ks_lang::short_words::ISOLATED_SHORT_WORD_REASON;
 
@@ -64,6 +64,7 @@ impl EngineCore {
         let application = self.backend.active_application();
         let mention = self.mention_head(&application);
         let source_group = self.source_group;
+        let before_name = self.other_groups(source_group).first().map_or_else(Vec::new, |&target| self.sign_before_name(source_group, target));
         let mut head = self.literal_head(&typed, source_group);
         let (mut strokes, mut trailing, mut segmentation_certain, mut abstained) = self.completed_word(&typed[head..], source_group);
         let ahead = format!("{}{}", if boundary.deferred { "" } else { boundary.character.as_str() }, self.typed_ahead(&typed));
@@ -384,7 +385,7 @@ impl EngineCore {
                     plan.trailing.clone_from(&trailing);
                     // The sign goes with the word it stands before: in `"веб-ыукмук` it stands before `веб`, and taken along
                     // with `ыукмук`, it had the hyphen erased in its place and `@` typed there (`"веб@server`).
-                    plan.head = if quotation_closed || head != 0 { Vec::new() } else { mention.clone() };
+                    plan.head = if quotation_closed || head != 0 { Vec::new() } else if mention.is_empty() { before_name.clone() } else { mention.clone() };
                 });
                 // The whole token's correction holds its signs, typed again in the layout it was begun in.
                 let mut converted = if whole.is_some() { base } else { self.with_closing_sign(&self.with_signs(&base, &signs), &opened) };
@@ -443,7 +444,7 @@ impl EngineCore {
             } else {
                 if let Some(alone) = alone.clone() {
                     self.log_pending_dropped("superseded_by_boundary");
-                    self.pending = Some(alone);
+                    self.pending = Some(self.attach_boundary_sign(pending_sign.as_ref(), &alone));
                     self.learning_prompt_after = None;
                     self.pending_trigger_keycode = i64::from(boundary.keycode);
                 }
@@ -705,11 +706,19 @@ impl EngineCore {
         if should_analyze && !excluded && self.pending.is_none() {
             self.russian_signs_after_switch(&strokes_of(&[&typed[..head], &strokes, &signs]), &trailing, boundary);
         }
+        if enabled && trigger_enabled && !excluded && !caret_unknown {
+            self.remember_replayed_comma(&application);
+            self.comma_before_kept(pending_sign.as_ref(), &typed, boundary, &application);
+            self.version_with_stops(&typed, boundary, &application);
+            self.path_opened(&opened, &typed, boundary, &application);
+            self.kept_signs_at_end(boundary, &application);
+        }
+        let only_signs = self.pending.as_ref().is_none_or(|pending| pending.mode == KEPT_SIGNS_PLAN_MODE);
         if enabled
             && trigger_enabled
             && !excluded
             && !caret_unknown
-            && self.pending.is_none()
+            && only_signs
             && self.context_waiting.is_none()
             && head == 0
             && trailing.is_empty()
