@@ -49,8 +49,8 @@ pub struct Copied {
 pub enum Placement {
     /// In the profile: an installed copy, or folders the environment gives.
     Profile,
-    /// In the program's folder.
-    Portable { folder: PathBuf, copied: Copied },
+    /// In the program's folder. `updatable`: the program itself can be replaced there too, not only its settings.
+    Portable { folder: PathBuf, copied: Copied, updatable: bool },
     /// A portable copy whose folder cannot be written: in the profile.
     Unwritable { folder: PathBuf, error: String },
 }
@@ -61,13 +61,13 @@ impl Placement {
     }
 
     const fn updated_by_hand(&self) -> bool {
-        matches!(self, Placement::Unwritable { .. })
+        matches!(self, Placement::Unwritable { .. } | Placement::Portable { updatable: false, .. })
     }
 
     fn folder_to_update(&self) -> Option<&Path> {
         match self {
-            Placement::Portable { folder, .. } => Some(folder),
-            Placement::Profile | Placement::Unwritable { .. } => None,
+            Placement::Portable { folder, updatable: true, .. } => Some(folder),
+            Placement::Portable { .. } | Placement::Profile | Placement::Unwritable { .. } => None,
         }
     }
 }
@@ -117,7 +117,8 @@ pub fn place(
     }
     set(CONFIG_FOLDER_VARIABLE, Some(&config));
     set(DATA_FOLDER_VARIABLE, Some(&data));
-    Placement::Portable { folder: folder.to_path_buf(), copied }
+    let updatable = write_a_file(folder).is_ok();
+    Placement::Portable { folder: folder.to_path_buf(), copied, updatable }
 }
 
 /// Whether `value` of the variable `name` is the folder a portable copy keeps it in: `config` or `data` beside the marker.
@@ -129,8 +130,13 @@ fn of_a_portable_copy(name: &str, value: &Path) -> bool {
 fn make_writable_folders(config: &Path, data: &Path) -> io::Result<()> {
     std::fs::create_dir_all(config)?;
     std::fs::create_dir_all(data)?;
-    // A folder made is not yet a file written: an access list may allow the one and refuse the other.
-    let check = config.join(PORTABLE_WRITE_CHECK_FILE_NAME);
+    write_a_file(config)
+}
+
+/// Whether a file can be written in `folder`. A folder made is not yet a file written: an access list may allow the one and
+/// refuse the other.
+fn write_a_file(folder: &Path) -> io::Result<()> {
+    let check = folder.join(PORTABLE_WRITE_CHECK_FILE_NAME);
     std::fs::write(&check, b"")?;
     std::fs::remove_file(check)
 }
@@ -198,7 +204,7 @@ pub fn is_portable() -> bool {
     placement().is_some_and(Placement::is_portable)
 }
 
-/// The installer cannot update this copy: it is a portable one whose folder cannot be written. Told of no folder, the installer
+/// The installer cannot update this copy: it is a portable one in a folder where the program cannot be replaced. Told of no folder, the installer
 /// would put a second program into the profile and leave this one as it is, to find the same update at its next start.
 #[must_use]
 pub fn updated_by_hand() -> bool {
@@ -216,7 +222,7 @@ pub fn folder_to_update() -> Option<&'static Path> {
 pub fn log_line(placement: &Placement) -> Option<(Level, String)> {
     match placement {
         Placement::Profile => None,
-        Placement::Portable { folder, copied } => {
+        Placement::Portable { folder, copied, .. } => {
             let mut line = format!("Портативная копия: настройки и данные хранятся в {}", folder.display());
             let mut level = Level::Info;
             if copied.files > 0 {
@@ -319,7 +325,7 @@ mod tests {
         let (placement, set) = run(Some(&program), &nothing, &profile);
         let config = program.join(PORTABLE_CONFIG_FOLDER_NAME);
         let data = program.join(PORTABLE_DATA_FOLDER_NAME);
-        assert_eq!(placement, Placement::Portable { folder: program.clone(), copied: Copied { files: 3, failures: vec![] } });
+        assert_eq!(placement, Placement::Portable { folder: program.clone(), copied: Copied { files: 3, failures: vec![] }, updatable: true });
         assert_eq!(set, BTreeMap::from([(CONFIG_FOLDER_VARIABLE.to_owned(), Some(config.clone())), (DATA_FOLDER_VARIABLE.to_owned(), Some(data.clone()))]));
         assert_eq!(std::fs::read_to_string(config.join("nested").join("inner.json")).unwrap(), "1");
         assert!(data.join("learning.json").is_file());
@@ -328,7 +334,7 @@ mod tests {
         // A later start copies nothing: what the copy changed is its own.
         std::fs::write(config.join("config.json"), "{\"enabled\": false}").unwrap();
         std::fs::write(profile.config.join("later.json"), "{}").unwrap();
-        assert_eq!(run(Some(&program), &nothing, &profile).0, Placement::Portable { folder: program.clone(), copied: Copied::default() });
+        assert_eq!(run(Some(&program), &nothing, &profile).0, Placement::Portable { folder: program.clone(), copied: Copied::default(), updatable: true });
         assert_eq!(std::fs::read_to_string(config.join("config.json")).unwrap(), "{\"enabled\": false}");
         assert!(!config.join("later.json").exists());
     }
@@ -374,9 +380,12 @@ mod tests {
         // The installer does not update it, and updates one whose folder can be written where it stands.
         assert!(placement.updated_by_hand() && placement.is_portable());
         assert_eq!(placement.folder_to_update(), None);
-        let portable = Placement::Portable { folder: root.0.clone(), copied: Copied::default() };
+        let portable = Placement::Portable { folder: root.0.clone(), copied: Copied::default(), updatable: true };
         assert!(!portable.updated_by_hand() && portable.is_portable());
         assert_eq!(portable.folder_to_update(), Some(root.0.as_path()));
+        let settings_alone = Placement::Portable { folder: root.0.clone(), copied: Copied::default(), updatable: false };
+        assert!(settings_alone.updated_by_hand() && settings_alone.is_portable());
+        assert_eq!(settings_alone.folder_to_update(), None);
         assert!(!Placement::Profile.updated_by_hand() && !Placement::Profile.is_portable());
         assert_eq!(Placement::Profile.folder_to_update(), None);
         assert!(set.is_empty());
@@ -405,7 +414,7 @@ mod tests {
         assert!(matches!(run(Some(&program), &nothing, &profile).0, Placement::Unwritable { .. }));
         std::fs::remove_dir_all(&taken).unwrap();
         let copied = Copied { files: 1, failures: vec![] };
-        assert_eq!(run(Some(&program), &nothing, &profile).0, Placement::Portable { folder: program.clone(), copied });
+        assert_eq!(run(Some(&program), &nothing, &profile).0, Placement::Portable { folder: program.clone(), copied, updatable: true });
         assert!(program.join(PORTABLE_CONFIG_FOLDER_NAME).join("config.json").is_file());
     }
 
@@ -437,11 +446,11 @@ mod tests {
     fn the_log_says_where_the_copy_keeps_its_files() {
         let folder = PathBuf::from("D:/KeySwitch");
         assert_eq!(log_line(&Placement::Profile), None);
-        let quiet = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied::default() }).unwrap();
+        let quiet = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied::default(), updatable: true }).unwrap();
         assert!(quiet.0 == Level::Info && quiet.1.contains("D:/KeySwitch") && !quiet.1.contains("скопировано"));
-        let copied = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied { files: 4, failures: vec![] } }).unwrap();
+        let copied = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied { files: 4, failures: vec![] }, updatable: true }).unwrap();
         assert!(copied.0 == Level::Info && copied.1.contains("скопировано файлов: 4"));
-        let failed = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied { files: 0, failures: vec!["a: denied".to_owned()] } }).unwrap();
+        let failed = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied { files: 0, failures: vec!["a: denied".to_owned()] }, updatable: true }).unwrap();
         assert!(failed.0 == Level::Warning && failed.1.contains("не скопированы: a: denied"));
         let unwritable = log_line(&Placement::Unwritable { folder, error: "denied".to_owned() }).unwrap();
         assert!(unwritable.0 == Level::Warning && unwritable.1.contains("(denied)"));

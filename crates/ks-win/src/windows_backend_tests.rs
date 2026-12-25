@@ -865,9 +865,14 @@ fn a_hotkey_is_written_as_the_settings_hold_it() {
         assert_eq!(picked_hotkey(key, state), PickedHotkey::NeedsModifier);
     }
     assert_eq!(picked_hotkey(VK_ESCAPE, 0), PickedHotkey::Cancelled);
-    assert_eq!(picked_hotkey(VK_ESCAPE, CONTROL_MASK), keys("Ctrl+Escape"));
+    // The chords of Windows stay its own; with one more modifier they are nobody's.
+    for (key, state) in [(VK_TAB, ALT_MASK), (VK_TAB, ALT_MASK | SHIFT_MASK), (VK_F1 + 3, ALT_MASK), (VK_ESCAPE, ALT_MASK), (VK_SPACE, ALT_MASK), (VK_ESCAPE, CONTROL_MASK)] {
+        assert_eq!(picked_hotkey(key, state), PickedHotkey::LeftToWindows);
+    }
+    assert_eq!(picked_hotkey(VK_TAB, CONTROL_MASK | ALT_MASK), keys("Ctrl+Alt+Tab"));
+    assert_eq!(picked_hotkey(VK_F1 + 3, 0), keys("F4"));
     // Each is one the settings take: a key of that name is there.
-    for text in ["Ctrl+Alt+K", "Super+comma", "F9", "Shift+Pause", "Ctrl+Break", "Ctrl+Escape"] {
+    for text in ["Ctrl+Alt+K", "Super+comma", "F9", "Shift+Pause", "Ctrl+Break", "Ctrl+Alt+Tab"] {
         assert_eq!(ks_engine::engine::Hotkey::problem(text, key_name_exists), None, "{text}");
     }
 }
@@ -887,7 +892,13 @@ fn the_keys_of_a_hotkey_being_picked_go_to_nobody_else() {
         Arc::new(move |hotkey| picked.lock().unwrap().push(hotkey))
     };
     let told = || std::mem::take(&mut *picked.lock().unwrap());
-    subject.pick_hotkey(Some(picker()));
+    // The Enter that presses the button of the window is still held when the picking begins.
+    assert!(!hook(native(true, VK_RETURN, SCAN_CODE_ENTER, false, 0)));
+    events.lock().unwrap().clear();
+    assert!(subject.pick_hotkey(Some(picker())));
+    assert!(hook(native(true, VK_RETURN, SCAN_CODE_ENTER, false, 1)));
+    assert!(!hook(native(false, VK_RETURN, SCAN_CODE_ENTER, false, 1)));
+    assert!(told().is_empty());
     // A letter alone asks for a modifier, once however long it is held, and the picking goes on.
     assert!(hook(native(true, VK_A, SCAN_CODE_A, false, 1)));
     assert!(hook(native(true, VK_A, SCAN_CODE_A, false, 2)));
@@ -905,18 +916,28 @@ fn the_keys_of_a_hotkey_being_picked_go_to_nobody_else() {
     assert!(!hook(native(true, VK_A, SCAN_CODE_A, false, 8)));
     assert!(!hook(native(false, VK_A, SCAN_CODE_A, false, 9)));
     assert!(told().is_empty());
+    // Alt+Tab turns to another window, and the picking is over.
+    assert!(subject.pick_hotkey(Some(picker())));
+    assert!(!hook(native(true, ALT_KEYS[1], ALT_KEYS[1], false, 9)));
+    assert!(!hook(native(true, VK_TAB, VK_TAB, false, 9)));
+    assert!(!hook(native(false, VK_TAB, VK_TAB, false, 9)));
+    assert!(!hook(native(false, ALT_KEYS[1], ALT_KEYS[1], false, 9)));
+    assert_eq!(told(), [PickedHotkey::LeftToWindows]);
     // Escape gives up; so does the window, and then a key goes where it always goes.
-    subject.pick_hotkey(Some(picker()));
+    assert!(subject.pick_hotkey(Some(picker())));
     // A key let go that was pressed before the picking is the window's.
     assert!(!hook(native(false, VK_RETURN, SCAN_CODE_ENTER, false, 10)));
     assert!(hook(native(true, VK_ESCAPE, VK_ESCAPE, false, 11)));
     assert!(hook(native(false, VK_ESCAPE, VK_ESCAPE, false, 12)));
     assert_eq!(told(), [PickedHotkey::Cancelled]);
-    subject.pick_hotkey(Some(picker()));
-    subject.pick_hotkey(None);
+    assert!(subject.pick_hotkey(Some(picker())));
+    assert!(subject.pick_hotkey(None));
     assert!(!hook(native(true, VK_A, SCAN_CODE_A, false, 13)));
     assert!(told().is_empty());
     subject.stop();
+    // Without the hook no key would ever come.
+    assert!(!subject.pick_hotkey(Some(picker())));
+    assert!(subject.inner.hotkey_picker.get().is_none());
 }
 
 #[test]

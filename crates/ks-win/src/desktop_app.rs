@@ -182,7 +182,7 @@ fn start_obstacle_text(obstacle: StartObstacle) -> &'static str {
     match obstacle {
         StartObstacle::Policy => {
             "Автозагрузка: на этом компьютере Windows не запускает программы, записанные в реестре (групповая политика). \
-             Положите ярлык KeySwitch в папку автозагрузки: Win+R, shell:startup."
+             Выключите «Запускать вместе с Windows» и положите ярлык KeySwitch с параметром --hidden в папку автозагрузки: Win+R, shell:startup."
         }
         StartObstacle::RunsAsAdministrator => {
             "Автозагрузка: Windows не запускает при входе программу с отметкой «Запускать эту программу от имени администратора». \

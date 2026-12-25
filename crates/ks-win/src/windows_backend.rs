@@ -49,7 +49,7 @@ use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{
-    HOTKEYS_OF_ONE_KEY,
+    CHORDS_OF_WINDOWS_WITH_ALT, HOTKEYS_OF_ONE_KEY,
     ALT_KEYS, CF_UNICODETEXT, CHROMIUM_WINDOW_CLASS, CLIPBOARD_SNAPSHOT_MAX_BYTES, CONSOLE_WINDOW_CLASSES, CONTROL_KEYS, DWORD_MASK,
     ENGINE_HOLD_MAX_MS, HELD_KEY_RETRY_POLL_SECONDS, HELD_KEY_RETRY_SECONDS, HOOK_SILENCE_MS, KEY_IN_FLIGHT_POLL_SECONDS, KEY_IN_FLIGHT_WAIT_SECONDS,
     KEPT_ENTER_CHORD_KEYS, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LANG_ENGLISH, LANG_RUSSIAN,
@@ -162,6 +162,8 @@ pub enum PickedHotkey {
     NeedsModifier,
     /// Escape.
     Cancelled,
+    /// A chord of Windows itself, which goes on to it: the user turns to another window. As a hotkey it would do both things.
+    LeftToWindows,
 }
 
 pub type HotkeyPicker = Arc<dyn Fn(PickedHotkey) + Send + Sync>;
@@ -173,6 +175,10 @@ pub fn picked_hotkey(virtual_key: u32, state: u32) -> PickedHotkey {
     let held: Vec<&str> = modifiers.into_iter().filter(|(_, mask)| state & mask != 0).map(|(name, _)| name).collect();
     if held.is_empty() && virtual_key == VK_ESCAPE {
         return PickedHotkey::Cancelled;
+    }
+    let of_windows = |keys: &[u32], modifier| keys.contains(&virtual_key) && state & (CONTROL_MASK | ALT_MASK | SUPER_MASK) == modifier;
+    if of_windows(&CHORDS_OF_WINDOWS_WITH_ALT, ALT_MASK) || of_windows(&[VK_ESCAPE], CONTROL_MASK) {
+        return PickedHotkey::LeftToWindows;
     }
     let of_one_key = (VK_F1..=VK_F24).contains(&virtual_key) || HOTKEYS_OF_ONE_KEY.contains(&virtual_key);
     if !of_one_key && state & (CONTROL_MASK | ALT_MASK | SUPER_MASK) == 0 {
@@ -866,9 +872,12 @@ impl WindowsBackend {
     }
 
     /// The keys pressed from now on are told to `picker` as hotkeys and go to nobody else, until one is a hotkey or Escape, or
-    /// None is given here.
-    pub fn pick_hotkey(&self, picker: Option<HotkeyPicker>) {
-        self.inner.hotkey_picker.set(picker);
+    /// None is given here. False, and nothing is told, while no hook runs.
+    #[must_use]
+    pub fn pick_hotkey(&self, picker: Option<HotkeyPicker>) -> bool {
+        let runs = self.running();
+        self.inner.hotkey_picker.set(picker.filter(|_| runs));
+        runs
     }
 
     /// The settings the backend reads as it types (`applications.remote_key_interval_ms`); until they are given, it types
@@ -1825,6 +1834,7 @@ impl Inner {
         // The window in front, asked once for this key: the check of the modifiers, the layout and the window the key goes
         // to all take it from here, where each of them asked again.
         let foreground = self.api.foreground_window();
+        let held_before = lock(&self.hook).pressed.contains(native.virtual_key);
         if native.virtual_key != VK_PACKET {
             // A packet is a character, not a key: nothing is held down by it.
             if !native.replayed && !native.foreign {
@@ -1833,7 +1843,7 @@ impl Inner {
             self.track_key_state(native);
         }
         let state = self.normalized_state();
-        if let Some(kept) = self.give_to_picker(native, state) {
+        if let Some(kept) = self.give_to_picker(native, state, held_before) {
             return kept;
         }
         // The layouts are known before the hook starts. Were they not, the Python's callback would raise, and the key
@@ -1893,8 +1903,8 @@ impl Inner {
 
     /// A key while the settings window waits for a hotkey, None while it does not. A modifier goes on to the window; every other
     /// key is kept from it, down and up. The engine is told of none: it would run the hotkey that is being changed, and take a
-    /// modifier alone, the key with it never seen, for the key that switches the layout.
-    fn give_to_picker(&self, native: NativeKeyEvent, state: u32) -> Option<bool> {
+    /// modifier alone, the key with it never seen, for the key that switches the layout. `held_before`: the key was down already.
+    fn give_to_picker(&self, native: NativeKeyEvent, state: u32, held_before: bool) -> Option<bool> {
         let picker = self.hotkey_picker.get()?;
         if MODIFIER_KEYS.contains(&native.virtual_key) {
             return Some(false);
@@ -1902,20 +1912,24 @@ impl Inner {
         if !native.pressed {
             return Some(lock(&self.hook).consumed_keys.remove(native.scan_code));
         }
-        // A key held down comes again and again.
-        let first = !lock(&self.hook).consumed_keys.contains(native.scan_code);
-        if first {
+        // A key held down comes again and again. The Enter that pressed the button is still down, too: the window has it, and gets its
+        // key-up.
+        if held_before {
+            return Some(true);
+        }
+        let picked = picked_hotkey(native.virtual_key, state);
+        if picked != PickedHotkey::NeedsModifier {
+            self.hotkey_picker.set(None);
+        }
+        let kept = picked != PickedHotkey::LeftToWindows;
+        if kept {
             lock(&self.hook).consumed_keys.insert(native.scan_code);
             if self.alt_or_super_down() {
                 self.mask_menu();
             }
-            let picked = picked_hotkey(native.virtual_key, state);
-            if picked != PickedHotkey::NeedsModifier {
-                self.hotkey_picker.set(None);
-            }
-            picker(picked);
         }
-        Some(true)
+        picker(picked);
+        Some(kept)
     }
 
     fn alt_or_super_down(&self) -> bool {

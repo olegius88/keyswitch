@@ -57,7 +57,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_OVERLAPPEDWINDOW, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
-use crate::constants::{PICK_HOTKEY_BUTTON_WIDTH_PIXELS, PICK_HOTKEY_CANCEL_LABEL, PICK_HOTKEY_LABEL, PICK_HOTKEY_MODIFIER_PROMPT, PICK_HOTKEY_PROMPT, CARD_CORNER_PIXELS, COLUMN_NAME_INSET_PIXELS, FACE_CORNER_PIXELS, FIELD_INSET_PIXELS, FOCUS_LINE_PIXELS, GLASS_CLASS, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, INK_SUBCLASS_ID, LIST_INSET_PIXELS, BAR_CLASS, BAR_REPEAT_DELAY_MS, BAR_REPEAT_MS, BAR_TIMER_ID, PAGE_FADE_MS, SCROLLED_SUBCLASS_ID, THUMB_INSET_PIXELS, THUMB_LEAST_PIXELS, THUMB_WIDE_PIXELS, THUMB_WIDTH_PIXELS, VK_DOWN, VK_PRIOR, SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
+use crate::constants::{PICK_HOTKEY_BUTTON_WIDTH_PIXELS, PICK_HOTKEY_CANCEL_LABEL, PICK_HOTKEY_LABEL, PICK_HOTKEY_MODIFIER_PROMPT, PICK_HOTKEY_NO_HOOK, PICK_HOTKEY_PROMPT, CARD_CORNER_PIXELS, COLUMN_NAME_INSET_PIXELS, FACE_CORNER_PIXELS, FIELD_INSET_PIXELS, FOCUS_LINE_PIXELS, GLASS_CLASS, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, INK_SUBCLASS_ID, LIST_INSET_PIXELS, BAR_CLASS, BAR_REPEAT_DELAY_MS, BAR_REPEAT_MS, BAR_TIMER_ID, PAGE_FADE_MS, SCROLLED_SUBCLASS_ID, THUMB_INSET_PIXELS, THUMB_LEAST_PIXELS, THUMB_WIDE_PIXELS, THUMB_WIDTH_PIXELS, VK_DOWN, VK_PRIOR, SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
 use crate::hint_layout::settings_page;
 use crate::portable::Placement;
 use crate::win32_controls::{self as w32, Brushes, Fonts, Ink, MessageKind, Themed, scaled};
@@ -91,7 +91,7 @@ pub struct Services {
     pub engine: Arc<DeferredEngine>,
     pub backend: Arc<dyn InputBackend>,
     /// `WindowsBackend::pick_hotkey`.
-    pub pick_hotkey: Box<dyn Fn(Option<HotkeyPicker>)>,
+    pub pick_hotkey: Box<dyn Fn(Option<HotkeyPicker>) -> bool>,
     pub updates: Arc<dyn UpdateController>,
     pub catalog: Option<WindowsApplicationCatalog>,
     /// `_autostart_diagnostics`: what the next logon will do, for the report.
@@ -2407,7 +2407,8 @@ impl Ui {
                 }
             }
             Action::Reset(index) if clicked => self.restore_default(index),
-            Action::PickHotkey(index) if clicked => self.pick_hotkey(index),
+            // The second click of a quick pair is no wish to give up.
+            Action::PickHotkey(index) if code == BN_CLICKED => self.pick_hotkey(index),
             // The keyboard went elsewhere, with the window or without it: the keys pressed now are for that place.
             Action::PickHotkey(_) if code == BN_KILLFOCUS => self.end_picking(),
             Action::Button(button) if clicked => self.button(button),
@@ -2651,9 +2652,13 @@ impl Ui {
         if again {
             return;
         }
+        let picker: HotkeyPicker = Arc::new(|picked| crate::desktop_app::post(Box::new(move || with_ui(|ui| ui.hotkey_picked(picked)))));
+        if !(self.services.pick_hotkey)(Some(picker)) {
+            w32::message_box(self.window, "Горячие клавиши", PICK_HOTKEY_NO_HOOK, MessageKind::Information);
+            return;
+        }
         self.picking.set(Some(index));
         self.show_picking(index, PICK_HOTKEY_PROMPT, PICK_HOTKEY_CANCEL_LABEL);
-        (self.services.pick_hotkey)(Some(Arc::new(|picked| crate::desktop_app::post(Box::new(move || with_ui(|ui| ui.hotkey_picked(picked)))))));
     }
 
     fn show_picking(&self, index: usize, text: &str, label: &str) {
@@ -2679,7 +2684,7 @@ impl Ui {
         let Some(index) = self.picking.get() else { return };
         match picked {
             PickedHotkey::NeedsModifier => self.show_picking(index, PICK_HOTKEY_MODIFIER_PROMPT, PICK_HOTKEY_CANCEL_LABEL),
-            PickedHotkey::Cancelled => self.end_picking(),
+            PickedHotkey::Cancelled | PickedHotkey::LeftToWindows => self.end_picking(),
             PickedHotkey::Keys(keys) => {
                 self.end_picking();
                 self.show_picking(index, &keys, PICK_HOTKEY_LABEL);
@@ -4078,8 +4083,11 @@ impl Builder<'_> {
         let row = flow_row(vec![check, install, release, self.spacer()], 0);
         let note = self.label(
             match crate::portable::placement() {
-                Some(Placement::Portable { .. }) => {
+                Some(Placement::Portable { updatable: true, .. }) => {
                     "Это портативная копия: настройки и данные лежат в папках config и data рядом с KeySwitch.exe. Обновляется она прямо в своей папке, настройки и данные при этом сохраняются. При обновлении окно закроется и KeySwitch запустится снова."
+                }
+                Some(Placement::Portable { .. }) => {
+                    "Это портативная копия: настройки и данные лежат в папках config и data рядом с KeySwitch.exe. Саму программу в этой папке заменить нельзя, поэтому обновляется она вручную: откройте выпуск, скачайте архив для своей системы, закройте KeySwitch и распакуйте архив поверх этой папки."
                 }
                 Some(Placement::Unwritable { .. }) => {
                     "Это портативная копия, но в её папку нельзя записывать: настройки и данные хранятся в профиле пользователя. Обновляется она вручную: откройте выпуск, скачайте архив для своей системы, закройте KeySwitch и распакуйте архив поверх папки программы."

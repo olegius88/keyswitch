@@ -335,8 +335,9 @@ There are four: KeySwitch is turned off in Task Manager → Startup apps; the fo
 was moved; `KeySwitch.exe` is marked «Run this program as an administrator» (Windows
 passes such programs over at the logon: clear the mark in the properties of the file, on
 the Compatibility tab); the group policy «Do not process the legacy run list» keeps
-Windows from starting programs from the registry. In the last case put a shortcut with
-the parameter `--hidden` into the Startup folder (`Win+R`, `shell:startup`).
+Windows from starting programs from the registry. In the last case turn the setting off
+and put a shortcut with the parameter `--hidden` into the Startup folder (`Win+R`,
+`shell:startup`).
 
 Automatic checks and installation are enabled by default on the Updates page.
 Thirty seconds after startup and every six hours thereafter, KeySwitch reads

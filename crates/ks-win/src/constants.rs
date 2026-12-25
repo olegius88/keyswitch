@@ -178,7 +178,9 @@ pub const VK_PAUSE: u32 = 0x13;
 pub const VK_CAPITAL: u32 = 0x14;
 pub const VK_ESCAPE: u32 = 0x1B;
 /// The keys besides F1 to F24 that neither type nor edit nor move the caret: a hotkey of one of them alone takes nothing from the text.
-pub const HOTKEYS_OF_ONE_KEY: [u32; 4] = [VK_PAUSE, VK_CANCEL, VK_INSERT, VK_SCROLL];
+pub const HOTKEYS_OF_ONE_KEY: [u32; 3] = [VK_PAUSE, VK_INSERT, VK_SCROLL];
+/// With Alt these turn to another window, close the one in front or open its menu: chords of Windows itself.
+pub const CHORDS_OF_WINDOWS_WITH_ALT: [u32; 4] = [VK_TAB, VK_ESCAPE, VK_SPACE, VK_F4];
 /// Ctrl+Pause comes as this key, and a hotkey written `Ctrl+Pause` fires on it (`HOTKEY_KEY_ALIASES`).
 pub const VK_CANCEL: u32 = 0x03;
 pub const VK_SPACE: u32 = 0x20;
@@ -248,6 +250,7 @@ pub const VK_Z: u32 = 0x5A;
 pub const VK_SCROLL: u32 = 0x91;
 /// The function keys run from F1 to F24 without a gap; the backend names them as X11 does (`F9`).
 pub const VK_F1: u32 = 0x70;
+pub const VK_F4: u32 = 0x73;
 pub const VK_F24: u32 = 0x87;
 /// The largest virtual-key code.
 pub const VK_LAST: u32 = 0xFF;
@@ -590,6 +593,8 @@ pub const PICK_HOTKEY_LABEL: &str = "Задать";
 pub const PICK_HOTKEY_CANCEL_LABEL: &str = "Отмена";
 /// What the field says while it waits for the keys, and after a key that is no hotkey without another beside it.
 pub const PICK_HOTKEY_PROMPT: &str = "Нажмите сочетание…";
+/// Why no hotkey can be pressed while the keyboard hook does not run (one of the two layouts is missing, for one).
+pub const PICK_HOTKEY_NO_HOOK: &str = "KeySwitch сейчас не видит клавиатуру, поэтому нажать сочетание нельзя. Впишите его в поле";
 pub const PICK_HOTKEY_MODIFIER_PROMPT: &str = "Добавьте Ctrl, Alt или Win";
 pub const MAIN_WINDOW_WIDTH_PIXELS: i32 = 1080;
 pub const MAIN_WINDOW_HEIGHT_PIXELS: i32 = 760;

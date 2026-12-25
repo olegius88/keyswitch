@@ -281,7 +281,8 @@ impl WindowsRegistry for NativeWindowsRegistry {
     }
 
     fn compatibility_layers(&self, program: &str) -> Vec<String> {
-        let layers = |root| match query(&open(root, COMPATIBILITY_LAYERS_KEY, KEY_READ).ok()?, program).ok()? {
+        // Those of the computer are in the 64-bit view, which a 32-bit build has to ask for.
+        let layers = |root| match query(&open(root, COMPATIBILITY_LAYERS_KEY, KEY_READ | KEY_WOW64_64KEY).ok()?, program).ok()? {
             RegistryValue::Text(text) => Some(text),
             RegistryValue::Number(_) | RegistryValue::TextList | RegistryValue::Bytes(_) | RegistryValue::Empty => None,
         };

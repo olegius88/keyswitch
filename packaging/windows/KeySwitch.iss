@@ -41,6 +41,8 @@ AppUpdatesURL=https://github.com/olegius88/keyswitch/releases
 DefaultDirName={localappdata}\Programs\KeySwitch
 DefaultGroupName=KeySwitch
 DisableProgramGroupPage=yes
+; A portable copy unpacked right onto a stick is updated there; refused, the update ended with the program closed.
+AllowRootDirectory=yes
 PrivilegesRequired=lowest
 OutputDir={#OutputDir}
 OutputBaseFilename=KeySwitch-Setup-{#MyAppVersion}-{#Arch}
@@ -118,6 +120,14 @@ var
   // The program a silent update stopped, until its files are in place: started again if they never are.
   StoppedExe: String;
 
+// The program updates its portable copy, in the folder /DIR names (PORTABLE_INSTALLER_ARGUMENT of ks-updates).
+function IsPortableUpdate: Boolean;
+begin
+  Result := CompareText(
+    ExpandConstant('{param:KEYSWITCHPORTABLE|0}'),
+    '1') = 0;
+end;
+
 function HoldsPythonRelease: Boolean;
 begin
   Result := PythonReleaseFound;
@@ -127,7 +137,8 @@ function FindPythonRelease: Boolean;
 var
   Found: TFindRec;
 begin
-  Result := FileExists(ExpandConstant('{app}\KeySwitch.exe')) and FindFirst(ExpandConstant('{app}\python3*.dll'), Found);
+  // The folder of a portable copy is the user's: what else lies in it is not ours to delete.
+  Result := not IsPortableUpdate and FileExists(ExpandConstant('{app}\KeySwitch.exe')) and FindFirst(ExpandConstant('{app}\python3*.dll'), Found);
   if Result then
     FindClose(Found);
 end;
@@ -136,14 +147,6 @@ function IsKeySwitchAutoUpdate: Boolean;
 begin
   Result := CompareText(
     ExpandConstant('{param:KEYSWITCHUPDATE|0}'),
-    '1') = 0;
-end;
-
-// The program updates its portable copy, in the folder /DIR names (PORTABLE_INSTALLER_ARGUMENT of ks-updates).
-function IsPortableUpdate: Boolean;
-begin
-  Result := CompareText(
-    ExpandConstant('{param:KEYSWITCHPORTABLE|0}'),
     '1') = 0;
 end;
 
@@ -278,12 +281,21 @@ begin
   end;
 end;
 
+// The program quits as soon as it has started the update of its portable copy, and Setup may give up before it prepares anything.
+function InitializeSetup: Boolean;
+begin
+  if IsPortableUpdate then
+    StoppedExe := AddBackslash(ExpandConstant('{param:DIR|}')) + 'KeySwitch.exe';
+  Result := True;
+end;
+
 // An update that did not come to its end left the user without KeySwitch until the next logon, with no word of it.
 procedure DeinitializeSetup;
 var
   ResultCode: Integer;
 begin
-  if (StoppedExe <> '') and FileExists(StoppedExe) then
+  // One that is still quitting would take the new start for a second one.
+  if (StoppedExe <> '') and FileExists(StoppedExe) and WaitForKeySwitchToExit(UpdateExitGraceMilliseconds) then
     Exec(StoppedExe, '--hidden', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
