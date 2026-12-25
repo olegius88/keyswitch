@@ -238,6 +238,8 @@ fn a_price_a_path_and_a_number_of_one_part_stay() {
         ("диск docker ", "file:/ ", "диск docker file:/ "),
         ("это docker ", "docker/nginx/ ", "это docker docker/nginx/ "),
         ("это docker ", "nginx// ", "это docker nginx// "),
+        ("это docker ", "20// ", "это docker 20// "),
+        ("это docker ", "server// ", "это docker server// "),
         ("это docker ", "/ ", "это docker / "),
         ("это docker 20 ", "1/2 ", "это docker 20 1/2 "),
         ("это docker ", "a|b ", "это docker a|b "),
