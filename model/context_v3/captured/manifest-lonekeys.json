@@ -1,0 +1,976 @@
+{
+ "schema_version": 3,
+ "columns": [
+  "count",
+  "original",
+  "alternative",
+  "source_group",
+  "trigger",
+  "baseline_convert",
+  "source_known",
+  "target_known",
+  "score_delta",
+  "literal_tail",
+  "boundary_text",
+  "after_origin",
+  "before_origin",
+  "source_typo",
+  "target_typo",
+  "source_opening",
+  "target_opening",
+  "inside",
+  "revisit",
+  "before",
+  "after",
+  "role",
+  "label"
+ ],
+ "sources": [
+  {
+   "file": "lonekeys-chat-latin-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin1-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-1-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "627afdd5a1de50b269a0e4cfcac409648d036fa86f3e59328d382e4480c94d5e",
+   "rows": 32486,
+   "unique": 13374
+  },
+  {
+   "file": "lonekeys-chat-latin-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin2-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-2-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "d3151391d1705424d153c717efdfc9725a01581d8b8c7aa07a33055bba1651a5",
+   "rows": 32306,
+   "unique": 13122
+  },
+  {
+   "file": "lonekeys-chat-latin-3-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin3-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-3-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "e730e47f65cc1207968302354abc8fadecf52e3a22a55edc48d7f800c0ef6620",
+   "rows": 33129,
+   "unique": 13537
+  },
+  {
+   "file": "lonekeys-chat-latin-4-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin4-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-4-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "2b5297356cf55ce5e51f6ea7b43eb7ef6600319e32681b4310353b2fd281da51",
+   "rows": 32587,
+   "unique": 13510
+  },
+  {
+   "file": "lonekeys-chat-latin-5-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin5-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-5-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "44aeef78eae24df371ecdedeb0ef6622f8c17dcf53219e03b5616de942212e56",
+   "rows": 32416,
+   "unique": 13424
+  },
+  {
+   "file": "lonekeys-chat-latin-6-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin6-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-6-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "26e9b9679da5ac6e55a822b5cf303b435325e462fabf45cd1fdea3c5ed85ac85",
+   "rows": 32383,
+   "unique": 13204
+  },
+  {
+   "file": "lonekeys-chat-latin-7-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin7-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-7-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "e87fadd7bf7e882b5710609971b7683623091c61c116095327d8c38092f87aaa",
+   "rows": 32499,
+   "unique": 13395
+  },
+  {
+   "file": "lonekeys-chat-latin-8-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin8-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-8-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "3cba5e08b62b259e39daa3cb86478c6c1dbfc2c70b7155bd068674e42a84eb99",
+   "rows": 32880,
+   "unique": 13531
+  },
+  {
+   "file": "lonekeys-chat-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Russian letter alone that is no word (an abbreviation, a unit, a particle), typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-russian-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 16000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-russian-train",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "2f35efc260088d4b01c422fd7a72bb1ffa7f613e01074f721d0a4ab25a2d4f3c",
+   "rows": 45346,
+   "unique": 20139
+  },
+  {
+   "file": "lonekeys-social-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with a Russian letter alone that is no word",
+   "typing": "messages with a Russian letter alone that is no word (an abbreviation, a unit, a particle), typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-social-train.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-social-russian-train",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "1dd57505c19089ef90497dc9b64419636f1d0262e41c8fc75b452445f27450e8",
+   "rows": 7893,
+   "unique": 4073
+  },
+  {
+   "file": "lonekeys-sentences-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a Russian letter alone that is no word",
+   "typing": "Russian sentences with a Russian letter alone that is no word, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-prose-train.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-sentences-russian-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "2fbe5d7a7d4f881caa071d71ff6ba6e39e7a8fe51cb1783c400416ddb2936f00",
+   "rows": 13088,
+   "unique": 12118
+  },
+  {
+   "file": "lonekeys-chat-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin letter alone, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-latin-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-latin-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "b4205899a431748438d3664f25d73b87c16f81b1c074b7fe885112a29af4f33e",
+   "rows": 12446,
+   "unique": 5114
+  },
+  {
+   "file": "lonekeys-chat-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Russian letter alone that is no word (an abbreviation, a unit, a particle), typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-russian-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1500,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-chat-russian-dev",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "9754aed33529554dcb33c346285876c80b39cc084cf64fa1584836d705aa1061",
+   "rows": 4049,
+   "unique": 1825
+  },
+  {
+   "file": "lonekeys-social-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with a Russian letter alone that is no word",
+   "typing": "messages with a Russian letter alone that is no word (an abbreviation, a unit, a particle), typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "letters-social-dev.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 250,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-social-russian-dev",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "09df2718ba4eef33b606f606c207e7fcbe29ab141dc51bc8c94187675a167993",
+   "rows": 901,
+   "unique": 466
+  },
+  {
+   "file": "lonekeys-sentences-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a Russian letter alone that is no word",
+   "typing": "Russian sentences with a Russian letter alone that is no word, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-prose-dev.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 1200,
+    "russian_share": 0.0,
+    "seed": "capture-v115-l2-sentences-russian-dev",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "b94cbae17fa9f90b39a833abff7e3da079fc4ff0c2bdb946e8749379b7b97b1d",
+   "rows": 1336,
+   "unique": 1284
+  },
+  {
+   "file": "lonekeys-chat-slips-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which the first or the last letter of a word stands apart from it, a slip of a quick hand, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-slips-chat-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 16000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-slips-chat-slips-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "c404ef6296fdfc7c64714e98fe0e530d3fc377017410d9e8231aa46ccf292ab1",
+   "rows": 39537,
+   "unique": 29136
+  },
+  {
+   "file": "lonekeys-chat-slips-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which the first or the last letter of a word stands apart from it, a slip of a quick hand, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-slips-chat-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1500,
+    "russian_share": 0.0,
+    "seed": "capture-v115-slips-chat-slips-dev",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "25ab0b49388ce5a561d7d09352e7e97e0bc9d90eb2b16212440ce8140d00d273",
+   "rows": 3850,
+   "unique": 2935
+  },
+  {
+   "file": "lonekeys-social-slips-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with a letter torn off a word",
+   "typing": "messages in which the first or the last letter of a word stands apart from it, a slip of a quick hand, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-slips-social-train.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-slips-social-slips-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "5abfee534e0b4c8b81b81eebd6cd470faf63bba2933892b9516e5d10055418e7",
+   "rows": 14519,
+   "unique": 13912
+  },
+  {
+   "file": "lonekeys-sentences-slips-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a letter torn off a word",
+   "typing": "messages in which the first or the last letter of a word stands apart from it, a slip of a quick hand, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-slips-prose-train.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 8000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-slips-sentences-slips-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "b740af54332a20bb83fec456a35a26b1f891be79779d1af84ccf6f8fcbfe2ccd",
+   "rows": 14134,
+   "unique": 13085
+  },
+  {
+   "file": "lonekeys-sentences-slips-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a letter torn off a word",
+   "typing": "messages in which the first or the last letter of a word stands apart from it, a slip of a quick hand, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-slips-prose-dev.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 800,
+    "russian_share": 0.0,
+    "seed": "capture-v115-slips-sentences-slips-dev",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "c3256ced6569f989f570c0b3a0d1eba54e366ca558333d02a792ee568c3acefd",
+   "rows": 1390,
+   "unique": 1342
+  },
+  {
+   "file": "lonekeys-chat-abbr-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Russian abbreviation of two letters written without its full stops (`и т д`), typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-abbr-chat-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-abbr-chat-abbr-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "3bb97deb80c83c054c95c5b276f5bde2bf5d2bfbea8c28abbf353bdc30e5f6f0",
+   "rows": 52099,
+   "unique": 36044
+  },
+  {
+   "file": "lonekeys-chat-abbr-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Russian abbreviation of two letters written without its full stops (`и т д`), typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-abbr-chat-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 800,
+    "russian_share": 0.0,
+    "seed": "capture-v115-abbr-chat-abbr-dev",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "6695b0eef15d8d9fe6c91fc6a3643dc498c784ad50f3253fe6f3424a005e1aaa",
+   "rows": 3493,
+   "unique": 2452
+  },
+  {
+   "file": "lonekeys-social-abbr-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with т. д., т. е., т. к., т. п. or т. о.",
+   "typing": "messages with a Russian abbreviation of two letters written without its full stops (`и т д`), typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-abbr-social-train.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-abbr-social-abbr-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "2cb8b09440c0d069263adbd9e0372bcd7a2b0327490a5b664814ca27cc21f9bc",
+   "rows": 970,
+   "unique": 933
+  },
+  {
+   "file": "lonekeys-sentences-abbr-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with т. д., т. е., т. к., т. п. or т. о.",
+   "typing": "messages with a Russian abbreviation of two letters written without its full stops (`и т д`), typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-abbr-prose-train.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-abbr-sentences-abbr-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "03c79db4af333b242bfc2b4a6fca96af76c52261a8d56d4a3d7c687d88c67641",
+   "rows": 180,
+   "unique": 164
+  },
+  {
+   "file": "lonekeys-chat-ends-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which the last letter of a word stands apart from it, a slip of a quick hand, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-ends-chat-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-ends-chat-ends-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "fc27095145997ddf22766dd85c05aceff393b4987d2d8147bba6aa7b05eaee01",
+   "rows": 30686,
+   "unique": 22428
+  },
+  {
+   "file": "lonekeys-sentences-ends-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with the last letter of a word torn off",
+   "typing": "messages in which the last letter of a word stands apart from it, a slip of a quick hand, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-ends-prose-train.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-ends-sentences-ends-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "2f04e30e4bca33b162f48814fdb1a6623fb6259da3bdccdeb01ce00ec1d88d53",
+   "rows": 10065,
+   "unique": 9565
+  },
+  {
+   "file": "lonekeys-chat-ends-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which the last letter of a word stands apart from it, a slip of a quick hand, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "letters-ends-chat-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 800,
+    "russian_share": 0.0,
+    "seed": "capture-v115-ends-chat-ends-dev",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "0dc6a3b4fb3cf393427bc4157c7836697732371db300b5a1d6adb5e0dd2c81ae",
+   "rows": 2075,
+   "unique": 1549
+  },
+  {
+   "file": "lonekeys-chat-latin-slips-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which the first or the last letter of a Latin word stands apart from it, a slip of a quick hand, typed in an empty field as meant with the layout switched by hand and with one switch to the English layout forgotten",
+   "recipe": {
+    "messages": "letters-lslips-chat-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 14000,
+    "russian_share": 0.0,
+    "seed": "capture-v115-chat-latin-slips-train",
+    "modes": [
+     "correct",
+     "forget_en"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "004c9fec3359ff580b390629f9bc977b827bace312c1eaa4f86084becb2ea325",
+   "rows": 39710,
+   "unique": 22361
+  },
+  {
+   "file": "lonekeys-chat-latin-slips-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which the first or the last letter of a Latin word stands apart from it, a slip of a quick hand, typed in an empty field as meant with the layout switched by hand and with one switch to the English layout forgotten",
+   "recipe": {
+    "messages": "letters-lslips-chat-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 800,
+    "russian_share": 0.0,
+    "seed": "capture-v115-chat-latin-slips-dev",
+    "modes": [
+     "correct",
+     "forget_en"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "lonekeys"
+   },
+   "sha256": "9f7e6baf257a438b9f297651fc766ec7e0885ddb8b994422be314d9ae9bf1cfa",
+   "rows": 2329,
+   "unique": 1330
+  }
+ ]
+}

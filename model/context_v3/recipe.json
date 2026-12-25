@@ -182,7 +182,7 @@
     "scope": "TRAIN only: the word decided at its own boundary (after_origin none). Russian abbreviations the term table counts in Russian technical text at least minimum_abbreviation_count times and abbreviation_dominance times as often as their Latin keys (`тз`, not `зк`), no lexicon word, typed as intended after the left context of a Russian row, keep; Latin terms counted at least minimum_term_count times whose Cyrillic reading is nothing, typed in the Russian layout in the same place, convert; three frames for every such term and abbreviation (the budgets cover both classes whole: a candidate that framed 800 of the 1752 terms and all 802 abbreviations kept `тз` but missed `тзь` for `npm`), the boundaries of the capital citations. Motivation: the corpus v27 candidate converted `тз` to `np` (p=0.993), `2фа`, `кз` and `ви` in the owner's typing while the token's count pulled the other way without a frame to learn from (tools/train_context_action_model.counted_token_curriculum). Not used while a frozen base is named: its frames moved the shared frequency features, and the `ша` before `hello` stayed `ша` (corpus v27 and v28 candidates)."
   },
   "frozen_base": {
-    "artifact": "model/context_v3/frozen-base-e606900141be-v113.json",
+    "artifact": "model/context_v3/frozen-base-e5ca3d6f8d12-v114.json",
     "carried": {
       "alone": {
         "dominance": 5,
@@ -193,14 +193,14 @@
       }
     },
     "heads": {
-      "digitkeys": {
+      "lonekeys": {
         "maximum_features": 14000,
         "mean_of": {
           "fits": 8,
           "share": 0.7,
           "ranking_epochs": 1,
-          "epochs": 8,
-          "learning_rate": 0.004
+          "epochs": 20,
+          "learning_rate": 0.02
         }
       }
     },
@@ -208,8 +208,8 @@
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
     },
-    "scope": "Cycle v114: the final of cycle v113 (context-v3-e606900141be), every weight fixed. Onto it the head `digitkeys|` is fitted: a token of letters and digits typed in the layout of the other language (`А5` for `F5`, `м2` for `v2`, `2В` for `2D`, `60cv` for `60см` after an English word). It is not asked about the first word of a field, nor about the rest of a decimal number, speaks after all of the model and only converts. Its weights are the mean of eight fits, each on seven families in ten.",
-    "sha256": "43e751613cdbabf6211b81f90a984e032b62c5d966dda72475b734ff718d311c"
+    "scope": "Cycle v115: the final of cycle v114 (context-v3-e5ca3d6f8d12), every weight fixed. Onto it the head `lonekeys|` is fitted: a letter alone typed in the layout of the other language (`т` for `n`, `\\т` for `\\n`, and after an English word `n.` for `т.`). It is not asked about the first word of a field, a letter right after another, one at which typing stopped, nor about `ы`, `ь` and `ъ`, speaks after all of the model and only converts. Its weights are the mean of eight fits, each on seven families in ten.",
+    "sha256": "fe7d83ea62a0646c08776df81be476918eef9601261736dceebd3f0073847dd1"
   },
   "letter_curriculum": {
     "term_sentences": 3000,
@@ -2060,80 +2060,132 @@
     "held_out_file": "model/context_v3/feel-held-out.json",
     "scope": "TRAIN and DEVELOPMENT for the feel head's own epoch: real focus words of at least four letters from the split's documents that neither reading's portable lexicon, the identifier index, nor the shipped term frequency tables know, alone in a field, typed as meant (keep) and in the other layout (convert), at a space and one more boundary; frames whose decisive orthotactic per-key gap contradicts their label are left out symmetrically so the head cannot learn backwards weights; the words of model/context_v3/feel-held-out.json are excluded by digest."
   },
-  "digitkeys_curriculum": {
+  "lonekeys_curriculum": {
     "captured": {
       "train": [
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-1-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-1-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-10-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-2-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-2-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-3-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-3-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-4-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-4-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-5-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-5-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-6-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-6-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-7-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-7-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-8-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-8-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-russian-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-9-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-social-russian-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-russian-2-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-sentences-russian-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-russian-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-slips-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-sentences-russian-train.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-social-slips-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-sentences-slips-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-abbr-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-social-abbr-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-sentences-abbr-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-ends-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-sentences-ends-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-slips-train.jsonl.xz"
         ]
       ],
       "development": [
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-latin-dev.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-dev.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-chat-russian-dev.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-russian-dev.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-digitkeys.json",
-          "digitkeys-sentences-russian-dev.jsonl.xz"
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-social-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-sentences-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-slips-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-sentences-slips-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-abbr-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-ends-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-lonekeys.json",
+          "lonekeys-chat-latin-slips-dev.jsonl.xz"
         ]
       ]
     },
     "sample_weight": 1.0,
-    "convert_weight": 90.0,
-    "token_cap": 128,
-    "scope": "The questions about such tokens while open messages of developers and sentences were typed with the layout switched by hand, with one switch forgotten, from the start in the other layout, and by a person who never switches it. Of them those the model under the head leaves, or converts where a rule would refuse it. At most token_cap frames of one token with one answer. The threshold of a conversion is that of the whole model, 0.99, and what such a token means is seldom that sure: a converted frame weighs convert_weight, ninety, so that a conversion right nine times in ten passes. Of 960 such English words that came out wrong in the messages of developers the head returned 135 at forty and 248 at ninety; of 1733 Russian ones 1629 come out right, 1624 before it."
+    "convert_weight": 60.0,
+    "token_cap": 20000,
+    "scope": "The questions about such letters while open messages of developers and of social networks and sentences were typed with the layout switched by hand, with one switch forgotten, from the start in the other layout, and by a person who never switches it. Beside them messages with a letter torn off a word (`имею в виду ч тобы`, `Cur l`) and abbreviations written without their full stops (`и т д`), which chats hold and edited text does not: without them the head converted the beginning of a word. Of all those the model under the head leaves, or converts where a rule would refuse it. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight, sixty: at ninety the head returned 45 more of 4082 English letters of messages kept apart and spoiled 4 of 29 629 Russian messages typed right with slips in place of 1."
   }
 }
