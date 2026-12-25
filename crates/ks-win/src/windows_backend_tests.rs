@@ -895,7 +895,7 @@ fn the_keys_of_a_hotkey_being_picked_go_to_nobody_else() {
     // The Enter that presses the button of the window is still held when the picking begins.
     assert!(!hook(native(true, VK_RETURN, SCAN_CODE_ENTER, false, 0)));
     events.lock().unwrap().clear();
-    assert!(subject.pick_hotkey(Some(picker())));
+    subject.pick_hotkey(Some(picker()));
     assert!(hook(native(true, VK_RETURN, SCAN_CODE_ENTER, false, 1)));
     assert!(!hook(native(false, VK_RETURN, SCAN_CODE_ENTER, false, 1)));
     assert!(told().is_empty());
@@ -917,27 +917,24 @@ fn the_keys_of_a_hotkey_being_picked_go_to_nobody_else() {
     assert!(!hook(native(false, VK_A, SCAN_CODE_A, false, 9)));
     assert!(told().is_empty());
     // Alt+Tab turns to another window, and the picking is over.
-    assert!(subject.pick_hotkey(Some(picker())));
+    subject.pick_hotkey(Some(picker()));
     assert!(!hook(native(true, ALT_KEYS[1], ALT_KEYS[1], false, 9)));
     assert!(!hook(native(true, VK_TAB, VK_TAB, false, 9)));
     assert!(!hook(native(false, VK_TAB, VK_TAB, false, 9)));
     assert!(!hook(native(false, ALT_KEYS[1], ALT_KEYS[1], false, 9)));
     assert_eq!(told(), [PickedHotkey::LeftToWindows]);
     // Escape gives up; so does the window, and then a key goes where it always goes.
-    assert!(subject.pick_hotkey(Some(picker())));
+    subject.pick_hotkey(Some(picker()));
     // A key let go that was pressed before the picking is the window's.
     assert!(!hook(native(false, VK_RETURN, SCAN_CODE_ENTER, false, 10)));
     assert!(hook(native(true, VK_ESCAPE, VK_ESCAPE, false, 11)));
     assert!(hook(native(false, VK_ESCAPE, VK_ESCAPE, false, 12)));
     assert_eq!(told(), [PickedHotkey::Cancelled]);
-    assert!(subject.pick_hotkey(Some(picker())));
-    assert!(subject.pick_hotkey(None));
+    subject.pick_hotkey(Some(picker()));
+    subject.pick_hotkey(None);
     assert!(!hook(native(true, VK_A, SCAN_CODE_A, false, 13)));
     assert!(told().is_empty());
     subject.stop();
-    // Without the hook no key would ever come.
-    assert!(!subject.pick_hotkey(Some(picker())));
-    assert!(subject.inner.hotkey_picker.get().is_none());
 }
 
 #[test]

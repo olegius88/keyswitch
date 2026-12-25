@@ -872,12 +872,9 @@ impl WindowsBackend {
     }
 
     /// The keys pressed from now on are told to `picker` as hotkeys and go to nobody else, until one is a hotkey or Escape, or
-    /// None is given here. False, and nothing is told, while no hook runs.
-    #[must_use]
-    pub fn pick_hotkey(&self, picker: Option<HotkeyPicker>) -> bool {
-        let runs = self.running();
-        self.inner.hotkey_picker.set(picker.filter(|_| runs));
-        runs
+    /// None is given here.
+    pub fn pick_hotkey(&self, picker: Option<HotkeyPicker>) {
+        self.inner.hotkey_picker.set(picker);
     }
 
     /// The settings the backend reads as it types (`applications.remote_key_interval_ms`); until they are given, it types

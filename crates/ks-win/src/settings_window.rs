@@ -91,7 +91,7 @@ pub struct Services {
     pub engine: Arc<DeferredEngine>,
     pub backend: Arc<dyn InputBackend>,
     /// `WindowsBackend::pick_hotkey`.
-    pub pick_hotkey: Box<dyn Fn(Option<HotkeyPicker>) -> bool>,
+    pub pick_hotkey: Box<dyn Fn(Option<HotkeyPicker>)>,
     pub updates: Arc<dyn UpdateController>,
     pub catalog: Option<WindowsApplicationCatalog>,
     /// `_autostart_diagnostics`: what the next logon will do, for the report.
@@ -2407,8 +2407,8 @@ impl Ui {
                 }
             }
             Action::Reset(index) if clicked => self.restore_default(index),
-            // The second click of a quick pair is no wish to give up.
-            Action::PickHotkey(index) if code == BN_CLICKED => self.pick_hotkey(index),
+            // The second click of a quick pair is no wish to give up; after a hotkey picked in between it is a new beginning.
+            Action::PickHotkey(index) if clicked && (code == BN_CLICKED || self.picking.get().is_none()) => self.pick_hotkey(index),
             // The keyboard went elsewhere, with the window or without it: the keys pressed now are for that place.
             Action::PickHotkey(_) if code == BN_KILLFOCUS => self.end_picking(),
             Action::Button(button) if clicked => self.button(button),
@@ -2652,13 +2652,15 @@ impl Ui {
         if again {
             return;
         }
-        let picker: HotkeyPicker = Arc::new(|picked| crate::desktop_app::post(Box::new(move || with_ui(|ui| ui.hotkey_picked(picked)))));
-        if !(self.services.pick_hotkey)(Some(picker)) {
+        // While the models load the keys come a moment later; a keyboard hook that failed to start gives none at all.
+        let engine = self.services.engine.snapshot();
+        if !engine.running && !engine.last_error.is_empty() {
             w32::message_box(self.window, "Горячие клавиши", PICK_HOTKEY_NO_HOOK, MessageKind::Information);
             return;
         }
         self.picking.set(Some(index));
         self.show_picking(index, PICK_HOTKEY_PROMPT, PICK_HOTKEY_CANCEL_LABEL);
+        (self.services.pick_hotkey)(Some(Arc::new(|picked| crate::desktop_app::post(Box::new(move || with_ui(|ui| ui.hotkey_picked(picked)))))));
     }
 
     fn show_picking(&self, index: usize, text: &str, label: &str) {
