@@ -261,6 +261,10 @@ pub const DEFAULT_REMOTE_KEY_INTERVAL_MS: i64 = 15;
 pub const APPEARANCE_BACKDROP_SOLID: &str = "solid";
 pub const APPEARANCE_BACKDROP_MICA: &str = "mica";
 pub const APPEARANCE_BACKDROP_ACRYLIC: &str = "acrylic";
+/// `appearance.accent`, the accent colour of the Windows settings window: KeySwitch's own blue, the accent colour chosen in
+/// Windows, or any other colour, stored as `#rrggbb`.
+pub const APPEARANCE_ACCENT_KEYSWITCH: &str = "keyswitch";
+pub const APPEARANCE_ACCENT_WINDOWS: &str = "windows";
 /// Default of `appearance.window_scale`: how large the windows of KeySwitch are shown on Windows, in per cent of the size
 /// the scale of the screen and the text size of Windows give them. The text a drop-down list stores, not a number, as
 /// `detection.field_catch_up` is; the settings window has the list of them.
@@ -269,9 +273,10 @@ pub const DEFAULT_WINDOW_SCALE_PERCENT: &str = "100";
 /// Python's engine type (`detection.remember_retyped` acts only on a word converted, erased and typed again as first
 /// typed, which none of them does; `applications.remote_key_interval_ms` is read by the Windows backend alone, and
 /// `general.sound_file` by the desktop programs that play the correction sound and by their settings windows, never by
-/// the engine; the engine never reads `appearance.backdrop` and `appearance.window_scale`, the look of the windows), so
-/// those traces hold none of these keys and name the defaults without them (`settings_diagnostics::defaults_sha256`).
-pub const SETTINGS_SINCE_PYTHON: [&str; 17] = [
+/// the engine; the engine never reads `appearance.backdrop`, `appearance.accent` and `appearance.window_scale`, the look of
+/// the windows), so those traces hold none of these keys and name the defaults without them
+/// (`settings_diagnostics::defaults_sha256`).
+pub const SETTINGS_SINCE_PYTHON: [&str; 18] = [
     DETECTION_LAYOUT_SWITCH_KEY.path(),
     DETECTION_CONVERT_LAST_KEY.path(),
     DETECTION_ENGLISH_KEY.path(),
@@ -289,6 +294,7 @@ pub const SETTINGS_SINCE_PYTHON: [&str; 17] = [
     APPEARANCE_BACKDROP.path(),
     DETECTION_RESTORE_YO.path(),
     APPEARANCE_WINDOW_SCALE.path(),
+    APPEARANCE_ACCENT.path(),
 ];
 /// Their defaults are the ones Punto Switcher has for the same commands, so a user coming from it finds them where
 /// the hands expect; none of them is taken by another hotkey here.
@@ -377,6 +383,7 @@ macro_rules! for_each_setting {
             EXCLUSIONS_WORDS, ExclusionsWords, Vec<String>, "exclusions.words";
             APPEARANCE_THEME, AppearanceTheme, String, "appearance.theme";
             APPEARANCE_BACKDROP, AppearanceBackdrop, String, "appearance.backdrop";
+            APPEARANCE_ACCENT, AppearanceAccent, String, "appearance.accent";
             APPEARANCE_WINDOW_SCALE, AppearanceWindowScale, String, "appearance.window_scale";
             APPEARANCE_SHOW_INDICATOR, AppearanceShowIndicator, bool, "appearance.show_indicator";
             APPEARANCE_INDICATOR_STYLE, AppearanceIndicatorStyle, String, "appearance.indicator_style";
@@ -395,6 +402,7 @@ pub use shipped::DEFAULT_SETTINGS;
 mod shipped {
 #![expect(clippy::disallowed_types, clippy::disallowed_macros, clippy::disallowed_methods, reason = "the shipped settings are the literal JSON of the file they seed")]
 use super::{
+    APPEARANCE_ACCENT_KEYSWITCH,
     DEFAULT_BOTH_SHIFTS_TOGGLE, DEFAULT_DOUBLE_TAP_CONVERTS, DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_CONVERT_LAST_HOTKEY, DEFAULT_CONVERT_LAST_KEY, DEFAULT_EARLY_SWITCH_MIN_LENGTH, DEFAULT_FIELD_CATCH_UP, DEFAULT_HISTORY_LIMIT,
     DEFAULT_ENGLISH_KEY, DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_REMOTE_KEY_INTERVAL_MS, DEFAULT_RUSSIAN_KEY,
     DEFAULT_SELECTION_CASE_HOTKEY,
@@ -501,6 +509,7 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
         "appearance": {
             "theme": "system",
             "backdrop": "solid",
+            "accent": APPEARANCE_ACCENT_KEYSWITCH,
             "window_scale": DEFAULT_WINDOW_SCALE_PERCENT,
             "show_indicator": true,
             "indicator_style": "letters",
