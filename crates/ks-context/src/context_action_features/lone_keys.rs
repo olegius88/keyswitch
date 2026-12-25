@@ -9,7 +9,7 @@
 use super::latin_keys::{edges, previous};
 use super::{AfterOrigin, Checked, ContextEvidence, Pairs, TermTables, any_in, cyrillic_letter, first_word, flag, head_pairs, last, latin_words_before, lean_evidence, magnitude, punctuation_boundary, script, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS};
 use super::clipped::short;
-use crate::constants::{LETTERS_THAT_BEGIN_NO_WORD, LONE_KEYS_CODE_SIGNS, LONE_KEYS_FEATURE_PREFIX, LONE_KEYS_STEM_CHARACTERS, LONE_KEYS_WORDS_BEFORE, UPPER_MAGNITUDE_MAX, VARIABLE_CODE_CONTEXT_CHARACTERS, VARIABLE_CODE_SIGNS};
+use crate::constants::{CAPITALS_THAT_LOOK_LATIN, LETTERS_THAT_BEGIN_NO_WORD, LONE_KEYS_CODE_SIGNS, LONE_KEYS_FEATURE_PREFIX, LONE_KEYS_STEM_CHARACTERS, LONE_KEYS_WORDS_BEFORE, UPPER_MAGNITUDE_MAX, VARIABLE_CODE_CONTEXT_CHARACTERS, VARIABLE_CODE_SIGNS};
 use crate::context_model::{SHORT_LATIN_FOLLOWS, TERM_EDGE_SIGNS};
 use ks_text::pystr;
 use std::collections::BTreeSet;
@@ -20,10 +20,12 @@ fn a_word(letter: &str) -> bool {
 }
 
 /// Whether a token typed after others (`before`) is one letter and signs, a Cyrillic letter in one layout and a Latin one in the other.
-/// One right after a letter goes on with a word that stood there (`создаш` and a `ь` typed later) and is not of the class, nor is a
-/// letter no word begins with (`LETTERS_THAT_BEGIN_NO_WORD`).
+/// One right after a letter goes on with a word that stood there (`создаш` and a `ь` typed later) and is not of the class, nor is one right
+/// after a closing bracket, a letter no word begins with (`LETTERS_THAT_BEGIN_NO_WORD`) or a capital that looks like another Latin letter
+/// (`CAPITALS_THAT_LOOK_LATIN`).
 /// With the Russian layout on (`group` 1), a letter that is a Russian word is asked about with a sign of code beside it alone (`\в`). With the English one on, the token is of the class in a line with Russian letters before it: the layout stays English after an
-/// English word there, and `require(), т. к.` comes out `require(), n. r.`.
+/// English word there, and `require(), т. к.` comes out `require(), n. r.`. The key of a Russian word is not asked about where a Latin
+/// letter stands alone before it, as a variable does (`объект B b;`): the older heads know such lists.
 #[must_use]
 pub fn lone_keys_question(original: &str, alternative: &str, group: i64, before: &str) -> bool {
     let (russian, latin) = if group == 1 { (original, alternative) } else { (alternative, original) };
@@ -31,17 +33,18 @@ pub fn lone_keys_question(original: &str, alternative: &str, group: i64, before:
     let letters: String = russian.chars().filter(|&character| cyrillic_letter(character)).collect();
     (0..=1).contains(&group)
         && !before.trim().is_empty()
-        && !before.ends_with(char::is_alphanumeric)
+        && !before.ends_with(|character: char| character.is_alphanumeric() || matches!(character, ')' | ']' | '}'))
         && latin.is_ascii()
         && core.len() == 1
         && core.chars().all(|character| character.is_ascii_alphabetic())
         && letters.chars().count() == 1
         && !any_in(LETTERS_THAT_BEGIN_NO_WORD, &pystr::casefold(&letters))
+        && !any_in(CAPITALS_THAT_LOOK_LATIN, &letters)
         && !russian.chars().any(|character| character.is_ascii_alphanumeric())
         && if group == 1 {
             !a_word(&letters) || any_in(LONE_KEYS_CODE_SIGNS, opening) || any_in(LONE_KEYS_CODE_SIGNS, closing)
         } else {
-            before.rsplit('\n').next().unwrap_or_default().chars().any(cyrillic_letter)
+            before.rsplit('\n').next().unwrap_or_default().chars().any(cyrillic_letter) && !(a_word(&letters) && letters_alone_before(before).0)
         }
 }
 

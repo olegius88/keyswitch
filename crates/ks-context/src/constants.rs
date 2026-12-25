@@ -773,6 +773,11 @@ pub const LONE_KEYS_CODE_SIGNS: &str = "#\\%$=*&<>[]{}_";
 // later).
 pub const LETTERS_THAT_BEGIN_NO_WORD: &str = "ыьъ";
 
+// Capitals that look like another Latin letter than their keys type: `столбец Н` may be written for `H`, while the key types `Y`. In messages
+// of developers each stands alone at least as often as its key would come out so, were the layout forgotten in one message of fourteen. `Т`
+// is not here: `N` stands alone ten times as often as that letter, and the head tells them apart.
+pub const CAPITALS_THAT_LOOK_LATIN: &str = "ЕМНР";
+
 // How many words before the letter that head reads, each by its first letters: `переменной`, `массиве` and `функции` stand before a
 // variable, whatever their endings.
 pub const LONE_KEYS_WORDS_BEFORE: usize = 6;

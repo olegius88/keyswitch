@@ -68,10 +68,14 @@ fn the_class_is_one_letter_and_signs() {
         ("т", "n", 2, RUSSIAN),
         // Right after a letter or a digit: the rest of a word that stood there.
         ("т", "n", 1, "создаш"), ("т", "n", 1, "версия 2"),
+        // Right after a closing bracket; a capital that looks like another Latin letter.
+        ("т", "n", 1, "сумма (int)"), ("Н", "Y", 1, RUSSIAN),
         // A letter no Russian word begins with.
         ("ы", "s", 1, RUSSIAN), ("Ь", "M", 1, RUSSIAN), ("s", "ы", 0, RUSSIAN),
         // Typed with the English layout on, in a line of no Russian letter.
         ("n", "т", 0, "the number "), ("n", "т", 0, "размер\nthe number "),
+        // The key of a Russian word where a variable stands before it.
+        ("b", "и", 0, "объект B "),
     ] {
         assert!(!lone_keys_question(original, alternative, group, before), "{original} after {before:?}");
     }
