@@ -11,7 +11,7 @@
     "crates/ks-cast/src/lib.rs": "f4e25be519ff0736e2af3f23cc7a6515f99a5853fcd58802a287e28a3c73a48f",
     "crates/ks-config/src/app_quirks.rs": "50b71b11a16871245328c1c9b967ab63fb630c1d1175632009e1173de7818697",
     "crates/ks-config/src/config.rs": "53c8d67747edc9ec20ef6792a259e46480cb18de3d5da3804aac3c36f8d79fa4",
-    "crates/ks-config/src/constants.rs": "e6731048441670fe6cd34d286de63c3a610fc3a1cb07198e7358adfaeda64e98",
+    "crates/ks-config/src/constants.rs": "a9c270adbf1da9c90ea66530880d802dcf2cd742bca0eb7ae83912781e24f678",
     "crates/ks-config/src/history.rs": "9cd7ec6dff2469a09ec3f7be42bb97b7fcccf4c2d9cacb7a7b283b085d80248c",
     "crates/ks-config/src/indicator.rs": "e23bce05e4d1d184f8b8fe5266b37499142417de4730578b97e507da74383a1c",
     "crates/ks-config/src/installation.rs": "e020379b678c8c0138a8f78d271b7be8bc7ba8f60aa212fdf3401bce9c63005b",

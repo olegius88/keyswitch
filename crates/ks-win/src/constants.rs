@@ -512,6 +512,11 @@ pub const APPS_USE_LIGHT_THEME_VALUE: &str = "AppsUseLightTheme";
 /// switch was seen writing it on Windows 11 build 26200, and Windows then tells every window `WM_SETTINGCHANGE` with
 /// "ImmersiveColorSet".
 pub const ENABLE_TRANSPARENCY_VALUE: &str = "EnableTransparency";
+/// Settings -> Personalization -> Colors -> Accent color, a COLORREF. Microsoft documents no such value either: it was the
+/// colour `UISettings.GetColorValue` gives as the accent one on Windows 10 build 19045 and Windows 11 build 26200, and
+/// Windows tells of its change as it does of the transparency effects'.
+pub const DWM_KEY: &str = r"Software\Microsoft\Windows\DWM";
+pub const ACCENT_COLOR_VALUE: &str = "AccentColor";
 /// "Key name: 255 characters" (Registry element size limits, Microsoft Learn), and the terminating zero.
 pub const REGISTRY_KEY_NAME_BUFFER_CHARACTERS: usize = 256;
 /// The first read of a value; a longer one is asked again at the size the system names.
@@ -647,6 +652,8 @@ pub const PAGE_CLASS: &str = "KeySwitchPage";
 /// The sidebar of the settings window as a window of its own: it exists only while Windows draws a material behind the
 /// window (`appearance.backdrop`); with the solid background the sidebar is painted on the frame.
 pub const SIDEBAR_CLASS: &str = "KeySwitchSidebar";
+/// How long a page of the settings window takes to give way to the next one.
+pub const PAGE_FADE_MS: u32 = 130;
 /// The layer of the settings window's cards, buttons and fields under the text of a page, when the window shows a system
 /// material (`ks_ui::windows_ui_model::glass`).
 pub const GLASS_CLASS: &str = "KeySwitchGlass";
@@ -657,8 +664,17 @@ pub const FACE_CORNER_PIXELS: i32 = 4;
 pub const FIELD_INSET_PIXELS: i32 = 8;
 /// Between the edge of a list there and the list.
 pub const LIST_INSET_PIXELS: i32 = 3;
-/// Of 255, how much the scroll bar hides of the material.
-pub const SCROLL_BAR_OPACITY: u8 = 128;
+/// The scroll bars there: a thumb without a strip, wider under the pointer, and long enough to be caught.
+pub const BAR_CLASS: &str = "KeySwitchScrollBar";
+pub const THUMB_WIDTH_PIXELS: i32 = 4;
+pub const THUMB_WIDE_PIXELS: i32 = 8;
+pub const THUMB_LEAST_PIXELS: i32 = 28;
+/// Between the thumb and the edge its bar stands at.
+pub const THUMB_INSET_PIXELS: i32 = 4;
+/// A press held beside the thumb goes on page by page, first after the longer time.
+pub const BAR_TIMER_ID: usize = 1;
+pub const BAR_REPEAT_DELAY_MS: u32 = 300;
+pub const BAR_REPEAT_MS: u32 = 60;
 /// The line around what has the keyboard there.
 pub const FOCUS_LINE_PIXELS: i32 = 2;
 /// The signs of the lists and the arrows there are letters of this font, which comes with Windows 11
@@ -677,8 +693,14 @@ pub const COLUMN_NAME_INSET_PIXELS: i32 = 6;
 pub const COLUMN_NAME_MAX_CHARACTERS: usize = 64;
 /// The subclass of a drop-down list, the arrows of a number or the header of a table the window draws over a material.
 pub const INK_SUBCLASS_ID: usize = 3;
-/// The tick of a checked check box.
-pub const CHECK_MARK_COLOR: u32 = 0x00ff_ffff;
+/// The subclass of a list whose scroll bar the window draws over a material.
+pub const SCROLLED_SUBCLASS_ID: usize = 4;
+/// The first build of Windows whose uxtheme.dll takes the scheme of the menus of a program (Windows 10 1903), by a function
+/// it exports under a number alone; the next number makes the menus follow. Windows documents neither, and programs with a
+/// scheme of their own use them (Notepad++, wxWidgets, SumatraPDF): there is no other way to a dark menu but to draw it.
+pub const MENU_SCHEME_MIN_BUILD: u32 = 18_362;
+pub const SET_PREFERRED_APP_MODE_ORDINAL: usize = 135;
+pub const FLUSH_MENU_THEMES_ORDINAL: usize = 136;
 
 // ---------------------------------------------------------------------------- constants/settings_defaults.py (UI)
 

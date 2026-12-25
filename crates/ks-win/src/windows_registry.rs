@@ -17,11 +17,12 @@ use windows_sys::Win32::System::Registry::{
 };
 
 use crate::constants::{
-    APP_PATHS_KEY, APPS_USE_LIGHT_THEME_VALUE, ENABLE_TRANSPARENCY_VALUE, PERSONALIZE_KEY, REGISTRY_KEY_NAME_BUFFER_CHARACTERS,
+    ACCENT_COLOR_VALUE, APP_PATHS_KEY, APPS_USE_LIGHT_THEME_VALUE, DWM_KEY, ENABLE_TRANSPARENCY_VALUE, PERSONALIZE_KEY, REGISTRY_KEY_NAME_BUFFER_CHARACTERS,
     REGISTRY_VALUE_FIRST_BUFFER_BYTES, RUN_KEY, STARTUP_APPROVED_KEY, UNINSTALL_KEY,
 };
 use crate::windows_native::wide;
 use crate::windows_system::WindowsRegistry;
+use crate::windows_ui_model::Rgb;
 
 #[derive(Debug, PartialEq, Eq)]
 enum RegistryValue {
@@ -191,19 +192,25 @@ impl NativeWindowsRegistry {
     /// The app mode of the user, or None when Windows keeps none or it cannot be read.
     #[must_use]
     pub fn read_apps_use_light_theme(&self) -> Option<i64> {
-        personalize_number(APPS_USE_LIGHT_THEME_VALUE)
+        user_number(PERSONALIZE_KEY, APPS_USE_LIGHT_THEME_VALUE)
     }
 
     /// The switch of transparency effects, or None when Windows keeps none or it cannot be read.
     #[must_use]
     pub fn read_enable_transparency(&self) -> Option<i64> {
-        personalize_number(ENABLE_TRANSPARENCY_VALUE)
+        user_number(PERSONALIZE_KEY, ENABLE_TRANSPARENCY_VALUE)
+    }
+
+    /// The accent colour chosen in Windows, or None when it keeps none or it cannot be read.
+    #[must_use]
+    pub fn read_accent_color(&self) -> Option<Rgb> {
+        user_number(DWM_KEY, ACCENT_COLOR_VALUE).map(|value| Rgb::from_colorref(value.low::<u32>()))
     }
 }
 
-/// A number the user's personalisation key keeps under `name`.
-fn personalize_number(name: &str) -> Option<i64> {
-    let key = open(HKEY_CURRENT_USER, PERSONALIZE_KEY, KEY_READ).ok()?;
+/// A number a key of the user keeps under `name`.
+fn user_number(key: &str, name: &str) -> Option<i64> {
+    let key = open(HKEY_CURRENT_USER, key, KEY_READ).ok()?;
     match query(&key, name).ok()? {
         RegistryValue::Number(value) => Some(value),
         RegistryValue::Text(_) | RegistryValue::TextList | RegistryValue::Bytes(_) | RegistryValue::Empty => None,

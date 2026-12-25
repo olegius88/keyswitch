@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
-    APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, APPEARANCE_WINDOW_SCALE, DETECTION_BOTH_SHIFTS_TOGGLE,
+    APPEARANCE_ACCENT, APPEARANCE_ACCENT_KEYSWITCH, APPEARANCE_ACCENT_WINDOWS, APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, APPEARANCE_WINDOW_SCALE, DETECTION_BOTH_SHIFTS_TOGGLE,
     DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_REMEMBER_RETYPED, DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_SNIPPET, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
@@ -38,6 +38,7 @@ use serde_json::{Map, Value, json};
 
 use crate::tray_model::AUTO_SWITCH_LABEL;
 use crate::constants::{
+    ACCENT_CONTRAST_MIN, NAVIGATION_HOVER_OPACITY, ON_ACCENT_CONTRAST_MIN,
     CONFIDENCE_SETTING_STEP, CONVERT_HOTKEY_NAME, CORRECTION_SOUND_LONGEST_SECONDS, HISTORY_LIMIT_SETTING_MAX, HISTORY_LIMIT_SETTING_MIN,
     HISTORY_LIMIT_SETTING_STEP, NUMBER_DISPLAY_DECIMAL_PLACES, PAUSE_DELAY_SETTING_STEP_SECONDS, RIFF_FIELD_BYTES, RIFF_WAVE_HEADER_BYTES,
     DESCRIPTION_SHOWN_MAX_CHARACTERS, SNIPPET_PREVIEW_MAX_CHARACTERS, SOUND_DEFAULT_LABEL, TEXT_SCALE_FACTOR_MAX, TEXT_SCALE_FACTOR_MIN, UPDATE_CHECK_INTERVAL_MS, WAVE_FORMAT_MIN_BYTES, WINDOWS_ACRYLIC_KEY_DARK,
@@ -193,6 +194,14 @@ pub struct SettingSpec {
     pub minimum: f64,
     pub maximum: f64,
     pub step: f64,
+}
+
+impl SettingSpec {
+    /// The lines of the list of a choice.
+    #[must_use]
+    pub fn labels(&self) -> Vec<String> {
+        self.choices.iter().map(|(_, label)| label.clone()).collect()
+    }
 }
 
 /// `SETTING_SPEC_DEFAULT_MAXIMUM`.
@@ -678,6 +687,32 @@ pub struct Glass {
     /// stronger where a card leaves too little contrast to them.
     pub muted: Rgb,
     pub accent_text: Rgb,
+    /// The thumb of a scroll bar, which runs in no strip of its own.
+    pub thumb: Rgb,
+}
+
+/// The colours of the settings window for its scheme, its background and its accent colour, and its fills over a material.
+/// An own colour is told from what it lies on, the sidebar or a page, its text is no harder to read than that of KeySwitch's
+/// own colour, and what stands on it is white or dark, whichever is seen on it. KeySwitch's own is as it was picked by hand.
+#[must_use]
+pub fn colours(dark: bool, backdrop: WindowBackdrop, accent: Rgb) -> (Palette, Glass) {
+    let (own, fills) = (palette(dark), glass(dark, backdrop));
+    if accent == ACCENT {
+        return (own, fills);
+    }
+    let material = backdrop_key(dark, backdrop);
+    let (sidebar, page) = if backdrop == WindowBackdrop::Solid { (own.sidebar, own.content) } else { (material, fills.card.mixed(material, fills.opacity.to::<i32>(), 255)) };
+    let (open, face) = (accent.told_from(sidebar, ACCENT_CONTRAST_MIN), accent.told_from(page, ACCENT_CONTRAST_MIN));
+    let palette = Palette {
+        accent: face,
+        accent_text: accent.told_from(page, ACCENT.contrast(own.content)),
+        on_accent: face.text_on(),
+        open,
+        on_open: open.text_on(),
+        navigation_hover: open.mixed(own.sidebar, NAVIGATION_HOVER_OPACITY.to::<i32>(), 255),
+        ..own
+    };
+    (palette, Glass { accent_text: accent.told_from(page, fills.accent_text.contrast(page)), ..fills })
 }
 
 /// The fills over a material. Over Mica, which is nearly plain, a card is a little lighter than the material, by about as
@@ -699,6 +734,7 @@ pub fn glass(dark: bool, backdrop: WindowBackdrop) -> Glass {
             field_line: Rgb(0xb8, 0xb8, 0xb8),
             muted: palette(true).muted,
             accent_text: Rgb(0x8f, 0xab, 0xff),
+            thumb: Rgb(0x8c, 0x8f, 0x96),
         },
         (WindowBackdrop::Acrylic, true) => Glass {
             opacity: 97,
@@ -712,6 +748,7 @@ pub fn glass(dark: bool, backdrop: WindowBackdrop) -> Glass {
             field_line: Rgb(0x6c, 0x6c, 0x74),
             muted: Rgb(0xd2, 0xd6, 0xde),
             accent_text: Rgb(0xa9, 0xbf, 0xff),
+            thumb: Rgb(0xb4, 0xb8, 0xc0),
         },
         (WindowBackdrop::Solid | WindowBackdrop::Mica, false) => Glass {
             opacity: 179,
@@ -725,6 +762,7 @@ pub fn glass(dark: bool, backdrop: WindowBackdrop) -> Glass {
             field_line: Rgb(0xbe, 0xc3, 0xcd),
             muted: Rgb(0x5c, 0x66, 0x7a),
             accent_text: Rgb(0x2f, 0x5b, 0xe6),
+            thumb: Rgb(0x8a, 0x90, 0x9c),
         },
         (WindowBackdrop::Acrylic, false) => Glass {
             opacity: 179,
@@ -738,6 +776,7 @@ pub fn glass(dark: bool, backdrop: WindowBackdrop) -> Glass {
             field_line: Rgb(0xb4, 0xba, 0xc6),
             muted: Rgb(0x46, 0x4e, 0x60),
             accent_text: Rgb(0x24, 0x4b, 0xcc),
+            thumb: Rgb(0x6c, 0x73, 0x82),
         },
     }
 }
@@ -757,6 +796,37 @@ pub fn corner_cover(radius: i32, x: i32, y: i32) -> i32 {
 /// The points of a pixel `corner_cover` counts.
 pub const CORNER_POINTS: i32 = 16;
 
+/// What a scroll bar tells of: how long the whole is, how much of it is in view, and where that begins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Span {
+    pub whole: i32,
+    pub seen: i32,
+    pub from: i32,
+}
+
+impl Span {
+    /// Where the thumb of a bar `height` pixels tall begins, and its length, at least `least`; none when all is in view.
+    #[must_use]
+    pub fn thumb(self, height: i32, least: i32) -> Option<(i32, i32)> {
+        if self.seen <= 0 || self.whole <= self.seen || height <= least {
+            return None;
+        }
+        let length = (i64::from(height) * i64::from(self.seen) / i64::from(self.whole)).low::<i32>().max(least);
+        let from = i64::from(self.from.clamp(0, self.whole - self.seen));
+        Some(((i64::from(height - length) * from / i64::from(self.whole - self.seen)).low::<i32>(), length))
+    }
+
+    /// Where the part in view begins with the thumb pulled `by` pixels from where it stands: a thumb that is only held leaves
+    /// it where it was.
+    #[must_use]
+    pub fn pulled(self, height: i32, least: i32, by: i32) -> i32 {
+        let Some((_, length)) = self.thumb(height, least) else { return self.from };
+        let (room, hidden) = (i64::from(height - length), i64::from(self.whole - self.seen));
+        let moved = i64::from(by) * hidden;
+        (i64::from(self.from) + (moved + moved.signum() * (room / 2)) / room).clamp(0, hidden).low::<i32>()
+    }
+}
+
 /// What the description of `general.sound_file` says: Windows plays WAV files alone (`PlaySound`), macOS whatever its
 /// `NSSound` reads.
 fn sound_file_description(windows: bool) -> String {
@@ -768,16 +838,17 @@ fn sound_file_description(windows: bool) -> String {
 }
 
 /// The page of the system settings as the Windows window shows it: the sound file is a WAV there, the background of the
-/// window comes under the scheme on a Windows that can draw a material (`backdrop_supported`), and the size of the windows
-/// under both.
+/// window comes under the scheme on a Windows that can draw a material (`backdrop_supported`), and the accent colour, kept as
+/// `accent`, and the size of the windows under both.
 #[must_use]
-pub fn windows_system_settings(major: u32, build: u32) -> Vec<SettingSpec> {
+pub fn windows_system_settings(major: u32, build: u32, accent: &str) -> Vec<SettingSpec> {
     let mut specs = system_settings();
     for spec in specs.iter_mut().filter(|spec| spec.path == GENERAL_SOUND_FILE.path()) {
         spec.description = sound_file_description(true);
     }
     let position = specs.iter().position(|spec| spec.path == APPEARANCE_THEME.path()).map_or(specs.len(), |index| index + 1);
     specs.insert(position, windows_scale_setting());
+    specs.insert(position, windows_accent_setting(accent));
     if backdrop_supported(major, build) {
         specs.insert(position, windows_backdrop_setting());
     }
@@ -796,6 +867,25 @@ pub fn windows_backdrop_setting() -> SettingSpec {
         ),
         &[(APPEARANCE_BACKDROP_SOLID, "Сплошной"), (APPEARANCE_BACKDROP_MICA, "Mica"), (APPEARANCE_BACKDROP_ACRYLIC, "Стекло (Acrylic)")],
     )
+}
+
+/// The accent colour of the settings window, `stored` as it is kept: a colour of the user's own is a choice of the list only
+/// while it is the one chosen, and a button under the row picks it.
+#[must_use]
+pub fn windows_accent_setting(stored: &str) -> SettingSpec {
+    let mut accent = choice(
+        spec(
+            APPEARANCE_ACCENT.path(),
+            "Цвет акцента",
+            "Цвет открытой страницы, флажков и изменённых настроек в этом окне. Синий KeySwitch, цвет акцента из настроек Windows или свой.",
+            Choice,
+        ),
+        &[(APPEARANCE_ACCENT_KEYSWITCH, "Синий KeySwitch"), (APPEARANCE_ACCENT_WINDOWS, "Как в Windows")],
+    );
+    if Rgb::from_hex(stored).is_some() {
+        accent.choices.push((stored.to_owned(), format!("Свой ({})", stored.to_uppercase())));
+    }
+    accent
 }
 
 /// The size of the program's windows, a row of the Windows settings page alone: on Linux and macOS the system draws the
@@ -1562,6 +1652,66 @@ impl Rgb {
         let mix = |own: u8, other: u8| ((i32::from(own) * part + i32::from(other) * (whole - part)) / whole).low::<u8>();
         Rgb(mix(self.0, other.0), mix(self.1, other.1), mix(self.2, other.2))
     }
+
+    /// The colour of a COLORREF, whose highest byte says nothing of it.
+    #[must_use]
+    pub fn from_colorref(value: u32) -> Rgb {
+        let [red, green, blue, _] = value.to_le_bytes();
+        Rgb(red, green, blue)
+    }
+
+    /// `#rrggbb`, as a setting keeps a colour.
+    #[must_use]
+    pub fn hex(self) -> String {
+        format!("#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
+    }
+
+    #[must_use]
+    pub fn from_hex(text: &str) -> Option<Rgb> {
+        let digits = text.strip_prefix('#').filter(|digits| digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()))?;
+        let value = u32::from_str_radix(digits, 16).ok()?;
+        let [blue, green, red, _] = value.to_le_bytes();
+        Some(Rgb(red, green, blue))
+    }
+
+    /// How bright the eye takes the colour for, from 0 to 1 (WCAG 2, relative luminance).
+    fn light(self) -> f64 {
+        let part = |value: u8| {
+            let value = value.to::<f64>() / 255.0;
+            if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * part(self.0) + 0.7152 * part(self.1) + 0.0722 * part(self.2)
+    }
+
+    /// The contrast of two colours (WCAG 2), from 1 to 21.
+    #[must_use]
+    pub fn contrast(self, other: Rgb) -> f64 {
+        let (one, other) = (self.light(), other.light());
+        (one.max(other) + 0.05) / (one.min(other) + 0.05)
+    }
+
+    /// Text on a ground of this colour: white, or dark where white is not seen.
+    #[must_use]
+    pub fn text_on(self) -> Rgb {
+        let white = Rgb(0xff, 0xff, 0xff);
+        if white.contrast(self) >= ON_ACCENT_CONTRAST_MIN { white } else { palette(false).foreground }
+    }
+
+    /// This colour with as little of the text of `ground` in it as gives it the contrast `least` to that ground.
+    fn told_from(self, ground: Rgb, least: f64) -> Rgb {
+        let text = ground.text_on();
+        (0..=255).map(|part| text.mixed(self, part, 255)).find(|colour| colour.contrast(ground) >= least).unwrap_or(text)
+    }
+}
+
+/// KeySwitch's own accent colour, the same on every system.
+pub const ACCENT: Rgb = Rgb(0x4f, 0x7c, 0xff);
+
+/// The accent colour for the stored value of `appearance.accent`: the one of Windows (`system`, None when it keeps none), a
+/// colour of the user's own, or KeySwitch's, which an unknown value gives too.
+#[must_use]
+pub fn accent_colour(stored: &str, system: Option<Rgb>) -> Rgb {
+    if stored == APPEARANCE_ACCENT_WINDOWS { system } else { Rgb::from_hex(stored) }.unwrap_or(ACCENT)
 }
 
 /// The colours `_apply_theme` sets for each of the two schemes.
@@ -1574,6 +1724,12 @@ pub struct Palette {
     pub foreground: Rgb,
     pub muted: Rgb,
     pub accent: Rgb,
+    /// Text in the accent colour, and the ticks on it.
+    pub accent_text: Rgb,
+    pub on_accent: Rgb,
+    /// The face of the page of the sidebar that is open, the accent colour told from the sidebar, and its name on it.
+    pub open: Rgb,
+    pub on_open: Rgb,
     pub navigation_hover: Rgb,
     pub error: Rgb,
     pub sidebar_text: Rgb,
@@ -1598,8 +1754,12 @@ pub fn palette(dark: bool) -> Palette {
         sidebar,
         foreground,
         muted,
-        accent: Rgb(0x4f, 0x7c, 0xff),
-        navigation_hover: Rgb(0x29, 0x39, 0x57),
+        accent: ACCENT,
+        accent_text: ACCENT,
+        on_accent: Rgb(0xff, 0xff, 0xff),
+        open: ACCENT,
+        on_open: Rgb(0xff, 0xff, 0xff),
+        navigation_hover: ACCENT.mixed(sidebar, NAVIGATION_HOVER_OPACITY.to::<i32>(), 255),
         error: Rgb(0xe5, 0x48, 0x4d),
         sidebar_text: Rgb(0xff, 0xff, 0xff),
         sidebar_muted: Rgb(0xae, 0xbb, 0xd1),
@@ -1642,12 +1802,12 @@ mod tests {
     #[test]
     fn the_sound_file_says_what_plays_and_for_how_long() {
         let everywhere = find(&system_settings(), "general.sound_file").description.clone();
-        let windows = find(&windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD), "general.sound_file").description.clone();
+        let windows = find(&windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD, "keyswitch"), "general.sound_file").description.clone();
         assert_eq!(everywhere, "Звуковой файл для сигнала исправления; пустое поле — системный звук. Длинный файл обрывается через 5 секунд.");
         assert_eq!(windows, "Файл WAV для сигнала исправления (другие форматы Windows не играет); пустое поле — системный звук. Длинный файл обрывается через 5 секунд.");
-        // The rest of the page is the same on both but the size of the windows, on a Windows that has no background row.
-        let others = |specs: Vec<SettingSpec>| specs.into_iter().filter(|spec| spec.path != "general.sound_file" && spec.path != "appearance.window_scale").map(|spec| spec.description).collect::<Vec<_>>();
-        assert_eq!(others(system_settings()), others(windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD - 1)));
+        // The rest of the page is the same on both but the look of the windows, on a Windows that has no background row.
+        let others = |specs: Vec<SettingSpec>| specs.into_iter().filter(|spec| !["general.sound_file", "appearance.accent", "appearance.window_scale"].contains(&spec.path.as_str())).map(|spec| spec.description).collect::<Vec<_>>();
+        assert_eq!(others(system_settings()), others(windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD - 1, "keyswitch")));
     }
 
     #[test]
@@ -1937,7 +2097,7 @@ mod tests {
             snippet_settings(true, true, true),
             diagnostic_settings(),
             application_settings(),
-            vec![windows_backdrop_setting(), windows_scale_setting()],
+            vec![windows_backdrop_setting(), windows_accent_setting("keyswitch"), windows_scale_setting()],
         ];
         let mut count = 0;
         for group in &groups {
@@ -1946,7 +2106,7 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 19 + 1 + 6 + 13 + 12 + 2 + 1 + 3 + 1 + 1 + 2);
+        assert_eq!(count, 19 + 1 + 6 + 13 + 12 + 2 + 1 + 3 + 1 + 1 + 3);
     }
 
     #[test]
@@ -2047,9 +2207,9 @@ mod tests {
         let theme = shared.iter().position(|path| path == "appearance.theme").unwrap();
         let with = |rows: &[&str]| [&shared[..=theme], &rows.iter().map(|row| (*row).to_owned()).collect::<Vec<_>>(), &shared[theme + 1..]].concat();
         for build in [19_045, WINDOWS_BACKDROP_MIN_BUILD - 1] {
-            assert_eq!(paths(windows_system_settings(10, build)), with(&["appearance.window_scale"]), "{build}");
+            assert_eq!(paths(windows_system_settings(10, build, "keyswitch")), with(&["appearance.accent", "appearance.window_scale"]), "{build}");
         }
-        assert_eq!(paths(windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD)), with(&["appearance.backdrop", "appearance.window_scale"]));
+        assert_eq!(paths(windows_system_settings(10, WINDOWS_BACKDROP_MIN_BUILD, "keyswitch")), with(&["appearance.backdrop", "appearance.accent", "appearance.window_scale"]));
     }
 
     #[test]
@@ -2125,18 +2285,6 @@ mod tests {
     #[test]
     fn the_fills_over_a_material_are_told_apart_and_leave_the_text_readable() {
         use WindowBackdrop::{Acrylic, Mica, Solid};
-        // How bright a colour is, as the eye takes it, and the contrast of two (WCAG 2, relative luminance).
-        let light = |colour: Rgb| {
-            let part = |value: u8| {
-                let value = value.to::<f64>() / 255.0;
-                if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
-            };
-            0.2126 * part(colour.0) + 0.7152 * part(colour.1) + 0.0722 * part(colour.2)
-        };
-        let contrast = |one: Rgb, other: Rgb| {
-            let (one, other) = (light(one), light(other));
-            (one.max(other) + 0.05) / (one.min(other) + 0.05)
-        };
         for dark in [false, true] {
             assert_eq!(glass(dark, Solid), glass(dark, Mica));
             for backdrop in [Mica, Acrylic] {
@@ -2144,15 +2292,96 @@ mod tests {
                 let seen = |colour: Rgb| colour.mixed(material, fills.opacity.to::<i32>(), 255);
                 let shown = [fills.card, fills.button, fills.button_hover, fills.button_pressed, fills.field].map(seen);
                 for ground in shown.into_iter().chain([material]) {
-                    assert!(contrast(palette(dark).foreground, ground) >= 4.5, "{backdrop:?} {dark} {ground:?}");
-                    assert!(contrast(fills.muted, ground) >= 4.5, "{backdrop:?} {dark} muted {ground:?}");
+                    assert!(palette(dark).foreground.contrast(ground) >= 4.5, "{backdrop:?} {dark} {ground:?}");
+                    assert!(fills.muted.contrast(ground) >= 4.5, "{backdrop:?} {dark} muted {ground:?}");
                 }
-                assert!(contrast(fills.accent_text, shown[0]) >= 4.5, "{backdrop:?} {dark} accent {:?}", shown[0]);
+                for accent in [ACCENT, GOLD, RED, BLACK, WHITE] {
+                    assert!(colours(dark, backdrop, accent).1.accent_text.contrast(shown[0]) >= 4.5, "{backdrop:?} {dark} {accent:?} {:?}", shown[0]);
+                }
                 assert!(shown[0] != material && shown[1] != shown[0] && shown[2] != shown[1] && shown[3] != shown[1] && seen(fills.field_line) != shown[0]);
                 for colour in [fills.card, fills.card_line, fills.button, fills.button_hover, fills.button_pressed, fills.button_line, fills.field, fills.field_line] {
                     assert_ne!(colour, material, "a fill in the colour key would not be seen");
                 }
             }
+        }
+    }
+
+    // Accent colours of Windows, and the two no page can be told from.
+    const GOLD: Rgb = Rgb(0xff, 0xb9, 0x00);
+    const RED: Rgb = Rgb(0xe8, 0x11, 0x23);
+    const BLACK: Rgb = Rgb(0, 0, 0);
+    const WHITE: Rgb = Rgb(0xff, 0xff, 0xff);
+
+    #[test]
+    fn a_colour_is_kept_as_its_digits_and_read_from_them() {
+        assert_eq!((GOLD.hex(), Rgb::from_hex("#ffb900"), Rgb::from_hex("#FFB900")), ("#ffb900".to_owned(), Some(GOLD), Some(GOLD)));
+        for wrong in ["", "ffb900", "#ffb90", "#ffb9000", "#ffb9g0", "#+fb900", "#ффф", "keyswitch"] {
+            assert_eq!(Rgb::from_hex(wrong), None, "{wrong}");
+        }
+        assert_eq!((Rgb::from_colorref(GOLD.colorref()), Rgb::from_colorref(0xffd4_7800)), (GOLD, Rgb(0x00, 0x78, 0xd4)));
+        assert!((BLACK.contrast(WHITE) - 21.0).abs() < 1e-9 && (GOLD.contrast(GOLD) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_accent_colour_is_the_program_s_the_system_s_or_the_user_s() {
+        assert_eq!(accent_colour("keyswitch", Some(RED)), ACCENT);
+        assert_eq!((accent_colour("windows", Some(RED)), accent_colour("windows", None)), (RED, ACCENT));
+        assert_eq!((accent_colour("#ffb900", Some(RED)), accent_colour("", Some(RED)), accent_colour("#12", None)), (GOLD, ACCENT, ACCENT));
+        assert_eq!(default_settings(Some("windows"))["appearance"]["accent"], json!("keyswitch"));
+        // The user's own colour is a choice of the list only while it is chosen.
+        assert_eq!(windows_accent_setting("windows").labels(), ["Синий KeySwitch", "Как в Windows"]);
+        assert_eq!(windows_accent_setting("#ffb900").labels(), ["Синий KeySwitch", "Как в Windows", "Свой (#FFB900)"]);
+        assert_eq!(control_text(&windows_accent_setting("#ffb900"), Some(&json!("#ffb900"))), "Свой (#FFB900)");
+    }
+
+    #[test]
+    fn the_colours_follow_the_accent_and_stay_readable() {
+        use WindowBackdrop::{Acrylic, Mica, Solid};
+        for (dark, backdrop) in [false, true].into_iter().flat_map(|dark| [Solid, Mica, Acrylic].map(|backdrop| (dark, backdrop))) {
+            let (own, fills) = (palette(dark), glass(dark, backdrop));
+            assert_eq!(colours(dark, backdrop, ACCENT), (own, fills));
+            assert_eq!([own.accent, own.on_accent, own.open, own.on_open], [ACCENT, WHITE, ACCENT, WHITE]);
+            // What the names of the pages and the controls of a page stand on.
+            let material = backdrop_key(dark, backdrop);
+            let (sidebar, page) = if backdrop == Solid { (own.sidebar, own.content) } else { (material, fills.card.mixed(material, fills.opacity.to::<i32>(), 255)) };
+            for accent in [GOLD, RED, BLACK, WHITE, sidebar, page] {
+                let (shown, over) = colours(dark, backdrop, accent);
+                assert!(shown.open.contrast(sidebar) >= ACCENT_CONTRAST_MIN && shown.accent.contrast(page) >= ACCENT_CONTRAST_MIN, "{dark} {backdrop:?} {accent:?}");
+                assert!(shown.accent_text.contrast(page) >= ACCENT.contrast(own.content) && over.accent_text.contrast(page) >= fills.accent_text.contrast(page), "{dark} {backdrop:?} {accent:?}");
+                assert!(shown.on_accent.contrast(shown.accent) >= ON_ACCENT_CONTRAST_MIN && shown.on_open.contrast(shown.open) >= ON_ACCENT_CONTRAST_MIN, "{dark} {backdrop:?} {accent:?}");
+                assert_ne!(shown.navigation_hover, own.sidebar);
+                assert_eq!((shown.content, shown.foreground, over.card), (own.content, own.foreground, fills.card));
+            }
+            // A colour told from both stays as it was chosen; what stands on a light one is dark.
+            let (red, _) = colours(dark, backdrop, RED);
+            assert_eq!([red.accent, red.on_accent, red.open, red.on_open], [RED, WHITE, RED, WHITE]);
+        }
+        let (gold, _) = colours(true, Mica, GOLD);
+        assert_eq!([gold.accent, gold.on_accent, gold.open, gold.on_open], [GOLD, palette(false).foreground, GOLD, palette(false).foreground]);
+    }
+
+    #[test]
+    fn the_thumb_of_a_scroll_bar_stands_where_the_part_in_view_does() {
+        let page = Span { whole: 3000, seen: 750, from: 0 };
+        assert_eq!(page.thumb(800, 30), Some((0, 200)));
+        assert_eq!(Span { from: 2250, ..page }.thumb(800, 30), Some((600, 200)));
+        assert_eq!(Span { from: 9999, ..page }.thumb(800, 30), Some((600, 200)));
+        // A long whole leaves the thumb long enough to be caught, and it still reaches both ends.
+        let list = Span { whole: 100_000, seen: 10, from: 99_990 };
+        assert_eq!(list.thumb(300, 30), Some((270, 30)));
+        // All in view, nothing to show it in, or no room for a thumb: there is none, and a pull moves nothing.
+        for none in [Span { whole: 10, seen: 10, from: 0 }, Span { whole: 10, seen: 0, from: 0 }, Span::default()] {
+            assert_eq!(none.thumb(300, 30), None);
+            assert_eq!(none.pulled(300, 30, 120), none.from);
+        }
+        assert_eq!(page.thumb(20, 30), None);
+        // Pulled to an end or past it the whole ends there; halfway, halfway, and from the end back the same.
+        assert_eq!([-5, 300, 600, 900].map(|by| page.pulled(800, 30, by)), [0, 1125, 2250, 2250]);
+        assert_eq!([5, -300, -900].map(|by| Span { from: 2250, ..page }.pulled(800, 30, by)), [2250, 1125, 0]);
+        // Held and moved by less than a row, a list of rows stays where it is, wherever it stands.
+        for from in 0..=7 {
+            let rows = Span { whole: 12, seen: 5, from };
+            assert_eq!([-2, 0, 2].map(|by| rows.pulled(100, 30, by)), [from; 3]);
         }
     }
 

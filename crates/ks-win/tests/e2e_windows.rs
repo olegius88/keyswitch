@@ -32,25 +32,25 @@ mod scenario {
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::SETTINGS_LABEL;
-    use ks_win::constants::{BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY};
+    use ks_win::constants::{BAR_CLASS, BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::win32_controls::{scaled, text_scale_factor, work_area_at};
     use ks_win::windows_backend::{NativeInput, NativeKeyEvent, WindowsAPI, WindowsSelectionAPI};
     use ks_win::windows_app::VERSION;
     use ks_win::windows_native::NativeWindowsAPI;
-    use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, RESET_BUTTON_LABEL, autocorrection_settings, window_scaled_dpi, windows_backdrop_setting};
+    use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, RESET_BUTTON_LABEL, autocorrection_settings, window_scaled_dpi, windows_accent_setting, windows_backdrop_setting};
     use serde_json::{Value, json};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetKeyboardLayout, INPUT, INPUT_0, INPUT_MOUSE, LoadKeyboardLayoutW, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput,
+        GetKeyboardLayout, INPUT, INPUT_0, INPUT_MOUSE, LoadKeyboardLayoutW, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput,
         SetFocus,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CB_SETCURSEL, CBN_SELCHANGE, GetDlgCtrlID, GetParent, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WM_COMMAND,
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
     };
     use windows_sys::Win32::UI::Shell::{NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -656,14 +656,18 @@ mod scenario {
 
     /// A press and a release of the left button where the cursor is.
     fn click() -> Result<(), String> {
-        let button = |flags| INPUT {
-            r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
-        };
-        let inputs = [button(MOUSEEVENTF_LEFTDOWN), button(MOUSEEVENTF_LEFTUP)];
+        buttons(&[MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP])
+    }
+
+    /// The buttons of the mouse go down and up where the cursor is.
+    fn buttons(events: &[MOUSE_EVENT_FLAGS]) -> Result<(), String> {
+        let inputs: Vec<INPUT> = events
+            .iter()
+            .map(|&flags| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } })
+            .collect();
         // SAFETY: the inputs are initialised and their size is the one passed.
         let sent = unsafe { SendInput(inputs.len().low::<u32>(), inputs.as_ptr(), size_of::<INPUT>().low::<i32>()) };
-        if sent.to::<usize>() == inputs.len() { Ok(()) } else { Err(format!("SendInput took {sent} of the two button events")) }
+        if sent.to::<usize>() == inputs.len() { Ok(()) } else { Err(format!("SendInput took {sent} of {} button events", inputs.len())) }
     }
 
     /// What is in front when the shell tells the program of the click on its icon.
@@ -1346,6 +1350,20 @@ mod scenario {
         if maximized(editor) { Ok(()) } else { Err("another size took the window out of being maximized".to_owned()) }
     }
 
+    /// The page of the settings window that is open: the ones opened before it are hidden.
+    fn open_page(window: HWND) -> HWND {
+        let class = wide(PAGE_CLASS);
+        let mut page: HWND = std::ptr::null_mut();
+        loop {
+            // SAFETY: the class name is NUL-terminated and lives through the call.
+            page = unsafe { FindWindowExW(window, page, class.as_ptr(), std::ptr::null()) };
+            // SAFETY: takes the window by value.
+            if page.is_null() || unsafe { IsWindowVisible(page) } != 0 {
+                return page;
+            }
+        }
+    }
+
     /// A page of the settings window taller than the window goes to its end and back as a whole (#59): by the wheel, one
     /// turn as far as the other, and by the commands of the scroll bar. It stops at both ends.
     fn settings_scrolled(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
@@ -1354,18 +1372,8 @@ mod scenario {
             return Err("the settings window did not open".to_owned());
         }
         press_button(children_saying(window, PAGE_NAMES[1].1)[0]);
-        let (page_class, bar_class) = (wide(PAGE_CLASS), wide("SCROLLBAR"));
-        // The page that is open: the one opened before it is hidden.
-        let mut page: HWND = std::ptr::null_mut();
-        loop {
-            // SAFETY: the class name is NUL-terminated and lives through the call.
-            page = unsafe { FindWindowExW(window, page, page_class.as_ptr(), std::ptr::null()) };
-            // SAFETY: takes the window by value.
-            if page.is_null() || unsafe { IsWindowVisible(page) } != 0 {
-                break;
-            }
-        }
-        // SAFETY: as above.
+        let (page, bar_class) = (open_page(window), wide("SCROLLBAR"));
+        // SAFETY: the class name is NUL-terminated and lives through the call.
         let bar = unsafe { FindWindowExW(window, std::ptr::null_mut(), bar_class.as_ptr(), std::ptr::null()) };
         let (mut view, mut corner) = (RECT { left: 0, top: 0, right: 0, bottom: 0 }, POINT { x: 0, y: 0 });
         // SAFETY: both fill the structure they are given.
@@ -1433,9 +1441,38 @@ mod scenario {
         click()
     }
 
+    /// The thumb of the scroll bar the window draws over a material takes the page with it as the mouse pulls it, and stays
+    /// where it is let go. A window with the solid background has the bar of Windows.
+    fn thumb_pulled(editor: &Editor, window: HWND) -> Result<(), String> {
+        let class = wide(BAR_CLASS);
+        // SAFETY: the class name is NUL-terminated and lives through the call.
+        let bar = unsafe { FindWindowExW(window, std::ptr::null_mut(), class.as_ptr(), std::ptr::null()) };
+        if bar.is_null() {
+            return Ok(());
+        }
+        let page = open_page(window);
+        let top = || window_rect(page).top;
+        let (place, before) = (window_rect(bar), top());
+        let at = |y: i32| (place.right - 6, place.top + y);
+        // SAFETY: takes values.
+        let point = |(x, y): (i32, i32)| unsafe { SetCursorPos(x, y) };
+        point(at(12));
+        buttons(&[MOUSEEVENTF_LEFTDOWN])?;
+        point(at(112));
+        let pulled = editor.pump_until(STANDARD, |_| top() < before);
+        buttons(&[MOUSEEVENTF_LEFTUP])?;
+        if !pulled {
+            return Err(format!("the thumb pulled down left the page at {}", top()));
+        }
+        point(at(12));
+        let left = top();
+        editor.pump_until(200, |_| false);
+        if top() == left { Ok(()) } else { Err(format!("let go at {left}, the page went on to {}", top())) }
+    }
+
     /// The controls of the settings window take a click all over, not at their letters alone: over a material (Mica), which
     /// is chosen first where this Windows has it, a page lets the mouse through wherever its card shows. The arrows of a
-    /// number lead it the way they point.
+    /// number lead it the way they point. The accent colour of Windows is taken too.
     fn settings_clicked(editor: &Editor, root: &Path, process: u32) -> Result<(), String> {
         let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
         // SAFETY: takes the window by value and fails if it is gone.
@@ -1449,18 +1486,25 @@ mod scenario {
             Ok(())
         };
         open("appearance")?;
-        let choices = windows_backdrop_setting().choices;
-        let (plain, mica) = (&choices[0].1, &choices[1]);
-        if let Some(list) = seen(plain) {
-            // The second line of the list, as a person picks it.
-            // SAFETY: the messages carry the handle of the list and no pointers.
+        // Mica, and the colour of Windows: the second line of each list, opened and led by the keys. The background makes the
+        // controls again as soon as the line is reached, the colour does not.
+        for (name, choices, anew) in [("backdrop", windows_backdrop_setting().choices, true), ("accent", windows_accent_setting("").choices, false)] {
+            let (first, second) = (&choices[0].1, &choices[1]);
+            let Some(list) = seen(first) else { continue };
+            // SAFETY: the messages take no pointers.
             unsafe {
-                SendMessageW(list, CB_SETCURSEL, 1, 0);
-                SendMessageW(GetParent(list), WM_COMMAND, (CBN_SELCHANGE << 16 | GetDlgCtrlID(list).bits::<u32>()).to::<WPARAM>(), list.to::<LPARAM>());
+                SendMessageW(list, CB_SHOWDROPDOWN, 1, 0);
+                PostMessageW(list, WM_KEYDOWN, VK_DOWN.to::<WPARAM>(), 1);
             }
-            let chosen = || config(root, &["appearance", "backdrop"]).as_str() == Some(mica.0.as_str());
-            if !editor.pump_until(STANDARD, |_| chosen() && seen(&mica.1).is_some()) {
-                return Err("the settings window did not take the background".to_owned());
+            let chosen = || config(root, &["appearance", name]).as_str() == Some(second.0.as_str());
+            if !editor.pump_until(STANDARD, |_| chosen() && seen(&second.1).is_some_and(|shown| (shown != list) == anew)) {
+                return Err(format!("the settings window did not take the {name}"));
+            }
+            // SAFETY: as above; a list that is gone takes nothing.
+            unsafe { PostMessageW(list, WM_KEYDOWN, VK_RETURN.to::<WPARAM>(), 1) };
+            editor.pump_until(200, |_| false);
+            if seen(&second.1).is_none() {
+                return Err(format!("the list of the {name} lost its line as it was closed"));
             }
         }
         open("autocorrection")?;
@@ -1505,7 +1549,7 @@ mod scenario {
                 return Err(format!("the arrow took the number to {}, not to {wanted}", number()));
             }
         }
-        Ok(())
+        thumb_pulled(editor, window)
     }
 
     /// The settings window as it is opened and closed, at another size, its pages scrolled, and its controls under the mouse.

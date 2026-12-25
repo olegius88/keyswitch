@@ -120,6 +120,14 @@ pub const DESCRIPTION_SHOWN_MAX_CHARACTERS: usize = 120;
 /// https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor).
 pub const TEXT_SCALE_FACTOR_MIN: f64 = 1.0;
 pub const TEXT_SCALE_FACTOR_MAX: f64 = 2.25;
+/// The least contrast (WCAG 2) of the accent colour of the settings window to the ground it lies on: an own colour as light
+/// or as dark as the ground is told from it, and the colours Windows offers stay as they are.
+pub const ACCENT_CONTRAST_MIN: f64 = 1.5;
+/// The least contrast of the white tick and the white name of the open page to the accent colour they stand on, "at least 3:1"
+/// (WCAG 2.2, 1.4.11 Non-text Contrast); on a lighter accent colour they are dark.
+pub const ON_ACCENT_CONTRAST_MIN: f64 = 3.0;
+/// How strong the accent colour lights the page of the sidebar the pointer is at, as a part of 255.
+pub const NAVIGATION_HOVER_OPACITY: u8 = 72;
 /// The sizes of its windows KeySwitch offers on Windows (`appearance.window_scale`), in per cent of the size the scale of
 /// the screen and the text size of Windows give them; the first is that size itself.
 pub const WINDOW_SCALE_PERCENTS: [u32; 6] = [100, 110, 125, 150, 175, 200];

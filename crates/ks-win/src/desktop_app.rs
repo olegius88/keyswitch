@@ -547,6 +547,7 @@ impl App {
         // Not under a borrow: the menu runs its own message loop, which answers what other threads posted meanwhile, and an
         // update downloaded while the menu is open closes the program from there and takes the icon away (`shutdown`).
         let tray = self.tray.borrow().clone();
+        settings_window::follow_menu_scheme();
         if let Some(action) = tray.and_then(|tray| tray.popup_menu()) {
             self.tray_action(action);
         }

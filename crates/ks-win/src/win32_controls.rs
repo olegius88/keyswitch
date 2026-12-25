@@ -12,7 +12,7 @@ use std::ffi::c_void;
 use std::ptr::{NonNull, null, null_mut};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ks_ui::constants::CORRECTION_SOUND_LONGEST_SECONDS;
 use ks_ui::windows_ui_model::{sound_file_head, windows_sound_file_problem};
@@ -20,27 +20,28 @@ use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
     DWM_SYSTEMBACKDROP_TYPE, DWMSBT_AUTO, DWMSBT_MAINWINDOW, DWMSBT_TRANSIENTWINDOW, DWMWA_CLOAK, DWMWA_SYSTEMBACKDROP_TYPE,
-    DWMWA_USE_IMMERSIVE_DARK_MODE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+    DWMWA_USE_IMMERSIVE_DARK_MODE, DwmExtendFrameIntoClientArea, DwmFlush, DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     InvalidateRect, RDW_ALLCHILDREN, RDW_ERASE, RDW_ERASENOW, RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow,
-    ANTIALIASED_QUALITY, BLACK_BRUSH, BeginPaint, EndPaint, PAINTSTRUCT, CLEARTYPE_QUALITY, ClientToScreen, FONT_QUALITY, CreateFontIndirectW, CreateFontW, CreatePen, CreateSolidBrush, DCX_CACHE, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
+    ANTIALIASED_QUALITY, NULL_BRUSH, BLACK_BRUSH, BeginPaint, EndPaint, PAINTSTRUCT, CLEARTYPE_QUALITY, ClientToScreen, FONT_QUALITY, CreateFontIndirectW, CreateFontW, CreatePen, CreateSolidBrush, DCX_CACHE, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
     DT_END_ELLIPSIS, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW, Ellipse, FillRect, GetDC, GetDCEx, GetDeviceCaps, GetStockObject,
     GetTextExtentPoint32W, HBRUSH, HFONT, HGDIOBJ, LOGPIXELSY, LineTo, MapWindowPoints, MoveToEx, PS_SOLID, Rectangle, ReleaseDC, ScreenToClient, SelectObject,
     SetBkMode, SetPixelV, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
 use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
-use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+use windows_sys::Win32::UI::Controls::Dialogs::{CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW, ChooseColorW, GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_PATHMUSTEXIST, OPENFILENAMEW};
 use windows_sys::Win32::UI::Controls::{
+    COMBOBOXINFO, GetComboBoxInfo,
     BPBF_COMPATIBLEBITMAP, BeginBufferedPaint, EndBufferedPaint,
-    CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, DRAWITEMSTRUCT, ODS_FOCUS,
+    CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, DRAWITEMSTRUCT, LVM_GETITEMRECT, LVM_SCROLL, ODS_FOCUS, ODS_NOFOCUSRECT,
     HDI_TEXT, HDITEMW, HDM_GETITEMCOUNT, HDM_GETITEMRECT, HDM_GETITEMW, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS, LVM_GETHEADER, LVM_GETNEXTITEM,
-    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMCOUNT, LVM_SETITEMTEXTW, LVM_SETBKCOLOR,
+    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETITEMCOUNT, LVM_SETITEMTEXTW, LVM_SETBKCOLOR,
     LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVNI_SELECTED, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_REPORT,
     LVS_SHOWSELALWAYS, MARGINS, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, SetWindowTheme,
 };
@@ -48,7 +49,9 @@ use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi, Sys
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BM_GETSTATE, BST_PUSHED, CB_GETDROPPEDSTATE, GA_ROOT, GetAncestor, RealChildWindowFromPoint, WindowFromPoint,
+    BS_OWNERDRAW, BS_TYPEMASK, GetClassNameW, GetScrollInfo, HWND_TOP, SB_THUMBPOSITION, SB_VERT, SCROLLINFO, SIF_ALL, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, UIS_CLEAR, UIS_SET, UISF_HIDEFOCUS, WM_CHANGEUISTATE, WM_QUERYUISTATE, WM_VSCROLL, WS_VSCROLL,
+    BM_GETSTATE, BST_PUSHED, GetQueueStatus, QS_KEY, QS_MOUSEBUTTON, SPI_GETCLIENTAREAANIMATION, CB_GETDROPPEDSTATE, GA_ROOT, GetAncestor, RealChildWindowFromPoint, WindowFromPoint,
     CB_ADDSTRING, CB_FINDSTRINGEXACT, CB_GETCURSEL, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_RESETCONTENT, CB_SETCURSEL, CB_SETITEMHEIGHT,
     CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GWL_STYLE, GWLP_USERDATA, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, LB_ADDSTRING, LB_GETCURSEL, LB_GETTEXT, LB_GETTEXTLEN, LB_RESETCONTENT, LWA_ALPHA,
@@ -57,9 +60,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SystemParametersInfoW, WM_GETFONT, WM_MOUSEWHEEL, WM_NOTIFY, WM_SETFONT, WS_CLIPCHILDREN, WS_EX_LAYERED, WS_VISIBLE,
 };
 
-use crate::constants::{CHECK_MARK_COLOR, COLUMN_NAME_MAX_CHARACTERS, HEADER_TEXT_SUBCLASS_ID, WHEEL_GUARD_SUBCLASS_ID};
+use crate::constants::{FLUSH_MENU_THEMES_ORDINAL, MENU_SCHEME_MIN_BUILD, SET_PREFERRED_APP_MODE_ORDINAL, COLUMN_NAME_MAX_CHARACTERS, HEADER_TEXT_SUBCLASS_ID, WHEEL_GUARD_SUBCLASS_ID};
 use crate::windows_native::wide;
-use crate::windows_ui_model::{CORNER_POINTS, DwmBackdrop, Palette, Rgb, corner_cover, inside_any};
+use crate::windows_ui_model::{Span, CORNER_POINTS, DwmBackdrop, Palette, Rgb, corner_cover, inside_any};
 
 // The Windows Runtime calls of `text_scale_factor`, as `roapi.h` and `winstring.h` declare them (library RuntimeObject.lib,
 // https://learn.microsoft.com/en-us/windows/win32/api/roapi/nf-roapi-roactivateinstance); windows-sys leaves them out.
@@ -615,7 +618,12 @@ pub fn material_brush() -> HBRUSH {
 /// Whether the point on the screen a mouse message carries in `lparam` lies over the window.
 #[must_use]
 pub fn screen_point_over(window: HWND, lparam: LPARAM) -> bool {
-    let POINT { x, y } = point_of(lparam);
+    over_window(window, point_of(lparam))
+}
+
+/// Whether the point of the screen lies over the window.
+#[must_use]
+pub fn over_window(window: HWND, POINT { x, y }: POINT) -> bool {
     let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     // SAFETY: fills the rectangle it is given; a stale window fails the call and leaves it empty.
     unsafe { GetWindowRect(window, &raw mut rect) };
@@ -689,6 +697,107 @@ pub fn is_dropped(combo: HWND) -> bool {
 pub fn is_enabled(window: HWND) -> bool {
     // SAFETY: a plain query.
     unsafe { IsWindowEnabled(window) != 0 }
+}
+
+/// Hides where the keyboard is in the window and its controls, until a key that moves it is pressed: `IsDialogMessage` shows
+/// it then. A click tells by itself what it was on.
+pub fn hide_keyboard(window: HWND) {
+    if shows_keyboard(window) {
+        send(window, WM_CHANGEUISTATE, (UIS_SET | UISF_HIDEFOCUS << 16).to::<WPARAM>(), 0);
+    }
+}
+
+/// Shows where the keyboard is: `IsDialogMessage` does it for the keys that go from one control to another, and a list keeps
+/// the arrow keys to itself.
+pub fn show_keyboard(window: HWND) {
+    if !shows_keyboard(window) {
+        send(window, WM_CHANGEUISTATE, (UIS_CLEAR | UISF_HIDEFOCUS << 16).to::<WPARAM>(), 0);
+    }
+}
+
+/// Whether the window shows where the keyboard is.
+#[must_use]
+pub fn shows_keyboard(window: HWND) -> bool {
+    send(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS.to::<isize>() == 0
+}
+
+/// Whether a drawn item has the keyboard and shows it.
+#[must_use]
+pub fn shown_focus(item: &DRAWITEMSTRUCT) -> bool {
+    item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT) == ODS_FOCUS
+}
+
+/// Whether the button is drawn by its parent, all of it: Windows need not fill it before.
+#[must_use]
+pub fn drawn_by_parent(button: HWND) -> bool {
+    // SAFETY: reads the style word of a window of this thread.
+    unsafe { GetWindowLongPtrW(button, GWL_STYLE).to::<isize>() & BS_TYPEMASK.to::<isize>() == BS_OWNERDRAW.to::<isize>() }
+}
+
+/// A brush that paints nothing.
+#[must_use]
+pub fn no_brush() -> HBRUSH {
+    // SAFETY: a stock object of the system, never deleted.
+    unsafe { GetStockObject(NULL_BRUSH) }
+}
+
+/// What the vertical scroll bar of a list or of a text of many lines tells of, none while it has no such bar.
+#[must_use]
+pub fn scrolled_span(control: HWND) -> Option<Span> {
+    let mut info = SCROLLINFO { cbSize: size_of::<SCROLLINFO>().low::<u32>(), fMask: SIF_ALL, nMin: 0, nMax: 0, nPage: 0, nPos: 0, nTrackPos: 0 };
+    // SAFETY: reads the style word of a window of this thread, and fills the structure, which is initialised with its size.
+    let shown = unsafe { GetWindowLongPtrW(control, GWL_STYLE).to::<isize>() & WS_VSCROLL.to::<isize>() != 0 && GetScrollInfo(control, SB_VERT, &raw mut info) != 0 };
+    shown.then(|| Span { whole: info.nMax - info.nMin + 1, seen: info.nPage.bits::<i32>(), from: info.nPos - info.nMin })
+}
+
+/// Scrolls a list or a text of many lines so that the part in view begins at `from` of its `scrolled_span`.
+pub fn scroll_control_to(control: HWND, from: i32) {
+    let Some(span) = scrolled_span(control) else { return };
+    if from == span.from {
+        return;
+    }
+    let mut row = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    if class_of(control) == LIST_VIEW_CLASS && send(control, LVM_GETITEMRECT, 0, std::ptr::from_mut(&mut row).to::<LPARAM>()) != 0 {
+        // A table is scrolled by pixels, by whole rows.
+        send(control, LVM_SCROLL, 0, ((from - span.from) * (row.bottom - row.top)).to::<LPARAM>());
+        return;
+    }
+    send(control, WM_VSCROLL, (SB_THUMBPOSITION.bits::<u32>() | from.bits::<u32>() << 16).to::<WPARAM>(), 0);
+}
+
+fn class_of(window: HWND) -> String {
+    let mut name = [0_u16; 64];
+    // SAFETY: the buffer lives through the call and is as long as the call is told.
+    let length = unsafe { GetClassNameW(window, name.as_mut_ptr(), name.len().low::<i32>()) };
+    String::from_utf16_lossy(&name[..usize::try_from(length).unwrap_or(0)])
+}
+
+/// Puts the window above its siblings.
+pub fn raise(window: HWND) {
+    // SAFETY: a plain request for a window of this thread.
+    unsafe { SetWindowPos(window, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+}
+
+/// The menus of the program, that of the icon and those of the fields, in the scheme of its windows (`MENU_SCHEME_MIN_BUILD`).
+/// Not at all on an older Windows, where they stay as the system has them.
+pub fn set_menu_scheme(dark: bool) {
+    const FORCE_DARK: i32 = 2;
+    const FORCE_LIGHT: i32 = 3;
+    if windows_version().2 < MENU_SCHEME_MIN_BUILD {
+        return;
+    }
+    let library = wide("uxtheme.dll");
+    // SAFETY: the library is loaded with the program's controls and stays; the functions, looked up by the numbers they are
+    // exported under, take and return what the types say.
+    unsafe {
+        let library = GetModuleHandleW(library.as_ptr());
+        let choose = GetProcAddress(library, std::ptr::without_provenance(SET_PREFERRED_APP_MODE_ORDINAL));
+        let flush = GetProcAddress(library, std::ptr::without_provenance(FLUSH_MENU_THEMES_ORDINAL));
+        if let (Some(choose), Some(flush)) = (choose, flush) {
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(i32) -> i32>(choose)(if dark { FORCE_DARK } else { FORCE_LIGHT });
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn()>(flush)();
+        }
+    }
 }
 
 /// Whether the point a mouse button message of `parent` carries in `lparam`, in `parent`'s client coordinates, lies
@@ -806,7 +915,7 @@ pub fn draw_choice(item: &DRAWITEMSTRUCT, brushes: &Brushes, font: HFONT, dpi: i
                 });
                 DeleteObject(dot);
             } else {
-                let pen = CreatePen(PS_SOLID, scaled(2, dpi).max(2), CHECK_MARK_COLOR);
+                let pen = CreatePen(PS_SOLID, scaled(2, dpi).max(2), rgb(palette.on_accent));
                 let old_pen = SelectObject(hdc, pen);
                 let unit = size.to::<f32>() / 16.0;
                 let at = |x: f32, y: f32| ((left.to::<f32>() + x * unit).to::<i32>(), (top.to::<f32>() + y * unit).to::<i32>());
@@ -821,11 +930,11 @@ pub fn draw_choice(item: &DRAWITEMSTRUCT, brushes: &Brushes, font: HFONT, dpi: i
             }
         }
         SetBkMode(hdc, TRANSPARENT.bits::<i32>());
-        SetTextColor(hdc, if modified { rgb(ink.map_or(palette.accent, |ink| ink.accent)) } else { rgb(palette.foreground) });
+        SetTextColor(hdc, if modified { rgb(ink.map_or(palette.accent_text, |ink| ink.accent)) } else { rgb(palette.foreground) });
         let mut text_rect = RECT { left: right + scaled(8, dpi), top: rect.top, right: rect.right, bottom: rect.bottom };
         let text = text_of(item.hwndItem);
         draw_text(hdc, &text, &mut text_rect, DT_WORDBREAK | DT_NOPREFIX | DT_LEFT);
-        if item.itemState & ODS_FOCUS != 0 {
+        if shown_focus(item) {
             DrawFocusRect(hdc, &RECT { left: text_rect.left - 2, top: rect.top, right: rect.right, bottom: rect.bottom });
         }
         SelectObject(hdc, old_font);
@@ -833,28 +942,23 @@ pub fn draw_choice(item: &DRAWITEMSTRUCT, brushes: &Brushes, font: HFONT, dpi: i
 }
 
 /// Draws one of the sidebar's navigation buttons: flat, in `face` on `ground`, its corners rounded by `radius`.
-pub fn draw_navigation(item: &DRAWITEMSTRUCT, face: Rgb, ground: Rgb, radius: i32, text_color: u32, font: HFONT, dpi: i32) {
+pub fn draw_navigation(item: &DRAWITEMSTRUCT, face: Rgb, ground: Rgb, radius: i32, text: Rgb, font: HFONT, dpi: i32) {
     let hdc = item.hDC;
     let mut rect = item.rcItem;
     fill_round(hdc, &rect, 0, ground, ground);
     if face != ground {
         fill_round(hdc, &rect, radius, face, ground);
     }
+    if shown_focus(item) {
+        frame_round(hdc, &shrunk(&rect, 2), radius, 1, text, face, face);
+    }
     // SAFETY: draws into the device context of this paint; the font is selected and put back.
     unsafe {
         let old_font = SelectObject(hdc, font);
         SetBkMode(hdc, TRANSPARENT.bits::<i32>());
-        SetTextColor(hdc, text_color);
+        SetTextColor(hdc, text.colorref());
         rect.left += scaled(crate::constants::NAVIGATION_BUTTON_PADDING_X_PIXELS, dpi);
         draw_text(hdc, &text_of(item.hwndItem), &mut rect, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
-        if item.itemState & ODS_FOCUS != 0 {
-            let mut inner = item.rcItem;
-            inner.left += 2;
-            inner.top += 2;
-            inner.right -= 2;
-            inner.bottom -= 2;
-            DrawFocusRect(hdc, &raw const inner);
-        }
         SelectObject(hdc, old_font);
     }
 }
@@ -864,23 +968,60 @@ pub fn fill_rect(hdc: *mut c_void, rect: &RECT, brush: HBRUSH) {
     unsafe { FillRect(hdc, rect, brush) };
 }
 
-/// Answers `WM_PAINT` of the window with what `draw` puts into the device context it is given, all of it at once: painted
-/// piece by piece, a layer was now and then on the screen with its cards painted over the fields and the fields not yet
-/// over them. `draw` is told what part of the window is to be painted.
+/// Answers `WM_PAINT` of the window with what `draw` puts into the device context it is given, all of it at once
+/// (`at_once`). `draw` is told what part of the window is to be painted.
 pub fn paint(window: HWND, draw: impl FnOnce(*mut c_void, &RECT)) {
-    // SAFETY: PAINTSTRUCT is plain data BeginPaint fills; EndPaint and EndBufferedPaint balance the calls above them on the
-    // same window and the same buffer.
+    // SAFETY: PAINTSTRUCT is plain data BeginPaint fills; EndPaint balances it on the same window.
     unsafe {
         let mut paint: PAINTSTRUCT = std::mem::zeroed();
         let hdc = BeginPaint(window, &raw mut paint);
-        let mut whole = null_mut();
-        let buffer = BeginBufferedPaint(hdc, &raw const paint.rcPaint, BPBF_COMPATIBLEBITMAP, null(), &raw mut whole);
-        draw(if buffer == 0 { hdc } else { whole }, &paint.rcPaint);
-        if buffer != 0 {
-            EndBufferedPaint(buffer, 1);
-        }
+        at_once(hdc, &paint.rcPaint, |hdc| draw(hdc, &paint.rcPaint));
         EndPaint(window, &raw const paint);
     }
+}
+
+/// Puts all that `draw` draws in `rect` into the device context at once: drawn piece by piece, a check box was now and then
+/// on the screen with its box filled and without its tick and its text.
+pub fn at_once(hdc: *mut c_void, rect: &RECT, draw: impl FnOnce(*mut c_void)) {
+    let mut whole = null_mut();
+    // SAFETY: the rectangle lives through the call, which gives the device context of the buffer.
+    let buffer = unsafe { BeginBufferedPaint(hdc, rect, BPBF_COMPATIBLEBITMAP, null(), &raw mut whole) };
+    draw(if buffer == 0 { hdc } else { whole });
+    if buffer != 0 {
+        // SAFETY: ends the buffer begun above.
+        unsafe { EndBufferedPaint(buffer, 1) };
+    }
+}
+
+/// Calls `draw` for every frame of the screen in the next `milliseconds` with a part of 255 that grows, faster at first:
+/// something gives way to something else. Not at all where the animations of Windows are off; and it ends early for a press
+/// that waits, so that quick clicks are not held up.
+pub fn for_frames(milliseconds: u32, mut draw: impl FnMut(u8)) {
+    let mut animated: i32 = 1;
+    // SAFETY: fills the BOOL it is given.
+    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut animated).cast::<c_void>(), 0) };
+    if animated == 0 {
+        return;
+    }
+    let start = Instant::now();
+    loop {
+        let left = milliseconds.saturating_sub(start.elapsed().as_millis().low::<u32>());
+        // SAFETY: a plain query of the messages of this thread.
+        let pressed = unsafe { GetQueueStatus(QS_KEY | QS_MOUSEBUTTON) } >> 16;
+        if left == 0 || pressed != 0 {
+            return;
+        }
+        draw((255 - 255 * left * left / (milliseconds * milliseconds)).low::<u8>());
+        // SAFETY: waits for the next frame of the compositor; one that is not there fails the call.
+        if unsafe { DwmFlush() } < 0 {
+            return;
+        }
+    }
+}
+
+#[must_use]
+pub fn same(one: &RECT, other: &RECT) -> bool {
+    (one.left, one.top, one.right, one.bottom) == (other.left, other.top, other.right, other.bottom)
 }
 
 /// `rect` less `by` pixels on every side.
@@ -961,7 +1102,7 @@ pub fn frame_rect(hdc: *mut c_void, rect: &RECT, color: u32) {
     unsafe {
         let pen = CreatePen(PS_SOLID, 1, color);
         let old_pen = SelectObject(hdc, pen);
-        let old_brush = SelectObject(hdc, GetStockObject(windows_sys::Win32::Graphics::Gdi::NULL_BRUSH));
+        let old_brush = SelectObject(hdc, GetStockObject(NULL_BRUSH));
         Rectangle(hdc, rect.left, rect.top, rect.right, rect.bottom);
         SelectObject(hdc, old_pen);
         SelectObject(hdc, old_brush);
@@ -1014,6 +1155,19 @@ pub fn combo_set_field_height(window: HWND, field_height: i32) {
     send(window, CB_SETITEMHEIGHT, usize::MAX, field_height.to::<LPARAM>());
 }
 
+/// The list a drop-down list drops takes the scheme by itself: in the dark one its scroll bar stayed white.
+pub fn combo_list_theme(window: HWND, dark: bool) {
+    // SAFETY: COMBOBOXINFO is plain data that lives through the call.
+    let list = unsafe {
+        let mut info: COMBOBOXINFO = std::mem::zeroed();
+        info.cbSize = (size_of::<COMBOBOXINFO>()).low::<u32>();
+        if GetComboBoxInfo(window, &raw mut info) == 0 { null_mut() } else { info.hwndList }
+    };
+    if !list.is_null() {
+        apply_control_theme(list, dark, Themed::Explorer);
+    }
+}
+
 pub fn combo_reset(window: HWND, items: &[String]) {
     send(window, CB_RESETCONTENT, 0, 0);
     for item in items {
@@ -1058,17 +1212,26 @@ pub fn list_view_styles() -> u32 {
     LVS_REPORT | LVS_SHOWSELALWAYS
 }
 
-/// Report-style list with whole-row selection and the given columns (title, width at 96 dpi).
-pub fn list_view_setup(window: HWND, columns: &[(&str, i32)], dpi: i32) {
+/// Report-style list with whole-row selection and the given columns (title, width).
+pub fn list_view_setup(window: HWND, columns: &[(&str, i32)]) {
     send(window, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER).to::<LPARAM>());
     for (index, (title, width)) in columns.iter().enumerate() {
         let mut text = wide(title);
         // SAFETY: LVCOLUMNW is plain data; the text pointer lives through the SendMessage call.
         let mut column: LVCOLUMNW = unsafe { std::mem::zeroed() };
         column.mask = LVCF_TEXT | LVCF_WIDTH;
-        column.cx = scaled(*width, dpi);
+        column.cx = *width;
         column.pszText = text.as_mut_ptr();
         send(window, LVM_INSERTCOLUMNW, index, std::ptr::from_ref(&column).to::<LPARAM>());
+    }
+}
+
+/// The columns of a table, `designed` as wide, all narrower by the same share where it has no `room` for them: a table wider
+/// than its place is scrolled sideways, on a bar of Windows.
+pub fn list_view_fit(window: HWND, designed: &[i32], room: i32) {
+    let whole = designed.iter().sum::<i32>().max(1);
+    for (index, width) in designed.iter().enumerate() {
+        send(window, LVM_SETCOLUMNWIDTH, index, (width * room.min(whole) / whole).to::<LPARAM>());
     }
 }
 
@@ -1226,6 +1389,23 @@ pub fn pick_executable(owner: HWND, title: &str) -> Option<String> {
 /// The open-file dialog for custom correction sounds (`*.wav`). None when the user cancels.
 pub fn pick_sound_file(owner: HWND, title: &str) -> Option<String> {
     pick_file(owner, title, "Звуковые файлы WAV\0*.wav\0Все файлы\0*.*\0")
+}
+
+/// The colour dialog of Windows with `current` chosen in it, which is also the first of the colours it offers as the user's
+/// own. None when the user cancels.
+pub fn pick_color(owner: HWND, current: Rgb) -> Option<Rgb> {
+    let mut own = [0x00ff_ffff_u32; 16];
+    own[0] = current.colorref();
+    // SAFETY: CHOOSECOLORW is plain data; the sixteen colours it points at live through the call.
+    unsafe {
+        let mut dialog: CHOOSECOLORW = std::mem::zeroed();
+        dialog.lStructSize = (size_of::<CHOOSECOLORW>()).low::<u32>();
+        dialog.hwndOwner = owner;
+        dialog.rgbResult = current.colorref();
+        dialog.lpCustColors = own.as_mut_ptr();
+        dialog.Flags = CC_RGBINIT | CC_FULLOPEN;
+        (ChooseColorW(&raw mut dialog) != 0).then(|| Rgb::from_colorref(dialog.rgbResult))
+    }
 }
 
 /// Hears, on the sound thread, why the chosen file did not play, in words for the user.
