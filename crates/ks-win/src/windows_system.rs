@@ -76,7 +76,7 @@ pub trait WindowsRegistry: Send + Sync {
     fn clear_startup_approval(&self, name: &str) -> std::io::Result<()>;
     /// Whether a policy keeps Windows from starting anything of the list the start value is in.
     fn run_list_ignored(&self) -> bool;
-    /// The compatibility marks of a program, those of the user and those of the computer.
+    /// The compatibility marks of a program that count at the logon, those of the user and those of the computer.
     fn compatibility_layers(&self, program: &str) -> Vec<String>;
     fn application_paths(&self) -> std::io::Result<Vec<(String, String)>>;
 }

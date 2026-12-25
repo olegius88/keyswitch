@@ -518,6 +518,9 @@ pub const IGNORED_RUN_LIST_VALUE: &str = "DisableCurrentUserRun";
 /// administrator is not started at the logon: Windows would have to ask for it, and passes it over without a word.
 pub const COMPATIBILITY_LAYERS_KEY: &str = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
 pub const RUN_AS_ADMINISTRATOR_LAYER: &str = "RUNASADMIN";
+/// The switch of UAC: 0 while it is off.
+pub const SYSTEM_POLICIES_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\System";
+pub const UAC_VALUE: &str = "EnableLUA";
 pub const APP_PATHS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\App Paths";
 pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 /// The user's light or dark mode for apps, where the darkdetect library reads it.

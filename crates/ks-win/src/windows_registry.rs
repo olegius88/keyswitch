@@ -19,7 +19,7 @@ use windows_sys::Win32::System::Registry::{
 use crate::constants::{
     ACCENT_COLOR_VALUE, APP_PATHS_KEY, APPS_USE_LIGHT_THEME_VALUE, COMPATIBILITY_LAYERS_KEY, DWM_KEY, ENABLE_TRANSPARENCY_VALUE, EXPLORER_POLICIES_KEY,
     IGNORED_RUN_LIST_VALUE, PERSONALIZE_KEY, REGISTRY_KEY_NAME_BUFFER_CHARACTERS,
-    REGISTRY_VALUE_FIRST_BUFFER_BYTES, RUN_KEY, STARTUP_APPROVED_KEY, UNINSTALL_KEY,
+    REGISTRY_VALUE_FIRST_BUFFER_BYTES, RUN_KEY, STARTUP_APPROVED_KEY, SYSTEM_POLICIES_KEY, UAC_VALUE, UNINSTALL_KEY,
 };
 use crate::windows_native::wide;
 use crate::windows_system::WindowsRegistry;
@@ -281,6 +281,10 @@ impl WindowsRegistry for NativeWindowsRegistry {
     }
 
     fn compatibility_layers(&self, program: &str) -> Vec<String> {
+        // With UAC off nobody is asked for anything, and the logon starts a marked program as any other (seen on Windows 11 26100).
+        if number(HKEY_LOCAL_MACHINE, SYSTEM_POLICIES_KEY, UAC_VALUE) == Some(0) {
+            return Vec::new();
+        }
         // Those of the computer are in the 64-bit view, which a 32-bit build has to ask for.
         let layers = |root| match query(&open(root, COMPATIBILITY_LAYERS_KEY, KEY_READ | KEY_WOW64_64KEY).ok()?, program).ok()? {
             RegistryValue::Text(text) => Some(text),
