@@ -20,6 +20,9 @@ const KEY_Q: u32 = 0x0C;
 const KEY_B: u32 = 0x0B;
 /// The key of ё in `Russian`, not in `RussianWin`.
 const KEY_BACKSLASH: u32 = 0x2A;
+/// The full stop of `ABC`, and the key that has that of `Russian` with Shift.
+const KEY_PERIOD: u32 = 0x2F;
+const KEY_SEVEN: u32 = 0x1A;
 
 #[derive(Default)]
 struct Board {
@@ -156,8 +159,13 @@ impl MacAPI for FakeMac {
         if self.gone.lock().unwrap().contains(&source) {
             return String::new();
         }
+        let shifted = state & SHIFT_MASK != 0;
         let letter = match (keycode, source) {
             (0x31, _) => " ",
+            (KEY_SEVEN, _) if !shifted => "7",
+            (KEY_SEVEN, RUSSIAN) => ".",
+            (KEY_SEVEN, _) => "&",
+            (KEY_PERIOD, ABC) if !shifted => ".",
             (KEY_Z, ABC | BRITISH) => "z",
             (KEY_Z, GERMAN) => "y",
             (KEY_Q, ABC | BRITISH | GERMAN) => "q",
@@ -277,6 +285,8 @@ fn stroke(keycode: u32, group: i32, state: u32) -> KeyEvent {
     let (english, russian) = match keycode {
         KEY_Z => ("z", "я"),
         KEY_Q => ("q", "й"),
+        KEY_SEVEN => ("&", "."),
+        KEY_BACKSLASH => ("\\", "ё"),
         _ => (" ", " "),
     };
     let cased = |text: &str| if state & SHIFT_MASK != 0 { text.to_uppercase() } else { text.to_owned() };
@@ -922,6 +932,25 @@ fn keys_typed_after_the_word_are_typed_again_as_the_users_own() {
     assert_eq!((last.keycode, last.replayed), (KEY_Q, true));
     let backspaces = posted.iter().filter(|input| input.keycode == MAC_VK_BACKSPACE && input.pressed).count();
     assert_eq!(backspaces, 2);
+}
+
+/// The full stop typed again after an English word goes by its key of the English layout, which stays on; a sign that layout has on no
+/// key is typed in its own.
+#[test]
+fn a_sign_goes_by_the_key_of_the_layout_that_is_on() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    let typed = |sign: KeyEvent| {
+        api.posted.lock().unwrap().clear();
+        let signs = [sign, stroke(0x31, 1, 0)];
+        backend.inject_correction(Injection { source_group: Some(0), trailing: &signs, mode: "sign", ..injection(&[], 0) }).unwrap();
+        assert_eq!(api.current_input_source(), ABC);
+        api.posted().iter().filter(|input| input.pressed && ![MAC_VK_BACKSPACE, MAC_VK_SHIFT].contains(&input.keycode)).map(|input| (input.keycode, input.shift)).collect::<Vec<(u32, bool)>>()
+    };
+    assert_eq!(typed(stroke(KEY_SEVEN, 1, SHIFT_MASK)), [(KEY_PERIOD, false), (0x31, false)]);
+    assert_eq!(typed(stroke(KEY_BACKSLASH, 1, 0)), [(KEY_BACKSLASH, false), (0x31, false)]);
+    // What is no single character has no key to look for.
+    assert_eq!(typed(KeyEvent { character: "..".to_owned(), ..stroke(KEY_SEVEN, 1, SHIFT_MASK) }), [(KEY_SEVEN, true), (0x31, false)]);
 }
 
 #[test]

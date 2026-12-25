@@ -1330,6 +1330,21 @@ impl Inner {
         })
     }
 
+    /// `literal` as keys of the layout of `group` that type the same characters, or None where one of them is on no key there and all
+    /// have to be typed in their own layout. A layout put on for one sign reached `TextEdit` after the sign's key: the full stop
+    /// typed again after `docker` came out as the `&` it was to replace.
+    fn literal_keys(&self, literal: &[&KeyEvent], group: i32) -> Option<Vec<KeyEvent>> {
+        let key = |stroke: &&KeyEvent| {
+            if stroke.character_for(group) == stroke.character {
+                return Some((*stroke).clone());
+            }
+            let mut characters = stroke.character.chars();
+            let (Some(character), None) = (characters.next(), characters.next()) else { return None };
+            self.letter_key(group, character)
+        };
+        literal.iter().map(key).collect()
+    }
+
     fn stroke_inputs(&self, stroke: &KeyEvent, synthetic: bool, group: Option<i32>) -> Vec<NativeInput> {
         let rendered_group = group.unwrap_or(stroke.group);
         let mut shifted = stroke.shift();
@@ -1375,11 +1390,15 @@ impl Inner {
         let (converted, kept) = strokes.split_at(strokes.len() - kept_tail);
         let replay_inputs: Vec<NativeInput> = converted.iter().flat_map(|stroke| self.stroke_inputs(stroke, true, Some(target_group))).collect();
         let kept_inputs: Vec<NativeInput> = kept.iter().flat_map(|stroke| self.stroke_inputs(stroke, true, Some(final_group))).collect();
-        let boundary_inputs: Vec<NativeInput> = literal.iter().flat_map(|stroke| self.stroke_inputs(stroke, true, None)).collect();
+        let own_keys = if kept_tail == 0 { self.literal_keys(&literal, target_group) } else { None };
+        let boundary_inputs: Vec<NativeInput> = match &own_keys {
+            Some(keys) => keys.iter().flat_map(|stroke| self.stroke_inputs(stroke, true, None)).collect(),
+            None => literal.iter().flat_map(|stroke| self.stroke_inputs(stroke, true, None)).collect(),
+        };
         // Typed again as the user's own input: the engine must see these keys as the start of the next word, not as its own
         // injection.
         let late_inputs: Vec<NativeInput> = late.iter().flat_map(|stroke| self.stroke_inputs(stroke, false, Some(final_group))).collect();
-        let preserve_boundary_layout = literal.iter().any(|stroke| stroke.character_for(target_group) != stroke.character);
+        let preserve_boundary_layout = kept_tail == 0 && own_keys.is_none();
         let literal_group = literal.first().map_or(rendered_source_group, |stroke| stroke.group);
         if !valid(literal_group) || literal.iter().any(|stroke| stroke.group != literal_group) {
             return Err(failed("Некорректная раскладка пунктуации; замена отменена"));

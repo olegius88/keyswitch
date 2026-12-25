@@ -135,9 +135,9 @@ mod scenario {
     const PROGRAM_STARTS: Duration = Duration::from_secs(15);
     const DOCUMENT_OPENS: Duration = Duration::from_secs(5);
     const FRONT_ATTEMPTS: u32 = 3;
-    const RUSSIAN_KEYS: [(char, char); 26] = [
+    const RUSSIAN_KEYS: [(char, char); 27] = [
         ('й', 'q'), ('ц', 'w'), ('у', 'e'), ('к', 'r'), ('е', 't'), ('н', 'y'), ('г', 'u'), ('ш', 'i'), ('щ', 'o'), ('з', 'p'), ('ф', 'a'), ('ы', 's'), ('в', 'd'),
-        ('а', 'f'), ('п', 'g'), ('р', 'h'), ('о', 'j'), ('л', 'k'), ('д', 'l'), ('я', 'z'), ('ч', 'x'), ('с', 'c'), ('м', 'v'), ('и', 'b'), ('т', 'n'), ('ь', 'm'),
+        ('а', 'f'), ('п', 'g'), ('р', 'h'), ('о', 'j'), ('л', 'k'), ('д', 'l'), ('я', 'z'), ('ч', 'x'), ('с', 'c'), ('м', 'v'), ('и', 'b'), ('т', 'n'), ('ь', 'm'), ('э', '\''),
     ];
     const SENTINEL: &str = "KSProbe-pasteboard-sentinel";
     const EDITOR: &str = "TextEdit";
@@ -197,6 +197,8 @@ mod scenario {
             'm' => 0x2E,
             // `kVK_ANSI_Semicolon`: the first key of the abbreviations of `abbreviations`.
             ';' => 0x29,
+            // `kVK_ANSI_Quote`: the key of э.
+            '\'' => 0x27,
             ' ' => 0x31,
             _ => return None,
         })
@@ -809,6 +811,33 @@ mod scenario {
         Ok(())
     }
 
+    /// The signs of the layout «Русская» of macOS, each by the key it is on there with Shift: the comma on that of 6, the full stop on 7,
+    /// the colon on 5, the semicolon on 8, the question mark on that of the slash.
+    const RUSSIAN_SIGNS: [(char, u16); 5] = [(',', 0x16), ('.', 0x1A), (':', 0x17), (';', 0x1C), ('?', 0x2C)];
+
+    /// A person who never switches: every letter by the key of its script, every sign by that of the Russian layout. The sign after an
+    /// English word comes out as meant, after the first of the line as well as after one typed in the English layout the program put on.
+    fn signs(driver: &Driver) -> Result<(), String> {
+        for text in ["это docker, но ", "это docker. вот так ", "это docker; вот так ", "это docker: вот так ", "есть в Google Chrome? ", "купил iPhone, а зарядки нет "] {
+            driver.put_text("")?;
+            driver.select(1)?;
+            for character in text.chars() {
+                if let Some((_, code)) = RUSSIAN_SIGNS.iter().find(|(sign, _)| *sign == character) {
+                    driver.key(SHIFT, true)?;
+                    driver.key(*code, true)?;
+                    driver.key(*code, false)?;
+                    driver.key(SHIFT, false)?;
+                    std::thread::sleep(AFTER_KEY);
+                } else {
+                    driver.type_keys(&character.to_string(), !character.is_ascii())?;
+                }
+            }
+            std::thread::sleep(SETTLED);
+            driver.check("a sign after an English word", driver.value() == text, &format!("{text:?} is {:?}", driver.value()));
+        }
+        Ok(())
+    }
+
     /// A word converted by itself, erased and typed again as first typed: it stays, a notice at the caret says it is
     /// remembered, and a real click on its «Отменить» takes the rule back.
     fn remembered_word(driver: &Driver, root: &Path) -> Result<(), String> {
@@ -1185,6 +1214,7 @@ mod scenario {
         let outcome = (|| -> Result<(), String> {
             driver.release_modifiers()?;
             typing(&driver)?;
+            signs(&driver)?;
             remembered_word(&driver, &root)?;
             selection(&driver)?;
             selection_in_a_browser(&driver, &root)?;
