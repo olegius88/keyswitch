@@ -647,8 +647,36 @@ pub const PAGE_CLASS: &str = "KeySwitchPage";
 /// The sidebar of the settings window as a window of its own: it exists only while Windows draws a material behind the
 /// window (`appearance.backdrop`); with the solid background the sidebar is painted on the frame.
 pub const SIDEBAR_CLASS: &str = "KeySwitchSidebar";
+/// The layer of the settings window's cards, buttons and fields under the text of a page, when the window shows a system
+/// material (`ks_ui::windows_ui_model::glass`).
+pub const GLASS_CLASS: &str = "KeySwitchGlass";
+/// The corners of what that layer has: of a card, and of a button, a field or a page of the sidebar.
+pub const CARD_CORNER_PIXELS: i32 = 8;
+pub const FACE_CORNER_PIXELS: i32 = 4;
+/// Between the edge of a field in that layer and its text.
+pub const FIELD_INSET_PIXELS: i32 = 8;
+/// Between the edge of a list there and the list.
+pub const LIST_INSET_PIXELS: i32 = 3;
+/// Of 255, how much the scroll bar hides of the material.
+pub const SCROLL_BAR_OPACITY: u8 = 128;
+/// The line around what has the keyboard there.
+pub const FOCUS_LINE_PIXELS: i32 = 2;
+/// The signs of the lists and the arrows there are letters of this font, which comes with Windows 11
+/// (https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-fluent-icons-font): `ChevronDown` and `ChevronUp`.
+pub const ICON_FONT: &str = "Segoe Fluent Icons";
+pub const ICON_FONT_SIZE_POINTS: i32 = 6;
+pub const ICON_CHEVRON_DOWN: &str = "\u{e70d}";
+pub const ICON_CHEVRON_UP: &str = "\u{e70e}";
 /// The subclass of a combo box or number box that hands the mouse wheel to the page.
 pub const WHEEL_GUARD_SUBCLASS_ID: usize = 1;
+/// The subclass of a list that gives the names of its columns the text colour of the dark scheme.
+pub const HEADER_TEXT_SUBCLASS_ID: usize = 2;
+/// Between the edge of a column of a table and its name, where the window draws the header over a material.
+pub const COLUMN_NAME_INSET_PIXELS: i32 = 6;
+/// The longest name of a column there, with the NUL that ends it.
+pub const COLUMN_NAME_MAX_CHARACTERS: usize = 64;
+/// The subclass of a drop-down list, the arrows of a number or the header of a table the window draws over a material.
+pub const INK_SUBCLASS_ID: usize = 3;
 /// The tick of a checked check box.
 pub const CHECK_MARK_COLOR: u32 = 0x00ff_ffff;
 

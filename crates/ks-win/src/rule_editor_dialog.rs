@@ -472,7 +472,7 @@ unsafe extern "system" fn dialog_proc(window: HWND, message: u32, wparam: WPARAM
             DIALOG.with(|slot| {
                 if let Some(dialog) = slot.borrow().as_ref() {
                     let radio = item.CtlID.to::<usize>() != ID_CASE;
-                    w32::draw_choice(item, &dialog.brushes, dialog.fonts.base, dialog.dpi, radio);
+                    w32::draw_choice(item, &dialog.brushes, dialog.fonts.base, dialog.dpi, radio, None);
                 }
             });
             1

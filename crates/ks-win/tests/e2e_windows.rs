@@ -25,21 +25,21 @@ mod scenario {
     use std::time::{Duration, Instant};
 
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
+    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONTEXT_AWARE, DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
     use ks_config::history::HistoryStore;
     use ks_config::learning::LearningStore;
     use ks_ui::constants::{HINT_TYPING_SETTLE_SECONDS, WINDOW_SCALE_PERCENTS};
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::SETTINGS_LABEL;
-    use ks_win::constants::{BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, WM_TRAY};
+    use ks_win::constants::{BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::win32_controls::{scaled, text_scale_factor, work_area_at};
     use ks_win::windows_backend::{NativeInput, NativeKeyEvent, WindowsAPI, WindowsSelectionAPI};
     use ks_win::windows_app::VERSION;
     use ks_win::windows_native::NativeWindowsAPI;
-    use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, window_scaled_dpi};
+    use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, RESET_BUTTON_LABEL, autocorrection_settings, window_scaled_dpi, windows_backdrop_setting};
     use serde_json::{Value, json};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
@@ -48,6 +48,9 @@ mod scenario {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetKeyboardLayout, INPUT, INPUT_0, INPUT_MOUSE, LoadKeyboardLayoutW, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput,
         SetFocus,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CB_SETCURSEL, CBN_SELCHANGE, GetDlgCtrlID, GetParent, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WM_COMMAND,
     };
     use windows_sys::Win32::UI::Shell::{NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -58,7 +61,7 @@ mod scenario {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GetClientRect, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsZoomed, MSG, MoveWindow, PM_REMOVE,
-        PeekMessageW, RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SW_MAXIMIZE, SW_SHOW, SetWindowTextW, ShowWindow, TranslateMessage, WM_SIZE, WM_SYSCOMMAND, WNDCLASSW, WS_BORDER, WS_CHILD,
+        PeekMessageW, RegisterClassW, SB_BOTTOM, SB_LINEUP, SB_PAGEUP, SB_TOP, SC_CLOSE, SC_MAXIMIZE, SW_MAXIMIZE, SW_SHOW, SetWindowTextW, ShowWindow, TranslateMessage, WM_MOUSEWHEEL, WM_SIZE, WM_SYSCOMMAND, WM_VSCROLL, WNDCLASSW, WS_BORDER, WS_CHILD,
         WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
@@ -95,6 +98,9 @@ mod scenario {
     const TAPS_OF_A_DOUBLE_TAP_APART: u64 = 120;
     const WINDOW_OPENS: u64 = 1_000;
     const START_ATTEMPTS: u32 = 4;
+    /// As many presses of Tab as take the keyboard past the lower edge of the window on the page of the corrections: the
+    /// names of the pages come first.
+    const TABS_PAST_THE_WINDOW: u32 = 30;
     const PROBE_ATTEMPTS: u32 = 3;
     const SURFACE_CLOSES: u64 = 1_000;
     const PROGRAM_SETTLES: u64 = 1_500;
@@ -1340,12 +1346,178 @@ mod scenario {
         if maximized(editor) { Ok(()) } else { Err("another size took the window out of being maximized".to_owned()) }
     }
 
-    /// The settings window as it is opened and closed, and at another size.
+    /// A page of the settings window taller than the window goes to its end and back as a whole (#59): by the wheel, one
+    /// turn as far as the other, and by the commands of the scroll bar. It stops at both ends.
+    fn settings_scrolled(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
+        let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        if !editor.pump_until(LONG, |_| !children_saying(window, PAGE_NAMES[1].1).is_empty()) {
+            return Err("the settings window did not open".to_owned());
+        }
+        press_button(children_saying(window, PAGE_NAMES[1].1)[0]);
+        let (page_class, bar_class) = (wide(PAGE_CLASS), wide("SCROLLBAR"));
+        // The page that is open: the one opened before it is hidden.
+        let mut page: HWND = std::ptr::null_mut();
+        loop {
+            // SAFETY: the class name is NUL-terminated and lives through the call.
+            page = unsafe { FindWindowExW(window, page, page_class.as_ptr(), std::ptr::null()) };
+            // SAFETY: takes the window by value.
+            if page.is_null() || unsafe { IsWindowVisible(page) } != 0 {
+                break;
+            }
+        }
+        // SAFETY: as above.
+        let bar = unsafe { FindWindowExW(window, std::ptr::null_mut(), bar_class.as_ptr(), std::ptr::null()) };
+        let (mut view, mut corner) = (RECT { left: 0, top: 0, right: 0, bottom: 0 }, POINT { x: 0, y: 0 });
+        // SAFETY: both fill the structure they are given.
+        unsafe {
+            GetClientRect(window, &raw mut view);
+            ClientToScreen(window, &raw mut corner);
+        }
+        let place = window_rect(page);
+        // Where the top of the page stands, 0 at its beginning and less further down, and where it stands at the end.
+        let top = || window_rect(page).top - corner.y;
+        let end = view.bottom - (place.bottom - place.top);
+        if top() != 0 || end >= 0 {
+            return Err(format!("the page at {}..{} is not a tall one from its beginning in a window of {}", place.top, place.bottom, view.bottom));
+        }
+        // SAFETY: the message takes no pointers.
+        let turn = |notches: i16| unsafe { SendMessageW(page, WM_MOUSEWHEEL, usize::from((notches * 120).bits::<u16>()) << 16, 0) };
+        turn(-1);
+        let step = top();
+        turn(-1);
+        if step >= 0 || top() != (2 * step).max(end) {
+            return Err(format!("two turns of the wheel took the page to {step} and {}", top()));
+        }
+        for _ in 0..end / step {
+            turn(-1);
+        }
+        if top() != end {
+            return Err(format!("the wheel took the page to {}, not to its end at {end}", top()));
+        }
+        turn(1);
+        if top() != end - step {
+            return Err(format!("the wheel took the page back from {end} to {}, not by {}", top(), -step));
+        }
+        for (command, wanted) in [(SB_TOP, 0), (SB_BOTTOM, end), (SB_PAGEUP, (end + view.bottom).min(0)), (SB_TOP, 0), (SB_LINEUP, 0)] {
+            // SAFETY: the message carries the handle of the scroll bar and no pointers.
+            unsafe { SendMessageW(window, WM_VSCROLL, command.to::<WPARAM>(), bar.to::<LPARAM>()) };
+            if top() != wanted {
+                return Err(format!("the command {command} of the scroll bar took the page to {}, not to {wanted}", top()));
+            }
+        }
+        // Tab takes the keyboard from the name of the page, which the press above gave it to, down the page, and the page
+        // follows: whatever has the keyboard is in view.
+        for step in 0..TABS_PAST_THE_WINDOW {
+            let before = keyboard_of(window);
+            // SAFETY: the message takes no pointers.
+            unsafe { PostMessageW(before, WM_KEYDOWN, VK_TAB.to::<WPARAM>(), 1) };
+            let in_view = || {
+                let (now, place) = (keyboard_of(window), window_rect(keyboard_of(window)));
+                now != before && place.top >= corner.y && place.bottom <= corner.y + view.bottom
+            };
+            if !editor.pump_until(STANDARD, |_| in_view()) {
+                let place = window_rect(keyboard_of(window));
+                return Err(format!("Tab {step} left the keyboard at {}..{} in a window at {}..{}", place.top, place.bottom, corner.y, corner.y + view.bottom));
+            }
+        }
+        if top() == 0 { Err("Tab took the keyboard down the page, and the page stayed where it was".to_owned()) } else { Ok(()) }
+    }
+
+    /// A click of the mouse at the point of the screen, the window under it kept above the others.
+    fn click_in(window: HWND, (x, y): (i32, i32)) -> Result<(), String> {
+        // SAFETY: plain calls with values.
+        unsafe {
+            SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            SetCursorPos(x, y);
+        }
+        click()
+    }
+
+    /// The controls of the settings window take a click all over, not at their letters alone: over a material (Mica), which
+    /// is chosen first where this Windows has it, a page lets the mouse through wherever its card shows. The arrows of a
+    /// number lead it the way they point.
+    fn settings_clicked(editor: &Editor, root: &Path, process: u32) -> Result<(), String> {
+        let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        // SAFETY: takes the window by value and fails if it is gone.
+        let seen = |text: &str| children_saying(window, text).into_iter().find(|child| unsafe { IsWindowVisible(*child) } != 0);
+        let open = |name: &str| -> Result<(), String> {
+            let title = PAGE_NAMES.iter().find(|(page, _)| *page == name).map_or("", |(_, title)| *title);
+            if !editor.pump_until(LONG, |_| seen(title).is_some()) {
+                return Err(format!("the settings window has no page {name}"));
+            }
+            press_button(seen(title).ok_or("the button of the page went away")?);
+            Ok(())
+        };
+        open("appearance")?;
+        let choices = windows_backdrop_setting().choices;
+        let (plain, mica) = (&choices[0].1, &choices[1]);
+        if let Some(list) = seen(plain) {
+            // The second line of the list, as a person picks it.
+            // SAFETY: the messages carry the handle of the list and no pointers.
+            unsafe {
+                SendMessageW(list, CB_SETCURSEL, 1, 0);
+                SendMessageW(GetParent(list), WM_COMMAND, (CBN_SELCHANGE << 16 | GetDlgCtrlID(list).bits::<u32>()).to::<WPARAM>(), list.to::<LPARAM>());
+            }
+            let chosen = || config(root, &["appearance", "backdrop"]).as_str() == Some(mica.0.as_str());
+            if !editor.pump_until(STANDARD, |_| chosen() && seen(&mica.1).is_some()) {
+                return Err("the settings window did not take the background".to_owned());
+            }
+        }
+        open("autocorrection")?;
+        let title = autocorrection_settings().into_iter().find(|spec| spec.path == DETECTION_CONTEXT_AWARE.path()).ok_or("the page has no such setting")?.title;
+        let context = || config(root, &["detection", "context_aware"]).as_bool();
+        if !editor.pump_until(STANDARD, |_| seen(&title).is_some()) {
+            return Err("the check box is not on the page".to_owned());
+        }
+        let box_ = seen(&title).ok_or("the check box went away")?;
+        // Past the end of its text.
+        let place = window_rect(box_);
+        click_in(window, (place.right - 6, i32::midpoint(place.top, place.bottom)))?;
+        if !editor.pump_until(STANDARD, |_| context() == Some(false)) {
+            return Err(format!("a click beside the text of the check box left the setting at {:?}", context()));
+        }
+        // The button that takes it back came up with the change; its corner has no letters.
+        let reset = seen(RESET_BUTTON_LABEL).ok_or("no button takes the change back")?;
+        let place = window_rect(reset);
+        click_in(window, (place.left + 5, place.top + 5))?;
+        if !editor.pump_until(STANDARD, |_| context() == Some(true)) {
+            return Err(format!("a click beside the letters of the reset button left the setting at {:?}", context()));
+        }
+        let class = wide("msctls_updown32");
+        let mut arrows: HWND = std::ptr::null_mut();
+        for page in children_of(window) {
+            // SAFETY: the class name is NUL-terminated and lives through the call.
+            let first = unsafe { FindWindowExW(page, std::ptr::null_mut(), class.as_ptr(), std::ptr::null()) };
+            // SAFETY: takes the window by value.
+            if !first.is_null() && unsafe { IsWindowVisible(first) } != 0 {
+                arrows = first;
+                break;
+            }
+        }
+        if arrows.is_null() {
+            return Err("no number on the page has arrows".to_owned());
+        }
+        let number = || config(root, &["detection", "minimum_length"]).as_i64().unwrap_or_default();
+        let (place, start) = (window_rect(arrows), number());
+        for (row, wanted) in [(place.top + 4, start + 1), (place.bottom - 4, start)] {
+            click_in(window, (i32::midpoint(place.left, place.right), row))?;
+            if !editor.pump_until(STANDARD, |_| number() == wanted) {
+                return Err(format!("the arrow took the number to {}, not to {wanted}", number()));
+            }
+        }
+        Ok(())
+    }
+
+    /// The settings window as it is opened and closed, at another size, its pages scrolled, and its controls under the mouse.
     fn settings_window(editor: &Editor, binary: &Path) -> Result<(), String> {
         with_program(editor, binary, "maximized", false, None, &["--hidden"], settings_reopened_maximized)?;
         println!("WINDOWS_SETTINGS_REOPENED_MAXIMIZED_E2E_OK");
         with_program(editor, binary, "resized", false, None, &[], settings_resized)?;
         println!("WINDOWS_SETTINGS_RESIZED_E2E_OK");
+        with_program(editor, binary, "scrolled", false, None, &[], settings_scrolled)?;
+        println!("WINDOWS_SETTINGS_SCROLLED_E2E_OK");
+        with_program(editor, binary, "clicked", false, None, &[], settings_clicked)?;
+        println!("WINDOWS_SETTINGS_CLICKED_E2E_OK");
         Ok(())
     }
 
