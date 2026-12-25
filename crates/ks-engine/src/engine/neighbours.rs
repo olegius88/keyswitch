@@ -265,8 +265,9 @@ impl EngineCore {
         let mut pair_decision = result.decision;
         if !pair_decision.should_convert
             && planned_baseline.should_convert
-            && (waiting.decision.reason == ISOLATED_SHORT_WORD_REASON
-                || (pystr::len(&previous.original) == 1 && is_short_word_override(&planned_baseline) && !letter_kept))
+            && pystr::len(&previous.original) == 1
+            && is_short_word_override(&planned_baseline)
+            && !letter_kept
         {
             // The lone letter opening a message is the one curated rule the model does not
             // arbitrate (context_policy.decide): every single-letter row of its corpus sits in

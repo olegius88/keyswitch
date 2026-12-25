@@ -59,7 +59,7 @@ impl EngineCore {
     /// A key of text, or the space after one, that goes with the correction of a word before it. The switch of a word in progress
     /// takes no space along: it ends that word, and its boundary decides it.
     pub(super) fn follows_word(plan: &CorrectionPlan, event: &KeyEvent) -> bool {
-        let space = event.pressed && event.character == " " && !(event.control() || event.alt() || event.super_key());
+        let space = event.character == " " && !(event.control() || event.alt() || event.super_key());
         Self::late_text_key(event) || (space && (plan.boundary.is_some() || plan.sign_replayed))
     }
 

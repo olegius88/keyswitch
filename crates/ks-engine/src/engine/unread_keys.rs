@@ -25,8 +25,7 @@ impl EngineCore {
     /// correction key by key, with a pause after each (remote control), is given no more of them.
     fn goes_along(&self, event: &KeyEvent) -> bool {
         let stands = |plan: &PlanRef| i64::from(event.group) == plan.source_group && Self::follows_word(plan, event);
-        event.pressed
-            && !event.deferred
+        !event.deferred
             && !event.synthetic
             && (event.character == " " || Self::safe_text_stroke(event))
             && self.strokes.len() < UNREAD_KEYS_MAX
@@ -88,19 +87,15 @@ impl EngineCore {
         let observed = self.context_policy.stream.withdraw(&text);
         let mut before = self.context_policy.stream.text.chars().next_back().map_or_else(String::new, String::from);
         self.reading_unread = true;
-        let mut read = Ok(());
-        for (place, key) in later.iter().enumerate() {
+        let read = later.iter().enumerate().try_for_each(|(place, key)| {
             if observed {
                 self.context_policy.stream.observe(key);
             }
             self.character_before_key = std::mem::replace(&mut before, key.character.clone());
             self.last_key_character.clone_from(&key.character);
             // The first was noted as a key of text before it was left unread.
-            read = if place == 0 { self.word_key(key.clone()) } else { self.text_key(key.clone()) };
-            if read.is_err() {
-                break;
-            }
-        }
+            if place == 0 { self.word_key(key.clone()) } else { self.text_key(key.clone()) }
+        });
         self.reading_unread = false;
         if u32::try_from(self.pending_trigger_keycode).is_ok_and(|keycode| !self.pressed.contains(&keycode)) {
             // The key the correction waits for came up before it was read.

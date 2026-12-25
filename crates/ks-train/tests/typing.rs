@@ -498,12 +498,16 @@ fn a_capture_of_letters_alone_holds_them_in_either_layout() {
     // the Russian layout were on: the program left the English one there, and `т.` comes out `n/`. The first word after a layout picked
     // by hand, a Russian word of one letter typed right, a letter with a digit and longer words are not asked about.
     write_messages("letters-alone.jsonl.gz", &["нужно найти n элементов", "ставим docker т. е. сервер", "и вот уже v2 тут", "дом и сад у реки"]);
-    let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
-        let rows = captured_with(folder, "letters-alone.jsonl.gz", &[mode], Treatment { questions: Some("lonekeys"), ..Treatment::default() });
+    let asked = |folder: &str, mode: &str, hold_share: f64| -> BTreeSet<(String, &'static str)> {
+        let rows = captured_with(folder, "letters-alone.jsonl.gz", &[mode], Treatment { questions: Some("lonekeys"), hold_share, ..Treatment::default() });
         rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
     };
-    let rows = [asked("capture-letters-forgotten", "forget_en"), asked("capture-letters", "correct"), asked("capture-letters-believed", "believe_ru")];
-    for (rows, word, label) in [(&rows[0], "т", "convert"), (&rows[1], "е", "keep"), (&rows[2], "n/", "convert")] {
+    let rows = [
+        asked("capture-letters-forgotten", "forget_en", 0.0), asked("capture-letters", "correct", 0.0), asked("capture-letters-believed", "believe_ru", 0.0),
+        // Held back until the next word, the letter is asked about once more beside it.
+        asked("capture-letters-held", "forget_en", 1.0),
+    ];
+    for (rows, word, label) in [(&rows[0], "т", "convert"), (&rows[1], "е", "keep"), (&rows[2], "n/", "convert"), (&rows[3], "т", "convert")] {
         assert!(rows.contains(&(word.to_owned(), label)), "{word} {label}: {rows:?}");
     }
     for (word, _) in rows.iter().flatten() {

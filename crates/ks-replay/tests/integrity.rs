@@ -246,6 +246,8 @@ struct DeskState {
     application: &'static str,
     /// A key the hook reports in a way no correction can type again.
     untypable: Option<u32>,
+    /// The window takes a correction key by key, with a pause after each, as one of remote control does.
+    paced: bool,
     /// When the Enter or Tab now kept back was kept back.
     deferred_at: f64,
     /// When the person last let a key go (`complete_action` counts the wait for an answer from then).
@@ -687,6 +689,7 @@ impl Desk {
                 rushed_keys: 0,
                 application: "editor",
                 untypable: None,
+                paced: false,
                 deferred_at: 0.0,
                 released_at: 0.0,
             }),
@@ -972,6 +975,10 @@ impl InputBackend for Desk {
 
     fn types_again(&self, stroke: &KeyEvent) -> bool {
         self.lock().untypable != Some(stroke.keycode)
+    }
+
+    fn typed_key_by_key(&self) -> bool {
+        self.lock().paced
     }
 
     /// As every system answers: without it no sign after an English word is typed as meant (`kept_signs.rs` of the engine),
@@ -2274,6 +2281,20 @@ fn a_letter_between_a_sign_and_a_space_keeps_its_place() {
     bundle.clean();
 }
 
+/// Into a window that takes a correction key by key no more keys go with it: the next word drops the correction, as it did everywhere.
+#[test]
+fn a_window_of_remote_control_is_given_no_more_keys() {
+    let mut bundle = Bundle::load(None);
+    for (paced, expected) in [(false, "это не то |"), (true, "'nj yt то |")] {
+        let mut scene = Scene::new(&mut bundle, true, true);
+        scene.desk.lock().paced = paced;
+        typed_without_a_gap(&mut scene, "это не то ", 1, false);
+        assert_eq!(scene.shown(), expected, "paced {paced}");
+        scene.ends_clean(&mut bundle);
+    }
+    bundle.clean();
+}
+
 /// Another key than one of text comes while the keys are held, or too many keys: what was not read yet is read then, in order, and nothing
 /// is typed over it.
 #[test]
@@ -2284,7 +2305,7 @@ fn what_was_not_read_is_read_before_another_key() {
         for (keycode, name) in [(BACKSPACE_KEYCODE, "BackSpace"), (LEFT_KEYCODE, "Left"), (RETURN_KEYCODE, "Return"), (PAUSE_KEYCODE, "Pause"), (0, "click")] {
             let mut scene = Scene::new(&mut bundle, holds, reads_field);
             typed_without_a_gap(&mut scene, "это не то м", 1, true);
-            if name == "click" { scene.click(); } else { scene.tap(keycode, name); }
+            if keycode == 0 { scene.click(); } else { scene.tap(keycode, name); }
             let last = key_for('м', 1).expect("a key").keycode;
             scene.raw(Raw { pressed: false, keycode: last, name: "" });
             scene.idle(2.0);

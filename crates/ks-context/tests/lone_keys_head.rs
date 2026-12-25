@@ -5,7 +5,7 @@
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::{DIGIT_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX};
 use ks_context::context_action_features::{last_class, lone_keys_question};
-use ks_context::context_model::{ContextAction, ContextEvidence, ContextModel, TermTables};
+use ks_context::context_model::{AfterOrigin, ContextAction, ContextEvidence, ContextModel, TermTables};
 use ks_context::context_policy::{ContextPolicy, DecideOptions};
 use ks_context::flat_table::WeightTable;
 use ks_lang::Resources;
@@ -95,7 +95,9 @@ fn it_reads_the_letter_its_signs_and_what_stands_around() {
     assert!(head(&asked("n/", "т.", 0, RUSSIAN), &tables).contains("letter:n:back"));
     let mut followed = asked("т", "n", 1, RUSSIAN);
     "Элементов есть".clone_into(&mut followed.field.after);
-    assert!(head(&followed, &tables).contains("next:элементов:one"));
+    let followed = ContextEvidence { after_origin: AfterOrigin::Field, ..followed };
+    let read = head(&followed, &tables);
+    assert!(read.contains("next:элементов:one") && read.contains("after:field:ru:one"), "{read:?}");
 }
 
 #[test]

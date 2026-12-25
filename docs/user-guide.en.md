@@ -47,6 +47,10 @@ short overview are in the [README](../README.en.md).
   corrected with the word after it, the other signs at the space. Paths and
   addresses (`src/main/`, `https://`) stay as typed, and nothing changes where you
   picked the English layout yourself;
+- arrows and brackets typed in the Russian layout: `-Ю` becomes `->`, `=Ю` `=>` and
+  `ХЪ` `{}`, and the layout stays Russian;
+- fast typing: when you type on before the keys are up, the correction waits for a
+  gap between the keys and takes what you typed along;
 - case preservation: `Ghbdtn` becomes `Привет`;
 - Shift held one letter too long is fixed: `ПРивет` becomes `Привет`, `ТАк!`
   becomes `Так!`, `КТо-то` becomes `Кто-то`, and a word typed in the other

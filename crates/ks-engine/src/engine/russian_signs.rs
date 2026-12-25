@@ -14,7 +14,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CODE_SIGNS, CODE_SIGNS_AFTER_A_NAME, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS};
+use crate::constants::{CODE_SIGNS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS};
 
 /// The signs after a converted word as the Russian layout types them.
 pub(super) struct SignsAgain {
@@ -221,18 +221,10 @@ impl EngineCore {
     /// a token by itself (`typed`): it is typed again as meant, and the layout stays with the Russian words around it.
     pub(super) fn code_sign(&mut self, typed: &[Stroke], boundary: &Stroke, application: &str) {
         let source = self.source_group;
-        if self.pending.is_some() || !(boundary.character == " " || boundary.deferred) || self.layout_name(source) != "ru" {
-            return;
-        }
-        let Some(&target) = self.other_groups(source).first() else { return };
+        let ends = self.pending.is_none() && (boundary.character == " " || boundary.deferred);
+        let Some(&target) = self.other_groups(source).first().filter(|_| ends && self.layout_name(source) == "ru") else { return };
         let (shown, meant) = (text_for_group(typed, source), text_for_group(typed, target));
-        let closing = if boundary.deferred { "" } else { boundary.character.as_str() };
-        let after_a_name = || {
-            let before = self.context_policy.stream.text.strip_suffix(&format!("{shown}{closing}")).unwrap_or_default().trim_end();
-            before.ends_with(|character: char| character.is_ascii_alphabetic() || matches!(character, ')' | ']' | '}' | '"' | '\''))
-        };
-        let sign = CODE_SIGNS.contains(&meant.as_str()) || (CODE_SIGNS_AFTER_A_NAME.contains(&meant.as_str()) && after_a_name());
-        if !sign || !self.rejected_targets(source, &shown).is_empty() {
+        if !CODE_SIGNS.contains(&meant.as_str()) || !self.rejected_targets(source, &shown).is_empty() {
             return;
         }
         technical_event!(self.shared, "code_sign_scheduled", "characters": typed.len(), "application": application);

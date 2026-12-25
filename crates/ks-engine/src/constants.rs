@@ -218,9 +218,6 @@ pub const SIGNS_BEFORE_A_NAME: [(&str, &str); 3] = [(";", "$"), ("%", "$"), ("�
 /// Arrows, comparisons and brackets whose keys spell no Russian word: `-Ю` stands once in 8.5 million Russian messages and sentences, `=Ю`,
 /// `Ю=`, `ХЪ` and `хъ` not at all, and `->`, `=>`, `>=`, `{}` and `[]` 15 thousand times. `{{` is not here: `ХХ` is the twentieth century.
 pub const CODE_SIGNS: [&str; 14] = ["->", "=>", "<-", "-->", ">=", "<=", ">>", "<<", "<>", "{}", "[]", "}}", "{%", "%}"];
-/// Those whose key types a letter that stands alone in Russian text too (`пункт Б`): after a Latin word, a bracket or a quote alone, where
-/// the letter was met 10 times and the sign 12 thousand.
-pub const CODE_SIGNS_AFTER_A_NAME: [&str; 4] = [">", "<", "{", "}"];
 /// So many full stops, and more, are an ellipsis.
 pub const ELLIPSIS_LENGTH: usize = 3;
 /// The mode of the plan of a typo correction (`typo_plan`), which Pause, the undo and the count of what follows ask about

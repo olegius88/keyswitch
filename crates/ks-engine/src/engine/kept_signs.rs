@@ -173,7 +173,7 @@ impl EngineCore {
         let [sign] = opened else { return None };
         let slash = |stroke: &Stroke| stroke.character_for(plan.source_group.to::<i32>()) == RUSSIAN_FULL_STOP && stroke.character_for(plan.target_group.to::<i32>()) == "/";
         let closed = plan.sign_replayed && plan.strokes.last().is_some_and(slash);
-        (closed && plan.head.is_empty() && slash(sign)).then(|| sign.clone())
+        (closed && slash(sign)).then(|| sign.clone())
     }
 
     /// The slash that opens a path, typed as the full stop of the Russian layout before the switch: `.var/log` is `/var/log`, whose other

@@ -5,6 +5,7 @@
 
 use ks_backend::{Injection, InputBackend as _, KeyEvent};
 use ks_backend::constants::SHIFT_MASK;
+use ks_config::learning::{LearnedRule, RuleAction};
 use ks_replay::harness::{Bundle, PAUSE_KEYCODE, Session, key_for_group};
 
 const ENGLISH: i32 = 0;
@@ -106,21 +107,27 @@ fn a_path_from_the_root_keeps_its_first_slash() {
 #[test]
 fn arrows_and_brackets_typed_in_the_russian_layout() {
     let mut bundle = Bundle::load(None);
-    for text in ["Настройки -> Ссылки ", "ключ => значение ", "пустой {} и всё ", "пустой [] и всё ", "проще <= и быстрее ", "class Picker { и вот ", "вызов foo() > вот "] {
+    for text in ["Настройки -> Ссылки ", "ключ => значение ", "пустой {} и всё ", "пустой [] и всё ", "проще <= и быстрее "] {
         assert_eq!(typed_with(&mut bundle, "<>{}[]", text), text);
     }
     // Letters that stand alone in Russian text too stay after a Russian word.
     for text in ["вариант Б и всё ", "это ХХ век ", "буква Ю и всё "] {
         assert_eq!(typed(&mut bundle, true, text), text);
     }
-    // One taken back by hand is not made again.
-    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
-    for character in "ключ => ".chars() {
-        let pressed = key(&session, character, if character == '>' { ENGLISH } else { RUSSIAN });
-        session.tap(pressed);
+    // The Russian layout stays on; and a rule of the person's that keeps the keys as typed stands.
+    for (kept, expected) in [(false, "ключ => "), (true, "ключ =Ю ")] {
+        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        if kept {
+            session.core.learning.add_rule(LearnedRule { action: RuleAction::Keep, ..LearnedRule::new("=Ю", 1, 0) }).expect("a rule");
+        }
+        for character in "ключ => ".chars() {
+            let pressed = key(&session, character, if character == '>' { ENGLISH } else { RUSSIAN });
+            session.tap(pressed);
+        }
+        assert_eq!((shown(&session).as_str(), session.backend.group()), (expected, RUSSIAN));
+        session.core.learning.clear().expect("the rules cleared");
+        bundle.give_back(session);
     }
-    assert_eq!((shown(&session).as_str(), session.backend.group()), ("ключ => ", RUSSIAN));
-    bundle.give_back(session);
     bundle.clean();
 }
 
@@ -142,6 +149,20 @@ fn a_letter_between_english_words_after_a_comma() {
     for text in ["есть в docker, и nginx тоже ", "возвращает null, и string тоже ", "в JSON data, а в других "] {
         assert_eq!(typed(&mut bundle, true, text), text);
     }
+    bundle.clean();
+}
+
+/// A keyboard with no key of its own for the comma in the English layout: the sign stays as it came.
+#[test]
+fn a_comma_no_key_types_stays_a_question_mark() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    type_keys(&mut session, "ставлю docker, ");
+    session.backend.set_untyped_letter(Some(','));
+    type_keys(&mut session, "nginx ");
+    assert_eq!(shown(&session), "ставлю docker? nginx ");
+    session.backend.set_untyped_letter(None);
+    bundle.give_back(session);
     bundle.clean();
 }
 

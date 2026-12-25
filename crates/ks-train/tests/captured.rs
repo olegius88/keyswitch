@@ -359,12 +359,15 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         question(2, "гзч", "upx", 1, &[("label", "convert".into())]),
         question(2, "теб", "nt,", 1, &[]),
         question(2, "привет", "ghbdtn", 1, &[]),
+        // A name of letters and digits, and a letter alone.
+        question(2, "м2", "v2", 1, &[("label", "convert".into())]),
+        question(2, "т", "n", 1, &[("label", "convert".into())]),
     ];
     let manifest = manifest_of("planned.jsonl.xz", 2, &rows);
     let mut wanted = recipe();
     let held = ["да", "ща"];
     let mut framed = BTreeMap::new();
-    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys"] {
+    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys"] {
         let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
@@ -380,6 +383,7 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     assert_eq!(framed.get("signtail"), Some(&vec![("fzn".to_owned(), "это дом ".to_owned())]));
     let names = |frames: Option<&Vec<(String, String)>>| frames.expect("the head's frames").iter().map(|frame| frame.0.clone()).collect::<BTreeSet<_>>();
     assert_eq!(names(framed.get("latinkeys")), BTreeSet::from(["гзч".to_owned(), "теб".to_owned()]));
+    assert_eq!((names(framed.get("digitkeys")), names(framed.get("lonekeys"))), (BTreeSet::from(["м2".to_owned()]), BTreeSet::from(["т".to_owned()])));
     // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
     // That of the keys of a Latin name frames what it leaves and what a rule would refuse.
     let onto = |entries: Vec<(&'static str, [f64; 4])>, head: &str| {
