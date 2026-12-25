@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.89.0 — 2026-12-25
+
 - A new context model: `context-v3-e606900141be` replaces `context-v3-debe2a593049`. An English name typed in the Russian layout, the switch forgotten, is corrected more often, above all one with signs in it or after it: `раньше писал на С№ и на Java` is `раньше писал на C# и на Java`, `возьми фкпмх0ъ и` `возьми argv[0] и`, `сайт на тучеюоыб а` `сайт на next.js, а`, `собери через мсзлп а` `собери через vcpkg а`. Of 120 such names in Russian sentences 112 come back; 20 did.
 - A short English name typed in the Russian layout is corrected too: `собери это через псс и запусти` is `собери это через gcc и запусти` and `открой мь и проверь` `открой vm и проверь`. Two or three letters are nearly always a letter away from some Russian word, and the model took them for a slip. It now weighs the English word against all that Russian text has to say for the keys. Of 180 such names in Russian sentences 113 come back; 78 did.
 - The layout is switched at the second letter of a word where words of the layout it is typed in do not begin so: `щк` is `or`, `пщ` `go`, `gj` `по` and `yt` `не`. The switch came at the third letter at the earliest. It goes by how often words of the two languages begin with the two keys; at the end of the word the model that reads the whole of it and the text around has the last word, so what was meant as typed comes back (`отчет по цфо`).
