@@ -2012,6 +2012,60 @@ mod scenario {
         outcome
     }
 
+    /// The settings file held by another program as KeySwitch starts, as an antivirus holds one: the program corrects nothing
+    /// meanwhile, for the user may have turned it off in there; let go, the file is in force, and as it was.
+    fn settings_held(editor: &Editor, binary: &Path) -> Result<(), String> {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let root = std::env::temp_dir().join(format!("keyswitch-e2e-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        editor.empty();
+        std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
+        configure(&root, &[])?;
+        let path = root.join("config/config.json");
+        let before = std::fs::read(&path).map_err(|error| error.to_string())?;
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).map_err(|error| error.to_string())?;
+        let mut child = start(binary, &root)?;
+        let outcome = (|| -> Result<(), String> {
+            // The line that says the engine is up is written only where the settings ask for it, and they are not read.
+            editor.pump(LONG);
+            editor.prepare(0)?;
+            editor.scans(&PRIVET)?;
+            editor.scans(&[SCAN_SPACE])?;
+            editor.pump(HINT_NOT_SHOWN_MARGIN);
+            editor.expect("ghbdtn ", 0, STANDARD).map_err(|error| format!("with the settings held: {error}"))?;
+            drop(held);
+            // Read again within the longest wait of the engine's worker.
+            let mut attempt = 0;
+            loop {
+                attempt += 1;
+                editor.pump(WINDOW_OPENS);
+                editor.prepare(0)?;
+                editor.scans(&PRIVET)?;
+                editor.scans(&[SCAN_SPACE])?;
+                match editor.expect("привет ", 1, STANDARD) {
+                    Ok(()) => break,
+                    Err(error) if attempt >= START_ATTEMPTS => return Err(format!("with the settings let go: {error}")),
+                    Err(_) => {}
+                }
+            }
+            let files: Vec<String> = std::fs::read_dir(root.join("config")).map_err(|error| error.to_string())?.filter_map(Result::ok).map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+            if files != ["config.json"] || std::fs::read(&path).map_err(|error| error.to_string())? != before {
+                return Err(format!("the settings are not as they were: {files:?}"));
+            }
+            println!("WINDOWS_SETTINGS_HELD_E2E_OK");
+            Ok(())
+        })();
+        let _ = child.kill();
+        let _ = child.wait();
+        if outcome.is_err()
+            && let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log"))
+        {
+            println!("{}", log.lines().rev().take(30).collect::<Vec<&str>>().join("\n"));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        outcome
+    }
+
     /// Pause in a program started for it: the word just typed is converted, and the line selected with no word typed is
     /// converted in its place. With `shared` the selection's layout has Pause too, and the selection is converted as that
     /// command converts it; without, Pause converts the selection UI Automation reports.
@@ -2166,7 +2220,7 @@ mod scenario {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
+        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| settings_held(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {
