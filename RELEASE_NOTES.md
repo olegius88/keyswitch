@@ -1,87 +1,89 @@
-# KeySwitch 0.92.0
+# KeySwitch 0.93.0
 
 ## Русский
 
-Если печатать быстро, слова в чужой раскладке теперь исправляются так же хорошо, как при медленном наборе. Одиночные английские буквы, пути и стрелки тоже выходят правильно чаще.
+Слова через дефис исправляются прямо во время набора, короткие английские слова возвращаются чаще, а указатель мыши больше не закрывает строку, в которой вы печатаете.
 
 ### Файлы выпуска
 
-- `KeySwitch-Setup-0.92.0-x64.exe` — установщик для Windows 10/11 x64. Он не подписан сертификатом издателя: SmartScreen покажет предупреждение.
-- `KeySwitch-0.92.0-windows-x64.zip` — переносимый архив для Windows x64.
-- `KeySwitch-Setup-0.92.0-arm64.exe` — установщик для Windows 11 на ARM. Тоже не подписан сертификатом издателя.
-- `KeySwitch-0.92.0-windows-arm64.zip` — переносимый архив для Windows на ARM.
-- `KeySwitch-Setup-0.92.0-x86.exe` — установщик для 32-битной Windows 10. Тоже не подписан сертификатом издателя.
-- `KeySwitch-0.92.0-windows-x86.zip` — переносимый архив для 32-битной Windows.
-- `keyswitch_0.92.0_amd64.deb` — Ubuntu/Xubuntu и Linux Mint 22 (Cinnamon), сеанс X11 или Wayland (GNOME, KDE Plasma 6, sway). Если стоит 0.28.0 или новее, эта версия придёт через обычное обновление системы.
-- `KeySwitch-0.92.0-macos-arm64.zip` — Mac на Apple Silicon (M1 и новее), macOS 13 и новее.
-- `KeySwitch-0.92.0-macos-x86_64.zip` — Mac на процессоре Intel, macOS 13 и новее.
+- `KeySwitch-Setup-0.93.0-x64.exe` — установщик для Windows 10/11 x64. Он не подписан сертификатом издателя: SmartScreen покажет предупреждение.
+- `KeySwitch-0.93.0-windows-x64.zip` — переносимый архив для Windows x64.
+- `KeySwitch-Setup-0.93.0-arm64.exe` — установщик для Windows 11 на ARM. Тоже не подписан сертификатом издателя.
+- `KeySwitch-0.93.0-windows-arm64.zip` — переносимый архив для Windows на ARM.
+- `KeySwitch-Setup-0.93.0-x86.exe` — установщик для 32-битной Windows 10. Тоже не подписан сертификатом издателя.
+- `KeySwitch-0.93.0-windows-x86.zip` — переносимый архив для 32-битной Windows.
+- `keyswitch_0.93.0_amd64.deb` — Ubuntu/Xubuntu и Linux Mint 22 (Cinnamon), сеанс X11 или Wayland (GNOME, KDE Plasma 6, sway). Если стоит 0.28.0 или новее, эта версия придёт через обычное обновление системы.
+- `KeySwitch-0.93.0-macos-arm64.zip` — Mac на Apple Silicon (M1 и новее), macOS 13 и новее.
+- `KeySwitch-0.93.0-macos-x86_64.zip` — Mac на процессоре Intel, macOS 13 и новее.
 - `SHA256SUMS` — контрольные суммы всех файлов; сверьте их перед установкой.
 
 Архив для Mac нужен ровно один: сборка для Apple Silicon не запускается на Intel и наоборот.
 
 ### Что изменилось
 
-- Быстрый набор больше не мешает исправлению. Программа ждёт, пока вы отпустите клавиши, и раньше следующий знак или слово отменяли исправление: `map()` со скобками под одним Shift оставалось `ьфз()`. Теперь набранное за это время исправляется вместе со словом: `метод map() и вот`, `метод console.log(), и вот`.
-- Одиночная английская буква, набранная в русской раскладке, исправляется чаще: `для массива из т элементов` становится `для массива из n элементов`, `строка кончается на \т` — `строка кончается на \n`. Русские сокращения остаются: `и т. д.`, `г. Москва`, `5 м`, а после английского слова `ставим docker, т. к. он проще` больше не превращается в `n. r.`.
-- Путь от корня сохраняет первую черту, какими бы ни были папки: `лежит в /etc/hosts`, а не `.etc/hosts`.
-- Стрелки, сравнения и скобки, набранные в русской раскладке, исправляются, а раскладка остаётся русской: `Настройки -Ю Вид` становится `Настройки -> Вид`, `ключ =Ю значение` — `ключ => значение`, `пустой ХЪ` — `пустой {}`.
-- После английского слова правильно выходят смайлик, запятая перед числом и запятая перед одной русской буквой: `вышло в Telegram :) смотри`, `порты docker 80, 443`, `поставь docker, и nginx`. Точка с запятой после скобки тоже: `JSON.parse();`.
-- Закрывающая кавычка у цитаты из нескольких слов остаётся кавычкой: `"работа с CSS".` больше не кончается на `@.`.
-- Русское слово в начале сообщения не меняется вместе с английским после него: `чем SSH лучше` раньше выходило `xtv SSH лучше`.
-- Mac: исправление, в котором есть и английские, и русские буквы, выходит целиком. Раньше программа меняла раскладку быстрее, чем это замечало поле ввода, и английская буква перед русским словом оставалась русской.
+- Слово через дефис исправляется сразу, а не после пробела. Раньше `qr-реализации`, набранное в русской раскладке, стояло на экране как `йк-реализации`, пока вы не допечатаете его до конца. Теперь часть до дефиса исправляется на самом дефисе, а раскладка дальше выбирается по тому, что обычно идёт за такой частью: русская после `php` и `callback` (`php-код`, `callback-ов`), английская после `wi` и `justify` (`Wi-Fi`, `justify-content`). Русские слова с дефисом (`что-то`, `по-русски`) остаются как были.
+- Короткие английские слова, которые в русской раскладке складываются в русские, возвращаются чаще: `открой папку в МЫ Code` становится `открой папку в VS Code`, `рядом с учу лежит файл` — `рядом с exe лежит файл`, `компонент на мгу` — `компонент на vue`. Русские слова остаются: `вчера мы пришли`, `учу английский`, `МГУ`.
+- Указатель мыши больше не закрывает набираемый текст. Когда текст доходит до указателя, программа отодвигает его чуть выше строки, а у верхнего края экрана — под неё. Пока вы двигаете мышь или держите её кнопку, указатель не трогается. Работает в Windows, macOS и Linux X11, в Wayland — нет. В Linux указатель остаётся на месте и в Chrome, VS Code и других программах на Chromium: они не сообщают, где стоит курсор. Выключается в настройках: «Убирать указатель мыши со строки набора».
+- Telegram: кавычки у цитаты остаются кавычками. `скажи "docker" тут` выходило `скажи @docker@ тут`, а `"qr-код"` — `@qr-код"`. Упоминания `@john` работают как раньше.
+- Английские имена из буквы и цифр исправляются чаще: `таблица е1` становится `таблица t1`, `нажать А5` — `нажать F5`. Русские остаются: `витамин В12`, `в 2020г.`.
+- Слова в скобках и знаки кода выходят правильно: `хсщвуъ` становится `[code]`, `;1` — `$1`, а `docker LNK2019^` — `docker LNK2019:`.
+- После английского слова `ещё` больше не портится: `docker ещё раз` выходило `` docker to` hfp ``.
+- Верно набранное слово не меняется из-за буквы перед ним: `IoC в WPF` выходило `IoC в ЦЗА`.
+- Windows: окно настроек растягивается без мигания, а описание настройки не заходит под поле рядом с ней.
 
-### Если нужно вернуться на 0.91.0
+### Если нужно вернуться на 0.92.0
 
-- Windows: выключите в настройках «Автоматически устанавливать обновления» и поставьте поверх `KeySwitch-Setup-0.91.0-<архитектура>.exe` со [страницы выпуска 0.91.0](https://github.com/olegius88/keyswitch/releases/tag/v0.91.0). Переносимую копию замените архивом 0.91.0, оставив папки `config` и `data`.
-- Ubuntu: `sudo apt install --allow-downgrades keyswitch=0.91.0`, затем `sudo apt-mark hold keyswitch`, чтобы система не обновила его снова.
-- Mac: замените программу архивом 0.91.0.
+- Windows: выключите в настройках «Автоматически устанавливать обновления» и поставьте поверх `KeySwitch-Setup-0.92.0-<архитектура>.exe` со [страницы выпуска 0.92.0](https://github.com/olegius88/keyswitch/releases/tag/v0.92.0). Переносимую копию замените архивом 0.92.0, оставив папки `config` и `data`.
+- Ubuntu: `sudo apt install --allow-downgrades keyswitch=0.92.0`, затем `sudo apt-mark hold keyswitch`, чтобы система не обновила его снова.
+- Mac: замените программу архивом 0.92.0.
 
 ### Модель
 
-- Новая контекстная модель: `context-v3-d4f6bd55f352`. Остальные прежние: `prefix-v6-304155168d4c` и `intent-v1-8bccdf50b028`.
-- Закрытый тест: 1690 строк, 848 из них набраны верно. Ни одна из них не испорчена, ни внутри текста, ни в первом слове; исправлено 839 из 842 первых слов, набранных в чужой раскладке. В сообщениях разработчиков с забытым переключением верно вышли 1444 из 1526, у прежней модели — 1437.
-- Открытая проверка: 2400 сообщений разработчиков набраны без единого переключения раскладки. При медленном наборе на Windows верно вышли 2085, в 0.91.0 — 2000. При быстром, когда три клавиши из пяти нажаты раньше, чем отпущена предыдущая, — 2082, в 0.91.0 — 1857. Проверка строже прошлой: Shift теперь держится, как рукой, поэтому число для 0.91.0 меньше, чем в её заметках. В Linux (X11) слово прямо перед Enter программа не исправляет, а сообщения кончались им: верно вышли 1546 при медленном наборе и 1530 при быстром, в 0.91.0 — 1495 и 1365.
-- Одиночные английские буквы в других сообщениях разработчиков: из 4082 вернулись 1759, в 0.91.0 — 1331.
+- Новая контекстная модель: `context-v3-c019a1e1fcb5`. Остальные прежние: `prefix-v6-304155168d4c` и `intent-v1-8bccdf50b028`.
+- Закрытый тест: 1677 строк, 841 из них набраны верно. Ни одна из них не испорчена, ни внутри текста, ни в первом слове; исправлено 835 из 836 первых слов, набранных в чужой раскладке. В сообщениях разработчиков с забытым переключением верно вышли 1446 из 1512, у прежней модели — 1443.
+- Открытая проверка: 2400 сообщений разработчиков набраны без единого переключения раскладки. На Windows при медленном наборе верно вышли 2123, при быстром — 2119; в 0.92.0 — 2085 и 2082. В Linux (X11), где программа не исправляет слово прямо перед Enter, — 1576 и 1561; в 0.92.0 — 1546 и 1530.
+- Слова через дефис в других сообщениях разработчиков: из 1161 сообщения верно вышли 967, раньше 543. Короткие английские слова: из 4294 вернулись 2511, раньше 1719.
 
 ## English
 
-Typed fast, words of the wrong layout are corrected as well as typed slowly now. Single English letters, paths and arrows come out right more often too.
+Words joined by a hyphen are corrected while you type them, short English words come back more often, and the mouse pointer no longer covers the line you are typing in.
 
 ### Release files
 
-- `KeySwitch-Setup-0.92.0-x64.exe` — the installer for Windows 10/11 x64. It carries no publisher certificate: SmartScreen will warn about it.
-- `KeySwitch-0.92.0-windows-x64.zip` — the portable archive for Windows x64.
-- `KeySwitch-Setup-0.92.0-arm64.exe` — the installer for Windows 11 on ARM. It carries no publisher certificate either.
-- `KeySwitch-0.92.0-windows-arm64.zip` — the portable archive for Windows on ARM.
-- `KeySwitch-Setup-0.92.0-x86.exe` — the installer for 32-bit Windows 10. It carries no publisher certificate either.
-- `KeySwitch-0.92.0-windows-x86.zip` — the portable archive for 32-bit Windows.
-- `keyswitch_0.92.0_amd64.deb` — Ubuntu/Xubuntu and Linux Mint 22 (Cinnamon), an X11 or Wayland session (GNOME, KDE Plasma 6, sway). With 0.28.0 or newer installed, this version arrives through the usual system update.
-- `KeySwitch-0.92.0-macos-arm64.zip` — a Mac on Apple Silicon (M1 and newer), macOS 13 and newer.
-- `KeySwitch-0.92.0-macos-x86_64.zip` — a Mac on an Intel processor, macOS 13 and newer.
+- `KeySwitch-Setup-0.93.0-x64.exe` — the installer for Windows 10/11 x64. It carries no publisher certificate: SmartScreen will warn about it.
+- `KeySwitch-0.93.0-windows-x64.zip` — the portable archive for Windows x64.
+- `KeySwitch-Setup-0.93.0-arm64.exe` — the installer for Windows 11 on ARM. It carries no publisher certificate either.
+- `KeySwitch-0.93.0-windows-arm64.zip` — the portable archive for Windows on ARM.
+- `KeySwitch-Setup-0.93.0-x86.exe` — the installer for 32-bit Windows 10. It carries no publisher certificate either.
+- `KeySwitch-0.93.0-windows-x86.zip` — the portable archive for 32-bit Windows.
+- `keyswitch_0.93.0_amd64.deb` — Ubuntu/Xubuntu and Linux Mint 22 (Cinnamon), an X11 or Wayland session (GNOME, KDE Plasma 6, sway). With 0.28.0 or newer installed, this version arrives through the usual system update.
+- `KeySwitch-0.93.0-macos-arm64.zip` — a Mac on Apple Silicon (M1 and newer), macOS 13 and newer.
+- `KeySwitch-0.93.0-macos-x86_64.zip` — a Mac on an Intel processor, macOS 13 and newer.
 - `SHA256SUMS` — the checksums of every file; check them before installing.
 
 Exactly one Mac archive is the right one: the Apple Silicon build does not run on Intel and the other way round.
 
 ### Changed
 
-- Fast typing no longer gets in the way of a correction. The program waits until the keys are up, and the next sign or word used to drop the correction: `map()`, both brackets under one Shift, stayed `ьфз()`. What is typed meanwhile is corrected with the word now: `метод map() и вот`, `метод console.log(), и вот`.
-- A single English letter typed in the Russian layout is corrected more often: `для массива из т элементов` becomes `для массива из n элементов`, and `строка кончается на \т` becomes `строка кончается на \n`. Russian abbreviations stay: `и т. д.`, `г. Москва`, `5 м`, and after an English word `ставим docker, т. к. он проще` no longer turns into `n. r.`.
-- A path from the root keeps its first slash whatever its folders: `лежит в /etc/hosts`, not `.etc/hosts`.
-- Arrows, comparisons and brackets typed in the Russian layout are corrected, and the layout stays Russian: `Настройки -Ю Вид` becomes `Настройки -> Вид`, `ключ =Ю значение` becomes `ключ => значение`, and `пустой ХЪ` becomes `пустой {}`.
-- After an English word a smile, a comma before a number and a comma before a single Russian letter come out right: `вышло в Telegram :) смотри`, `порты docker 80, 443`, `поставь docker, и nginx`. So does a semicolon after a bracket: `JSON.parse();`.
-- The quote that closes a quotation of several words stays a quote: `"работа с CSS".` no longer ends in `@.`.
-- A Russian word at the start of a message does not change with the English one after it: `чем SSH лучше` used to come out as `xtv SSH лучше`.
-- Mac: a correction that has both English and Russian letters comes out whole. The program used to change the layout faster than the text field noticed, and an English letter before a Russian word stayed Russian.
+- A word joined by a hyphen is corrected at once, not after the space. `qr-реализации` typed in the Russian layout used to stand on the screen as `йк-реализации` until you typed it to the end. The part before the hyphen is now corrected at the hyphen itself, and the layout after it is picked by what usually follows such a part: Russian after `php` and `callback` (`php-код`, `callback-ов`), English after `wi` and `justify` (`Wi-Fi`, `justify-content`). Russian words with a hyphen (`что-то`, `по-русски`) stay as they were.
+- Short English words whose keys spell a Russian word come back more often: `открой папку в МЫ Code` becomes `открой папку в VS Code`, `рядом с учу лежит файл` becomes `рядом с exe лежит файл`, and `компонент на мгу` becomes `компонент на vue`. The Russian words stay: `вчера мы пришли`, `учу английский`, `МГУ`.
+- The mouse pointer no longer covers the text you type. When the text reaches the pointer, the program moves it just above the line, or under the line at the top edge of the screen. The pointer is left alone while you move the mouse or hold its button. It works on Windows, macOS and Linux X11, not on Wayland. On Linux the pointer also stays put in Chrome, VS Code and other programs built on Chromium: they do not tell where the caret is. The setting «Убирать указатель мыши со строки набора» (move the mouse pointer off the line being typed) turns it off.
+- Telegram: the quotes of a quotation stay quotes. `скажи "docker" тут` came out as `скажи @docker@ тут`, and `"qr-код"` as `@qr-код"`. Mentions such as `@john` work as before.
+- English names made of a letter and digits are corrected more often: `таблица е1` becomes `таблица t1`, and `нажать А5` becomes `нажать F5`. The Russian ones stay: `витамин В12`, `в 2020г.`.
+- Words in brackets and the signs of code come out right: `хсщвуъ` becomes `[code]`, `;1` becomes `$1`, and `docker LNK2019^` becomes `docker LNK2019:`.
+- After an English word `ещё` is no longer spoiled: `docker ещё раз` came out as `` docker to` hfp ``.
+- A word typed right does not change because of the letter before it: `IoC в WPF` came out as `IoC в ЦЗА`.
+- Windows: the settings window is stretched without flicker, and the description of a setting no longer runs under the field beside it.
 
-### Going back to 0.91.0
+### Going back to 0.92.0
 
-- Windows: turn off «Автоматически устанавливать обновления» (install updates automatically) in the settings, then install `KeySwitch-Setup-0.91.0-<architecture>.exe` from the [0.91.0 release page](https://github.com/olegius88/keyswitch/releases/tag/v0.91.0) over it. Replace a portable copy with the 0.91.0 archive and keep its `config` and `data` folders.
-- Ubuntu: `sudo apt install --allow-downgrades keyswitch=0.91.0`, then `sudo apt-mark hold keyswitch`, so the system does not update it again.
-- Mac: replace the program with the 0.91.0 archive.
+- Windows: turn off «Автоматически устанавливать обновления» (install updates automatically) in the settings, then install `KeySwitch-Setup-0.92.0-<architecture>.exe` from the [0.92.0 release page](https://github.com/olegius88/keyswitch/releases/tag/v0.92.0) over it. Replace a portable copy with the 0.92.0 archive and keep its `config` and `data` folders.
+- Ubuntu: `sudo apt install --allow-downgrades keyswitch=0.92.0`, then `sudo apt-mark hold keyswitch`, so the system does not update it again.
+- Mac: replace the program with the 0.92.0 archive.
 
 ### Model
 
-- A new context model: `context-v3-d4f6bd55f352`. The others are as before: `prefix-v6-304155168d4c` and `intent-v1-8bccdf50b028`.
-- The sealed test: 1690 rows, 848 of them typed right. None was spoiled, neither inside a text nor in its first word; 839 of 842 first words typed in the other layout came back. Of the messages of developers with a forgotten switch 1444 of 1526 came out right, 1437 with the previous model.
-- An open check: 2400 messages of developers were typed without a single change of layout. Typed slowly on Windows, 2085 came out right, 2000 with 0.91.0. Typed fast, with three keys in five pressed before the one before is up, 2082 did, 1857 with 0.91.0. The check is stricter than the last one: Shift is held as by a hand now, so the figure for 0.91.0 is lower than in its notes. On Linux (X11) the program does not correct a word right before Enter, and the messages ended in it: 1546 came out right typed slowly and 1530 typed fast, 1495 and 1365 with 0.91.0.
-- Single English letters in other messages of developers: 1759 of 4082 came back, 1331 with 0.91.0.
+- A new context model: `context-v3-c019a1e1fcb5`. The others are as before: `prefix-v6-304155168d4c` and `intent-v1-8bccdf50b028`.
+- The sealed test: 1677 rows, 841 of them typed right. None was spoiled, neither inside a text nor in its first word; 835 of 836 first words typed in the other layout came back. Of the messages of developers with a forgotten switch 1446 of 1512 came out right, 1443 with the previous model.
+- An open check: 2400 messages of developers were typed without a single change of layout. On Windows 2123 came out right typed slowly and 2119 typed fast, 2085 and 2082 with 0.92.0. On Linux (X11), where the program does not correct a word right before Enter, 1576 and 1561 did, 1546 and 1530 with 0.92.0.
+- Words joined by a hyphen in other messages of developers: 967 of 1161 messages came out right, 543 before. Short English words: 2511 of 4294 came back, 1719 before.
