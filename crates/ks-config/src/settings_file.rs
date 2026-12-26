@@ -441,7 +441,7 @@ impl Subscriber {
 impl Data {
     /// Settings no file has been read for yet.
     pub(crate) fn of(data: SettingsData) -> Data {
-        Data { data, unsaved: false, off_until_read: false, pending: Map::new() }
+        Data { data, unsaved: false, off_until_read: false, pending: SettingsData::new() }
     }
 }
 
