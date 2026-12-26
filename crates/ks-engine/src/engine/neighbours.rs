@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::*;
 use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
-use ks_context::context_action_features::{cyrletter_question, english_goes_on, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
+use ks_context::context_action_features::{cyrletter_question, english_goes_on, latin_far_commoner, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
 use ks_context::input_context::CONTEXT_TTL;
@@ -661,7 +661,10 @@ impl EngineCore {
             before_origin: BeforeOrigin::PlannedPreviousReading,
             ..PolicyOptions::default()
         })?;
-        Ok(result.decision.should_convert.then_some(result.decision))
+        // A word of the layout it was typed in, in keys no text of the other writes, was typed as meant: `d` before `WPF` is `в`, and the
+        // pair came out `в ЦЗА`. The waiting word is asked about beside it as it stands (`decide_with_kept_neighbour`).
+        let known = self.written_anywhere(&decision.original) && !self.written_anywhere(&alternative);
+        Ok((result.decision.should_convert && !known).then_some(result.decision))
     }
 
     /// Ask the model about a converted word again when the next word goes the other way.
@@ -719,7 +722,9 @@ impl EngineCore {
         // question is for the second look, which is fitted on it. So is the one beside a word typed right.
         let beyond = switched || next.picked_tail != 0 || !provisional.between.is_empty() || next.mode == CONTEXT_PHRASE_PLAN_MODE;
         let word = without_its_head(&applied, &baseline.original);
-        let stays = if provisional.doubted {
+        let stays = if self.torn_by_a_space(&word, &next.replacement) {
+            false
+        } else if provisional.doubted {
             // The model was never sure of it: it stands where the word, waiting as typed, would convert before this one.
             let after = PolicyOptions { after: &next.replacement, field_override: field.clone(), boundary_text: &applied_boundary.character, after_origin: AfterOrigin::KeptNextWord, ..PolicyOptions::default() };
             self.context_policy.decide(baseline, &word.replacement, word.target_group, &self.detector, "space", "assist", &after)?.decision.should_convert
@@ -795,6 +800,13 @@ impl EngineCore {
         provisional.between.extend(plan.strokes.iter().cloned());
         provisional.between.push(boundary.clone());
         Some(provisional)
+    }
+
+    /// Whether `word`, converted into Latin letters, and `next` are one Russian word with a space typed inside it: `ф` and `айлы` are `файлы`,
+    /// which the lexicon knows, and `айлы` alone it does not. `следующие ф айлы` came out `следующие a айлы`.
+    fn torn_by_a_space(&self, word: &CorrectionPlan, next: &str) -> bool {
+        let russian = word.source_group;
+        self.layout_name(russian) == "ru" && pystr::isalpha(&word.original) && !self.known_reading(russian, next) && self.known_reading(russian, &format!("{}{next}", word.original))
     }
 
     /// Whether the model has a second look at `word`, a converted one, with `next` after it (`second_question`).
@@ -880,6 +892,11 @@ impl EngineCore {
         // So is a short name in small letters whose keys are no Russian word (`latin_name_keys`): `mr и`, `v4 и` and `p67 на` went
         // back as `ьк и`, `м4 и` and `з67 на` with the model for the Latin reading at 0.94 to 0.99, while `гупшуп`, `ге` and
         // `ексепшен`, meant as typed, went back at 0.68 to 0.97: no probability tells the two apart, and the word itself does.
+        // A Latin word texts write that many times as often as Russian text the keys (`if` and `ша`) was converted by what it is, and a
+        // Russian word after it is no reason to doubt: over 3 600 messages of developers such a word went back six times, each wrongly.
+        if latin_far_commoner(&word.original, &word.replacement, &tables).map_err(PolicyError::from)? {
+            return Ok(true);
+        }
         let likelier = again.prediction.is_some_and(|prediction| prediction.probabilities[1] >= LATIN_WORD_STAYS_PROBABILITY);
         Ok(likelier && (in_capitals(&word.original) || self.looked_at_again(word, field, next) || latin_name_keys(&word.original, &word.replacement, &tables).map_err(PolicyError::from)?))
     }

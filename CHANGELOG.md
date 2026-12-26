@@ -4,6 +4,14 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Short words that both languages write come back typed in the wrong layout: `открой папку в МЫ Code` is `открой папку в VS Code`, `собери новый учу` `собери новый exe`, `компонент на мгу` `компонент на vue`. News and prose write their Russian keys often enough, and the program left them as typed. What tells them apart is the word itself with what stands around it, and a head of the model of its own reads that. Of 4294 such words in messages of developers 2625 come back, 1719 before. The Russian ones stay: `вчера мы пришли`, `учу английский`, `МГУ`.
+- An English name of one letter and digits comes back more often, for the program reads the words around it: `таблица е1` is `таблица t1`, `функция а2` `функция f2`, `нажать А5` `нажать F5`. A Russian one stays (`витамин В12`, `в 2020г.`).
+- A word that ends with `ё` is a word after an English one too: `docker ещё раз` came out `` docker to` hfp ``, for `ё` is a backtick in the English layout.
+- A word typed as meant is not turned by the letter before it: `IoC в WPF` came out `IoC в ЦЗА`. And a word far commoner than its Russian keys stays English before a Russian one: `оператор if в коде`.
+- A word in brackets and the signs of code come out as meant: `хсщвуъ` is `[code]`, `Хзкщоусе` `{project`, `;1` `$1`, `;(npm` `$(npm`, and `str1$` after an English word `str1;`. A colon, a semicolon and a closing quote come back where no Russian word stands on the line yet: `docker LNK2019^` is `docker LNK2019:`.
+- A letter torn off a word by a space is not taken for an English one: in `следующие ф айлы` the program put `a` in place of the letter, and now takes it back with the next letters.
+- For developers: the head `fewkeys|` (`few_keys_question`) speaks last, as those of the keys of a Latin name, of letters and digits and of a letter alone do. The heads of a letter alone and of letters and digits are asked whatever the rest of the model answers, and a token with one letter is converted only where one of them confirms it; all three are fitted again on the pair of cycle v113 (`frozen-base-e606900141be-v113.json`). `ks-train capture` names the questions `fewkeys`.
+
 ## 0.92.0 — 2026-12-26
 
 - Typed fast, words come out as well as typed slowly. A correction waits until the keys are up, and the next sign or the end of the next word used to drop it: `map()`, both brackets under one Shift, stayed `ьфз()`, `console.log(),` `сщтыщдуюдщп(),`, and of two words typed without a gap the first could stay in the wrong letters. What is typed meanwhile now waits with the correction and goes with it. Of 2400 messages with words of both scripts typed by a person who never switches the layout 2082 come out right with three keys in five overlapping, 1857 before, and 2085 with none, 2000 before.

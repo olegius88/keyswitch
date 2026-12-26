@@ -182,7 +182,7 @@
     "scope": "TRAIN only: the word decided at its own boundary (after_origin none). Russian abbreviations the term table counts in Russian technical text at least minimum_abbreviation_count times and abbreviation_dominance times as often as their Latin keys (`тз`, not `зк`), no lexicon word, typed as intended after the left context of a Russian row, keep; Latin terms counted at least minimum_term_count times whose Cyrillic reading is nothing, typed in the Russian layout in the same place, convert; three frames for every such term and abbreviation (the budgets cover both classes whole: a candidate that framed 800 of the 1752 terms and all 802 abbreviations kept `тз` but missed `тзь` for `npm`), the boundaries of the capital citations. Motivation: the corpus v27 candidate converted `тз` to `np` (p=0.993), `2фа`, `кз` and `ви` in the owner's typing while the token's count pulled the other way without a frame to learn from (tools/train_context_action_model.counted_token_curriculum). Not used while a frozen base is named: its frames moved the shared frequency features, and the `ша` before `hello` stayed `ша` (corpus v27 and v28 candidates)."
   },
   "frozen_base": {
-    "artifact": "model/context_v3/frozen-base-e5ca3d6f8d12-v114.json",
+    "artifact": "model/context_v3/frozen-base-e606900141be-v113.json",
     "carried": {
       "alone": {
         "dominance": 5,
@@ -193,6 +193,16 @@
       }
     },
     "heads": {
+      "digitkeys": {
+        "maximum_features": 14000,
+        "mean_of": {
+          "fits": 8,
+          "share": 0.7,
+          "ranking_epochs": 1,
+          "epochs": 8,
+          "learning_rate": 0.004
+        }
+      },
       "lonekeys": {
         "maximum_features": 14000,
         "mean_of": {
@@ -202,14 +212,24 @@
           "epochs": 20,
           "learning_rate": 0.02
         }
+      },
+      "fewkeys": {
+        "maximum_features": 14000,
+        "mean_of": {
+          "fits": 8,
+          "share": 0.7,
+          "ranking_epochs": 1,
+          "epochs": 30,
+          "learning_rate": 0.02
+        }
       }
     },
     "labels": {
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
     },
-    "scope": "Cycle v115: the final of cycle v114 (context-v3-e5ca3d6f8d12), every weight fixed. Onto it the head `lonekeys|` is fitted: a letter alone typed in the layout of the other language (`т` for `n`, `\\т` for `\\n`, and after an English word `n.` for `т.`). It is not asked about the first word of a field, a letter right after another, one at which typing stopped or right after a closing bracket, nor about `ы`, `ь` and `ъ` and the capitals `Е`, `М`, `Н` and `Р`, which look like other Latin letters, speaks after all of the model and only converts. Its weights are the mean of eight fits, each on seven families in ten.",
-    "sha256": "fe7d83ea62a0646c08776df81be476918eef9601261736dceebd3f0073847dd1"
+    "scope": "Cycle v116: the final of cycle v113 (context-v3-e606900141be), every weight fixed: the model of 0.92.0 without its heads of a letter alone and of letters and digits, which are fitted again beside a new one. All three speak last and only convert. Those of letters are asked whatever the model under them answers, for the policy leaves a conversion of a token with one letter that no head confirms (`т.t.` for `т.е.`); that of digits reads the words around too (`функция f1`, `нажать F5`). The new head `fewkeys|` answers a word of two or three letters that both languages write (`МЫ` for `VS`, `учу` for `exe`), outside the class of `latinkeys|`; it is not asked where typing stopped, and about the first word of a field beside the next one alone. The weights of each are the mean of eight fits, each on seven families in ten.",
+    "sha256": "43e751613cdbabf6211b81f90a984e032b62c5d966dda72475b734ff718d311c"
   },
   "letter_curriculum": {
     "term_sentences": 3000,
@@ -2187,5 +2207,213 @@
     "convert_weight": 45.0,
     "token_cap": 20000,
     "scope": "The questions about such letters while open messages of developers and of social networks and sentences were typed with the layout switched by hand, with one switch forgotten, from the start in the other layout, and by a person who never switches it. Beside them messages with a letter torn off a word (`имею в виду ч тобы`, `Cur l`) and abbreviations written without their full stops (`и т д`), which chats hold and edited text does not: without them the head converted the beginning of a word. Of all those the model under the head leaves, or converts where a rule would refuse it. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight, forty-five: at sixty, asked about those capitals too, the head returned 53 more of 4082 English letters of messages kept apart and spoiled 11 of 5599 messages with a letter alone typed right in place of 5."
+  },
+  "digitkeys_curriculum": {
+    "captured": {
+      "train": [
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-10-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-3-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-4-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-5-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-6-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-7-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-8-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-9-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-russian-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-sentences-russian-train.jsonl.xz"
+        ]
+      ],
+      "development": [
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-latin-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-sentences-russian-dev.jsonl.xz"
+        ]
+      ]
+    },
+    "sample_weight": 1.0,
+    "convert_weight": 90.0,
+    "token_cap": 128,
+    "scope": "The questions about tokens of letters and digits while open messages of developers and sentences were typed with the layout switched by hand, with one switch forgotten, from the start in the other layout, and by a person who never switches it, captured in cycle v114 with a head of the same class at work, so that a word it converted is asked about once more beside the next one. All of them, whatever the model under the head answers. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight, 90."
+  },
+  "fewkeys_curriculum": {
+    "captured": {
+      "train": [
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-3-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-4-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-5-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-6-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-7-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-8-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-social-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-sentences-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-slips-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-social-slips-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-sentences-slips-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-typos-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-social-typos-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-sentences-typos-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-lost-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-social-lost-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-sentences-lost-train.jsonl.xz"
+        ]
+      ],
+      "development": [
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-latin-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-social-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-sentences-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-slips-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-sentences-slips-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-typos-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-sentences-typos-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-chat-lost-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-sentences-lost-dev.jsonl.xz"
+        ]
+      ]
+    },
+    "sample_weight": 1.0,
+    "convert_weight": 30.0,
+    "token_cap": 20000,
+    "scope": "The questions about words of two or three letters that both languages write, the first word of a field among them, while open messages of developers and of social networks and sentences with such a word were typed in the same four ways. Beside them messages with a piece of a word that stands alone (`гд где`, `пи ть`) and with a short word mistyped into such letters (`тф` for `ты`, `ак` for `как`, `мгу` for `могу`), which ordinary typing holds and edited text does not: without them the head converted such scraps. Those the model under the head leaves. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight, 30."
   }
 }

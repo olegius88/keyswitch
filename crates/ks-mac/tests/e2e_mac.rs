@@ -831,7 +831,7 @@ mod scenario {
     /// English word comes out as meant, after the first of the line as well as after one typed in the English layout the program put on,
     /// and so do a letter alone and the brackets of a call.
     fn signs(driver: &Driver) -> Result<(), String> {
-        for text in ["это docker, но ", "это docker. вот так ", "это docker; вот так ", "это docker: вот так ", "есть в Google Chrome? ", "купил iPhone, а зарядки нет ", "для массива из n элементов ", "поставь docker, и nginx "] {
+        for text in ["это docker, но ", "это docker. вот так ", "это docker; вот так ", "это docker: вот так ", "есть в Google Chrome? ", "купил iPhone, а зарядки нет ", "для массива из n элементов ", "поставь docker, и nginx ", "открой проект в vscode или vs ", "компонент на vue и вот ", "вчера мы пришли домой "] {
             driver.put_text("")?;
             driver.select(1)?;
             for character in text.chars() {

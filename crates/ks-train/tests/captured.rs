@@ -362,21 +362,25 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         // A name of letters and digits, and a letter alone.
         question(2, "м2", "v2", 1, &[("label", "convert".into())]),
         question(2, "т", "n", 1, &[("label", "convert".into())]),
+        // A short word of both languages.
+        question(2, "мы", "vs", 1, &[("label", "convert".into())]),
     ];
     let manifest = manifest_of("planned.jsonl.xz", 2, &rows);
     let mut wanted = recipe();
     let held = ["да", "ща"];
+    // The heads that speak last are told of no words to leave out: that of the short words of both languages frames `ща` too.
+    const TOLD_OF_NONE: [&str; 1] = ["fewkeys"];
     let mut framed = BTreeMap::new();
-    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys"] {
+    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys", "fewkeys"] {
         let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
         let (frames, report) = own_curriculum(&TOOLS, head, "train", &[], &wanted).expect("the frames");
         assert!(report.is_object());
-        assert!(frames.iter().all(|frame| !held.contains(&frame.original.as_str())), "{head}: {report}");
+        assert!(TOLD_OF_NONE.contains(&head) || frames.iter().all(|frame| !held.contains(&frame.original.as_str())), "{head}: {report}");
         framed.insert(head, frames.iter().map(|frame| (frame.original.clone(), frame.field.before.clone())).collect::<Vec<_>>());
     }
-    assert_eq!(framed.get("common"), Some(&vec![("ру".to_owned(), "сайт майл ".to_owned())]));
+    assert_eq!(framed.get("common"), Some(&vec![("ру".to_owned(), "сайт майл ".to_owned()), ("мы".to_owned(), "это дом ".to_owned())]));
     assert_eq!(framed.get("signkey"), Some(&vec![("im.".to_owned(), "это дом ".to_owned())]));
     // Three Latin letters no text writes, `ljv` beside the planned reading among them; two are not asked about.
     assert_eq!(framed.get("keys"), Some(&vec![("ljv".to_owned(), "это дом ".to_owned()), ("gtc".to_owned(), "это дом ".to_owned())]));
@@ -384,6 +388,7 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     let names = |frames: Option<&Vec<(String, String)>>| frames.expect("the head's frames").iter().map(|frame| frame.0.clone()).collect::<BTreeSet<_>>();
     assert_eq!(names(framed.get("latinkeys")), BTreeSet::from(["гзч".to_owned(), "теб".to_owned()]));
     assert_eq!((names(framed.get("digitkeys")), names(framed.get("lonekeys"))), (BTreeSet::from(["м2".to_owned()]), BTreeSet::from(["т".to_owned()])));
+    assert_eq!(names(framed.get("fewkeys")), BTreeSet::from(["мы".to_owned(), "ру".to_owned(), "ща".to_owned()]));
     // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
     // That of the keys of a Latin name frames what it leaves and what a rule would refuse.
     let onto = |entries: Vec<(&'static str, [f64; 4])>, head: &str| {
@@ -406,13 +411,15 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
         tools.fits_last = fits_last.to_vec();
         let mut field = ks_backend::FieldContext::new("firefox", "1");
         "это дом ".clone_into(&mut field.before);
-        tools.features(&ContextEvidence::new(original, alternative, 1, field)).keys().all(|name| ["latinkeys|", "digitkeys|", "lonekeys|"].iter().any(|prefix| name.starts_with(prefix)))
+        tools.features(&ContextEvidence::new(original, alternative, 1, field)).keys().all(|name| ["latinkeys|", "digitkeys|", "lonekeys|", "fewkeys|"].iter().any(|prefix| name.starts_with(prefix)))
     };
     assert_eq!([read_alone(&["latinkeys|"], "гзч", "upx"), read_alone(&[], "гзч", "upx"), read_alone(&["latinkeys|"], "привет", "ghbdtn")], [true, false, false]);
     // So does the head of letters and digits, which reads none of the other's questions.
     assert_eq!([read_alone(&["digitkeys|"], "м2", "v2"), read_alone(&["latinkeys|"], "м2", "v2"), read_alone(&["digitkeys|"], "гзч", "upx")], [true, false, false]);
     // And that of a letter alone.
     assert_eq!([read_alone(&["lonekeys|"], "т", "n"), read_alone(&["digitkeys|"], "т", "n"), read_alone(&["lonekeys|"], "м2", "v2")], [true, false, false]);
+    // And that of a short word of both languages.
+    assert_eq!([read_alone(&["fewkeys|"], "мы", "vs"), read_alone(&["latinkeys|"], "мы", "vs"), read_alone(&["fewkeys|"], "т", "n")], [true, false, false]);
 }
 
 #[test]

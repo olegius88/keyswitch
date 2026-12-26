@@ -47,8 +47,10 @@ short overview are in the [README](../README.en.md).
   corrected with the word after it, the other signs at the space. Paths and
   addresses (`src/main/`, `https://`) stay as typed, and nothing changes where you
   picked the English layout yourself;
-- arrows and brackets typed in the Russian layout: `-Ю` becomes `->`, `=Ю` `=>` and
-  `ХЪ` `{}`, and the layout stays Russian;
+- arrows, brackets and other signs of code typed in the Russian layout: `-Ю` becomes `->`,
+  `=Ю` `=>`, `ХЪ` `{}`, `хсщвуъ` `[code]` and `;1` `$1`;
+- short words that both languages write: `МЫ Code` becomes `VS Code`, `на мгу` `на vue`, while
+  `мы пришли` and `МГУ` stay: the program looks at the word itself and at the words around it;
 - fast typing: when you type on before the keys are up, the correction waits for a
   gap between the keys and takes what you typed along;
 - case preservation: `Ghbdtn` becomes `Привет`;

@@ -14,7 +14,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CODE_SIGNS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS};
+use crate::constants::{CODE_SIGNS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
 
 /// The signs after a converted word as the Russian layout types them.
 pub(super) struct SignsAgain {
@@ -218,22 +218,26 @@ impl EngineCore {
     }
 
     /// An arrow, a comparison or brackets typed with the Russian layout on by the keys of the English one (`-Ю` for `->`, `ХЪ` for `{}`),
-    /// a token by itself (`typed`): it is typed again as meant, and the layout stays with the Russian words around it.
-    pub(super) fn code_sign(&mut self, typed: &[Stroke], boundary: &Stroke, application: &str) {
+    /// a token by itself (`typed`), or the number of an argument with the sign before it (`before`): `;1` for `$1`. In messages with Russian
+    /// letters a dollar stands so 215 times and a semicolon 8. It is typed again as meant, and the layout stays with the Russian words around it.
+    pub(super) fn code_sign(&mut self, before: &[Stroke], typed: &[Stroke], boundary: &Stroke, application: &str) {
         let source = self.source_group;
         let ends = self.pending.is_none() && (boundary.character == " " || boundary.deferred);
         let Some(&target) = self.other_groups(source).first().filter(|_| ends && self.layout_name(source) == "ru") else { return };
-        let (shown, meant) = (text_for_group(typed, source), text_for_group(typed, target));
-        if !CODE_SIGNS.contains(&meant.as_str()) || !self.rejected_targets(source, &shown).is_empty() {
+        let number = !typed.is_empty() && typed.iter().all(|stroke| stroke.character.chars().all(|character| character.is_ascii_digit()));
+        let keys: Strokes = before.iter().filter(|_| number).chain(typed).cloned().collect();
+        let (shown, meant) = (text_for_group(&keys, source), text_for_group(&keys, target));
+        let argument = number && matches!(before, [sign] if SIGNS_BEFORE_A_NAME.contains(&(sign.character.as_str(), "$")) && meant.starts_with('$'));
+        if !(argument || CODE_SIGNS.contains(&meant.as_str())) || !self.rejected_targets(source, &shown).is_empty() {
             return;
         }
-        technical_event!(self.shared, "code_sign_scheduled", "characters": typed.len(), "application": application);
+        technical_event!(self.shared, "code_sign_scheduled", "characters": keys.len(), "application": application);
         self.context_waiting = None;
         self.pending = Some(Arc::new(CorrectionPlan {
             automatic: true,
             mode: "sign",
             context_field: self.context_field_id(),
-            ..CorrectionPlan::new(typed.to_vec(), (!boundary.deferred).then(|| boundary.clone()), source, source, shown, meant, UNSCORED_CORRECTION_CONFIDENCE, application)
+            ..CorrectionPlan::new(keys, (!boundary.deferred).then(|| boundary.clone()), source, source, shown, meant, UNSCORED_CORRECTION_CONFIDENCE, application)
         }));
         self.sign_key_taken(boundary);
     }

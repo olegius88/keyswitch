@@ -57,6 +57,7 @@ impl EngineCore {
             technical_event!(self.shared, "field_wait_dropped", "mode": "early", "reason": "word_committed");
         }
         let typed = self.strokes.clone();
+        let before_token = self.symbol_strokes.clone();
         // Signs typed in front of the word's first letter: a quotation mark there is closed by one at its end.
         let opened: Strokes =
             self.symbol_strokes.iter().chain(typed.iter().take_while(|stroke| !pystr::isalpha(&stroke.character))).cloned().collect();
@@ -708,7 +709,7 @@ impl EngineCore {
         }
         if should_analyze && !excluded && self.pending.is_none() {
             self.russian_signs_after_switch(&strokes_of(&[&typed[..head], &strokes, &signs]), &trailing, boundary);
-            self.code_sign(&typed, boundary, &application);
+            self.code_sign(&before_token, &typed, boundary, &application);
         }
         if enabled && trigger_enabled && !excluded && !caret_unknown {
             self.remember_replayed_comma(&application);

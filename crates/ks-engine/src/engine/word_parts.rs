@@ -145,6 +145,13 @@ impl EngineCore {
             || prose_of(&self.layout_name(group)).is_some_and(|prose| self.term_frequency().is_ok_and(|table| table.term(prose).count(word) > 0))
     }
 
+    /// Whether a word typed with the English layout on ends with the key of `ё`, a sign there. The segmentation knows it for a letter of neither
+    /// (`to\`` for `ещё` at 0.61), and `docker ещё раз` came out `docker to\` hfp`. A backtick that closes quoted code is one (`code_open`).
+    fn ends_with_yo(&self, strokes: &[Stroke], target: i64) -> bool {
+        let Some(last) = strokes.last().filter(|last| last.character_for(target.to::<i32>()) == "ё") else { return false };
+        last.character != "`" || self.line_typed().rsplit_once('`').is_some_and(|(before, _)| !code_open(before))
+    }
+
     /// The word's keys, the signs split off its end, whether its segmentation is certain, and
     /// whether the boundary model, asked, could not split it (it abstained).
     pub fn completed_word(&mut self, strokes: &[Stroke], source_group: i64) -> (Strokes, Strokes, bool, bool) {
@@ -186,6 +193,9 @@ impl EngineCore {
             return (whole(), Vec::new(), false, false);
         }
         let target = targets[0];
+        if tail == 1 && self.ends_with_yo(strokes, target) {
+            return (whole(), Vec::new(), true, false);
+        }
         let alternative = text_for_group(strokes, target);
         let candidates: Vec<_> = (0..=tail.to::<i64>())
             .map(|length| model.extract(&original, &alternative, length, self.model(source_group), self.model(target)))
@@ -981,6 +991,19 @@ impl EngineCore {
     }
 }
 
+/// Whether quoted code is open at the end of `line`: a backtick opens one where no letter or digit stands before it, and the next closes it.
+/// One right after a letter with none open is the key of `ё` (`dc\`` for `всё`).
+fn code_open(line: &str) -> bool {
+    let (mut open, mut previous) = (false, ' ');
+    for character in line.chars() {
+        if character == '`' {
+            open = !open && !previous.is_alphanumeric();
+        }
+        previous = character;
+    }
+    open
+}
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -990,6 +1013,13 @@ mod tests {
     fn a_quote_closes_a_quotation_with_something_in_it() {
         for (text, closes) in [("name=\"john", true), ("id=\"", false), ("id=\"+", false), ("name=\"john\"", false), ("a=\"b\"c=\"d", true), ("name", false)] {
             assert_eq!(closes_a_quotation(text), closes, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_backtick_opens_code_only_where_no_word_stands_before_it() {
+        for (line, open) in [("", false), ("в файле `docker", true), ("в файле `docker` и", false), ("nginx dc` ", false), ("nginx dc` `to", true), ("(`a", true)] {
+            assert_eq!(code_open(line), open, "{line}");
         }
     }
 }

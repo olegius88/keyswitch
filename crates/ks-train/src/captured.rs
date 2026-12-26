@@ -523,7 +523,7 @@ pub fn own_class_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> b
 /// (`ContextModel::last_lean_fitted_onto`), every one of its class where it is fitted onto none.
 pub fn last_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> bool {
     framed_question(item).is_some_and(|item| {
-        features::last_class(&item.original, &item.alternative, item.source_group, &item.field.before, &tools.tables) == Some(prefix)
+        features::last_class(&item.original, &item.alternative, item.source_group, [&item.field.before, &item.field.after], &tools.tables) == Some(prefix)
             && tools.fitted_onto.as_ref().is_none_or(|model| model.last_lean_fitted_onto(&item, prefix).is_ok_and(|lean| lean.is_some()))
     })
 }

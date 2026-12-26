@@ -2,8 +2,8 @@
 
 use ks_cast::To as _;
 use crate::constants::{
-    CONTEXT_TYPO_MIN_CHARACTERS, FIELD_CARET_LAG_MAX_CHARACTERS, FIELD_PENDING_MAX_CHARACTERS, MINIMUM_SHAPED_TOKEN_CHARACTERS, QUOTED_WORD_CLOSING_SIGNS, RUSSIAN_SLANG_MIN_TERM_BUCKET,
-    WORD_QUOTES,
+    BRACKETED_WORD_MIN_LETTERS, CONTEXT_TYPO_MIN_CHARACTERS, FIELD_CARET_LAG_MAX_CHARACTERS, FIELD_PENDING_MAX_CHARACTERS, MINIMUM_SHAPED_TOKEN_CHARACTERS, QUOTED_WORD_CLOSING_SIGNS,
+    RUSSIAN_SLANG_MIN_TERM_BUCKET, WORD_BRACKETS, WORD_QUOTES,
 };
 use crate::context_action_features::{
     alnum_question, cyrletter_question, digit_dot_question, reads_typos, sign_tail_keys, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
@@ -131,7 +131,20 @@ fn split_scoped(core: &str, colons: bool) -> Vec<String> {
     parts
 }
 
+/// A Latin reading without the square or curly bracket it opens with and the one that closes it, a sign after that aside: `[code]`,
+/// typed `хсщвуъ` in the Russian layout, and `{project`, typed `Хзкщоусе`. So few letters as a slip leaves are no word in brackets.
+fn without_brackets(reading: &str) -> &str {
+    let Some((opening, inner)) = WORD_BRACKETS.iter().find_map(|(opening, closing)| reading.strip_prefix(*opening).map(|inner| (*closing, inner))) else {
+        return reading;
+    };
+    let closed = inner.strip_suffix(|sign: char| QUOTED_WORD_CLOSING_SIGNS.contains(sign)).unwrap_or(inner).strip_suffix(opening);
+    let word = closed.unwrap_or(inner);
+    if pystr::len(word) >= BRACKETED_WORD_MIN_LETTERS { word } else { reading }
+}
+
 /// A Latin reading that is a quoted word or parts joined by colons, the shapes of code and of a cited word.
+///
+/// Brackets around it are taken off first (`without_brackets`).
 ///
 /// A quote opens it (`WORD_QUOTES`) and may close it, with one sign after the closing quote (`"legacy",`); the parts
 /// between dots, or between colons (`std::swap`, `x:Name`), are letters. A colon is a part's edge only when the token was
@@ -141,7 +154,7 @@ fn split_scoped(core: &str, colons: bool) -> Vec<String> {
 /// raises; an empty reading here is no quoted word.
 #[must_use]
 pub fn quoted_or_scoped(replacement: &str, original: &str) -> bool {
-    let mut core = replacement.to_string();
+    let mut core = without_brackets(replacement).to_string();
     let lead = pystr::slice(&core, None, Some(1)).to_string();
     if WORD_QUOTES.contains(lead.as_str()) {
         if lead.is_empty() {
@@ -747,6 +760,8 @@ impl ContextPolicy {
             || latin_name;
         let letter_kept = prediction.action == ContextAction::Keep && model.compact_letter_head && model.asks_letter(&baseline.original, alternative, &field.before);
         let action_model = model.feature_version == ACTION_MODEL;
+        // Of one letter, alone or with digits, the model has learned what its heads are asked about (`learned`). The rest of its answers made
+        // `т.t.` of `т.е.`, `2018 u.` of `2018 г.`, `D12` of `В12` and `A321` of `А321`.
         let lone = action_model
             && baseline.original.chars().filter(|&c| ucd::isalpha(c)).count() == 1
             && baseline.original.chars().all(|c| ucd::isalpha(c) || ucd::isdigit(c))

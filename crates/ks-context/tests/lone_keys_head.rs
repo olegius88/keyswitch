@@ -60,7 +60,7 @@ fn the_class_is_one_letter_and_signs() {
     let tables = tables();
     for (original, alternative, group) in [("т", "n", 1), ("Т", "N", 1), ("(ч", "(x", 1), ("%с", "%c", 1), ("\\в", "\\d", 1), ("n", "т", 0), ("n/", "т.", 0), ("b", "и", 0)] {
         assert!(lone_keys_question(original, alternative, group, RUSSIAN), "{original}");
-        assert_eq!(last_class(original, alternative, group, RUSSIAN, &tables), Some(LONE_KEYS_FEATURE_PREFIX), "{original}");
+        assert_eq!(last_class(original, alternative, group, [RUSSIAN, ""], &tables), Some(LONE_KEYS_FEATURE_PREFIX), "{original}");
     }
     for (original, alternative, group, before) in [
         // The first token of a field, a Russian word of one letter, more letters, a digit, no letter in the other layout, a third layout.
@@ -79,7 +79,7 @@ fn the_class_is_one_letter_and_signs() {
     ] {
         assert!(!lone_keys_question(original, alternative, group, before), "{original} after {before:?}");
     }
-    assert_eq!(last_class("А5", "F5", 1, RUSSIAN, &tables), Some(DIGIT_KEYS_FEATURE_PREFIX));
+    assert_eq!(last_class("А5", "F5", 1, [RUSSIAN, ""], &tables), Some(DIGIT_KEYS_FEATURE_PREFIX));
 }
 
 #[test]
@@ -92,6 +92,8 @@ fn it_reads_the_letter_its_signs_and_what_stands_around() {
     // Words of fewer letters than a stem has say nothing of the text.
     assert!(!key.iter().any(|name| name.starts_with("stem:для")), "{key:?}");
     assert!(head(&asked("т++", "n++", 1, RUSSIAN), &tables).contains("signs::++:one"));
+    // The end of a word torn by a space.
+    assert!(head(&asked("ш", "i", 1, "нажатие клави "), &tables).contains("ends:1:one") && key.contains("ends:0:one"));
     // A Latin letter alone before, and a Russian one that is no word.
     assert!(head(&asked("т", "n", 1, "от x до "), &tables).contains("alone:1:0:one"));
     assert!(head(&asked("т", "n", 1, "и т. д. или "), &tables).contains("alone:0:1:one"));

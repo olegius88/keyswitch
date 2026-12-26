@@ -9,7 +9,7 @@ use ks_backend::constants::SHIFT_MASK;
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_config::config::SettingsStore;
 use ks_config::history::HistoryStore;
-use ks_context::constants::{SHORT_HEAD_LETTERS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
+use ks_context::constants::{FEW_KEYS_LETTERS, SHORT_HEAD_LETTERS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
 use ks_context::context_action_features as features;
 use ks_context::context_model::{AfterOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, BeforeOrigin};
 use ks_context::input_context::InputContext;
@@ -417,6 +417,7 @@ const SIGN_TAIL_QUESTIONS: &str = "signtail";
 const LATIN_KEYS_QUESTIONS: &str = "latinkeys";
 const DIGIT_KEYS_QUESTIONS: &str = "digitkeys";
 const LONE_KEYS_QUESTIONS: &str = "lonekeys";
+const FEW_KEYS_QUESTIONS: &str = "fewkeys";
 /// The probability from which a word converts while such questions are captured. The model converts from 0.99 up, wrongly
 /// once in thousands of words, and a word it converted wrongly is what these questions are about: from 0.6 up sixty thousand
 /// pieces of English sentences gave 141 of them (cycle v106).
@@ -446,6 +447,8 @@ pub enum Tokens {
     DigitKeys,
     /// A letter alone, asked about in the Russian layout (`lone_keys_question`).
     LoneKeys,
+    /// A word of two or three letters that both languages write, asked about in the Russian layout (`few_keys_question`).
+    FewKeys,
 }
 
 impl Tokens {
@@ -461,6 +464,7 @@ impl Tokens {
             Some(LATIN_KEYS_QUESTIONS) => Tokens::LatinKeys,
             Some(DIGIT_KEYS_QUESTIONS) => Tokens::DigitKeys,
             Some(LONE_KEYS_QUESTIONS) => Tokens::LoneKeys,
+            Some(FEW_KEYS_QUESTIONS) => Tokens::FewKeys,
             _ => Tokens::LettersAndDigits,
         }
     }
@@ -470,6 +474,7 @@ impl Tokens {
         match self {
             Tokens::LettersAndDigits | Tokens::DigitKeys => features::letters_and_digits(token),
             Tokens::Letter | Tokens::LoneKeys => token.chars().count() == 1 && pystr::isalpha(token),
+            Tokens::FewKeys => FEW_KEYS_LETTERS.contains(&token.chars().count()) && pystr::isalpha(token),
             Tokens::Serial => features::serial_token(token),
             Tokens::Capitals => (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&token.chars().count()) && pystr::isalpha(token) && pystr::isupper(token),
             Tokens::Clipped => SHORT_HEAD_LETTERS.contains(&token.chars().count()) && pystr::isalpha(token) && !pystr::isupper(token),
@@ -492,6 +497,7 @@ impl Tokens {
             Tokens::LatinKeys => features::latin_keys_question(original, alternative, item.source_group, before, tables),
             Tokens::DigitKeys => features::digit_keys_question(original, alternative, item.source_group, before),
             Tokens::LoneKeys => features::lone_keys_question(original, alternative, item.source_group, before),
+            Tokens::FewKeys => features::few_keys_question(original, alternative, item.source_group, [before, &item.field.after], tables) == Ok(true),
         }
     }
 }
@@ -1283,7 +1289,7 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         SECOND_QUESTIONS => features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         SECOND_AGAIN_QUESTIONS => revisit && features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
-        SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS | DIGIT_KEYS_QUESTIONS | LONE_KEYS_QUESTIONS => {
+        SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS | DIGIT_KEYS_QUESTIONS | LONE_KEYS_QUESTIONS | FEW_KEYS_QUESTIONS => {
             let group = row[place("source_group").expect("a field of the schema")].as_i64().unwrap_or(1);
             if name == LATIN_KEYS_QUESTIONS {
                 features::latin_keys_question(original, alternative, group, before, tables)
@@ -1291,6 +1297,8 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
                 features::digit_keys_question(original, alternative, group, before)
             } else if name == LONE_KEYS_QUESTIONS {
                 features::lone_keys_question(original, alternative, group, before)
+            } else if name == FEW_KEYS_QUESTIONS {
+                features::few_keys_question(original, alternative, group, [before, after], tables).map_err(|error| format!("{error:?}"))?
             } else {
                 features::sign_tail_question(original, alternative, group, before, features::sign_tail_keys(at("literal_tail"), at("boundary_text")), tables)
             }

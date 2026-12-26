@@ -516,6 +516,21 @@ fn a_capture_of_letters_alone_holds_them_in_either_layout() {
 }
 
 #[test]
+fn a_capture_of_short_words_of_both_languages_asks_of_the_russian_ones_too() {
+    use ks_context::context_model::ACTIONS;
+    // `vs` typed with the switch before it forgotten comes out `мы`, and `мы` typed as meant is asked about as well; `вы`, far commoner than
+    // its keys, a word of four letters and one letter are not.
+    write_messages("short-both.jsonl.gz", &["открой проект в vs сегодня", "когда мы придём домой", "когда вы были дома я спал"]);
+    let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
+        let rows = captured_with(folder, "short-both.jsonl.gz", &[mode], Treatment { questions: Some("fewkeys"), ..Treatment::default() });
+        rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
+    };
+    let (forgotten, right) = (asked("capture-short-forgotten", "forget_en"), asked("capture-short", "correct"));
+    assert!(forgotten.contains(&("мы".to_owned(), "convert")), "{forgotten:?}");
+    assert_eq!(right, BTreeSet::from([("мы".to_owned(), "keep")]));
+}
+
+#[test]
 fn a_capture_of_the_keys_of_latin_names_holds_scraps_and_russian_words_with_signs_of_the_other_layout() {
     use ks_context::context_model::ACTIONS;
     // A name no change of layout was made for (`гзч` for `upx`), and Russian words of a person who types right: whole, they are
@@ -567,7 +582,7 @@ fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_ag
 fn a_capture_keeps_the_questions_a_recipe_names_and_verifies_against_its_files() {
     let bench = &*BENCH;
     let folder = scratch("capture");
-    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail"), Some("latinkeys"), Some("digitkeys"), Some("lonekeys")];
+    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail"), Some("latinkeys"), Some("digitkeys"), Some("lonekeys"), Some("fewkeys")];
     let path = manifest(&folder, 2, &classes);
     let results = capture(&bench.resources, &path, &bench.folder, &bench.model, None, false, 2).expect("captured");
     assert_eq!(results.as_object().expect("a table").len(), classes.len());

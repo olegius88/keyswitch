@@ -17,6 +17,12 @@ pub const WORD_QUOTES: &str = "\"'";
 
 pub const QUOTED_WORD_CLOSING_SIGNS: &str = ".,:;!?";
 
+// The brackets such a token may stand in, the closing one after each: the `х`, `ъ`, `Х` and `Ъ` keys. No Russian word ends with `ъ`,
+// and of 35 conversions the refusal had stopped in 10 464 messages of developers 33 were meant (`[code]`, `[sudo]`, `{project`).
+pub const WORD_BRACKETS: [(char, char); 2] = [('[', ']'), ('{', '}')];
+
+pub const BRACKETED_WORD_MIN_LETTERS: usize = 3;
+
 // ---- constants/file_formats.py
 
 // Hex characters of a SHA-256 kept in a readable model or resource version string
@@ -765,6 +771,16 @@ pub const DIGIT_KEYS_NAMED_LETTERS: usize = 2;
 // under this prefix (context_action_features::lone_keys), which speaks last as those heads do.
 pub const LONE_KEYS_FEATURE_PREFIX: &str = "lonekeys|";
 
+// A word of two or three letters that both languages write (`МЫ` for `VS`, `учу` for `exe`), typed with the Russian layout on, has a head of
+// its own under this prefix (context_action_features::few_keys), which speaks last as those heads do.
+pub const FEW_KEYS_FEATURE_PREFIX: &str = "fewkeys|";
+
+pub const FEW_KEYS_LETTERS: std::ops::RangeInclusive<usize> = 2..=3;
+
+// Texts write the Latin word at least this many times, and Russian text its keys at most that many times as often as that.
+pub const FEW_KEYS_MIN_LATIN: u64 = 50;
+pub const FEW_KEYS_MAX_COMMONER: u64 = 100;
+
 // The signs of code beside a letter that is a Russian word (`\\в`, `%с`) with which that head is asked about it too. The plus is none of
 // them: of the messages that name `C++` two in five write it with the Russian letter, which looks the same.
 pub const LONE_KEYS_CODE_SIGNS: &str = "#\\%$=*&<>[]{}_";
@@ -795,6 +811,10 @@ pub const LATIN_KEYS_FEW_LETTERS: usize = 3;
 // are: `КПИ` 65 times and `RGB` 546, `кз` 68 and `rp` 23 are left out, `ЗЕК` 13 and `PTR` 391 are not. Asked about `КПИ` too, the
 // head made `RGB` of the one meant, however sure the rest of the model was of it.
 pub const LATIN_KEYS_MIN_COMMONER: u64 = 10;
+
+// How many times as often texts have to write a Latin word as Russian text its keys for a converted word to stand whatever the next one is
+// (context_action_features::latin_far_commoner).
+pub const LATIN_FAR_COMMONER: u64 = 100;
 
 // It reads counts by steps of an order, and beside other facts by bands of this many orders, zero apart; how many more orders the
 // Latin word has than all Russian text has to say for the keys by bands of `LATIN_KEYS_OVER_ORDERS`.
@@ -1117,7 +1137,7 @@ pub const MAX_CONTEXT_MODEL_FEATURES: usize = 50000;
 // Raised from 100 000 with the unknown-token head (the 0.54.0 pair holds 98 498), and from 110 000 with the hypothesis
 // and short-token heads: the 0.61.0 pair holds 107 808, about 8.6 MB written one feature to a line, and
 // MAX_CONTEXT_ACTION_MODEL_BYTES bounds the file. From 150 000 with the head of a letter alone: the pair before it holds 145 049.
-pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 160_000;
+pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 175_000;
 
 pub const MAX_CONTEXT_FEATURE_NAME_CHARACTERS: usize = 512;
 

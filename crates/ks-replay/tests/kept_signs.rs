@@ -326,6 +326,70 @@ fn a_sign_before_an_english_name_goes_with_it() {
     bundle.clean();
 }
 
+/// A word in brackets, the number of an argument and a call that opens with a dollar, by the keys of the English layout.
+#[test]
+fn a_word_in_brackets_and_an_argument_come_out_as_meant() {
+    let mut bundle = Bundle::load(None);
+    for (text, by_the_english_keys) in [
+        ("вставь [code] и всё ", "[]"),
+        ("шаблон {project и дальше ", "{"),
+        ("первый $1 и второй $2 ", "$"),
+        ("путь $(npm и дальше ", "$"),
+    ] {
+        assert_eq!(typed_with(&mut bundle, by_the_english_keys, text), text);
+    }
+    // A smile, and a price in a currency no key names.
+    for text in ["это не работает ;( ", "и так ;) "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    bundle.clean();
+}
+
+/// Where no Russian letter stands on the line yet, a colon, a semicolon and a closing quote are those of the Russian layout too; the comma and
+/// the full stop are not taken for them, which an English line holds as often.
+#[test]
+fn signs_no_english_line_ends_a_word_with_come_back_in_any_line() {
+    let mut bundle = Bundle::load(None);
+    for text in ["docker: вот так ", "docker server; вот так ", "docker LNK2019: вот так ", "\"nginx server\" и всё ", "это docker str1; вот так "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    bundle.clean();
+}
+
+/// A word between two others: one every text writes stays as typed when a waiting letter before it goes to the other layout, and a Latin one a
+/// hundred times commoner than its keys stays converted whatever follows.
+#[test]
+fn a_word_as_meant_is_not_turned_by_its_neighbour() {
+    let mut bundle = Bundle::load(None);
+    for text in ["IoC в WPF по правилам ", "Оператор if в коде ", "тут if и else вместе "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    bundle.clean();
+}
+
+/// The key of `ё` is a backtick in the English layout: a word that ends with it after an English one is a Russian word, unless it closes code.
+#[test]
+fn a_word_that_ends_with_yo_after_an_english_one() {
+    let mut bundle = Bundle::load(None);
+    for early in [true, false] {
+        for text in ["в docker ещё раз ", "ставлю docker, ещё раз ", "nginx и всё ", "nginx server и всё ", "nginx server всё ещё тут ", "это docker моё "] {
+            assert_eq!(typed(&mut bundle, early, text), text, "early={early}");
+        }
+    }
+    assert_eq!(typed_with(&mut bundle, "`", "в файле `docker` и дальше "), "в файле `docker` и дальше ");
+    bundle.clean();
+}
+
+/// A word torn by a space goes back to one whose first letter was taken for a Latin one: the word after it, none by itself, tells.
+#[test]
+fn the_first_letter_of_a_word_torn_by_a_space_goes_back() {
+    let mut bundle = Bundle::load(None);
+    for text in ["открой следующие ф айлы ", "изменённые ф айлы лежат тут "] {
+        assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    bundle.clean();
+}
+
 /// The undo hotkey gives back the comma with the word it came with, and puts back a word whose sign was typed again after it.
 #[test]
 fn undo_gives_the_comma_back_with_its_word() {

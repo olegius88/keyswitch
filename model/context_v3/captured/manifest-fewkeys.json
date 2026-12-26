@@ -1,0 +1,991 @@
+{
+ "schema_version": 3,
+ "columns": [
+  "count",
+  "original",
+  "alternative",
+  "source_group",
+  "trigger",
+  "baseline_convert",
+  "source_known",
+  "target_known",
+  "score_delta",
+  "literal_tail",
+  "boundary_text",
+  "after_origin",
+  "before_origin",
+  "source_typo",
+  "target_typo",
+  "source_opening",
+  "target_opening",
+  "inside",
+  "revisit",
+  "before",
+  "after",
+  "role",
+  "label"
+ ],
+ "sources": [
+  {
+   "file": "fewkeys-chat-latin-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin1-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5700,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-1-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "71b5cb15cf69eec92eadd95a42940e262d0c0351ac0564d733da71d89bdf9843",
+   "rows": 8663,
+   "unique": 4422
+  },
+  {
+   "file": "fewkeys-chat-latin-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin2-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5700,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-2-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "0f00aaffeca0b12de3c02ba8cfdbb0e7bef10007a3c29b05300019ecbc6b90bb",
+   "rows": 8747,
+   "unique": 4458
+  },
+  {
+   "file": "fewkeys-chat-latin-3-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin3-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5700,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-3-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "cc4f882d71967e16142d2304cbd8df9527c83e17b4067d6843a5955924747bdb",
+   "rows": 8542,
+   "unique": 4364
+  },
+  {
+   "file": "fewkeys-chat-latin-4-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin4-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5700,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-4-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "9f309d4473b8e60725709c79b4d1036de1294beb5f8ce2f1bb59a122b960dd30",
+   "rows": 8360,
+   "unique": 4285
+  },
+  {
+   "file": "fewkeys-chat-latin-5-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin5-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5700,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-5-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "5cca44564b06727123d290294dc66c1869daba920449ee9b7ffdcb5862e919a0",
+   "rows": 8541,
+   "unique": 4390
+  },
+  {
+   "file": "fewkeys-chat-latin-6-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin6-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5700,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-6-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "35733d277abf098c1748e1df6646e18b11b909958a6f89fcb7944820ef941750",
+   "rows": 8599,
+   "unique": 4370
+  },
+  {
+   "file": "fewkeys-chat-latin-7-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin7-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5700,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-7-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "0349f142a953af272f6e6d9fce4c11a0354418b3b3a6487fd23263b3a463585d",
+   "rows": 8644,
+   "unique": 4429
+  },
+  {
+   "file": "fewkeys-chat-latin-8-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin8-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5700,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-8-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "da123a9128e2da09b5ebe2cb68decde8266380f191ece4a75f177ae41d8e89cb",
+   "rows": 8447,
+   "unique": 4333
+  },
+  {
+   "file": "fewkeys-chat-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Russian word of two or three letters whose keys are a Latin word, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-russian-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 16000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-russian-train",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "f8396c23d3a0bda510de8a2997d372e1b6f2d1d7853b199e0d8437815c4bc2fa",
+   "rows": 47684,
+   "unique": 17787
+  },
+  {
+   "file": "fewkeys-social-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with a Russian word of two or three letters whose keys are a Latin word",
+   "typing": "messages with a Russian word of two or three letters whose keys are a Latin word, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-social-train.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 2816,
+    "russian_share": 0.0,
+    "seed": "capture-v116-social-russian-train",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "048cdb4d3827800125d351d2b020545dec3461c2f249cdd969066da5924a8403",
+   "rows": 6200,
+   "unique": 2918
+  },
+  {
+   "file": "fewkeys-sentences-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a Russian word of two or three letters whose keys are a Latin word",
+   "typing": "Russian sentences with a Russian word of two or three letters whose keys are a Latin word, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "few-prose-train.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 24000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-sentences-russian-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "16f8506b965134d518cb731a32f6bd51bf1c9f68450d553173b09851019b4bee",
+   "rows": 25453,
+   "unique": 19322
+  },
+  {
+   "file": "fewkeys-chat-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Latin word of two or three letters whose keys Russian text writes, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-latin-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 3000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-latin-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "fec335991ffaf09580dd133b54e9b136778ea357445df219c1cee57c06d0865c",
+   "rows": 4697,
+   "unique": 2426
+  },
+  {
+   "file": "fewkeys-chat-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with a Russian word of two or three letters whose keys are a Latin word, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-russian-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1500,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-russian-dev",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "c7f83c4646f700c5a36c923ba0c805d022a03a2a7cb2681fb266cbf2f8374283",
+   "rows": 4571,
+   "unique": 1788
+  },
+  {
+   "file": "fewkeys-social-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with a Russian word of two or three letters whose keys are a Latin word",
+   "typing": "messages with a Russian word of two or three letters whose keys are a Latin word, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "few-social-dev.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 250,
+    "russian_share": 0.0,
+    "seed": "capture-v116-social-russian-dev",
+    "modes": [
+     "correct",
+     "forget_ru",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "42daeaea1a7fa9f1681209edc886d11896c38096420ba22034e165fa1d422a50",
+   "rows": 584,
+   "unique": 306
+  },
+  {
+   "file": "fewkeys-sentences-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a Russian word of two or three letters whose keys are a Latin word",
+   "typing": "Russian sentences with a Russian word of two or three letters whose keys are a Latin word, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "few-prose-dev.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 2400,
+    "russian_share": 0.0,
+    "seed": "capture-v116-sentences-russian-dev",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "b7aa2c5bb9d13015a5d465d6982422f3d41c2c50230c54cda915a6dd14342341",
+   "rows": 2640,
+   "unique": 2195
+  },
+  {
+   "file": "fewkeys-chat-slips-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which a piece of a word stands alone, two or three letters whose keys are a Latin word: the word begun, left and typed again, or torn in two by a space; typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-slips-chat-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 16000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-slips-1-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "d9f7efddc82f3a27ca539e89e61acabd78f8918e636c90e27b4a9080d9bd79ea",
+   "rows": 22966,
+   "unique": 21172
+  },
+  {
+   "file": "fewkeys-social-slips-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with a letter torn off a word",
+   "typing": "messages in which a piece of a word stands alone, two or three letters whose keys are a Latin word: the word begun, left and typed again, or torn in two by a space; typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-slips-social-train.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-social-slips-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "ebc5923dbdfa69a38a1fdfbc8787637c53e0b7128242d4f585b0dc03c51ef0f6",
+   "rows": 8531,
+   "unique": 8196
+  },
+  {
+   "file": "fewkeys-sentences-slips-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a letter torn off a word",
+   "typing": "messages in which a piece of a word stands alone, two or three letters whose keys are a Latin word: the word begun, left and typed again, or torn in two by a space; typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-slips-sentences-train.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 16000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-sentences-slips-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "d3e6e8901af19a91bdf081da9d28de56ddd0342b10c09d0ebc70ef5a1c52ae0f",
+   "rows": 22226,
+   "unique": 18611
+  },
+  {
+   "file": "fewkeys-chat-slips-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which a piece of a word stands alone, two or three letters whose keys are a Latin word: the word begun, left and typed again, or torn in two by a space; typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-slips-chat-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1500,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-slips-dev",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "502c9d1504e984f1b65f3cac2ad841781e549da8f5e05a1d13604cb86857f5d8",
+   "rows": 2087,
+   "unique": 2007
+  },
+  {
+   "file": "fewkeys-sentences-slips-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a letter torn off a word",
+   "typing": "messages in which a piece of a word stands alone, two or three letters whose keys are a Latin word: the word begun, left and typed again, or torn in two by a space; typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-slips-sentences-dev.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 1500,
+    "russian_share": 0.0,
+    "seed": "capture-v116-sentences-slips-dev",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "d967ad35849a46eda933c31187fa38371a12a5a064075524a28964f73f76e022",
+   "rows": 2100,
+   "unique": 1955
+  },
+  {
+   "file": "fewkeys-chat-typos-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which a short Russian word is mistyped into letters whose keys are a Latin word (a neighbouring key, two keys swapped, a letter lost or doubled), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-typos-chat-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 16000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-typos-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "fab687fe74fea3e95cec96ddd1aa6c8b2b0690d9e14b71c21a965eb61180c8c5",
+   "rows": 20853,
+   "unique": 18684
+  },
+  {
+   "file": "fewkeys-social-typos-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with a letter torn off a word",
+   "typing": "messages in which a short Russian word is mistyped into letters whose keys are a Latin word (a neighbouring key, two keys swapped, a letter lost or doubled), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-typos-social-train.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 6000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-social-typos-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "4246a85796bb55ded35253bbd49caf952b6c2d4fc1ebb539e534cd3542ad7230",
+   "rows": 8532,
+   "unique": 8171
+  },
+  {
+   "file": "fewkeys-sentences-typos-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a letter torn off a word",
+   "typing": "messages in which a short Russian word is mistyped into letters whose keys are a Latin word (a neighbouring key, two keys swapped, a letter lost or doubled), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-typos-sentences-train.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-sentences-typos-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "31f5415723aabc646bda79f7ff3fe9a4a3e847d5245135186d9641cad61894f8",
+   "rows": 15674,
+   "unique": 12145
+  },
+  {
+   "file": "fewkeys-chat-typos-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which a short Russian word is mistyped into letters whose keys are a Latin word (a neighbouring key, two keys swapped, a letter lost or doubled), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-typos-chat-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-typos-dev",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "d3deed8b31e7bd58493d4cefaf7d166d5058efdce93d1e6f58f62708a7db44fb",
+   "rows": 1308,
+   "unique": 1262
+  },
+  {
+   "file": "fewkeys-sentences-typos-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a letter torn off a word",
+   "typing": "messages in which a short Russian word is mistyped into letters whose keys are a Latin word (a neighbouring key, two keys swapped, a letter lost or doubled), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-typos-sentences-dev.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 1000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-sentences-typos-dev",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "adc8adb9c9f9b623d48ddc72de772b0b31634cd625a6e888c649a418c7fc80c2",
+   "rows": 1294,
+   "unique": 1199
+  },
+  {
+   "file": "fewkeys-chat-lost-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which a Russian word of four letters lost one and is three letters whose keys are a Latin word (`не мгу` for `не могу`), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-lost-chat-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 12000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-lost-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "0c645b5c063e33a1352e73f08da24c6a3b618e681dc62079eaca1f7ae840225d",
+   "rows": 15889,
+   "unique": 12900
+  },
+  {
+   "file": "fewkeys-social-lost-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "UD Russian-Taiga, social networks: messages with a letter torn off a word",
+   "typing": "messages in which a Russian word of four letters lost one and is three letters whose keys are a Latin word (`не мгу` for `не могу`), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-lost-social-train.jsonl.gz",
+    "kinds": [
+     "taiga_chat"
+    ],
+    "count": 3584,
+    "russian_share": 0.0,
+    "seed": "capture-v116-social-lost-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "c054cf96cdf3263d5d215b5d58666e477cf985f1b45f63cf3db5ab55c567b29b",
+   "rows": 4042,
+   "unique": 3781
+  },
+  {
+   "file": "fewkeys-sentences-lost-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a letter torn off a word",
+   "typing": "messages in which a Russian word of four letters lost one and is three letters whose keys are a Latin word (`не мгу` for `не могу`), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-lost-sentences-train.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 5457,
+    "russian_share": 0.0,
+    "seed": "capture-v116-sentences-lost-train",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "ce565661d0540ecc8d8fded6f17bdb2a728255b1123ccf73cc30985821801e7f",
+   "rows": 7148,
+   "unique": 6045
+  },
+  {
+   "file": "fewkeys-chat-lost-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages in which a Russian word of four letters lost one and is three letters whose keys are a Latin word (`не мгу` for `не могу`), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-lost-chat-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 1000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-chat-lost-dev",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "0999ed5bafcb2bf9af6b492718dc7b1fde71427f2a4df4d93a6b264529488d68",
+   "rows": 1303,
+   "unique": 1133
+  },
+  {
+   "file": "fewkeys-sentences-lost-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba)",
+   "origin": "Tatoeba, Wikipedia and Leipzig Corpora Collection (Russian web 2002, news 2018 and 2019): sentences with a letter torn off a word",
+   "typing": "messages in which a Russian word of four letters lost one and is three letters whose keys are a Latin word (`не мгу` for `не могу`), typed in an empty field as meant",
+   "recipe": {
+    "messages": "few-lost-sentences-dev.jsonl.gz",
+    "kinds": [
+     "rus-news",
+     "rus-wiki",
+     "tatoeba"
+    ],
+    "count": 840,
+    "russian_share": 0.0,
+    "seed": "capture-v116-sentences-lost-dev",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "c3d8bfdbce3cc5aa542c1b5a845ffaac79215593a015a2c1fa3d253d3be356be",
+   "rows": 1126,
+   "unique": 1004
+  }
+ ]
+}

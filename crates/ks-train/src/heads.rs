@@ -6,7 +6,7 @@ use crate::curricula::{self, Curriculum};
 use crate::physical::reading;
 use crate::rows::ActionRow;
 use crate::tools::{Options, Tools};
-use ks_context::constants::{CAPITALS_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX, DOTTED_FEATURE_PREFIX, ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, HYPOTHESIS_FEATURE_PREFIX, SHORT_FEATURE_PREFIX, SLIP_FEATURE_PREFIX, SIGN_FEATURE_PREFIX, RESUME_FEATURE_PREFIX, CYRLETTER_FEATURE_PREFIX, DASH_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, QUOTE_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
+use ks_context::constants::{CAPITALS_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX, DOTTED_FEATURE_PREFIX, ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, HYPOTHESIS_FEATURE_PREFIX, SHORT_FEATURE_PREFIX, SLIP_FEATURE_PREFIX, SIGN_FEATURE_PREFIX, RESUME_FEATURE_PREFIX, CYRLETTER_FEATURE_PREFIX, DASH_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, QUOTE_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
 use ks_context::context_action_features as f;
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence};
 use ks_text::pystr;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 /// The heads a frozen base can carry besides the kept-neighbour question, by the recipe's name.
-pub const HEAD_PREFIXES: [(&str, &str); 40] = [
+pub const HEAD_PREFIXES: [(&str, &str); 41] = [
     ("capitals", CAPITALS_FEATURE_PREFIX),
     ("alone", ALONE_FEATURE_PREFIX),
     ("start", START_FEATURE_PREFIX),
@@ -52,6 +52,7 @@ pub const HEAD_PREFIXES: [(&str, &str); 40] = [
     ("latinkeys", LATIN_KEYS_FEATURE_PREFIX),
     ("digitkeys", DIGIT_KEYS_FEATURE_PREFIX),
     ("lonekeys", LONE_KEYS_FEATURE_PREFIX),
+    ("fewkeys", FEW_KEYS_FEATURE_PREFIX),
     ("common", COMMON_FEATURE_PREFIX),
     ("feel", FEEL_FEATURE_PREFIX),
     ("tail", TAIL_FEATURE_PREFIX),
@@ -60,7 +61,7 @@ pub const HEAD_PREFIXES: [(&str, &str); 40] = [
 
 /// The heads whose own frames of DEVELOPMENT choose their epoch, by feature prefix: the name their epoch goes by in the
 /// seal and the recipe's key of their curriculum.
-pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 34] = [
+pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 35] = [
     (LETTER_FEATURE_PREFIX, "letter", "letter_curriculum"),
     (JOINED_FEATURE_PREFIX, "joined", "joined_token_curriculum"),
     (TERM_FEATURE_PREFIX, "term", "term_curriculum"),
@@ -91,6 +92,7 @@ pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 34] = [
     (LATIN_KEYS_FEATURE_PREFIX, "latinkeys", "latinkeys_curriculum"),
     (DIGIT_KEYS_FEATURE_PREFIX, "digitkeys", "digitkeys_curriculum"),
     (LONE_KEYS_FEATURE_PREFIX, "lonekeys", "lonekeys_curriculum"),
+    (FEW_KEYS_FEATURE_PREFIX, "fewkeys", "fewkeys_curriculum"),
     (COMMON_FEATURE_PREFIX, "common", "common_curriculum"),
     (FEEL_FEATURE_PREFIX, "feel", "feel_curriculum"),
     (TAIL_FEATURE_PREFIX, "tail", "tail_curriculum"),
@@ -160,10 +162,12 @@ pub fn own_curriculum(tools: &Tools, label: &str, split: &str, source_rows: &[Co
         "signkey" => captured_head_curriculum(tools, split, options, &|item| own_class_asked(tools, item, SIGN_KEY_FEATURE_PREFIX), "signkey"),
         "keys" => captured_head_curriculum(tools, split, options, &|item| own_class_asked(tools, item, KEYS_FEATURE_PREFIX), "keys"),
         "signtail" => captured_head_curriculum(tools, split, options, &|item| own_class_asked(tools, item, SIGN_TAIL_FEATURE_PREFIX), "signtail"),
-        // The heads of the keys of a Latin name, of letters and digits and of a letter alone speak after all of the model they are fitted onto.
+        // The heads of the keys of a Latin name, of letters and digits, of a letter alone and of a short word of both languages speak after all
+        // of the model they are fitted onto.
         "latinkeys" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, LATIN_KEYS_FEATURE_PREFIX), "latinkeys"),
         "digitkeys" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, DIGIT_KEYS_FEATURE_PREFIX), "digitkeys"),
         "lonekeys" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, LONE_KEYS_FEATURE_PREFIX), "lonekeys"),
+        "fewkeys" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, FEW_KEYS_FEATURE_PREFIX), "fewkeys"),
         "upperru" => {
             let held = options.held_out();
             let free = |text: &str| !held.contains(&pystr::casefold(text));

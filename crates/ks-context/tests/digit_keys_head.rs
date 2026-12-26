@@ -59,7 +59,7 @@ fn the_class_is_letters_and_digits_in_both_readings() {
     let tables = tables();
     for (original, alternative, group) in [("А5", "F5", 1), ("м2", "v2", 1), ("л8ы", "k8s", 1), ("шзм6б", "ipv6,", 1), ("60cv", "60см", 0), ("2uj", "2го", 0)] {
         assert!(digit_keys_question(original, alternative, group, RUSSIAN), "{original}");
-        assert_eq!(last_class(original, alternative, group, RUSSIAN, &tables), Some(DIGIT_KEYS_FEATURE_PREFIX), "{original}");
+        assert_eq!(last_class(original, alternative, group, [RUSSIAN, ""], &tables), Some(DIGIT_KEYS_FEATURE_PREFIX), "{original}");
     }
     // The first token of a field, a longer one, one with a sign inside, letters alone, digits alone, and a third layout.
     for (original, alternative, group, before) in [
@@ -72,8 +72,8 @@ fn the_class_is_letters_and_digits_in_both_readings() {
     ] {
         assert!(!digit_keys_question(original, alternative, group, before), "{original} after {before:?}");
     }
-    assert_eq!(last_class("гзч", "upx", 1, RUSSIAN, &tables), Some(LATIN_KEYS_FEATURE_PREFIX));
-    assert_eq!(last_class("привет", "ghbdtn", 1, RUSSIAN, &tables), None);
+    assert_eq!(last_class("гзч", "upx", 1, [RUSSIAN, ""], &tables), Some(LATIN_KEYS_FEATURE_PREFIX));
+    assert_eq!(last_class("привет", "ghbdtn", 1, [RUSSIAN, ""], &tables), None);
 }
 
 #[test]
@@ -82,6 +82,11 @@ fn it_reads_the_letters_the_number_and_what_stands_around() {
     let key = head(&asked("А5", "F5", 1, RUSSIAN), &tables);
     for name in ["bias:one:end", "letters:lead:f:one:end", "number:4-9:one:end", "family:0:0:one:end", "letters:lead:f:number:4-9:one:end", "previous:ru::one:end"] {
         assert!(key.contains(name), "{name}: {key:?}");
+    }
+    // The words around, by themselves and beside its letters.
+    let named = head(&asked("А5", "F5", 1, "попробуй нажать "), &tables);
+    for name in ["word:нажать:one:end", "letters:lead:f:word:нажать:one:end", "stem:попро:one:end", "letters:lead:f:stem:нажат:one:end"] {
+        assert!(named.contains(name), "{name}: {named:?}");
     }
     // A token of its family earlier in the line, in the layout it is meant in and in the other.
     assert!(head(&asked("А5", "F5", 1, "жму F2 или "), &tables).contains("family:1:0:one:end"));

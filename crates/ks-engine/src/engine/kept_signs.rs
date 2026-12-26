@@ -13,7 +13,7 @@
 use super::logging::technical_event;
 use super::russian_signs::{literal, sign_in_both};
 use super::*;
-use crate::constants::{ELLIPSIS_LENGTH, KEPT_SIGNS_AT_A_SPACE, KEPT_SIGNS_PLAN_MODE, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
+use crate::constants::{ELLIPSIS_LENGTH, KEPT_SIGNS_AT_A_SPACE, KEPT_SIGNS_IN_ANY_LINE, KEPT_SIGNS_PLAN_MODE, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
 
 impl EngineCore {
     /// Whether `group` is the English layout, put on in the window in front by the engine after a Russian one, and nobody has
@@ -23,7 +23,7 @@ impl EngineCore {
     }
 
     /// The line being typed, as the keys tell it.
-    fn line_typed(&self) -> String {
+    pub(super) fn line_typed(&self) -> String {
         self.context_policy.stream.text.rsplit(['\n', '\r']).next().unwrap_or_default().to_owned()
     }
 
@@ -163,6 +163,8 @@ impl EngineCore {
         };
         match self.symbol_strokes.as_slice() {
             [stroke] if sign(stroke) => vec![stroke.clone()],
+            // `$(npm` and `$(this)`: the bracket is the same key in either layout.
+            [stroke, bracket] if sign(stroke) && bracket.character == "(" && sign_in_both(bracket, [0, 1]) => vec![stroke.clone(), bracket.clone()],
             _ => Vec::new(),
         }
     }
@@ -215,7 +217,7 @@ impl EngineCore {
         let target = self.other_groups(group).first().copied().filter(|_| self.program_left_english(group));
         let run = target.map_or_else(Vec::new, |target| self.run_on_screen(event, [group, target]));
         self.sign_run = Vec::new();
-        let Some(target) = target.filter(|_| !run.is_empty() && self.pending.is_none() && self.russian_line()) else { return };
+        let Some(target) = target.filter(|_| !run.is_empty() && self.pending.is_none()) else { return };
         let shown: String = run.iter().map(|sign| sign.character.as_str()).collect();
         let line = self.line_typed();
         let before = line.trim_end_matches(' ').strip_suffix(shown.as_str()).unwrap_or_default();
@@ -224,7 +226,11 @@ impl EngineCore {
             return;
         }
         let ended = Ended { token, opened: open_quote(before.strip_suffix(token).unwrap_or_default(), token), action: event.deferred };
-        let wrong = |index: usize| ended.wrong(&run, index, target);
+        // Whoever forgot to switch before an English line means the signs of its layout, and no line tells that by its first words. Of
+        // these three none ends a word there: in 280 thousand messages a word before any Russian letter ends with a colon 1 366 times as
+        // often as with `^`, with a semicolon 68 times as often as with `$`, with a quote 41 times as often as with `@`.
+        let russian = self.russian_line();
+        let wrong = |index: usize| ended.wrong(&run, index, target) && (russian || KEPT_SIGNS_IN_ANY_LINE.contains(&run[index].character_for(target.to::<i32>())));
         let Some(first) = (0..run.len()).find(|&index| wrong(index)) else { return };
         self.context_waiting = None;
         let keys = run[first..].to_vec();
@@ -290,7 +296,7 @@ impl Ended<'_> {
         let characters = self.token.chars().filter(char::is_ascii_alphanumeric).count();
         // A smile (`:)`, `;-)`) or a colon by itself.
         let face = self.token.is_empty() && place == 0 && signs[1..].iter().all(|sign| matches!(sign.character.as_str(), "-" | "(" | ")"));
-        let after_number = place == 0 && self.token.ends_with(|character: char| character.is_ascii_digit());
+        let after_number = place == 0 && characters > 0 && self.token.chars().filter(char::is_ascii_alphanumeric).all(|character| character.is_ascii_digit());
         match meant {
             RUSSIAN_FULL_STOP => {
                 let stop = |sign: &&Stroke| sign.character_for(target.to::<i32>()) == RUSSIAN_FULL_STOP;

@@ -6,9 +6,11 @@
 //! words by their letters: of the Latin ones in the messages of developers one in seven stayed as typed, most of them at p 0.8 to
 //! 0.98. What tells `F5` from `А5` is in the counts, the word before and the letter itself, and this head reads them alone.
 use super::latin_keys::{around, stopped};
-use super::{Checked, ContextEvidence, Pairs, TermTables, TokenCounts, cyrillic_letter, count, flag, general_token, head_pairs, last, lean_evidence, letters_and_digits, letters_and_digits_names, measures, ratio_of, without_trailing_sign, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS};
+use super::lone_keys::stems_before;
+use super::{Checked, ContextEvidence, Pairs, TermTables, TokenCounts, cyrillic_letter, count, first_word, flag, general_token, head_pairs, last, lean_evidence, letters_and_digits, letters_and_digits_names, measures, ratio_of, without_trailing_sign, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS};
 use super::FeatureError;
 use crate::constants::{ALNUM_HEAD_MAX_CHARACTERS, ALNUM_PATTERN_DIGIT, DIGIT_KEYS_FEATURE_PREFIX, DIGIT_KEYS_NAMED_LETTERS};
+use crate::context_model::TERM_EDGE_SIGNS;
 use ks_text::{pystr, ucd};
 
 /// The two readings of a token, the Russian one first, whichever layout it was typed in, without a sign the Latin one ends in.
@@ -91,10 +93,10 @@ fn family(before: &str, russian: &str, latin: &str) -> String {
     format!("family:{}:{}", held(latin), held(russian))
 }
 
-/// All the head reads, each piece under the token's kind and whether typing stopped or the token ended: what the older heads of such
-/// tokens read of either reading (`letters_and_digits_names`), its letters and its number, whether a token of its family stands
-/// before, what stands around it, and how far what was answered before leans to the other reading (`lean`). The two layouts have
-/// weights of their own, and so have tokens of one letter and of more.
+/// All the head reads, each piece under the token's kind and whether typing stopped or the token ended: what the older heads of such tokens
+/// read of either reading (`letters_and_digits_names`), its letters and its number, whether a token of its family stands before, what
+/// stands around it, the words themselves among it, and how far what was answered before leans to the other reading (`lean`). The two
+/// layouts have weights of their own, and so have tokens of one letter and of more.
 pub(super) fn digit_keys_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
     let typed_russian = item.source_group == 1;
     // The older heads read a token typed in the Russian layout: the other way round the readings change places.
@@ -112,6 +114,11 @@ pub(super) fn digit_keys_evidence(item: &ContextEvidence, tables: &TermTables, l
     let mut facts = vec![letters_of(&folded), format!("number:{}", number_of(&folded)), family(&item.field.before, &written, &folded)];
     around(item, [&pystr::casefold(&item.original), &pystr::casefold(&item.alternative)], tables, &mut facts)?;
     let mut names = letters_and_digits_names(&read, tables, several)?;
+    // The words around by themselves and beside the letters (`функция f1`, `нажать F5`), and what the text is about.
+    let word = pystr::casefold(pystr::strip_chars(pystr::split(&item.field.before).last().copied().unwrap_or_default(), TERM_EDGE_SIGNS));
+    let next = pystr::casefold(first_word(&item.field.after));
+    names.extend([format!("word:{word}"), format!("next:{next}"), format!("{}:word:{word}", facts[0]), format!("{}:next:{next}", facts[0])]);
+    names.extend(stems_before(&item.field.before).iter().flat_map(|stem| [format!("stem:{stem}"), format!("{}:stem:{stem}", facts[0])]));
     for (place, fact) in facts.iter().enumerate() {
         names.extend(facts.iter().skip(place + 1).map(|other| format!("{fact}:{other}")));
     }

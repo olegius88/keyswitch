@@ -61,18 +61,26 @@ fn letters_alone_before(before: &str) -> (bool, bool) {
     (latin, russian)
 }
 
+/// Whether a token goes on with the piece of a word before it: the two together are a word Russian text writes, and the piece alone none (`клави`
+/// and `ш`, `ва` and `ш`).
+pub(super) fn ends_a_word(before: &str, typed: &str, tables: &TermTables) -> bool {
+    let piece = pystr::casefold(pystr::split(before).last().copied().unwrap_or_default());
+    let russian = tables.term("russian");
+    !piece.is_empty() && piece.chars().all(cyrillic_letter) && russian.count(&piece) == 0 && russian.count(&format!("{piece}{typed}")) > 0
+}
+
 /// The words before by their first letters (`LONE_KEYS_STEM_CHARACTERS`), each once; shorter words say nothing of what the text is about.
-fn stems_before(before: &str) -> BTreeSet<String> {
+pub(super) fn stems_before(before: &str) -> BTreeSet<String> {
     let words = pystr::split(last(before, ACTION_FEATURE_BEFORE_CONTEXT_CHARACTERS));
     let bare = words.into_iter().rev().take(LONE_KEYS_WORDS_BEFORE).map(|word| pystr::casefold(pystr::strip_chars(word, TERM_EDGE_SIGNS)));
     bare.filter(|word| word.chars().count() >= LONE_KEYS_STEM_CHARACTERS).map(|word| word.chars().take(LONE_KEYS_STEM_CHARACTERS).collect()).collect()
 }
 
-/// All the head reads, each piece under the layout the token was typed in: the letter, its case and the signs around it;
-/// the word before, its script and the sign after it, and how often a Latin word follows it; Latin words, signs of code and letters
-/// alone in the text before; the word after and what ended the token; and how far what was answered before leans to the Latin reading
-/// (`lean`). Each fact is read alone, beside each other and beside the lean; the words around by themselves and beside the letter
-/// (`и т д`), and what the text is about (`stems_before`) by itself.
+/// All the head reads, each piece under the layout the token was typed in: the letter, its case and the signs around it; the word before,
+/// its script and the sign after it, and how often a Latin word follows it; Latin words, signs of code and letters alone in the text
+/// before; the word after and what ended the token; and how far what was answered before leans to the Latin reading (`lean`); and whether
+/// it ends a word torn by a space (`ends_a_word`). Each fact is read alone, beside each other and beside the lean; the words around by
+/// themselves and beside the letter (`и т д`), and what the text is about (`stems_before`) by itself.
 pub(super) fn lone_keys_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
     let typed_russian = item.source_group == 1;
     let (opening, core, closing) = edges(if typed_russian { &item.alternative } else { &item.original });
@@ -92,6 +100,7 @@ pub(super) fn lone_keys_evidence(item: &ContextEvidence, tables: &TermTables, le
         format!("alone:{}:{}", flag(latin), flag(russian)),
         format!("after:{origin}:{}", script(&next)),
         punctuation_boundary(item),
+        format!("ends:{}", flag(typed_russian && ends_a_word(&item.field.before, &pystr::casefold(&item.original), tables))),
     ];
     let letter = pystr::casefold(core);
     let mut names = vec!["bias".to_owned(), format!("word:{word}"), format!("next:{next}"), format!("letter:{letter}:word:{word}"), format!("letter:{letter}:next:{next}")];
