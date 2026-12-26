@@ -74,6 +74,10 @@
 //! (`context-v3-e5ca3d6f8d12`): 227 rows differ without Hunspell and 232 with it, and nearly all in a sign alone. 32 are right that
 //! were wrong (`at^` is `at:`), 36 and 38 wrong that were right: a question mark typed by its key of the English layout between
 //! two words of a random stream, which is the comma between two words of a sentence. The rest change a sign off the label either way.
+//! Written again on 26.12.2026, in cycle v115, when keys typed while a correction waits came to go with it and a letter alone got a head
+//! of its own (`context-v3-d4f6bd55f352`): 54 rows differ in either mode. 20 and 21 are right that were wrong (`Z.` is `Я.`, `d/` is `в.`,
+//! `vuejs^` `vuejs:`), 9 and 7 wrong that were right, most of them a letter alone between random words of both scripts. The rest
+//! change the reading a word was typed in.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

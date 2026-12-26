@@ -815,10 +815,15 @@ mod scenario {
     /// the colon on 5, the semicolon on 8, the question mark on that of the slash.
     const RUSSIAN_SIGNS: [(char, u16); 5] = [(',', 0x16), ('.', 0x1A), (':', 0x17), (';', 0x1C), ('?', 0x2C)];
 
+    /// The keys of the round brackets, in either layout with Shift.
+    const KEY_9: u16 = 0x19;
+    const KEY_0: u16 = 0x1D;
+
     /// A person who never switches: every letter by the key of its script, every sign by that of the Russian layout. The sign after an
-    /// English word comes out as meant, after the first of the line as well as after one typed in the English layout the program put on.
+    /// English word comes out as meant, after the first of the line as well as after one typed in the English layout the program put on,
+    /// and so do a letter alone and the brackets of a call.
     fn signs(driver: &Driver) -> Result<(), String> {
-        for text in ["это docker, но ", "это docker. вот так ", "это docker; вот так ", "это docker: вот так ", "есть в Google Chrome? ", "купил iPhone, а зарядки нет "] {
+        for text in ["это docker, но ", "это docker. вот так ", "это docker; вот так ", "это docker: вот так ", "есть в Google Chrome? ", "купил iPhone, а зарядки нет ", "для массива из n элементов ", "поставь docker, и nginx "] {
             driver.put_text("")?;
             driver.select(1)?;
             for character in text.chars() {
@@ -835,6 +840,18 @@ mod scenario {
             std::thread::sleep(SETTLED);
             driver.check("a sign after an English word", driver.value() == text, &format!("{text:?} is {:?}", driver.value()));
         }
+        // Both brackets under one Shift, the second down before the first is up.
+        driver.put_text("")?;
+        driver.select(1)?;
+        driver.type_keys("метод ", true)?;
+        driver.type_keys("map", false)?;
+        for (code, down) in [(SHIFT, true), (KEY_9, true), (KEY_0, true), (KEY_9, false), (KEY_0, false), (SHIFT, false)] {
+            driver.key(code, down)?;
+        }
+        driver.type_keys(" ", false)?;
+        driver.type_keys("и вот ", true)?;
+        std::thread::sleep(SETTLED);
+        driver.check("the brackets of a call under one Shift", driver.value() == "метод map() и вот ", &driver.value());
         Ok(())
     }
 
