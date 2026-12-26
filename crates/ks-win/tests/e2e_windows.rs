@@ -1411,7 +1411,7 @@ mod scenario {
         // A control under the pointer is drawn lit.
         // SAFETY: a plain call by value.
         unsafe { SetCursorPos(0, 0) };
-        for (name, title) in [PAGE_NAMES[3], PAGE_NAMES[1]] {
+        for (name, title) in [PAGE_NAMES[3], PAGE_NAMES[1], PAGE_NAMES[4], PAGE_NAMES[8]] {
             if !editor.pump_until(LONG, |_| !children_saying(window, title).is_empty()) {
                 return Err("the settings window did not open".to_owned());
             }

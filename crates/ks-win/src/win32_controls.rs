@@ -38,7 +38,7 @@ use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::UI::Controls::Dialogs::{CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW, ChooseColorW, GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_PATHMUSTEXIST, OPENFILENAMEW};
 use windows_sys::Win32::UI::Controls::{
-    CloseThemeData, DrawThemeBackground, EP_EDITBORDER_NOSCROLL, EPSN_DISABLED, EPSN_FOCUSED, EPSN_NORMAL, OpenThemeData,
+    CloseThemeData, DrawThemeBackground, EP_EDITBORDER_NOSCROLL, EPSN_DISABLED, EPSN_FOCUSED, EPSN_NORMAL, LBCP_BORDER_NOSCROLL, LBPSN_FOCUSED, OpenThemeData,
     COMBOBOXINFO, GetComboBoxInfo,
     BPBF_COMPATIBLEBITMAP, BeginBufferedPaint, EndBufferedPaint,
     CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, DRAWITEMSTRUCT, LVM_GETITEMRECT, LVM_SCROLL, ODS_FOCUS, ODS_NOFOCUSRECT,
@@ -51,7 +51,7 @@ use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi, Sys
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, IsWindowEnabled, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GW_CHILD, GW_HWNDLAST, GW_HWNDPREV, GetWindow, HideCaret, ShowCaret, PRF_CHILDREN, PRF_CLIENT, PRF_ERASEBKGND, PRF_NONCLIENT, WM_PAINT, WM_PRINT, WM_PRINTCLIENT, WS_EX_CLIENTEDGE,
+    GW_CHILD, GW_HWNDLAST, GW_HWNDPREV, GetSystemMetrics, GetWindow, HideCaret, ShowCaret, PRF_CHILDREN, PRF_CLIENT, PRF_ERASEBKGND, PRF_NONCLIENT, SM_CXBORDER, SM_CXEDGE, WM_PAINT, WM_PRINT, WM_PRINTCLIENT, WS_BORDER, WS_EX_CLIENTEDGE,
     BS_OWNERDRAW, BS_TYPEMASK, GetClassNameW, GetScrollInfo, HWND_TOP, SB_THUMBPOSITION, SB_VERT, SCROLLINFO, SIF_ALL, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, UIS_CLEAR, UIS_SET, UISF_HIDEFOCUS, WM_CHANGEUISTATE, WM_QUERYUISTATE, WM_VSCROLL, WS_VSCROLL,
     BM_GETSTATE, BST_PUSHED, GetQueueStatus, QS_KEY, QS_MOUSEBUTTON, SPI_GETCLIENTAREAANIMATION, CB_GETDROPPEDSTATE, GA_ROOT, GetAncestor, RealChildWindowFromPoint, WindowFromPoint,
@@ -276,9 +276,7 @@ fn draw_with_controls(window: HWND, hdc: *mut c_void) {
                 OffsetViewportOrgEx(hdc, place.left, place.top, null_mut());
                 IntersectClipRect(hdc, 0, 0, size.right, size.bottom);
                 send(control, WM_PRINT, hdc.to::<usize>(), (PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND | PRF_CHILDREN).to::<isize>());
-                if GetWindowLongPtrW(control, GWL_EXSTYLE).to::<isize>() & WS_EX_CLIENTEDGE.to::<isize>() != 0 {
-                    draw_field_edge(control, hdc, &size);
-                }
+                draw_edge(control, hdc, &size);
                 RestoreDC(hdc, before);
             }
             control = GetWindow(control, GW_HWNDPREV);
@@ -286,18 +284,24 @@ fn draw_with_controls(window: HWND, hdc: *mut c_void) {
     }
 }
 
-/// The edge of a field in its picture, by its theme, as it stands on the screen: asked for a picture, a field draws the white edge of old times.
-fn draw_field_edge(field: HWND, hdc: *mut c_void, size: &RECT) {
+/// The edge of a field or a list in its picture, by its theme, as it stands on the screen: asked for a picture, both draw the edge of old times, a
+/// field in white. The other controls draw their own.
+fn draw_edge(control: HWND, hdc: *mut c_void, size: &RECT) {
     // SAFETY: plain queries of a control of this thread, and drawing into the device context its picture is in.
     unsafe {
-        let (mut shown, mut corner) = (RECT { left: 0, top: 0, right: 0, bottom: 0 }, POINT { x: 0, y: 0 });
-        GetWindowRect(field, &raw mut shown);
-        ClientToScreen(field, &raw mut corner);
-        let (x, y) = (corner.x - shown.left, corner.y - shown.top);
-        let state = if !is_enabled(field) { EPSN_DISABLED } else if field == GetFocus() { EPSN_FOCUSED } else { EPSN_NORMAL };
-        let theme = OpenThemeData(field, wide("EDIT").as_ptr());
-        ExcludeClipRect(hdc, x, y, size.right - x, size.bottom - y);
-        DrawThemeBackground(theme, hdc, EP_EDITBORDER_NOSCROLL, state, size, null());
+        let (style, extended) = (GetWindowLongPtrW(control, GWL_STYLE).to::<isize>(), GetWindowLongPtrW(control, GWL_EXSTYLE).to::<isize>());
+        let (class, part, focused, edge) = if extended & WS_EX_CLIENTEDGE.to::<isize>() != 0 {
+            ("EDIT", EP_EDITBORDER_NOSCROLL, EPSN_FOCUSED, GetSystemMetrics(SM_CXEDGE))
+        } else if style & WS_BORDER.to::<isize>() != 0 && class_of(control).eq_ignore_ascii_case("LISTBOX") {
+            ("LISTBOX", LBCP_BORDER_NOSCROLL, LBPSN_FOCUSED, GetSystemMetrics(SM_CXBORDER))
+        } else {
+            return;
+        };
+        // The other states of the two are numbered alike.
+        let state = if !is_enabled(control) { EPSN_DISABLED } else if control == GetFocus() { focused } else { EPSN_NORMAL };
+        let theme = OpenThemeData(control, wide(class).as_ptr());
+        ExcludeClipRect(hdc, edge, edge, size.right - edge, size.bottom - edge);
+        DrawThemeBackground(theme, hdc, part, state, size, null());
         CloseThemeData(theme);
     }
 }

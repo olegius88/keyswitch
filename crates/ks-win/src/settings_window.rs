@@ -1403,7 +1403,9 @@ impl Ui {
         let sidebar = self.sidebar.get();
         if !sidebar.is_null() && w32::client_rect(sidebar).bottom != client.bottom {
             let layers = [self.sidebar_glass.get(), sidebar];
-            layers.iter().for_each(|&layer| place(layer, 0, 0, sidebar_width, client.bottom));
+            for layer in layers {
+                place(layer, 0, 0, sidebar_width, client.bottom);
+            }
             w32::paint_whole(&layers);
         }
         w32::invalidate(self.window);
