@@ -370,7 +370,8 @@ impl PointerAside {
                     due = watch.look(desktop, &clock, typed);
                     if let Some(answer) = watch.answer.take() {
                         // Not every answer: a move, and a field that says where its caret is after one that did not.
-                        if answer.moved || known.replace(answer.known) != Some(answer.known) {
+                        let news = known.replace(answer.known) != Some(answer.known);
+                        if answer.moved || news {
                             self.report(&answer);
                         }
                     }
@@ -789,6 +790,24 @@ mod tests {
             assert!(moves.recv_timeout(Duration::from_secs(1)).is_err());
             aside.close();
         }
+    }
+
+    #[test]
+    fn a_pointer_beside_the_line_is_left_there_however_long_the_user_types() {
+        let settings = settings("beside");
+        let (told, moves) = mpsc::channel();
+        let desk = || {
+            let desk = Desk::new();
+            desk.pointer.set(Some(at(500.0, 340.0, BAR)));
+            desk
+        };
+        let aside = PointerAside::start(settings.clone(), Box::new(move || Some(Box::new(OnTheLine(desk(), told)))));
+        aside.engine_built(engine(&settings));
+        for _ in 0..12 {
+            aside.key(&key("a"));
+            assert!(moves.recv_timeout(Duration::from_millis(100)).is_err());
+        }
+        aside.close();
     }
 
     #[test]

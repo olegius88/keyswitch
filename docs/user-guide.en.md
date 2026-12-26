@@ -143,7 +143,10 @@ short overview are in the [README](../README.en.md).
   while you move the mouse (and for half a second after) or hold its button,
   while it is hidden or a program keeps it to itself (a game), in password fields
   and in excluded programs. Where a field does not say where on the screen its
-  text caret is, the pointer is not moved either. It works on Windows, macOS and
+  text caret is, the pointer is not moved either: on Linux this is how Chrome, VS
+  Code and other programs built on Chromium behave until they are started with
+  `--force-renderer-accessibility`. Many programs hide the pointer themselves
+  while you type, and KeySwitch leaves it alone then. It works on Windows, macOS and
   Linux in an X11 session, where the pointer never leaves the window; a Wayland
   session has no such feature, as it does not tell programs where the pointer and
   the text are on the screen. It is on from the start; the switch is «Убирать
