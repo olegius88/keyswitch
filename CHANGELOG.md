@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.93.0 — 2026-12-27
+
 - A word joined by a hyphen is put right while it is typed, not at the space after it. `qr-реализации` typed in the Russian layout stood as `йк-реализации`, or as `qr-htfkbpfwbb` where the first letters had been put right, until the whole of it was typed, and whoever sees wrong letters stops to erase them. The part before the hyphen is now decided at the hyphen, and the layout after it is the one the next part is likelier typed in: Russian after `php` or `callback` (`php-код`, `callback-ов`), English after `wi` or `justify` (`Wi-Fi`, `justify-content`). Many of these words stayed wrong for good: `PHP-код` was left as `ЗРЗ-код` and `callback-ов` as `callback-jd`. Of 1161 messages of developers with such a word 967 come out right, 543 before, and the screen shows wrong letters of the word for 3.7 keys, 9.3 before. Russian words with a hyphen (`что-то`, `по-русски`) stay as they were.
 - The undo takes back such a part past the text typed after it.
 - A quotation in Telegram keeps its quotes: `"docker"` typed in the Russian layout came out `@docker@`, and `"qr-код"` `@qr-код"`. The first letters of an English word took the quote before it for the start of a mention, which it is in `@john`. A hyphen, which no name of Telegram holds, or the same key right after the word says it was a quote, and both are typed as quotes.
