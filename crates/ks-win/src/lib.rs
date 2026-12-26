@@ -32,6 +32,8 @@ pub mod hint_layout;
 #[cfg(windows)]
 pub mod learning_prompt;
 #[cfg(windows)]
+pub mod pointer_win;
+#[cfg(windows)]
 pub mod rule_editor_dialog;
 #[cfg(windows)]
 pub mod settings_window;

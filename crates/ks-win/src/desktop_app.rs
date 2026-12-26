@@ -29,6 +29,7 @@ use ks_engine::rule_editor::draft_from_prompt;
 use ks_engine::{CorrectionPlan, EngineSnapshot, KeySwitchEngine, LearningPrompt, Shared, engine::default_learning_store};
 use ks_ui::constants::HINT_TICK_INTERVAL_MS;
 use ks_ui::hints::{Click, EngineInput, HintPresenter, HintView, Hints, Moment, Opens, RUNNING_PLATFORM, SettingsPage, subscribe as subscribe_hints};
+use ks_ui::pointer_aside::PointerAside;
 use ks_ui::windows_ui_model::ShownStatus;
 use serde_json::Value;
 use windows_sys::Win32::Foundation::{GENERIC_WRITE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, WPARAM};
@@ -52,6 +53,7 @@ use crate::constants::{
 use crate::hint_card;
 use crate::hint_layout::{Area, icon_is_on_screen};
 use crate::learning_prompt::{self, virtual_screen};
+use crate::pointer_win;
 use crate::settings_window::{self, HintCards, Services};
 use crate::windows_ui_model::{NoUpdates, UpdateController, UpdatePhase, UpdateSnapshot};
 use crate::tray::Tray;
@@ -945,6 +947,9 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
         clicked: Box::new(|id, click| post(Box::new(move || with_app(|app| app.hint_clicked(id, click))))),
         keep_inactive: Box::new(move |handle| hint_keep_backend.keep_window_inactive(handle)),
     });
+    // Before the engine starts the backend: a watcher given later would not be told of the keys.
+    let pointer = PointerAside::start(settings.clone(), pointer_win::maker());
+    backend.watch_keys(pointer.watcher());
     let app = Rc::new(App {
         window,
         backend,
@@ -985,6 +990,7 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
     let hint_wants_anchor = app.hints.borrow().caret_anchor_wanted();
     engine.when_built(Box::new(move |engine| {
         let _ = hint_presses.set(engine.shared.clone());
+        pointer.engine_built(engine.shared.clone());
         subscribe_hints(
             &engine.shared,
             hint_wants_anchor,

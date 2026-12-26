@@ -772,3 +772,18 @@ pub const PORTABLE_DATA_FOLDER_NAME: &str = "data";
 pub const PORTABLE_WRITE_CHECK_FILE_NAME: &str = ".keyswitch-write-check";
 /// The folder of downloaded updates in the data folder: a portable copy does not copy it from the profile.
 pub const UPDATES_FOLDER_NAME: &str = "updates";
+
+// ---------------------------------------------------------------------------- pointer_win.rs
+
+/// The pictures of the mouse pointer are read with this many bits a pixel: its colour, and its opacity above it. What is less
+/// opaque than the least here is the soft shadow under the pointer, which hides no letter.
+pub const CURSOR_PIXEL_BITS: u16 = 32;
+pub const CURSOR_RGB_MASK: u32 = 0x00FF_FFFF;
+pub const CURSOR_ALPHA_SHIFT: u32 = 24;
+pub const CURSOR_DRAWN_ALPHA_MIN: u32 = 0x60;
+/// Where the settings of Windows keep the size of the pointer («Mouse pointer size», 32 to 256), its usual size, and the
+/// dots per inch of a monitor with no scale.
+pub const CURSORS_KEY: &str = r"Control Panel\Cursors";
+pub const CURSOR_SIZE_VALUE: &str = "CursorBaseSize";
+pub const CURSOR_USUAL_SIZE: u32 = 32;
+pub const CURSOR_USUAL_DPI: u32 = 96;

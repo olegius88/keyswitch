@@ -906,6 +906,9 @@ fn start_hands_every_key_of_a_reply_to_the_listener_and_stop_ends_the_thread() {
     });
     let seen = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
+    let watched = Arc::new(Mutex::new(Vec::new()));
+    let watching = watched.clone();
+    backend.watch_keys(Arc::new(move |event| lock(&watching).push((event.pressed, event.timestamp))));
     backend.start(Arc::new(move |event| lock(&sink).push((event.pressed, event.timestamp)))).expect("starts");
     assert!(backend.running());
     // The replies after the start-of-data one are handled on the capture thread, after `start` returns.
@@ -914,6 +917,7 @@ fn start_hands_every_key_of_a_reply_to_the_listener_and_stop_ends_the_thread() {
         thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(*lock(&seen), vec![(true, 1), (false, 2)], "the swapped and the empty replies are skipped");
+    assert_eq!(*lock(&watched), *lock(&seen), "the watcher hears what the engine does");
     backend.start(Arc::new(|_| {})).expect("a second start does nothing");
     backend.stop();
     assert!(!backend.running());

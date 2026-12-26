@@ -21,6 +21,7 @@ use ks_engine::context_access::ReaderFactory;
 use ks_engine::engine_loader::{Build, DeferredEngine, Post};
 use ks_ui::constants::HINT_TICK_INTERVAL_MS;
 use ks_ui::hints::{EngineInput, Hints, HintView, Moment, RUNNING_PLATFORM, SettingsPage, subscribe};
+use ks_ui::pointer_aside::PointerAside;
 use ks_ui::tray_model::{TrayAction, TrayState};
 use ks_ui::windows_ui_model::{NoUpdates, ShownStatus, truthy};
 use ks_updates::http_curl::CurlOpener;
@@ -39,6 +40,7 @@ use crate::macos_objc::{Id, notify, play_correction_sound};
 use crate::macos_system::MacAutostartManager;
 use crate::macos_tray_native::StatusItem;
 use crate::macos_update::{self, Bundle, Commands, InstallHost, Installer, SystemCommands, UpdateFiles};
+use crate::pointer_mac;
 use crate::settings_window;
 
 const LOGGER: &str = "keyswitch.desktop_ui";
@@ -547,6 +549,9 @@ pub fn run(hidden: bool, no_engine: bool) -> i32 {
             return 1;
         }
     };
+    // Before the engine starts the backend: a watcher given later would not be told of the keys.
+    let pointer = PointerAside::start(settings.clone(), pointer_mac::maker());
+    backend.watch_keys(pointer.watcher());
     let granted = backend.permission_granted();
     AWAITING_PERMISSION.store(!granted, Ordering::SeqCst);
     let input: Arc<dyn InputBackend> = backend.clone();
@@ -615,6 +620,7 @@ pub fn run(hidden: bool, no_engine: bool) -> i32 {
         logsetup::info(LOGGER, &format!("{title}: {message}"));
         notify(&title, &message);
     }
+    services.engine.when_built(Box::new(move |engine: &KeySwitchEngine| pointer.engine_built(engine.shared.clone())));
     attach_engine(&services, wants_caret);
     if !granted {
         ask_for_permission(&backend);

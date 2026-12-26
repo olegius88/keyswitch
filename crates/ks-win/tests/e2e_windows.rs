@@ -35,6 +35,8 @@ mod scenario {
     use ks_win::constants::{BAR_CLASS, BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
+    use ks_win::pointer_win;
+    use ks_ui::pointer_aside::Area as ScreenArea;
     use ks_win::win32_controls::{scaled, text_scale_factor, work_area_at};
     use ks_win::windows_backend::{NativeInput, NativeKeyEvent, WindowsAPI, WindowsSelectionAPI};
     use ks_win::windows_app::VERSION;
@@ -820,6 +822,42 @@ mod scenario {
             return Err(format!("Enter submitted an uncorrected or duplicate message: {:?}", editor.text()));
         }
         println!("WINDOWS_CORRECT_BEFORE_ENTER_E2E_OK");
+        Ok(())
+    }
+
+    /// The mouse pointer moved off the line (`pointer_win`) in the middle of a word: the field says where its caret is, the
+    /// pointer goes where it is sent, and the word typed on is corrected as if nothing had moved.
+    fn pointer_moved_in_a_word(editor: &Editor) -> Result<(), String> {
+        let desktop = pointer_win::maker()().ok_or("no answers about the pointer")?;
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            editor.prepare(0)?;
+            let (head, rest) = PRIVET.split_at(PRIVET.len() / 2);
+            editor.scans(head)?;
+            editor.pump(PHASE_START);
+            let line = desktop.line().ok_or("the field does not say where its caret is")?;
+            let window = desktop.window().ok_or("no window in front")?;
+            if !line.caret.meets(&ScreenArea { right: window.right + 1.0, ..window }) || line.caret.height() <= 0.0 {
+                return Err(format!("the caret {:?} is not in the window {window:?}", line.caret));
+            }
+            let place = (line.caret.left.round(), (line.caret.bottom + line.caret.height()).round());
+            desktop.move_pointer(place.0, place.1);
+            // A machine with no mouse shows no pointer.
+            if let Some(pointer) = desktop.pointer()
+                && (pointer.x, pointer.y) != place
+            {
+                return Err(format!("the pointer is at {}, {}, not at {place:?}", pointer.x, pointer.y));
+            }
+            editor.scans(rest)?;
+            match editor.expect("привет", 1, LONG) {
+                Ok(()) => break,
+                Err(error) if attempt >= START_ATTEMPTS => return Err(error),
+                Err(_) => editor.pump(PHASE_SETTLE),
+            }
+        }
+        println!("WINDOWS_POINTER_MOVED_IN_A_WORD_E2E_OK");
+        editor.pump(PHASE_SETTLE);
         Ok(())
     }
 
@@ -1747,6 +1785,7 @@ mod scenario {
                 return Err(format!("unexpected learned history: {:?}", tail(history_of(&root), 3)));
             }
             println!("WINDOWS_LEARNING_PROMPT_E2E_OK");
+            pointer_moved_in_a_word(&editor)?;
             tray_switches(&editor, child.id())?;
             let _ = child.kill();
             let _ = child.wait();

@@ -13,6 +13,8 @@ use ks_backend::{BackendError, ScreenAnchor};
 use objc2::msg_send;
 
 use crate::constants::{DISPATCH_TIME_NOW, CF_STRING_ENCODING_UTF8, CF_STRING_MAX_BYTES, CF_NUMBER_SINT32_TYPE, UC_MODIFIER_SHIFT, UC_MODIFIER_ALPHA_LOCK, UC_MODIFIER_OPTION, UC_MODIFIER_CONTROL, WINDOW_LIST_ON_SCREEN_ONLY, WINDOW_LIST_EXCLUDE_DESKTOP, NULL_WINDOW_ID, NORMAL_WINDOW_LAYER, EVENT_TAP_DISABLED_BY_TIMEOUT, EVENT_TAP_DISABLED_BY_USER_INPUT, EVENT_LEFT_MOUSE_DOWN, EVENT_RIGHT_MOUSE_DOWN, EVENT_OTHER_MOUSE_DOWN, EVENT_SCROLL_WHEEL, EVENT_SOURCE_USER_DATA_FIELD, KEYBOARD_EVENT_KEYCODE_FIELD, KEYBOARD_EVENT_AUTOREPEAT_FIELD, EVENT_FLAGS_CHANGED, EVENT_KEY_DOWN, EVENT_MARK_INJECTED, EVENT_MARK_REPLAYED, MACOS_MAIN_THREAD_WAIT_SECONDS, MACOS_TAP_MAIN_THREAD_WAIT_SECONDS, MACOS_LAYOUT_SWITCH_WAIT_SECONDS, UC_KEY_TRANSLATE_BUFFER_CHARACTERS, UC_KEY_ACTION_DISPLAY, UC_KEY_TRANSLATE_NO_DEAD_KEYS_MASK, SESSION_EVENT_TAP, EVENT_FLAG_ALPHA_SHIFT, EVENT_KEY_UP, HEAD_INSERT_EVENT_TAP, EVENT_TAP_OPTION_DEFAULT, EVENT_TAP_RUN_LOOP_SLICE_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS, AX_SUCCESS, AX_VALUE_TYPE_CF_RANGE, AX_VALUE_TYPE_CG_RECT};
+use crate::settings_window::Point;
+use ks_ui::pointer_aside::Area;
 use crate::hint_place::{BOUNDS_FOR_RANGE_ATTRIBUTE, CaretAccessibilityAPI, Frame};
 use crate::macos_backend::{MacAPI, MacBackendError, MacPasteboardAPI, NativeInput, NativeKeyEvent, PasteboardContents, TapListener, TapReady, modifier_pressed};
 use crate::macos_context::{AccessibilityAPI, SelectionAccessibilityAPI};
@@ -84,6 +86,7 @@ unsafe extern "C" {
     fn CGEventSetFlags(event: CFRef, flags: u64);
     fn CGEventGetTimestamp(event: CFRef) -> u64;
     fn CGEventCreate(source: CFRef) -> CFRef;
+    fn CGEventGetLocation(event: CFRef) -> Point;
     fn CGEventCreateKeyboardEvent(source: CFRef, keycode: u16, down: bool) -> CFRef;
     fn CGEventKeyboardSetUnicodeString(event: CFRef, length: usize, string: *const u16);
     fn CGEventPost(tap: u32, event: CFRef);
@@ -91,6 +94,8 @@ unsafe extern "C" {
     static kCGWindowNumber: CFRef;
     static kCGWindowLayer: CFRef;
     static kCGWindowOwnerPID: CFRef;
+    static kCGWindowBounds: CFRef;
+    fn CGRectMakeWithDictionaryRepresentation(dictionary: CFRef, rectangle: *mut CGRect) -> bool;
 }
 
 #[link(name = "Carbon", kind = "framework")]
@@ -326,28 +331,44 @@ impl NativeMacAPI {
             // exclusions to what is typed here.
             return (0, 0, String::new());
         }
-        // SAFETY: the list is released below and its entries read only before that.
-        unsafe {
-            let info = CGWindowListCopyWindowInfo(WINDOW_LIST_ON_SCREEN_ONLY | WINDOW_LIST_EXCLUDE_DESKTOP, NULL_WINDOW_ID);
-            if !info.is_null() {
-                for index in 0..CFArrayGetCount(info) {
-                    let entry = CFArrayGetValueAtIndex(info, index);
-                    if number(entry, kCGWindowLayer) != NORMAL_WINDOW_LAYER.to::<i32>() {
-                        continue;
-                    }
-                    if number(entry, kCGWindowOwnerPID) != focused {
-                        continue;
-                    }
-                    let window = number(entry, kCGWindowNumber);
-                    CFRelease(info);
-                    return (i64::from(window), focused, name);
-                }
-                CFRelease(info);
-            }
-        }
+        // SAFETY: the entry is a dictionary of the list, alive through the call.
+        let window = first_window_of(focused, |entry| unsafe { number(entry, kCGWindowNumber) });
         // A program with no ordinary window (a menu bar agent, a full screen view) is still the one being typed into.
-        (0, focused, name)
+        (window.map_or(0, i64::from), focused, name)
     }
+}
+
+/// What `read` finds in the entry of the first ordinary window of the process, in the list of the windows on screen.
+fn first_window_of<T>(process: i32, read: impl FnOnce(CFRef) -> T) -> Option<T> {
+    // SAFETY: the list is released below and its entries read only before that.
+    unsafe {
+        let info = CGWindowListCopyWindowInfo(WINDOW_LIST_ON_SCREEN_ONLY | WINDOW_LIST_EXCLUDE_DESKTOP, NULL_WINDOW_ID);
+        if info.is_null() {
+            return None;
+        }
+        let entry = (0..CFArrayGetCount(info))
+            .map(|index| CFArrayGetValueAtIndex(info, index))
+            .find(|entry| number(*entry, kCGWindowLayer) == NORMAL_WINDOW_LAYER.to::<i32>() && number(*entry, kCGWindowOwnerPID) == process);
+        let found = entry.map(read);
+        CFRelease(info);
+        found
+    }
+}
+
+/// The window in front, in the coordinates of Quartz.
+#[must_use]
+pub fn front_window_frame() -> Option<Frame> {
+    let (process, _) = frontmost_application();
+    first_window_of(process, |entry| {
+        let mut rectangle = CGRect::default();
+        // SAFETY: the entry is a dictionary of the list, alive through the call; the rectangle is written by the call.
+        let read = unsafe {
+            let bounds = CFDictionaryGetValue(entry, kCGWindowBounds);
+            !bounds.is_null() && CGRectMakeWithDictionaryRepresentation(bounds, &raw mut rectangle)
+        };
+        read.then_some(Frame { x: rectangle.x, y: rectangle.y, width: rectangle.width, height: rectangle.height })
+    })
+    .flatten()
 }
 
 /// The listener of the running tap: the callback gets no closure, so it reads it here.
@@ -888,11 +909,33 @@ impl SelectionAccessibilityAPI for NativeAccessibility {
 
 #[repr(C)]
 #[derive(Default)]
-struct CGRect {
+pub struct CGRect {
     x: f64,
     y: f64,
     width: f64,
     height: f64,
+}
+
+impl CGRect {
+    #[must_use]
+    pub fn area(&self) -> Area {
+        Area { left: self.x, top: self.y, right: self.x + self.width, bottom: self.y + self.height }
+    }
+}
+
+/// Where the mouse pointer is, in the coordinates of Quartz.
+#[must_use]
+pub fn pointer_location() -> Option<(f64, f64)> {
+    // SAFETY: the event is created, read and released here.
+    unsafe {
+        let event = CGEventCreate(std::ptr::null());
+        if event.is_null() {
+            return None;
+        }
+        let point = CGEventGetLocation(event);
+        CFRelease(event);
+        Some((point.x, point.y))
+    }
 }
 
 impl CaretAccessibilityAPI for NativeAccessibility {
