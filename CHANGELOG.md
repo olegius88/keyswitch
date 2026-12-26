@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.93.1 — 2026-12-27
+
 - A settings file that another program holds for a moment when KeySwitch starts (an antivirus, a backup, a cloud folder) is no longer taken for a broken one. The first change of a setting after that moved it aside and saved the defaults in its place: exclusions and hotkeys were gone, and a program turned off was on again. Such a file is read as soon as it can be, within a quarter of a second as a rule, and nothing is written over it until then; the automatic switching stays off meanwhile. The rules, the personal words and the abbreviations are kept the same way.
 - A setting or a rule that could not be written to its file is written later, by the program itself. A setting changed while the file could not be written answered the second try with success and left the old value on the disk, and a rule removed then was back after a restart.
 - Windows: a hotkey for a selection takes only what the window in front copied. Where a program does not show its selection, KeySwitch copies it with Ctrl+Insert; a text that another program put on the clipboard at that moment was taken for the selection and typed in its place, and was gone from the clipboard.
