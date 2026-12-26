@@ -199,7 +199,7 @@ fn source(path: &Path, origin: &str, license: &str) -> Result<Source, String> {
 pub fn command(root: &Path, paths: &Paths, verify: bool) -> Result<bool, String> {
     let mut counts = Counts::default();
     zstd_lines(&paths.messages, |record| {
-        let question = record.get("question_id").and_then(|id| id.as_i64()).ok_or("a question id")?;
+        let question = record.get("question_id").ok_or("a question")?.as_i64().ok_or("a question id")?;
         if split_of(SO_NAMESPACE, &question.to_string()) == "train" {
             let of_comments = |of| list(of, "comments").iter().map(|comment| or_empty(comment, "text"));
             let answers = list(record, "answers").iter().flat_map(|answer| std::iter::once(or_empty(answer, "text_markdown")).chain(of_comments(answer)));
