@@ -896,6 +896,22 @@ fn a_capital_is_typed_with_the_shift_flag_on_the_key_itself() {
 }
 
 #[test]
+fn a_key_of_no_printed_character_goes_out_as_a_key_alone() {
+    let api = FakeMac::new();
+    let backend = backend(&api);
+    let strokes = [stroke(KEY_Z, 0, 0)];
+    let typed = |characters: &str| {
+        api.posted.lock().unwrap().clear();
+        let boundary = KeyEvent { character: characters.to_owned(), characters: vec![characters.to_owned(); 2], ..stroke(MAC_VK_RETURN, 1, 0) };
+        backend.inject_correction(Injection { boundary: Some(&boundary), ..injection(&strokes, 1) }).unwrap();
+        api.posted().last().map(|input| (input.keycode, input.text))
+    };
+    assert_eq!(typed("\r"), Some((MAC_VK_RETURN, None)));
+    assert_eq!(typed("ab"), Some((MAC_VK_RETURN, None)));
+    assert_eq!(typed(""), Some((MAC_VK_RETURN, None)));
+}
+
+#[test]
 fn caps_lock_flips_what_the_shift_means_for_a_letter() {
     let api = FakeMac::new();
     api.caps.store(true, Ordering::SeqCst);
