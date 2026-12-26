@@ -533,6 +533,9 @@ mod tests {
         assert!(store.write(ENABLED, false, true).is_err() && store.write(ENABLED, false, true).is_err());
         assert_eq!(store.read(ENABLED), Some(false));
         assert!(store.reset().is_err() && store.read(ENABLED) == Some(true));
+        // Nobody's list is lost by one of this session either.
+        assert!(store.set("exclusions.words", vec!["слово"].into(), true).is_err());
+        assert_eq!(store.get("exclusions.words"), Some(vec!["слово"].into()));
         let rules = crate::learning::LearningStore::new(Some(path.clone()), None).unwrap();
         assert!(rules.add_rule(crate::learning::LearnedRule::new("hello", 0, 1)).is_err() && rules.count() == 1);
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();

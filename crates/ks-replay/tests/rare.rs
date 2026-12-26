@@ -1021,7 +1021,13 @@ fn the_toggle_works_beside_a_settings_file_that_cannot_be_read_yet() {
     assert_eq!(session.core.settings.read(DETECTION_EARLY_SWITCH), Some(false));
     let read = SettingsStore::new(Some(path));
     assert_eq!((read.read(ENABLED), read.read(DETECTION_EARLY_SWITCH)), (Some(false), Some(false)));
+    // The store the engine listens to: its own toggle is not told back to it, all the settings at once are.
     session.core.settings = good;
+    session.core.settings.write(HOTKEYS_TOGGLE, "Pause".to_owned(), false).expect("in memory");
+    session.core.apply_commands();
+    assert!(press(&mut session) && session.core.shared.take_command().is_none());
+    session.core.settings.reset().expect("written");
+    assert!(session.core.shared.take_command().is_some());
     std::fs::remove_dir_all(folder).expect("removed");
     bundle.give_back(session);
     bundle.clean();
