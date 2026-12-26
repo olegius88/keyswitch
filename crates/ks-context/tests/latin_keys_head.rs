@@ -148,9 +148,9 @@ fn a_russian_word_with_a_slip_left_in_latin_letters_is_of_the_class_too() {
 #[test]
 fn a_reading_with_a_sign_where_no_word_has_one_is_no_word() {
     assert!(reads_as_a_word("гзч", "upx") && reads_as_a_word("ювшые", ".dist") && reads_as_a_word("вщтэе", "don't") && reads_as_a_word("ыевЖЖыцфз", "std::swap"));
-    // A word in brackets, one that opens with a bracket alone, and too few letters for either.
-    assert!(reads_as_a_word("хсщвуъ", "[code]") && reads_as_a_word("ХзкщоусеЪ", "{project}") && reads_as_a_word("хеуые", "[test") && reads_as_a_word("хсщвуъб", "[code],"));
-    assert!(!reads_as_a_word("хзъ", "[p]") && !reads_as_a_word("хзь", "[pm") && !reads_as_a_word("хгЪ", "[u}"));
+    // A word in brackets, and one that opens with a bracket alone, as half the Russian words on `х` do, or closes with another.
+    assert!(reads_as_a_word("хсщвуъ", "[code]") && reads_as_a_word("ХзкщоусеЪ", "{project}") && reads_as_a_word("хсщвуъб", "[code],"));
+    assert!(!reads_as_a_word("хеуые", "[test") && !reads_as_a_word("хорошо", "[jhjij") && !reads_as_a_word("хгзЪ", "[up}"));
     assert!(!reads_as_a_word("ГИб", "UB,") && !reads_as_a_word("учеб", "ext,"));
     // A token typed with a digit or a sign in it is judged by no such rule.
     assert!(reads_as_a_word("фкпмх0ъ", "argv[0]"));

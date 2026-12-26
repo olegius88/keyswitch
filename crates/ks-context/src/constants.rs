@@ -18,10 +18,8 @@ pub const WORD_QUOTES: &str = "\"'";
 pub const QUOTED_WORD_CLOSING_SIGNS: &str = ".,:;!?";
 
 // The brackets such a token may stand in, the closing one after each: the `х`, `ъ`, `Х` and `Ъ` keys. No Russian word ends with `ъ`,
-// and of 35 conversions the refusal had stopped in 10 464 messages of developers 33 were meant (`[code]`, `[sudo]`, `{project`).
+// and of 35 conversions the refusal had stopped in 10 464 messages of developers 33 were meant (`[code]`, `[sudo]`).
 pub const WORD_BRACKETS: [(char, char); 2] = [('[', ']'), ('{', '}')];
-
-pub const BRACKETED_WORD_MIN_LETTERS: usize = 3;
 
 // ---- constants/file_formats.py
 

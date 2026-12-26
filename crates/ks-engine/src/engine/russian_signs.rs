@@ -14,7 +14,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CODE_SIGNS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
+use crate::constants::{CODE_SIGNS, DOLLAR_KEYS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS};
 
 /// The signs after a converted word as the Russian layout types them.
 pub(super) struct SignsAgain {
@@ -33,6 +33,11 @@ pub(super) fn literal(stroke: &Stroke, group: i64) -> Stroke {
 /// A key that types a sign in both layouts.
 pub(super) fn sign_in_both(stroke: &Stroke, groups: [i64; 2]) -> bool {
     groups.iter().all(|group| stroke.character_for(group.to::<i32>()).chars().next().is_some_and(|only| !only.is_alphanumeric() && !only.is_whitespace()))
+}
+
+/// What a key typed and what it types in the layout `group`.
+pub(super) fn typed_and_read(stroke: &Stroke, group: i64) -> (&str, &str) {
+    (&stroke.character, stroke.character_for(group.to::<i32>()))
 }
 
 fn russian_letter(character: char) -> bool {
@@ -224,10 +229,10 @@ impl EngineCore {
         let source = self.source_group;
         let ends = self.pending.is_none() && (boundary.character == " " || boundary.deferred);
         let Some(&target) = self.other_groups(source).first().filter(|_| ends && self.layout_name(source) == "ru") else { return };
-        let number = !typed.is_empty() && typed.iter().all(|stroke| stroke.character.chars().all(|character| character.is_ascii_digit()));
+        let number = typed.iter().all(|stroke| stroke.character.chars().all(|character| character.is_ascii_digit()));
         let keys: Strokes = before.iter().filter(|_| number).chain(typed).cloned().collect();
         let (shown, meant) = (text_for_group(&keys, source), text_for_group(&keys, target));
-        let argument = number && matches!(before, [sign] if SIGNS_BEFORE_A_NAME.contains(&(sign.character.as_str(), "$")) && meant.starts_with('$'));
+        let argument = number && matches!(before, [sign] if DOLLAR_KEYS.contains(&typed_and_read(sign, target)));
         if !(argument || CODE_SIGNS.contains(&meant.as_str())) || !self.rejected_targets(source, &shown).is_empty() {
             return;
         }

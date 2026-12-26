@@ -521,12 +521,16 @@ fn a_capture_of_short_words_of_both_languages_asks_of_the_russian_ones_too() {
     // `vs` typed with the switch before it forgotten comes out `мы`, and `мы` typed as meant is asked about as well; `вы`, far commoner than
     // its keys, a word of four letters and one letter are not.
     write_messages("short-both.jsonl.gz", &["открой проект в vs сегодня", "когда мы придём домой", "когда вы были дома я спал"]);
-    let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
-        let rows = captured_with(folder, "short-both.jsonl.gz", &[mode], Treatment { questions: Some("fewkeys"), ..Treatment::default() });
+    let asked = |folder: &str, mode: &str, share: f64| -> BTreeSet<(String, &'static str)> {
+        let rows = captured_with(folder, "short-both.jsonl.gz", &[mode], Treatment { questions: Some("fewkeys"), hold_share: share, pause_share: share, ..Treatment::default() });
         rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
     };
-    let (forgotten, right) = (asked("capture-short-forgotten", "forget_en"), asked("capture-short", "correct"));
-    assert!(forgotten.contains(&("мы".to_owned(), "convert")), "{forgotten:?}");
+    let (forgotten, right) = (asked("capture-short-forgotten", "forget_en", 0.0), asked("capture-short", "correct", 0.0));
+    // Held back until the next word, it is asked about once more beside it.
+    let held = asked("capture-short-held", "forget_en", 1.0);
+    for rows in [&forgotten, &held] {
+        assert!(rows.contains(&("мы".to_owned(), "convert")), "{rows:?}");
+    }
     assert_eq!(right, BTreeSet::from([("мы".to_owned(), "keep")]));
 }
 

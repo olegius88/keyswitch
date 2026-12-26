@@ -180,13 +180,14 @@ fn what_is_typed_right_after_a_caret_move_stays_as_typed() {
         ("- ghjdthm ", "- проверь "),
         // English that ends its sentence before Russian words typed in the English layout.
         ("ok. ghbdtn ", "ok. привет "),
-        // Tokens that do not wait, as things stand: one the boundary model cannot split, and one whose sign it splits off
-        // as typed. They stay, and the word after them converts alone.
-        ("dc` ghbdtn ", "dc` привет "),
+        // A token that does not wait, as things stand: one whose sign the boundary model splits off as typed. It stays, and the word
+        // after it converts alone.
         ("gjrf? vbh ", "gjrf? мир "),
     ] {
         assert_eq!(after_the_caret_move(&mut bundle, vec![Keys(typed)]), format!("мы взяли redis {ends}"), "{typed}");
     }
+    // A word that ends with the key of `ё` is one, and converts with the next.
+    assert_eq!(after_the_caret_move(&mut bundle, vec![Keys("dc` ghbdtn ")]), "мы взяли redis всё привет ");
     // No word after it: no pause decides the letter.
     assert_eq!(after_the_caret_move(&mut bundle, vec![Keys("b "), Idle(8.0)]), "мы взяли redis b ");
     // The caret moved once more: the word after it is the first after a move itself.

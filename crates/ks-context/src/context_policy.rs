@@ -2,7 +2,7 @@
 
 use ks_cast::To as _;
 use crate::constants::{
-    BRACKETED_WORD_MIN_LETTERS, CONTEXT_TYPO_MIN_CHARACTERS, FIELD_CARET_LAG_MAX_CHARACTERS, FIELD_PENDING_MAX_CHARACTERS, MINIMUM_SHAPED_TOKEN_CHARACTERS, QUOTED_WORD_CLOSING_SIGNS,
+    CONTEXT_TYPO_MIN_CHARACTERS, FIELD_CARET_LAG_MAX_CHARACTERS, FIELD_PENDING_MAX_CHARACTERS, MINIMUM_SHAPED_TOKEN_CHARACTERS, QUOTED_WORD_CLOSING_SIGNS,
     RUSSIAN_SLANG_MIN_TERM_BUCKET, WORD_BRACKETS, WORD_QUOTES,
 };
 use crate::context_action_features::{
@@ -131,15 +131,11 @@ fn split_scoped(core: &str, colons: bool) -> Vec<String> {
     parts
 }
 
-/// A Latin reading without the square or curly bracket it opens with and the one that closes it, a sign after that aside: `[code]`,
-/// typed `хсщвуъ` in the Russian layout, and `{project`, typed `Хзкщоусе`. So few letters as a slip leaves are no word in brackets.
+/// A Latin reading without the square or curly brackets around it, a sign after them aside: `[code]`, typed `хсщвуъ` in the Russian layout.
+/// One that only opens with a bracket is none: `хорошо` is `[jhjij`.
 fn without_brackets(reading: &str) -> &str {
-    let Some((opening, inner)) = WORD_BRACKETS.iter().find_map(|(opening, closing)| reading.strip_prefix(*opening).map(|inner| (*closing, inner))) else {
-        return reading;
-    };
-    let closed = inner.strip_suffix(|sign: char| QUOTED_WORD_CLOSING_SIGNS.contains(sign)).unwrap_or(inner).strip_suffix(opening);
-    let word = closed.unwrap_or(inner);
-    if pystr::len(word) >= BRACKETED_WORD_MIN_LETTERS { word } else { reading }
+    let closed = |(opening, closing): &(char, char)| reading.strip_prefix(*opening)?.trim_end_matches(|sign: char| QUOTED_WORD_CLOSING_SIGNS.contains(sign)).strip_suffix(*closing);
+    WORD_BRACKETS.iter().find_map(closed).unwrap_or(reading)
 }
 
 /// A Latin reading that is a quoted word or parts joined by colons, the shapes of code and of a cited word.

@@ -47,8 +47,15 @@ fn spelled_in_capitals(typed: &str, folded: &str, capitals: bool, tables: &TermT
     Ok(format!("spelled:{}:{}", over(&|word| table.technical(word)), over(&|word| table.web(word))))
 }
 
+/// Whether the word beside the token is a Russian one of two letters or more in capitals too (`НО МЫ ПРАВДА`): then the token's own say nothing
+/// of a Latin name.
+fn among_capitals(before: &str, after: &str) -> bool {
+    let beside = [pystr::split(before).last().copied(), pystr::split(after).first().copied()];
+    beside.into_iter().flatten().map(|word| pystr::strip_chars(word, TERM_EDGE_SIGNS)).any(|word| word.chars().count() > 1 && word.chars().all(cyrillic_letter) && pystr::isupper(word))
+}
+
 /// All the head reads: the word itself, its case and the signs around it; how often texts write either reading and by how many orders the
-/// one is commoner, in capitals too (`spelled_in_capitals`); whether it ends a word torn by a space (`ends_a_word`); what stands around the
+/// one is commoner, in capitals too (`spelled_in_capitals`), and whether the words beside it are in capitals (`among_capitals`); whether it ends a word torn by a space (`ends_a_word`); what stands around the
 /// token (`around`); and how far what was answered before leans to the Latin reading (`lean`). Each fact is read alone, beside each other
 /// and beside the lean; the words around by themselves and beside the word, and what the text is about (`stems_before`) by itself.
 pub(super) fn few_keys_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
@@ -65,6 +72,7 @@ pub(super) fn few_keys_evidence(item: &ContextEvidence, tables: &TermTables, lea
         format!("latin:{}", order(latin)),
         format!("over:{}", order(latin) - order(russian)),
         spelled_in_capitals(&typed, &folded, pystr::isupper(core), tables)?,
+        format!("loud:{}", flag(among_capitals(&item.field.before, &item.field.after))),
         format!("ends:{}", flag(ends_a_word(&item.field.before, &typed, tables))),
     ];
     around(item, [&typed, &folded], tables, &mut facts)?;

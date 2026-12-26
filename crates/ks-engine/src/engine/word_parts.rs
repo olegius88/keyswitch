@@ -3,7 +3,7 @@
 use super::decide::WordOptions;
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CODE_ARROW, JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON, OPENING_BRACKETS, OPENING_SIGNS_OF_CAPITALS};
+use crate::constants::{CODE_ARROW, JOINED_HEAD_KEPT_GROUP, JOINED_HEAD_UNASKED_ACTION, MANUAL_LAYOUT_KEPT_REASON, OPENING_BRACKETS, OPENING_SIGNS_OF_CAPITALS, YO_WORD_MIN_LETTERS};
 use ks_backend::constants::OBSERVED_FIELD_SOURCE;
 use ks_context::constants::{SHORT_HEAD_MIN_RUSSIAN_BUCKET, UPPER_HEAD_MAX_LETTERS};
 use ks_context::context_action_features::{digit_dot_question, in_code_brackets};
@@ -146,9 +146,13 @@ impl EngineCore {
     }
 
     /// Whether a word typed with the English layout on ends with the key of `ё`, a sign there. The segmentation knows it for a letter of neither
-    /// (`to\`` for `ещё` at 0.61), and `docker ещё раз` came out `docker to\` hfp`. A backtick that closes quoted code is one (`code_open`).
+    /// (`to\`` for `ещё` at 0.61), and `docker ещё раз` came out `docker to\` hfp`. A backtick that closes quoted code is one (`code_open`), and
+    /// two letters that are no word (`пё`) say nothing of theirs.
     fn ends_with_yo(&self, strokes: &[Stroke], target: i64) -> bool {
         let Some(last) = strokes.last().filter(|last| last.character_for(target.to::<i32>()) == "ё") else { return false };
+        if strokes.len() < YO_WORD_MIN_LETTERS && !self.written(&pystr::casefold(&text_for_group(strokes, target)), target) {
+            return false;
+        }
         last.character != "`" || self.line_typed().rsplit_once('`').is_some_and(|(before, _)| !code_open(before))
     }
 

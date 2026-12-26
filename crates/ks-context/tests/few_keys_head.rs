@@ -72,6 +72,10 @@ fn it_reads_the_word_and_what_stands_around() {
     for name in ["bias", "name:vs", "spelled:8:-1", "word:в", "name:vs:word:в", "stem:откро", "stem:проек", "signs::"] {
         assert!(key.contains(name), "{name}: {key:?}");
     }
+    // Beside a Russian word in capitals; one letter and a Latin word say nothing.
+    for (before, after, loud) in [("НО ", "", "1"), ("", "ПРАВДА", "1"), ("я ", "", "0"), ("В ", "", "0"), ("SQL ", "", "0"), ("Но, ", "", "0")] {
+        assert!(head(&asked("МЫ", "VS", before, after)).contains(&format!("loud:{loud}")), "{before}|{after}");
+    }
     // The end of a word torn by a space.
     assert!(head(&asked("ка", "rf", "в творчестве художни ", "")).contains("ends:1") && head(&asked("ка", "rf", "в творчестве ", "")).contains("ends:0"));
     let followed = ContextEvidence { after_origin: AfterOrigin::KeptNextWord, ..asked("ЗЫ", "PS", "", "Как") };

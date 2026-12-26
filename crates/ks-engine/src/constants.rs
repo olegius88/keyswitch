@@ -78,6 +78,9 @@ pub const FIELD_CONTRADICTION_SHOWN_CHARACTERS: usize = 16;
 /// Why a token typed right after a layout picked by hand stays as typed up to its last joining sign.
 pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана вручную";
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;
+/// Of how many letters a token that ends with the key of `ё` is a word whatever its letters are (`word_parts::ends_with_yo`): a shorter one is
+/// where texts write it (`её`), not `пё`.
+pub const YO_WORD_MIN_LETTERS: usize = 3;
 pub const KEPT_WORDS_TAKEN_ALONG: usize = 2;
 pub const MAX_REMEMBERED_APPLICATION_CONTEXTS: usize = 32;
 pub const NATURAL_SOURCE_BOUNDARY_MIN_CHARACTERS: usize = 4;
@@ -217,6 +220,8 @@ pub const KEPT_SIGNS_IN_ANY_LINE: [&str; 3] = [":", ";", "\""];
 /// The signs of the Russian layout no Russian word begins with, on the keys of signs an English name does: `$match` and `#include`.
 /// The Russian layout of macOS has `%` on the key of the dollar.
 pub const SIGNS_BEFORE_A_NAME: [(&str, &str); 3] = [(";", "$"), ("%", "$"), ("№", "#")];
+/// The one before the number of an argument: `$1`.
+pub const DOLLAR_KEYS: [(&str, &str); 2] = [(";", "$"), ("%", "$")];
 /// Arrows, comparisons and brackets whose keys spell no Russian word: `-Ю` stands once in 8.5 million Russian messages and sentences, `=Ю`,
 /// `Ю=`, `ХЪ` and `хъ` not at all, and `->`, `=>`, `>=`, `{}` and `[]` 15 thousand times. `{{` is not here: `ХХ` is the twentieth century.
 pub const CODE_SIGNS: [&str; 14] = ["->", "=>", "<-", "-->", ">=", "<=", ">>", "<<", "<>", "{}", "[]", "}}", "{%", "%}"];

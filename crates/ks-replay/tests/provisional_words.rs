@@ -232,11 +232,12 @@ fn a_word_converted_into_russian_goes_back_at_a_doubt_before_a_word_of_an_englis
 }
 
 /// A short name in small letters whose keys are no Russian word is such a name too (`mr и` came out as `ьк и`, cycle v112). What
-/// Russian text writes as typed (`ге`) and a reading that is no word (`гупшуп`) go back at the same doubt.
+/// Russian text writes as typed (`ге`) and a reading that is no word (`гупшуп`) go back at the same doubt. One that texts write a hundred
+/// times as often as Russian text its keys stays whatever the model says of it now: it was converted by what it is.
 #[test]
 fn a_short_latin_name_whose_keys_are_no_russian_word_stays_at_a_doubt() {
     let mut bundle = Bundle::load(None);
-    for (typed, converts, expected) in [("ьк ", 0.94, "mr если "), ("м4 ", 0.94, "v4 если "), ("з67 ", 0.94, "p67 если "), ("ьк ", 0.4, "ьк если "), ("ге ", 0.97, "ге если "), ("гупшуп ", 0.97, "гупшуп если ")] {
+    for (typed, converts, expected) in [("ьк ", 0.94, "mr если "), ("м4 ", 0.94, "v4 если "), ("з67 ", 0.94, "p67 если "), ("ьк ", 0.4, "mr если "), ("ге ", 0.97, "ге если "), ("гупшуп ", 0.97, "гупшуп если ")] {
         assert_eq!(asked_again_with(&mut bundle, RUSSIAN, typed, "tckb ", converts), expected, "{typed}asked again at {converts}");
     }
     bundle.clean();

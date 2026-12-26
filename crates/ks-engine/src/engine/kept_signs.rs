@@ -11,7 +11,7 @@
 //! as soon as that is known, and at the end of one that stays English, where nobody but the program chose the layout.
 
 use super::logging::technical_event;
-use super::russian_signs::{literal, sign_in_both};
+use super::russian_signs::{literal, sign_in_both, typed_and_read};
 use super::*;
 use crate::constants::{ELLIPSIS_LENGTH, KEPT_SIGNS_AT_A_SPACE, KEPT_SIGNS_IN_ANY_LINE, KEPT_SIGNS_PLAN_MODE, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
 
@@ -157,14 +157,11 @@ impl EngineCore {
 
     /// The sign typed in the Russian layout right before a word that is English (`SIGNS_BEFORE_A_NAME`), which goes with it.
     pub(super) fn sign_before_name(&self, source_group: i64, target_group: i64) -> Strokes {
-        let sign = |stroke: &Stroke| {
-            let read = |group: i64| stroke.character_for(group.to::<i32>());
-            i64::from(stroke.group) == source_group && SIGNS_BEFORE_A_NAME.contains(&(stroke.character.as_str(), read(target_group)))
-        };
+        let sign = |stroke: &Stroke| i64::from(stroke.group) == source_group && SIGNS_BEFORE_A_NAME.contains(&typed_and_read(stroke, target_group));
         match self.symbol_strokes.as_slice() {
             [stroke] if sign(stroke) => vec![stroke.clone()],
             // `$(npm` and `$(this)`: the bracket is the same key in either layout.
-            [stroke, bracket] if sign(stroke) && bracket.character == "(" && sign_in_both(bracket, [0, 1]) => vec![stroke.clone(), bracket.clone()],
+            [stroke, bracket] if sign(stroke) && typed_and_read(bracket, target_group) == ("(", "(") => vec![stroke.clone(), bracket.clone()],
             _ => Vec::new(),
         }
     }
