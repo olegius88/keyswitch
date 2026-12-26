@@ -33,6 +33,7 @@
 - Орфотактика: `ks-train ortho --tree . --fit|--test|--verify|--promote`.
 - Таблицы опечаток: `ks-train typo-frequency --tree . --private <папка> [--verify]`.
 - Слова с ё: `ks-train yo --tree . --private <папка> [--verify]`.
+- Части слов через дефис (`resources/hyphen-parts.txt`): `ks-train hyphen-parts --tree . --private <папка> [--verify]`.
 - Дополнение словаря: `ks-train supplement --tree . --verify` или `--input <файл>`.
 - Детектор: `ks-train detector --tree . --sample 10000 --dictionary-sample 10000 --strict`.
 - Модель намерений: см. ниже.

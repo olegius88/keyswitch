@@ -25,6 +25,7 @@ pub mod freeze;
 pub mod gates;
 pub mod heads;
 pub mod historical;
+pub mod hyphen_parts;
 pub mod intent;
 pub mod kernel;
 pub mod licenses;

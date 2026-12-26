@@ -20,6 +20,7 @@ mod mention;
 mod neighbours;
 mod pause;
 mod retyped;
+mod joined_early;
 mod kept_signs;
 mod russian_signs;
 mod selection;
@@ -226,6 +227,16 @@ pub struct EngineCore {
     pub early_switch_length: usize,
     /// Whether this word has already returned mid-word to its origin layout after an early switch (prevents ping-pong).
     pub early_switch_returned: bool,
+    /// The first key of a word whose part before the hyphen stays as typed: the part after it is
+    /// asked about from its first letters (`part_in_progress`).
+    pub head_kept: Option<Stroke>,
+    /// Whether the word being ended is the part before a hyphen (`end_part`): it waits for no next word, and its spelling is left alone.
+    pub part_ending: bool,
+    /// The part last ended at a hyphen, with the hyphen, typed in the Russian layout: a part after it that neither the list nor the
+    /// lexicon knows is asked about with it (`ask_with_part_before`).
+    pub ended_part: Strokes,
+    /// Whether the list of parts names it as an English one (`Part::EnglishBefore`): then it is one, whatever the model says.
+    pub part_listed: bool,
     /// The layout a mid-word return left, while `early_switch_returned` holds: a key pressed before the window took the
     /// return arrives in it, and is a late stroke as one after the switch itself is (`late_stroke_origin`).
     pub early_return_left: Option<i64>,
@@ -463,6 +474,10 @@ impl EngineCore {
             early_switch_at: None,
             early_switch_length: 0,
             early_switch_returned: false,
+            head_kept: None,
+            part_ending: false,
+            ended_part: Vec::new(),
+            part_listed: false,
             early_return_left: None,
             late_stroke_dirty_from: None,
             early_field: None,

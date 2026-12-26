@@ -42,6 +42,9 @@ impl EngineCore {
             self.clear_word(None, "layout_without_model");
             return Ok(());
         }
+        if self.arrow_ends(boundary) {
+            return Ok(());
+        }
         let quote = self.quote_waits();
         let planned_pair = self.pending.clone().filter(|plan| plan.mode == EARLY_PLAN_MODE && plan.strokes.len() == PREFIX_PAIR_CHARACTERS);
         if self.pending.as_ref().is_some_and(|pending| pending.mode != "early") {
@@ -220,6 +223,9 @@ impl EngineCore {
             if protected_part.is_none() && inside.is_none() && head == 0 && signs.is_empty() && trailing.is_empty() {
                 decided = self.settle_planned_pair(decided, planned_pair.as_ref(), &strokes)?;
             }
+            if protected_part.is_none() && inside.is_none() && head == 0 && signs.is_empty() {
+                decided = self.settle_part_after(decided, &strokes, source_group, &application, trigger, Some(boundary))?;
+            }
             // The layout an early switch left while the token was typed, when the part after its sign converts back to it.
             let mut begun_in: Option<i64> = None;
             if inside.is_none() && head == 0 && trailing.is_empty() {
@@ -371,6 +377,7 @@ impl EngineCore {
                 || !mention.is_empty()
                 || shown.is_some()
                 || inside.is_some()
+                || self.part_ending
                 || self.insertion.as_ref().is_some_and(InsertionPoint::inside_word));
             if let Some((plan, found)) = joint {
                 let plan = self.attach_boundary_sign(pending_sign.as_ref(), &plan);
@@ -428,7 +435,7 @@ impl EngineCore {
                 // word the model converts at the start of a message is the same
                 // case: `z ctujlyz` typed in one go must still end as `я сегодня`.
                 let mut waits = false;
-                if decided.reason == ISOLATED_SHORT_WORD_REASON || self.opening_conversion(inside.as_ref(), &original) {
+                if !self.part_ending && (decided.reason == ISOLATED_SHORT_WORD_REASON || self.opening_conversion(inside.as_ref(), &original)) {
                     waits = self.start_context_wait(&converted, &decided, boundary, &trailing, head, true);
                 }
                 if plain && !waits && !self.pending.as_ref().expect("just set").sign_replayed {
@@ -473,7 +480,7 @@ impl EngineCore {
                 let has_typo = typo.is_some();
                 // A token whose head converted alone or whose typo was fixed is settled: no next word takes it
                 // back or along as it was typed, which its keys no longer show.
-                let waits = !head_alone && !has_typo && self.start_context_wait(&plan, &decided, boundary, &trailing, head, false);
+                let waits = !head_alone && !has_typo && !self.part_ending && self.start_context_wait(&plan, &decided, boundary, &trailing, head, false);
                 self.waiting_after_picked = (waits && after_picked).then_some(self.context_wait_sequence);
                 if let Some(typo) = typo {
                     // Kept as typed and misspelt: the word is settled in its own language, so no later word takes

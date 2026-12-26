@@ -206,6 +206,9 @@ impl EngineCore {
     /// the Russian layout means otherwise are typed again (`KEPT_SIGNS_AT_A_SPACE`), and the slash as the full stop, unless the
     /// token is a path, with a slash in it: after a name with `_`, `:` or `@` a full stop stands 300 times as often. The comma waits
     /// for the next word.
+    ///
+    /// A word between two `@` is a quotation whose quotes came out by their key of the English layout, the first of them where an early
+    /// switch took it for a mention (`"docker"` in Telegram): both are typed again, with the word. One with a quote in it (`@"text"`) is code.
     pub(super) fn kept_signs_at_end(&mut self, event: &Stroke, application: &str) {
         if !(event.character == " " || event.deferred) || !self.flag("enabled", true) || !self.boundary_enabled(event) {
             return;
@@ -222,7 +225,9 @@ impl EngineCore {
         if self.waits_beside(token, &shown, group) {
             return;
         }
-        let ended = Ended { token, opened: open_quote(before.strip_suffix(token).unwrap_or_default(), token), action: event.deferred };
+        let quote = |sign: &Stroke| sign.character == "@" && literal(sign, target).character == "\"";
+        let quoted = token.strip_prefix('@').filter(|word| !word.is_empty() && !word.contains('"') && run.iter().any(quote));
+        let ended = Ended { token, opened: quoted.is_some() || open_quote(before.strip_suffix(token).unwrap_or_default(), token), action: event.deferred };
         // Whoever forgot to switch before an English line means the signs of its layout, and no line tells that by its first words. Of
         // these three none ends a word there: in 280 thousand messages a word before any Russian letter ends with a colon 1 366 times as
         // often as with `^`, with a semicolon 68 times as often as with `$`, with a quote 41 times as often as with `@`.
@@ -230,10 +235,16 @@ impl EngineCore {
         let wrong = |index: usize| ended.wrong(&run, index, target) && (russian || KEPT_SIGNS_IN_ANY_LINE.contains(&run[index].character_for(target.to::<i32>())));
         let Some(first) = (0..run.len()).find(|&index| wrong(index)) else { return };
         self.context_waiting = None;
+        let word: Option<Strokes> = quoted.and_then(|_| token.chars().map(|character| self.backend.letter_key(group.to::<i32>(), character).map(key_of)).collect());
+        let first = if word.is_some() { 0 } else { first };
         let keys = run[first..].to_vec();
         let shown: String = keys.iter().map(|sign| sign.character.as_str()).collect();
         let meant: String = keys.iter().enumerate().map(|(index, stroke)| if wrong(first + index) { literal(stroke, target).character.clone() } else { stroke.character.clone() }).collect();
-        self.plan_kept_signs(keys, shown, meant, group, event, application);
+        if let (Some(keys_before), Some(word)) = (word, quoted) {
+            self.plan_kept_signs([keys_before, keys].concat(), format!("{token}{shown}"), format!("\"{word}{meant}"), group, event, application);
+        } else {
+            self.plan_kept_signs(keys, shown, meant, group, event, application);
+        }
     }
 
     /// The comma typed again as `?` with the word a sign ended (`replay_sign_with_word`): it is remembered as one typed after the

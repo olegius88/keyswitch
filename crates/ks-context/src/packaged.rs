@@ -14,6 +14,7 @@ use crate::prefix_schema::VersionedPrefixModel;
 use crate::prefix_terms::{PrefixTerms, PREFIX_TERMS_FILE};
 use crate::typo_correction::{typo_resource_path, TypoLexicon};
 use ks_lang::detector::ProtectedTokens;
+use ks_lang::hyphen_parts::{self, HyphenParts};
 use ks_lang::identifier_lexicon::{resource_path, IdentifierLexicon, RESOURCE_FILE};
 use ks_lang::intent_model::{self, LinearNgramModel};
 use ks_lang::language_model::PackagedLexicon;
@@ -42,6 +43,7 @@ pub fn write_tables(resources: &Path, lexicons: &Path, output: &Path) -> Result<
     });
     let dictionaries = [english?, russian?];
     write_table(output, yo::RESOURCE_FILE, &YoTable::load(resources)?)?;
+    write_table(output, hyphen_parts::RESOURCE_FILE, &HyphenParts::load(resources)?)?;
     write_table(&folder, intent_model::ARTIFACT_FILE, &LinearNgramModel::load(&intent_model::artifact_path(resources))?)?;
     OrthoModel::write_table(&ortho_model::artifact_path(resources), &folder)?;
     write_artifact_table(&models, CONTEXT_FILE, &folder, MAX_CONTEXT_ACTION_MODEL_BYTES, &context_model::weight_spec())?;

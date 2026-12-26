@@ -1,6 +1,7 @@
 //! A quote typed where the application reads `@` as the start of a mention.
 
 use super::*;
+use crate::constants::PART_HYPHENS;
 use ks_config::app_quirks::mention_head;
 
 impl EngineCore {
@@ -21,8 +22,10 @@ impl EngineCore {
     /// `ощрт` and `john`, not `"ощрт` and `@john`, and with the quote attached
     /// they fall below their own threshold. The word alone decides, and this
     /// head is then replaced together with it (`execute_correction`).
+    ///
+    /// No name of Telegram holds a hyphen: the quote before `PHP-код` is one, at the hyphen already.
     pub fn mention_head(&self, application: &str) -> Strokes {
-        if self.symbol_strokes.len() != 1 || self.strokes.is_empty() {
+        if self.symbol_strokes.len() != 1 || self.strokes.is_empty() || self.part_ending || self.strokes.iter().any(|stroke| PART_HYPHENS.contains(&stroke.character.as_str())) {
             return Vec::new();
         }
         let stroke = &self.symbol_strokes[0];

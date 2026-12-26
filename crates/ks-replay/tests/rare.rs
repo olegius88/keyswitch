@@ -880,9 +880,9 @@ fn a_decision_asked_where_it_cannot_be_made_says_so() {
     assert!(forced.should_convert);
     // A layout the detector has no model of.
     assert!(core.planned_baseline("ghbdtn", &alternatives, 7, "привет", 1).is_err());
-    let whole = baseline_of(core, "mongo-cthdbcf");
-    assert!(core.joined_head(&keys("mongo-cthdbcf"), 0) > 0);
-    assert!(core.decide_joined_part(&keys("mongo-cthdbcf"), &[], 0, &[5], "firefox", CorrectionTrigger::Space, Some(&key(' ')), &whole).is_err());
+    let whole = baseline_of(core, "mongo-rjhjdf");
+    assert!(core.joined_head(&keys("mongo-rjhjdf"), 0) > 0);
+    assert!(core.decide_joined_part(&keys("mongo-rjhjdf"), &[], 0, &[5], "firefox", CorrectionTrigger::Space, Some(&key(' ')), &whole).is_err());
     // No more than so many programs are remembered.
     let typed = keys("ghbdtn");
     for application in 0..200 {

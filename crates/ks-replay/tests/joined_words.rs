@@ -7,7 +7,7 @@ use std::sync::Arc;
 use ks_backend::KeyEvent;
 use ks_backend::constants::{ALT_MASK, CONTROL_MASK, SHIFT_MASK, SUPER_MASK};
 use ks_config::config::SettingsStore;
-use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_CORRECT_ON_SPACE, DIAGNOSTICS_TECHNICAL_LOGGING, EXCLUSIONS_APPLICATIONS};
+use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_CORRECT_ON_SPACE, DETECTION_EARLY_SWITCH, DIAGNOSTICS_TECHNICAL_LOGGING, EXCLUSIONS_APPLICATIONS};
 use ks_replay::harness::{Bundle, KEYS, PAUSE_KEYCODE, Session};
 
 /// The key that types `english` in the US layout, pressed in whatever layout is on.
@@ -129,9 +129,8 @@ fn a_term_typed_in_the_russian_layout_before_a_russian_word_converts_alone() {
     // `here`).
     assert_eq!(typed(&mut bundle, 1, "gctdlj-yfexysq ", None, as_shipped), "псевдо-научный ");
     assert_eq!(typed(&mut bundle, 1, "here-yjue ", None, as_shipped), "руку-ногу ");
-    // Two signs, and a Russian word typed right in the part before the last of them: the model, asked about `зкщ-тарифу`
-    // alone, only suggests converting it, and the token stays.
-    assert_eq!(typed(&mut bundle, 1, "pro-nfhbae-rkbtyn ", None, as_shipped), "зкщ-тарифу-клиент ");
+    // Two signs, and Russian words typed right after the first of them: the part before it is decided at it.
+    assert_eq!(typed(&mut bundle, 1, "pro-nfhbae-rkbtyn ", None, as_shipped), "pro-тарифу-клиент ");
     bundle.clean();
 }
 
@@ -184,17 +183,18 @@ fn a_term_of_several_parts_typed_in_the_russian_layout_before_a_russian_word_con
         }
     }
     // Must stay as they were: a token typed all in the Russian layout whose part after the sign reads a Russian word
-    // while its other reading is an English one (`ВО`, `DJ`), Russian words joined by hyphens typed right, a token of two
-    // kinds of joining signs, and a part before the sign of one letter in a token the model converts whole.
+    // while its other reading is an English one (`ВО`, `DJ`), Russian words joined by hyphens typed right, and a part before
+    // the sign of one letter in a token the model converts whole. In a token of two kinds of joining signs each goes its way.
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "pro-DJ "), "pro-DJ ");
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "git-DJ "), "git-DJ ");
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "Hjcnjd-yf-Ljye "), "Ростов-на-Дону ");
-    assert_eq!(typed_in(&mut bundle, "firefox", 1, "in-fo+hjenth "), "шт-ащ+роутер ");
+    assert_eq!(typed_in(&mut bundle, "firefox", 1, "in-fo+hjenth "), "in-fo+роутер ");
     assert_eq!(typed_in(&mut bundle, "firefox", 0, "d-nhtnmb[ "), "в-третьих ");
     // Pause asks no model about the head and converts the whole token, as before.
     let mut session = bundle.session("firefox", 1, Vec::new());
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
     session.core.settings.write(DETECTION_CORRECT_ON_SPACE, false, false).expect("in memory");
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
     keys(&mut session, "in-fo-hjenth ");
     session.core.schedule_manual_conversion(i64::from(PAUSE_KEYCODE));
     session.handle(KeyEvent { pressed: false, keycode: PAUSE_KEYCODE, key_name: "Pause".to_owned(), ..KeyEvent::default() });
@@ -226,8 +226,8 @@ fn capitals_before_a_hyphen_belong_to_their_part() {
     assert_eq!(typed(&mut bundle, 1, "UJCN-cnfylfhn ", None, as_shipped), "ГОСТ-стандарт ");
     assert_eq!(typed(&mut bundle, 1, "VAW-wtynh ", None, as_shipped), "МФЦ-центр ");
     assert_eq!(typed(&mut bundle, 0, "UJCN-cnfylfhn ", None, as_shipped), "ГОСТ-стандарт ");
-    // A token all in capitals is judged whole as typed, as before.
-    assert_eq!(typed(&mut bundle, 0, "MONGO-CTHDBCF ", None, as_shipped), "MONGO-CTHDBCF ");
+    // A token all in capitals is judged by its parts as any other.
+    assert_eq!(typed(&mut bundle, 0, "MONGO-CTHDBCF ", None, as_shipped), "MONGO-СЕРВИСА ");
     // A name of two capitalised parts typed in the English layout stays: its head is not asked about alone (`Vue` reads
     // `Мгу`, which the model takes), at the start of a field and after an English word.
     assert_eq!(typed(&mut bundle, 0, "Vue-Router ", None, as_shipped), "Vue-Router ");
@@ -525,7 +525,7 @@ fn early_switch_settles_trailing_layout_letter_and_hyphenated_pause() {
     // 3b. Early switch with a split trailing sign where the stem already converts on its own (`decided.should_convert == true`).
     let mut session = bundle.session("firefox", 0, Vec::new());
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
-    session.core.settings.write(ks_config::constants::DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
     session.core.boundary_model = Some(always_split());
     keys(&mut session, "ghbdtn.");
     session.core.early_switch_origin = Some(1);
@@ -554,15 +554,15 @@ fn early_switch_settles_trailing_layout_letter_and_hyphenated_pause() {
     bundle.give_back(session);
 
     // 5. A true early switch on an English head joined to a Russian or English tail, followed by Pause:
-    // `code-cthdbcf` splits on the hyphen (`code-сервиса`), and `code-test` (`!decision.should_convert`) settles
-    // via `settle_early_switch` without reverting the English head.
+    // `code-cthdbcf` splits on the hyphen while it is typed (`code-сервиса`), and `code-test` (`!decision.should_convert`)
+    // settles via `settle_early_switch` without reverting the English head.
     let mut session = bundle.session("firefox", 1, Vec::new());
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
     keys(&mut session, "ljcnegty njkmrj ");
     session.core.prefix_model = Some(always_early());
     keys(&mut session, "code-cthdbcf");
-    assert_eq!(session.core.early_switch_origin, Some(1), "expected early switch on code-cthdbcf");
-    assert!(session.core.joined_head(&session.core.strokes, session.core.source_group) > 0, "expected joined_head > 0");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "доступен только code-сервиса");
+    assert_eq!(session.core.early_switch_origin, None, "the part after the hyphen is back in the layout the word was begun in");
     session.idle(1.0);
     assert_eq!(session.backend.text().iter().collect::<String>(), "доступен только code-сервиса");
     assert_eq!(session.backend.group(), 1);
@@ -573,8 +573,6 @@ fn early_switch_settles_trailing_layout_letter_and_hyphenated_pause() {
     keys(&mut session, "ljcnegty njkmrj ");
     session.core.prefix_model = Some(always_early());
     keys(&mut session, "code-test");
-    assert_eq!(session.core.early_switch_origin, Some(1));
-    assert!(session.core.joined_head(&session.core.strokes, session.core.source_group) > 0);
     session.idle(1.0);
     assert_eq!(session.backend.text().iter().collect::<String>(), "доступен только code-test");
     assert_eq!(session.backend.group(), 0);
@@ -648,7 +646,7 @@ fn pause_mid_word_layout_letter_and_ortho_inline_term_revisit() {
     let mut bundle = Bundle::load(None);
     let no_early = |session: &mut Session| {
         session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
-        session.core.settings.write(ks_config::constants::DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+        session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
     };
 
     // 1. Mid-word pause on `gtht[` (`перех…`) keeps `[` as Russian `х` instead of stranding `пере[`.

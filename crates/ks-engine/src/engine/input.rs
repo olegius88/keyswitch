@@ -606,6 +606,9 @@ impl EngineCore {
             return Ok(());
         }
         if !self.strokes.is_empty() && (WORD_JOINERS.contains(&event.character.as_str()) || matches!(event.character.as_str(), "_" | "@" | "/" | "\\" | "=")) {
+            if self.part_ends_at(&event)? {
+                return Ok(());
+            }
             self.strokes.push(event.clone());
             self.mark_word_activity();
             self.shared.update(Update { current_word: Some(text_for_group(&self.strokes, self.source_group)), ..Update::default() });

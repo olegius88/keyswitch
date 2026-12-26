@@ -249,6 +249,8 @@ fn every_command_on_a_tree_that_is_not_there_says_why_it_stops() {
         vec!["ortho", "--verify"],
         vec!["typo-frequency"],
         vec!["typo-frequency", "--verify", "--private", none],
+        vec!["hyphen-parts"],
+        vec!["hyphen-parts", "--verify", "--private", none],
         vec!["yo"],
         vec!["yo", "--verify", "--private", none],
         vec!["engine", "prefix", "--verify"],

@@ -375,6 +375,7 @@ impl EngineCore {
             }
         }
         if inside.is_none() && head == 0 && trailing.is_empty() {
+            decision = self.settle_part_after(decision, &strokes, source_group, &application, CorrectionTrigger::Pause, None)?;
             let targets: Vec<i64> = alternatives.iter().map(|entry| entry.0).collect();
             if let Some((split, part)) =
                 self.decide_joined_part(&stem, &stem_signs, source_group, &targets, &application, CorrectionTrigger::Pause, None, &decision)?

@@ -50,6 +50,19 @@ pub const DOUBLE_CAPITALS_SHORT_WORD_PROSE_MIN_COUNT: u64 = 5000;
 pub const EARLY_SWITCH_CONFIDENCE: f64 = 15.0;
 pub const ENGINE_EVENT_QUEUE_MAX_SIZE: usize = 4096;
 pub const JOINED_PART_MIN_LETTERS: usize = 2;
+/// The hyphens the parts of a word are decided at while it is typed (`part_ends_at`).
+pub const PART_HYPHENS: [&str; 3] = ["-", "‐", "‑"];
+/// The layouts a part before a hyphen is ended between: typed in the Russian one, an English word.
+pub const HEAD_LAYOUT_NAMES: [&str; 2] = ["ru", "us"];
+/// The model's action for a part before a hyphen that is right as typed.
+pub const HEAD_KEPT_ACTION: &str = "keep";
+/// The shortest name no list holds after which one letter is a Russian ending (`topic-и`): one of two or three letters goes on with a
+/// letter as often (`xl-s`).
+pub const ENDED_NAME_MIN_LETTERS: usize = 4;
+/// The point of an arrow, `->`.
+pub const ARROW_POINT: &str = ">";
+/// Why a part of a joined word is of the language the list of parts names it in (`ks_lang::hyphen_parts`).
+pub const LISTED_PART_REASON: &str = "часть составного слова из списка";
 /// The layout a head has to be typed in for the parts of a token the model converts whole to be split
 /// (`decide_joined_part`): the English one. An English term before a Russian word is common prose, typed with the term's
 /// layout (`mongo-cthdbcf` is `mongo-сервиса`, 13.10.2026; `proxy-ghbkj;tybt` is `proxy-приложение`, 09.11.2026). A head
