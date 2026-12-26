@@ -171,7 +171,7 @@ fn a_quote_before_a_part_is_no_mention() {
 #[test]
 fn a_word_between_two_keys_of_the_quote_is_a_quotation() {
     let mut bundle = Bundle::load(None);
-    for (keys, meant) in [("@docker@ ", "\"docker\" "), ("@docker@? gjnjv ", "\"docker\", потом "), ("crfxfq docker @swarm@ ", "скачай docker \"swarm\" ")] {
+    for (keys, meant) in [("@docker@ ", "\"docker\" "), ("@docker!@ ", "\"docker!\" "), ("@docker@? gjnjv ", "\"docker\", потом "), ("crfxfq docker @swarm@ ", "скачай docker \"swarm\" ")] {
         assert_eq!(telegram(&mut bundle, keys), meant, "{keys}");
     }
     // Another sign after the word leaves the mention one.
