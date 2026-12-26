@@ -23,10 +23,11 @@ use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_USE_IMMERSIVE_DARK_MODE, DwmExtendFrameIntoClientArea, DwmFlush, DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    InvalidateRect, RDW_ALLCHILDREN, RDW_ERASE, RDW_ERASENOW, RDW_FRAME, RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow,
+    InvalidateRect, RDW_ALLCHILDREN, RDW_ERASE, RDW_ERASENOW, RDW_FRAME, RDW_INVALIDATE, RDW_NOERASE, RDW_NOFRAME, RDW_UPDATENOW, RDW_VALIDATE, RedrawWindow,
     ANTIALIASED_QUALITY, NULL_BRUSH, BLACK_BRUSH, BeginPaint, EndPaint, PAINTSTRUCT, CLEARTYPE_QUALITY, ClientToScreen, FONT_QUALITY, CreateFontIndirectW, CreateFontW, CreatePen, CreateSolidBrush, DCX_CACHE, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
     DT_END_ELLIPSIS, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW, Ellipse, FillRect, GetDC, GetDCEx, GetDeviceCaps, GetStockObject,
     GetTextExtentPoint32W, HBRUSH, HFONT, HGDIOBJ, LOGPIXELSY, LineTo, MapWindowPoints, MoveToEx, PS_SOLID, Rectangle, ReleaseDC, ScreenToClient, SelectObject,
+    ExcludeClipRect, IntersectClipRect, OffsetViewportOrgEx, RestoreDC, SaveDC,
     SetBkMode, SetPixelV, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
@@ -37,6 +38,7 @@ use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::UI::Controls::Dialogs::{CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW, ChooseColorW, GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_PATHMUSTEXIST, OPENFILENAMEW};
 use windows_sys::Win32::UI::Controls::{
+    CloseThemeData, DrawThemeBackground, DrawThemeParentBackground, EP_EDITBORDER_NOSCROLL, EPSN_DISABLED, EPSN_FOCUSED, EPSN_NORMAL, LBCP_BORDER_NOSCROLL, LBPSN_FOCUSED, OpenThemeData,
     COMBOBOXINFO, GetComboBoxInfo,
     BPBF_COMPATIBLEBITMAP, BeginBufferedPaint, EndBufferedPaint,
     CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, DRAWITEMSTRUCT, LVM_GETITEMRECT, LVM_SCROLL, ODS_FOCUS, ODS_NOFOCUSRECT,
@@ -46,9 +48,10 @@ use windows_sys::Win32::UI::Controls::{
     LVS_SHOWSELALWAYS, MARGINS, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, SetWindowTheme,
 };
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi, SystemParametersInfoForDpi};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, IsWindowEnabled, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GW_CHILD, GW_HWNDLAST, GW_HWNDPREV, GetSystemMetrics, GetWindow, HideCaret, ShowCaret, PRF_CHILDREN, PRF_CLIENT, PRF_ERASEBKGND, PRF_NONCLIENT, SM_CXBORDER, SM_CXEDGE, WM_PAINT, WM_PRINT, WM_PRINTCLIENT, WS_BORDER, WS_EX_CLIENTEDGE,
     BS_OWNERDRAW, BS_TYPEMASK, GetClassNameW, GetScrollInfo, HWND_TOP, SB_THUMBPOSITION, SB_VERT, SCROLLINFO, SIF_ALL, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, UIS_CLEAR, UIS_SET, UISF_HIDEFOCUS, WM_CHANGEUISTATE, WM_QUERYUISTATE, WM_VSCROLL, WS_VSCROLL,
     BM_GETSTATE, BST_PUSHED, GetQueueStatus, QS_KEY, QS_MOUSEBUTTON, SPI_GETCLIENTAREAANIMATION, CB_GETDROPPEDSTATE, GA_ROOT, GetAncestor, RealChildWindowFromPoint, WindowFromPoint,
@@ -231,6 +234,78 @@ pub fn erase_now(window: HWND) {
 pub fn paint_now(window: HWND) {
     // SAFETY: takes a handle by value; null rectangle and region are the whole client area.
     unsafe { RedrawWindow(window, null(), null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW) };
+}
+
+/// Draws the windows, the layers of a page, and their controls into pictures and puts them on the screen one right after another. Painted piece by
+/// piece, a page laid out anew came up over several frames of the screen: a drop-down list in its new place, its text still in the old one.
+pub fn paint_whole(windows: &[HWND]) {
+    let Some((&window, others)) = windows.split_first() else { return };
+    // SAFETY: a device context of the window out of the system's cache, which does not leave out its controls; it is given back at once. What
+    // is drawn needs no other painting. The caret of a field, which Windows draws over it, is away meanwhile.
+    unsafe {
+        HideCaret(null_mut());
+        let hdc = GetDCEx(window, null_mut(), DCX_CACHE);
+        at_once(hdc, &client_rect(window), |whole| {
+            draw_with_controls(window, whole);
+            paint_whole(others);
+        });
+        ReleaseDC(window, hdc);
+        RedrawWindow(window, null(), null_mut(), RDW_VALIDATE | RDW_NOERASE | RDW_NOFRAME | RDW_ALLCHILDREN);
+        ShowCaret(null_mut());
+    }
+}
+
+/// Draws the window into the picture, and over it its controls, the lowest first: Windows draws them the other way round, and a list then covers
+/// the scroll bar that stands over it.
+fn draw_with_controls(window: HWND, hdc: *mut c_void) {
+    send(window, WM_PRINT, hdc.to::<usize>(), (PRF_CLIENT | PRF_ERASEBKGND).to::<isize>());
+    // SAFETY: plain queries of the controls of a window of this thread, and drawing into a device context whose origin and clipping are put back
+    // after each.
+    unsafe {
+        let mut control = GetWindow(window, GW_CHILD);
+        if !control.is_null() {
+            control = GetWindow(control, GW_HWNDLAST);
+        }
+        while !control.is_null() {
+            if not_hidden(control) {
+                let mut place = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                GetWindowRect(control, &raw mut place);
+                MapWindowPoints(null_mut(), window, (&raw mut place).cast::<POINT>(), 2);
+                let size = RECT { left: 0, top: 0, right: place.right - place.left, bottom: place.bottom - place.top };
+                let before = SaveDC(hdc);
+                OffsetViewportOrgEx(hdc, place.left, place.top, null_mut());
+                IntersectClipRect(hdc, 0, 0, size.right, size.bottom);
+                send(control, WM_PRINT, hdc.to::<usize>(), (PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND | PRF_CHILDREN).to::<isize>());
+                draw_edge(control, hdc, &size);
+                RestoreDC(hdc, before);
+            }
+            control = GetWindow(control, GW_HWNDPREV);
+        }
+    }
+}
+
+/// The edge of a field or a list in its picture, by its theme, as it stands on the screen: asked for a picture, both draw the edge of old times, a
+/// field in white. The other controls draw their own.
+fn draw_edge(control: HWND, hdc: *mut c_void, size: &RECT) {
+    // SAFETY: plain queries of a control of this thread, and drawing into the device context its picture is in.
+    unsafe {
+        let (style, extended) = (GetWindowLongPtrW(control, GWL_STYLE).to::<isize>(), GetWindowLongPtrW(control, GWL_EXSTYLE).to::<isize>());
+        let (class, part, focused, edge) = if extended & WS_EX_CLIENTEDGE.to::<isize>() != 0 {
+            ("EDIT", EP_EDITBORDER_NOSCROLL, EPSN_FOCUSED, GetSystemMetrics(SM_CXEDGE))
+        } else if style & WS_BORDER.to::<isize>() != 0 && class_of(control).eq_ignore_ascii_case("LISTBOX") {
+            ("LISTBOX", LBCP_BORDER_NOSCROLL, LBPSN_FOCUSED, GetSystemMetrics(SM_CXBORDER))
+        } else {
+            return;
+        };
+        // The other states of the two are numbered alike.
+        let state = if !is_enabled(control) { EPSN_DISABLED } else if control == GetFocus() { focused } else { EPSN_NORMAL };
+        let theme = OpenThemeData(control, wide(class).as_ptr());
+        ExcludeClipRect(hdc, edge, edge, size.right - edge, size.bottom - edge);
+        // Windows 11 rounds the corners off: the page shows in them.
+        DrawThemeParentBackground(control, hdc, size);
+        DrawThemeBackground(theme, hdc, part, state, size, null());
+        CloseThemeData(theme);
+    }
 }
 
 /// Fills what a layer gained since it was as large as `before`, the places of its controls too: a layer is black where
@@ -968,9 +1043,20 @@ pub fn fill_rect(hdc: *mut c_void, rect: &RECT, brush: HBRUSH) {
     unsafe { FillRect(hdc, rect, brush) };
 }
 
-/// Answers `WM_PAINT` of the window with what `draw` puts into the device context it is given, all of it at once
-/// (`at_once`). `draw` is told what part of the window is to be painted.
-pub fn paint(window: HWND, draw: impl FnOnce(*mut c_void, &RECT)) {
+/// Whether the message asks for the contents of a window: `WM_PAINT`, or `WM_PRINTCLIENT`, which gives the picture to draw them into
+/// (`paint_whole`).
+#[must_use]
+pub fn asks_to_paint(message: u32) -> bool {
+    matches!(message, WM_PAINT | WM_PRINTCLIENT)
+}
+
+/// Answers a message that asks for the contents of the window (`asks_to_paint`) with what `draw` puts into the device context it is given,
+/// all of it at once (`at_once`). `draw` is told what part of the window is to be painted.
+pub fn paint(window: HWND, message: u32, wparam: WPARAM, draw: impl FnOnce(*mut c_void, &RECT)) {
+    if message == WM_PRINTCLIENT {
+        draw(wparam.pointer_mut::<c_void>(), &client_rect(window));
+        return;
+    }
     // SAFETY: PAINTSTRUCT is plain data BeginPaint fills; EndPaint balances it on the same window.
     unsafe {
         let mut paint: PAINTSTRUCT = std::mem::zeroed();

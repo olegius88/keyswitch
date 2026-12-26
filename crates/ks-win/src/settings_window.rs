@@ -50,14 +50,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EndDeferWindowPos, GetScrollInfo, GetWindowRect, IDC_ARROW, IsWindowVisible, IsZoomed, KillTimer, LBS_NOTIFY, LoadCursorW, LoadIconW,
     MINMAXINFO, MoveWindow, RegisterClassW, SB_BOTTOM, SB_CTL, SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBTRACK, SB_TOP, SBS_VERT,
     SW_HIDE, SW_SHOW,
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOCOPYBITS, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetTimer, SetWindowPos, ShowWindow, WINDOWPOS, WM_COMMAND,
     WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_GETMINMAXINFO,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NOTIFY, WM_PAINT, WM_PRINTCLIENT, WM_SETTINGCHANGE, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     WM_TIMER, WM_VSCROLL, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_BORDER, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_EX_LAYERED,
     WS_OVERLAPPEDWINDOW, WS_POPUP, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
-use crate::constants::{PICK_HOTKEY_BUTTON_WIDTH_PIXELS, PICK_HOTKEY_CANCEL_LABEL, PICK_HOTKEY_LABEL, PICK_HOTKEY_MODIFIER_PROMPT, PICK_HOTKEY_NO_HOOK, PICK_HOTKEY_PROMPT, CARD_CORNER_PIXELS, COLUMN_NAME_INSET_PIXELS, FACE_CORNER_PIXELS, FIELD_INSET_PIXELS, FOCUS_LINE_PIXELS, GLASS_CLASS, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, INK_SUBCLASS_ID, LIST_INSET_PIXELS, BAR_CLASS, BAR_REPEAT_DELAY_MS, BAR_REPEAT_MS, BAR_TIMER_ID, PAGE_FADE_MS, SCROLLED_SUBCLASS_ID, THUMB_INSET_PIXELS, THUMB_LEAST_PIXELS, THUMB_WIDE_PIXELS, THUMB_WIDTH_PIXELS, VK_DOWN, VK_PRIOR, SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
+use crate::constants::{PICK_HOTKEY_BUTTON_WIDTH_PIXELS, PICK_HOTKEY_CANCEL_LABEL, PICK_HOTKEY_LABEL, PICK_HOTKEY_MODIFIER_PROMPT, PICK_HOTKEY_NO_HOOK, PICK_HOTKEY_PROMPT, CARD_CORNER_PIXELS, COLUMN_NAME_INSET_PIXELS, FACE_CORNER_PIXELS, FIELD_INSET_PIXELS, FOCUS_LINE_PIXELS, GLASS_CLASS, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, INK_SUBCLASS_ID, LIST_INSET_PIXELS, BAR_CLASS, BAR_REPEAT_DELAY_MS, BAR_REPEAT_MS, BAR_TIMER_ID, PAGE_FADE_MS, SCROLLED_SUBCLASS_ID, THUMB_INSET_PIXELS, THUMB_LEAST_PIXELS, THUMB_WIDE_PIXELS, THUMB_WIDTH_PIXELS, VK_DOWN, VK_PRIOR, SETTINGS_WINDOW_CLASS, PAGE_CLASS, SIDEBAR_CLASS, MAIN_WINDOW_WIDTH_PIXELS, MAIN_WINDOW_HEIGHT_PIXELS, BASE_DPI, MAIN_WINDOW_MIN_WIDTH_PIXELS, MAIN_WINDOW_MIN_HEIGHT_PIXELS, DESKTOP_SIDEBAR_WIDTH_PIXELS, SIDEBAR_PADDING_X_PIXELS, SIDEBAR_PADDING_Y_PIXELS, SIDEBAR_ITEM_PADDING_X_PIXELS, SIDEBAR_BRAND_PADDING_BOTTOM_PIXELS, SIDEBAR_SUBTITLE_PADDING_BOTTOM_PIXELS, NAVIGATION_BUTTON_HEIGHT_PIXELS, NAVIGATION_BUTTON_SPACING_PIXELS, SIDEBAR_SEPARATOR_PADDING_Y_PIXELS, SIDEBAR_STATUS_PADDING_TOP_PIXELS, PAGE_CAPTION_PADDING_TOP_PIXELS, PAGE_PADDING_X_PIXELS, PAGE_CONTENT_PADDING_Y_PIXELS, SECTION_BOTTOM_MARGIN_PIXELS, PAGE_SCROLL_STEP_PIXELS, WHEEL_STEPS_PER_NOTCH, WHEEL_DELTA, APPLICATION_CAPTURE_DELAY_MS, SECTION_PADDING_X_PIXELS, SECTION_PADDING_Y_PIXELS, AUTOCORRECTION_COLUMN_GAP_PIXELS, AUTOCORRECTION_PRIMARY_COLUMN_WEIGHT, AUTOCORRECTION_SECONDARY_COLUMN_WEIGHT, SETTING_ROW_PADDING_PIXELS, MODIFIED_MARKER_COLUMN_PIXELS, RESET_BUTTON_COLUMN_PIXELS, DESCRIPTION_INDENT_PIXELS, TEXT_COLUMN_LEAST_WIDTH_PIXELS, CHOICE_CONTROL_WIDTH_PIXELS, NUMBER_CONTROL_WIDTH_PIXELS, TEXT_CONTROL_WIDTH_PIXELS, SETTING_CONTROL_PADDING_LEFT_PIXELS, ROW_HEIGHT_PIXELS, UPDOWN_WIDTH_PIXELS, MODIFIED_MARKER_WIDTH_PIXELS, BUTTON_PADDING_X_PIXELS, BUTTON_HEIGHT_PIXELS, CARD_TITLE_GAP_PIXELS, STATUS_LINE_GAP_PIXELS, TEST_ENTRY_PADDING_TOP_PIXELS, TEST_ENTRY_PADDING_BOTTOM_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_TOP_PIXELS, LAYOUT_LANGUAGE_LABEL_PADDING_BOTTOM_PIXELS, MANUAL_SWITCH_NOTE_PADDING_TOP_PIXELS, STANDARD_GAP_PIXELS, APPLICATION_LIST_HEIGHT_ROWS, GROUP_GAP_PIXELS, WORD_LIST_HEIGHT_ROWS, HISTORY_TIME_COLUMN_WIDTH_PIXELS, HISTORY_WORD_COLUMN_WIDTH_PIXELS, HISTORY_APPLICATION_COLUMN_WIDTH_PIXELS, HISTORY_CONFIDENCE_COLUMN_WIDTH_PIXELS, HISTORY_TREE_MIN_ROWS, LEARNING_WORD_COLUMN_WIDTH_PIXELS, LEARNING_CONDITION_COLUMN_WIDTH_PIXELS, LEARNING_ACTION_COLUMN_WIDTH_PIXELS, LEARNING_TREE_HEIGHT_ROWS, DIAGNOSTICS_TEXT_HEIGHT_ROWS, SETTINGS_TOOLTIP_WIDTH_PIXELS};
 use crate::hint_layout::settings_page;
 use crate::portable::Placement;
 use crate::win32_controls::{self as w32, Brushes, Fonts, Ink, MessageKind, Themed, scaled};
@@ -832,8 +832,8 @@ unsafe extern "system" fn ink_proc(window: HWND, message: u32, wparam: WPARAM, l
     if message == WM_ERASEBKGND {
         return 1;
     }
-    if message == WM_PAINT
-        && let Some(result) = ui().and_then(|ui| ui.paint_ink(window))
+    if w32::asks_to_paint(message)
+        && let Some(result) = ui().and_then(|ui| ui.paint_ink(window, message, wparam))
     {
         return result;
     }
@@ -1400,15 +1400,13 @@ impl Ui {
         drop(controls);
         // Painted before the window shows its new size.
         self.relayout_open();
-        for layer in self.open_page().iter().flat_map(|page| page.layers()) {
-            w32::paint_now(layer);
-        }
         let sidebar = self.sidebar.get();
-        if !sidebar.is_null() {
-            for layer in [self.sidebar_glass.get(), sidebar] {
+        if !sidebar.is_null() && w32::client_rect(sidebar).bottom != client.bottom {
+            let layers = [self.sidebar_glass.get(), sidebar];
+            for layer in layers {
                 place(layer, 0, 0, sidebar_width, client.bottom);
-                w32::invalidate(layer);
             }
+            w32::paint_whole(&layers);
         }
         w32::invalidate(self.window);
     }
@@ -1770,7 +1768,8 @@ impl Ui {
         }
         // Each window moved is painted anew rather than from its old pixels: a text that wraps at another width kept the
         // pieces of its old lines where they still fell inside the new rectangle.
-        apply_moves(&moves, SWP_NOCOPYBITS);
+        // Nothing is painted before all stand where they go.
+        apply_moves(&moves, SWP_NOCOPYBITS | SWP_NOREDRAW);
         for &(control, _, _, width, _) in &moves {
             let columns = page.columns.borrow().get(&control.to::<isize>()).cloned();
             if let Some(columns) = columns {
@@ -1779,19 +1778,19 @@ impl Ui {
         }
         let (before, height) = (w32::client_rect(page.panel), content.max(place.bottom));
         apply_moves(&page.layers().map(|layer| (layer, place.left, -page.scroll.get(), width, height)).collect::<Vec<_>>(), 0);
+        // A page that is not in sight is painted whole when it is shown (`reveal`).
+        // SAFETY: a plain query.
+        if unsafe { IsWindowVisible(page.panel) } == 0 {
+            return;
+        }
         // With nothing moved the page is as it was, and is not painted again.
         if !moves.is_empty() || (before.right, before.bottom) != (width, height) {
-            for layer in page.layers() {
-                if let Some(brush) = self.page_brush() {
-                    w32::fill_grown(layer, &before, brush);
-                }
-                w32::invalidate(layer);
+            if let Some(brush) = self.page_brush() {
+                page.layers().for_each(|layer| w32::fill_grown(layer, &before, brush));
             }
+            w32::paint_whole(&page.layers().collect::<Vec<_>>());
         }
-        // SAFETY: a plain query.
-        if unsafe { IsWindowVisible(page.panel) } != 0 {
-            self.show_scroll_bar(page);
-        }
+        self.show_scroll_bar(page);
     }
 
     /// Where every control of the page goes at this width, and how tall the page is then.
@@ -1874,6 +1873,10 @@ impl Ui {
             }
             WM_PAINT => {
                 self.paint_page(panel);
+                Some(0)
+            }
+            WM_PRINTCLIENT => {
+                self.paint_cards(panel, wparam.pointer_mut::<std::ffi::c_void>());
                 Some(0)
             }
             WM_UPDATEUISTATE => {
@@ -2031,13 +2034,13 @@ impl Ui {
     }
 
     /// Paints the layer under a page: its cards, and the faces of its controls. None when the page is not there to ask.
-    fn paint_glass(&self, page: &Page) -> Option<LRESULT> {
+    fn paint_glass(&self, page: &Page, message: u32, wparam: WPARAM) -> Option<LRESULT> {
         let resources = self.resources.borrow();
         let (resources, nodes) = (resources.as_ref()?, page.nodes.try_borrow().ok()?);
         let (fills, key, dpi) = (self.fills(), self.key(), self.dpi.get());
         let mut cards = Vec::new();
         card_rects(&nodes, &mut cards);
-        w32::paint(page.glass, |hdc, part| {
+        w32::paint(page.glass, message, wparam, |hdc, part| {
             w32::fill_rect(hdc, part, resources.key);
             for &(left, top, right, bottom) in &cards {
                 w32::frame_round(hdc, &RECT { left, top, right, bottom }, scaled(CARD_CORNER_PIXELS, dpi), 1, fills.card_line, fills.card, key);
@@ -2067,13 +2070,13 @@ impl Ui {
     }
 
     /// What stands on the face of a drop-down list, of the arrows of a number or of the header of a table, on the colour key.
-    fn paint_ink(&self, control: HWND) -> Option<LRESULT> {
+    fn paint_ink(&self, control: HWND, message: u32, wparam: WPARAM) -> Option<LRESULT> {
         let resources = self.resources.borrow();
         let resources = resources.as_ref()?;
         let (rect, dpi, palette, icons) = (w32::client_rect(control), self.dpi.get(), resources.brushes.palette, resources.fonts.icons);
         let (color, font) = (palette.foreground.colorref(), w32::font_of(control));
         let page = self.page_of(w32::parent_of(control));
-        w32::paint(control, |hdc, part| {
+        w32::paint(control, message, wparam, |hdc, part| {
             w32::fill_rect(hdc, part, resources.key);
             if page.is_none() {
                 // The header stands in its table.
@@ -2244,12 +2247,12 @@ impl Ui {
         let grab = self.grabbed.get().filter(|grab| grab.bar == bar);
         match message {
             WM_ERASEBKGND => Some(1),
-            WM_PAINT => {
+            WM_PAINT | WM_PRINTCLIENT => {
                 let resources = self.resources.borrow();
                 let key = resources.as_ref()?.key;
                 let thumb = self.bar_span(bar).and_then(|span| span.thumb(size.bottom, least));
                 let wide = grab.is_some_and(|grab| grab.thumb.is_some()) || self.hovered.get() == bar;
-                w32::paint(bar, |hdc, part| {
+                w32::paint(bar, message, wparam, |hdc, part| {
                     w32::fill_rect(hdc, part, key);
                     if let Some((top, length)) = thumb {
                         // The bar is as wide as that of Windows, which does not grow with the contents (`appearance.window_scale`).
@@ -2321,7 +2324,7 @@ impl Ui {
         let under = |point: POINT| w32::control_at(page.panel, point).or_else(|| page.face_at(point).map(|(control, _)| control)).filter(|&control| w32::is_enabled(control));
         match message {
             WM_ERASEBKGND => Some(1),
-            WM_PAINT => self.paint_glass(&page),
+            WM_PAINT | WM_PRINTCLIENT => self.paint_glass(&page, message, wparam),
             WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONUP => {
                 let point = w32::point_of(lparam);
                 under(point).map(|control| w32::send_mouse(page.panel, control, message, wparam, point))
@@ -2347,12 +2350,12 @@ impl Ui {
     fn sidebar_glass_message(&self, glass: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         match message {
             WM_ERASEBKGND => Some(1),
-            WM_PAINT => {
+            WM_PAINT | WM_PRINTCLIENT => {
                 let resources = self.resources.borrow();
                 let resources = resources.as_ref()?;
                 let controls = self.controls.borrow();
                 let lit = controls.navigation.iter().enumerate().find(|&(index, &page)| page == self.hovered.get() && index != self.active.get());
-                w32::paint(glass, |hdc, part| {
+                w32::paint(glass, message, wparam, |hdc, part| {
                     w32::fill_rect(hdc, part, resources.key);
                     if let Some((_, &page)) = lit {
                         w32::fill_round(hdc, &window_rect_in(glass, page), scaled(FACE_CORNER_PIXELS, self.dpi.get()), resources.brushes.palette.open, self.key());
@@ -3489,14 +3492,19 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
     let reset_column = scaled(RESET_BUTTON_COLUMN_PIXELS, dpi);
     let body_x = x + marker_column;
     let body_width = (width - marker_column - reset_column).max(scaled(120, dpi));
-    
-    
-    let (after, indent) = if setting.kind == ControlKind::Bool {
+    // The description of a setting at `top`, as wide as it is told; where it ends.
+    let description = w32::text_of(setting.description);
+    let describe = |moves: &mut Vec<(HWND, i32, i32, i32, i32)>, indent: i32, top: i32, width: i32| {
+        let height = w32::wrapped_height(fonts.base, &description, width - indent);
+        moves.push((setting.description, body_x + indent, top, width - indent, height));
+        top + height
+    };
+    if setting.kind == ControlKind::Bool {
         let box_width = scaled(16 + 8, dpi);
         let text = w32::text_of(setting.title);
         let height = w32::wrapped_height(fonts.base, &text, body_width - box_width).max(scaled(18, dpi));
         context.moves.push((setting.title, body_x, y, body_width, height));
-        (y + height, scaled(DESCRIPTION_INDENT_PIXELS, dpi))
+        y = describe(&mut context.moves, scaled(DESCRIPTION_INDENT_PIXELS, dpi), y + height, body_width);
     } else {
         let designed_width = scaled(
             match setting.kind {
@@ -3506,18 +3514,20 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
             },
             dpi,
         );
-        let gap = scaled(SETTING_CONTROL_PADDING_LEFT_PIXELS, dpi);
         let picks = if setting.pick.is_null() { 0 } else { scaled(PICK_HOTKEY_BUTTON_WIDTH_PIXELS + STANDARD_GAP_PIXELS, dpi) };
-        // In a narrow column the field gives way to its title, which lay over it otherwise.
-        let control_width = designed_width.min(body_width - picks - gap - scaled(48, dpi));
-        let title_width = body_width - picks - control_width - gap;
+        let beside = body_width - picks - designed_width - scaled(SETTING_CONTROL_PADDING_LEFT_PIXELS, dpi);
+        // The title and the description keep to a column of their own beside the control, and no text runs on under it. Where that column would
+        // be too narrow, the control stands under them.
+        let stacked = beside < scaled(TEXT_COLUMN_LEAST_WIDTH_PIXELS, dpi);
+        let title_width = if stacked { body_width } else { beside };
         let title = w32::text_of(setting.title);
         let title_height = w32::wrapped_height(fonts.semibold, &title, title_width);
         let control_height = scaled(ROW_HEIGHT_PIXELS, dpi);
-        let row_height = title_height.max(control_height);
+        let row_height = if stacked { title_height } else { title_height.max(control_height) };
         context.moves.push((setting.title, body_x, y + (row_height - title_height) / 2, title_width, title_height));
-        let control_x = body_x + body_width - picks - control_width;
-        let control_y = y + (row_height - control_height) / 2;
+        let described = describe(&mut context.moves, 0, y + row_height, title_width);
+        let control_width = designed_width.min(body_width - picks);
+        let (control_x, control_y) = if stacked { (body_x, described + pad) } else { (body_x + body_width - picks - control_width, y + (row_height - control_height) / 2) };
         match setting.kind {
             ControlKind::Choice => context.moves.push((setting.control, control_x, control_y, control_width, control_height)),
             ControlKind::Int | ControlKind::Float => {
@@ -3530,14 +3540,11 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
             ControlKind::Bool | ControlKind::Text => context.moves.push((setting.control, control_x, control_y, control_width, control_height)),
         }
         if picks > 0 {
-            context.moves.push((setting.pick, body_x + body_width - scaled(PICK_HOTKEY_BUTTON_WIDTH_PIXELS, dpi), control_y, scaled(PICK_HOTKEY_BUTTON_WIDTH_PIXELS, dpi), control_height));
+            let button = scaled(PICK_HOTKEY_BUTTON_WIDTH_PIXELS, dpi);
+            context.moves.push((setting.pick, control_x + control_width + picks - button, control_y, button, control_height));
         }
-        (y + row_height, 0)
-    };
-    let description = w32::text_of(setting.description);
-    let description_height = w32::wrapped_height(fonts.base, &description, body_width - indent);
-    context.moves.push((setting.description, body_x + indent, after, body_width - indent, description_height));
-    y = after + description_height;
+        y = if stacked { control_y + control_height } else { described };
+    }
     context.moves.push((setting.reset, x + width - reset_column + scaled(4, dpi), row_top, reset_column - scaled(4, dpi), scaled(22, dpi)));
     setting.marker = RECT { left: x, top: row_top, right: x + scaled(MODIFIED_MARKER_WIDTH_PIXELS, dpi), bottom: y };
     y + pad
