@@ -28,6 +28,7 @@
 - После английского слова правильно выходят смайлик, запятая перед числом и запятая перед одной русской буквой: `вышло в Telegram :) смотри`, `порты docker 80, 443`, `поставь docker, и nginx`. Точка с запятой после скобки тоже: `JSON.parse();`.
 - Закрывающая кавычка у цитаты из нескольких слов остаётся кавычкой: `"работа с CSS".` больше не кончается на `@.`.
 - Русское слово в начале сообщения не меняется вместе с английским после него: `чем SSH лучше` раньше выходило `xtv SSH лучше`.
+- Mac: исправление, в котором есть и английские, и русские буквы, выходит целиком. Раньше программа меняла раскладку быстрее, чем это замечало поле ввода, и английская буква перед русским словом оставалась русской.
 
 ### Если нужно вернуться на 0.91.0
 
@@ -70,6 +71,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - After an English word a smile, a comma before a number and a comma before a single Russian letter come out right: `вышло в Telegram :) смотри`, `порты docker 80, 443`, `поставь docker, и nginx`. So does a semicolon after a bracket: `JSON.parse();`.
 - The quote that closes a quotation of several words stays a quote: `"работа с CSS".` no longer ends in `@.`.
 - A Russian word at the start of a message does not change with the English one after it: `чем SSH лучше` used to come out as `xtv SSH лучше`.
+- Mac: a correction that has both English and Russian letters comes out whole. The program used to change the layout faster than the text field noticed, and an English letter before a Russian word stayed Russian.
 
 ### Going back to 0.91.0
 

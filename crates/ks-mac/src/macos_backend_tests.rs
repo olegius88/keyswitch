@@ -888,8 +888,8 @@ fn a_capital_is_typed_with_the_shift_flag_on_the_key_itself() {
         tail,
         &[
             NativeInput::new(true, MAC_VK_SHIFT),
-            NativeInput { shift: true, ..NativeInput::new(true, KEY_Z) },
-            NativeInput { shift: true, ..NativeInput::new(false, KEY_Z) },
+            NativeInput { shift: true, text: Some('Я'), ..NativeInput::new(true, KEY_Z) },
+            NativeInput { shift: true, text: Some('Я'), ..NativeInput::new(false, KEY_Z) },
             NativeInput::new(false, MAC_VK_SHIFT),
         ]
     );
@@ -960,6 +960,9 @@ fn a_kept_word_is_typed_in_its_own_layout_and_the_layout_stays_there() {
     let strokes = [stroke(KEY_Z, 0, 0), stroke(KEY_Q, 0, 0)];
     backend.inject_correction(Injection { kept_tail: 1, source_group: Some(0), ..injection(&strokes, 1) }).unwrap();
     assert_eq!(api.current_input_source(), ABC);
+    // Each key goes out with the character it is typed for, whichever layout the program has heard of.
+    let typed: Vec<char> = api.posted().iter().filter(|input| input.pressed).filter_map(|input| input.text).collect();
+    assert_eq!(typed, ['я', 'q']);
     let mut bad = injection(&strokes, 1);
     bad.kept_tail = 1;
     assert!(backend.inject_correction(bad).is_err());
@@ -1685,8 +1688,8 @@ fn the_text_the_boundary_and_the_late_keys_go_in_one_post_and_the_pasteboard_com
     assert_eq!(subject.inject_text_expansion(expansion(2, "Строка 1\nСтрока 2", Some(&boundary), &late)), Ok(0));
     let mut expected = backspaces(4);
     expected.extend(paste_keys());
-    expected.extend([NativeInput::new(true, KEY_Q), NativeInput::new(false, KEY_Q)]);
-    expected.extend([NativeInput { replayed: true, ..NativeInput::new(true, KEY_Z) }, NativeInput { replayed: true, ..NativeInput::new(false, KEY_Z) }]);
+    expected.extend([true, false].map(|pressed| NativeInput { text: Some('q'), ..NativeInput::new(pressed, KEY_Q) }));
+    expected.extend([true, false].map(|pressed| NativeInput { replayed: true, text: Some('z'), ..NativeInput::new(pressed, KEY_Z) }));
     assert_eq!(api.posted(), expected);
     assert_eq!(*api.board.text.lock().unwrap(), "Строка 1\nСтрока 2");
     assert_eq!(*api.board.contents.lock().unwrap(), Some(mine()));

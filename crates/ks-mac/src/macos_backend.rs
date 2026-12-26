@@ -189,12 +189,16 @@ pub struct NativeInput {
     pub own_flags: Option<u64>,
     /// That event was a repeat of a key held down (`NativeKeyEvent::repeat`), and is one again.
     pub repeat: bool,
+    /// The character the key is typed for, which goes out with it. A program reads a key by the layout it knows of, and hears of a
+    /// change of layout late: `n элементов`, typed again in two layouts, came out `т элементов` in `TextEdit` five times of five.
+    /// One that does not take the character reads the key, as before.
+    pub text: Option<char>,
 }
 
 impl NativeInput {
     #[must_use]
     pub const fn new(pressed: bool, keycode: u32) -> Self {
-        NativeInput { pressed, keycode, replayed: false, shift: false, command: false, control: false, own_flags: None, repeat: false }
+        NativeInput { pressed, keycode, replayed: false, shift: false, command: false, control: false, own_flags: None, repeat: false, text: None }
     }
 
     /// A key of the user's kept back during a correction, as it was typed.
@@ -1352,12 +1356,14 @@ impl Inner {
             shifted ^= stroke.caps_lock() != self.api.caps_lock_enabled();
         }
         let replayed = !synthetic;
+        let mut characters = stroke.character_for(rendered_group).chars();
+        let text = characters.next().filter(|character| !character.is_control() && characters.next().is_none());
         let mut result = Vec::with_capacity(4);
         if shifted {
             result.push(NativeInput { replayed, ..NativeInput::new(true, MAC_VK_SHIFT) });
         }
-        result.push(NativeInput { replayed, shift: shifted, ..NativeInput::new(true, stroke.keycode) });
-        result.push(NativeInput { replayed, shift: shifted, ..NativeInput::new(false, stroke.keycode) });
+        result.push(NativeInput { replayed, shift: shifted, text, ..NativeInput::new(true, stroke.keycode) });
+        result.push(NativeInput { replayed, shift: shifted, text, ..NativeInput::new(false, stroke.keycode) });
         if shifted {
             result.push(NativeInput { replayed, ..NativeInput::new(false, MAC_VK_SHIFT) });
         }

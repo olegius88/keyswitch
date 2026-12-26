@@ -85,6 +85,7 @@ unsafe extern "C" {
     fn CGEventGetTimestamp(event: CFRef) -> u64;
     fn CGEventCreate(source: CFRef) -> CFRef;
     fn CGEventCreateKeyboardEvent(source: CFRef, keycode: u16, down: bool) -> CFRef;
+    fn CGEventKeyboardSetUnicodeString(event: CFRef, length: usize, string: *const u16);
     fn CGEventPost(tap: u32, event: CFRef);
     fn CGWindowListCopyWindowInfo(option: u32, window: u32) -> CFRef;
     static kCGWindowNumber: CFRef;
@@ -489,6 +490,11 @@ impl MacAPI for NativeMacAPI {
                 }
                 if item.repeat {
                     CGEventSetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT_FIELD, 1);
+                }
+                if let Some(text) = item.text {
+                    let mut units = [0; 2];
+                    let units = text.encode_utf16(&mut units);
+                    CGEventKeyboardSetUnicodeString(event, units.len(), units.as_ptr());
                 }
                 CGEventSetIntegerValueField(event, EVENT_SOURCE_USER_DATA_FIELD, if item.replayed { EVENT_MARK_REPLAYED } else { EVENT_MARK_INJECTED });
                 CGEventPost(SESSION_EVENT_TAP, event);

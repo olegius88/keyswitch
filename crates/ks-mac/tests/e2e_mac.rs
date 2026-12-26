@@ -126,6 +126,8 @@ mod scenario {
     /// `kCGEventSourceStateCombinedSessionState`, and the flags of Shift, Control, Option, Command and Fn.
     const COMBINED_SESSION_STATE: i32 = 0;
     const HELD_FLAGS: u64 = 0x0002_0000 | 0x0004_0000 | 0x0008_0000 | 0x0010_0000 | 0x0080_0000;
+    /// The flag of each modifier key of a combination.
+    const MODIFIER_FLAGS: [(u16, u64); 4] = [(SHIFT, 0x0002_0000), (CONTROL, 0x0004_0000), (OPTION, 0x0008_0000), (COMMAND, 0x0010_0000)];
     /// `kVK_F13`: the pause hotkey of this test.
     const F13: u16 = 0x69;
     const KEY_PAUSE: Duration = Duration::from_millis(50);
@@ -291,10 +293,16 @@ mod scenario {
             Ok(())
         }
 
+        /// A key under others. An event takes the flags the system holds as it is made, and a loaded machine takes a posted key later
+        /// than `KEY_PAUSE`: the Command+A of a browser just opened typed an `a` into its field. So each modifier is waited for.
         fn chord(&self, name: char, modifiers: &[u16]) -> Result<(), String> {
             let code = keycode(name).ok_or_else(|| format!("no key for {name:?}"))?;
             for modifier in modifiers {
                 self.key(*modifier, true)?;
+                let flag = MODIFIER_FLAGS.iter().find(|(key, _)| key == modifier).map_or(NO_FLAGS, |(_, flag)| *flag);
+                // SAFETY: takes the state by value.
+                let taken = || unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) } & flag == flag;
+                wait_for(CHANGE_DEADLINE, || taken().then_some(())).ok_or_else(|| format!("the system did not take the modifier {modifier:#x}"))?;
             }
             self.key(code, true)?;
             self.key(code, false)?;
@@ -994,6 +1002,15 @@ mod scenario {
         let kept = pasteboard() == SENTINEL;
         let after = whole()?;
         driver.check(&format!("nothing selected in a browser, {tree}"), after == TRANSLITERATED && kept, &format!("the field holds {after:?}, pasteboard kept: {kept}"));
+        // A correction typed in two layouts, over what the field held.
+        driver.select(1)?;
+        driver.chord('a', &[COMMAND])?;
+        for (text, russian) in [("для массива из ", true), ("n", false), (" элементов ", true)] {
+            driver.type_keys(text, russian)?;
+        }
+        std::thread::sleep(SETTLED);
+        let after = whole()?;
+        driver.check(&format!("a letter alone in a browser, {tree}"), after == "для массива из n элементов ", &after);
         Ok(())
     }
 
