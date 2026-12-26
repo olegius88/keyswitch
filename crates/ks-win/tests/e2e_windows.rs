@@ -1427,6 +1427,7 @@ mod scenario {
     /// stands under the control of its setting.
     fn settings_stretched(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
         let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        let mut wrong: Vec<String> = Vec::new();
         // A control under the pointer is drawn lit.
         // SAFETY: a plain call by value.
         unsafe { SetCursorPos(0, 0) };
@@ -1462,7 +1463,7 @@ mod scenario {
                     let shades = |picture: &[u8]| picture.get(dot * 4..dot * 4 + 3).map(<[u8]>::to_vec);
                     let there: Vec<(String, RECT)> = children_of(page).into_iter().map(|child| (child_text(child), rect_on(page, child))).filter(|(_, place)| (place.left..place.right).contains(&x) && (place.top..place.bottom).contains(&y)).collect();
                     let there: Vec<String> = there.iter().map(|(text, place)| format!("{text:?} at {}..{} x {}..{}", place.left, place.right, place.top, place.bottom)).collect();
-                    return Err(format!("{name} stretched to {width} is not the page painted anew: {count} dots differ, the first at {x}, {y} ({there:?}): {:?} and {:?}", shades(&stretched), shades(&anew)));
+                    wrong.push(format!("{name} stretched to {width} is not the page painted anew: {count} dots differ, the first at {x}, {y} ({there:?}): {:?} and {:?}", shades(&stretched), shades(&anew)));
                 }
                 let (lists, texts) = (controls_of(open_page(window), "ComboBox"), controls_of(open_page(window), "Static"));
                 for control in lists {
@@ -1472,7 +1473,7 @@ mod scenario {
                 }
             }
         }
-        Ok(())
+        if wrong.is_empty() { Ok(()) } else { Err(wrong.join("; ")) }
     }
 
     /// A page of the settings window taller than the window goes to its end and back as a whole (#59): by the wheel, one

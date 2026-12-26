@@ -38,7 +38,7 @@ use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows_sys::Win32::UI::Controls::Dialogs::{CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW, ChooseColorW, GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_PATHMUSTEXIST, OPENFILENAMEW};
 use windows_sys::Win32::UI::Controls::{
-    CloseThemeData, DrawThemeBackground, EP_EDITBORDER_NOSCROLL, EPSN_DISABLED, EPSN_FOCUSED, EPSN_NORMAL, LBCP_BORDER_NOSCROLL, LBPSN_FOCUSED, OpenThemeData,
+    CloseThemeData, DrawThemeBackground, DrawThemeParentBackground, EP_EDITBORDER_NOSCROLL, EPSN_DISABLED, EPSN_FOCUSED, EPSN_NORMAL, LBCP_BORDER_NOSCROLL, LBPSN_FOCUSED, OpenThemeData,
     COMBOBOXINFO, GetComboBoxInfo,
     BPBF_COMPATIBLEBITMAP, BeginBufferedPaint, EndBufferedPaint,
     CDDS_PREPAINT, CDRF_DODEFAULT, CDRF_NOTIFYITEMDRAW, DRAWITEMSTRUCT, LVM_GETITEMRECT, LVM_SCROLL, ODS_FOCUS, ODS_NOFOCUSRECT,
@@ -301,6 +301,8 @@ fn draw_edge(control: HWND, hdc: *mut c_void, size: &RECT) {
         let state = if !is_enabled(control) { EPSN_DISABLED } else if control == GetFocus() { focused } else { EPSN_NORMAL };
         let theme = OpenThemeData(control, wide(class).as_ptr());
         ExcludeClipRect(hdc, edge, edge, size.right - edge, size.bottom - edge);
+        // Windows 11 rounds the corners off: the page shows in them.
+        DrawThemeParentBackground(control, hdc, size);
         DrawThemeBackground(theme, hdc, part, state, size, null());
         CloseThemeData(theme);
     }
