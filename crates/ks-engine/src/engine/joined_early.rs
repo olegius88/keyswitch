@@ -13,7 +13,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{ARROW_POINT, ENDED_NAME_MIN_LETTERS, HEAD_KEPT_ACTION, HEAD_LAYOUT_NAMES, KEPT_SIGNS_PLAN_MODE, LISTED_PART_REASON, PART_HYPHENS};
+use crate::constants::{ARROW_POINT, ENDED_NAME_MIN_LETTERS, HEAD_KEPT_ACTION, HEAD_LAYOUT_NAMES, KEPT_SIGNS_PLAN_MODE, LISTED_PART_REASON, PART_HYPHENS, UNLISTED_PART_MIN_LETTERS};
 use ks_lang::detector::DetectionDecision;
 use ks_lang::hyphen_parts::{HyphenParts, Part};
 use ks_lang::intent_model::CorrectionTrigger;
@@ -95,6 +95,10 @@ impl EngineCore {
         } else {
             self.ask_head(&head, joiner, source, other)?
         };
+        // Of two letters the list does not hold too little is known at the hyphen (`ин-т`, `аи-бот`): the end of the token decides them.
+        if converts && !self.part_listed && names == HEAD_LAYOUT_NAMES && head.len() < UNLISTED_PART_MIN_LETTERS {
+            return Ok(false);
+        }
         if converts && names == HEAD_LAYOUT_NAMES {
             if english_follows {
                 self.switch_at_joiner(joiner, source, other);

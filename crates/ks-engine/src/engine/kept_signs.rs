@@ -226,7 +226,7 @@ impl EngineCore {
             return;
         }
         let quote = |sign: &Stroke| sign.character == "@" && literal(sign, target).character == "\"";
-        let quoted = token.strip_prefix('@').filter(|word| !word.is_empty() && !word.contains('"') && run.iter().any(quote));
+        let quoted = token.strip_prefix('@').filter(|word| !word.contains('"') && run.iter().any(quote));
         let ended = Ended { token, opened: quoted.is_some() || open_quote(before.strip_suffix(token).unwrap_or_default(), token), action: event.deferred };
         // Whoever forgot to switch before an English line means the signs of its layout, and no line tells that by its first words. Of
         // these three none ends a word there: in 280 thousand messages a word before any Russian letter ends with a colon 1 366 times as

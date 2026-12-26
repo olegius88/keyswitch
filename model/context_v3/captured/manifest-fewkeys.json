@@ -56,7 +56,7 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "71b5cb15cf69eec92eadd95a42940e262d0c0351ac0564d733da71d89bdf9843",
+   "sha256": "40527c535500278b699238e62b76254dec93257001a65b0a63197cc15c113f55",
    "rows": 8663,
    "unique": 4422
   },
@@ -90,9 +90,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "0f00aaffeca0b12de3c02ba8cfdbb0e7bef10007a3c29b05300019ecbc6b90bb",
-   "rows": 8747,
-   "unique": 4458
+   "sha256": "010b3d4ddbfe3fd7a9ced970ae5ae19726497fdb80520402b1595c40308902ae",
+   "rows": 8748,
+   "unique": 4459
   },
   {
    "file": "fewkeys-chat-latin-3-train.jsonl.xz",
@@ -124,7 +124,7 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "cc4f882d71967e16142d2304cbd8df9527c83e17b4067d6843a5955924747bdb",
+   "sha256": "a4b4cd2e53678780e285862057f577a9275993384c4316687dbaa534b7715f4c",
    "rows": 8542,
    "unique": 4364
   },
@@ -226,9 +226,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "35733d277abf098c1748e1df6646e18b11b909958a6f89fcb7944820ef941750",
-   "rows": 8599,
-   "unique": 4370
+   "sha256": "1490011640dae7258b5cf272d9dfc92d807470f926f67bdaf3f6d367318e903b",
+   "rows": 8600,
+   "unique": 4371
   },
   {
    "file": "fewkeys-chat-latin-7-train.jsonl.xz",
@@ -328,9 +328,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "f8396c23d3a0bda510de8a2997d372e1b6f2d1d7853b199e0d8437815c4bc2fa",
-   "rows": 47684,
-   "unique": 17787
+   "sha256": "7c3e46652e138ca98b7a77f9818f985d9326514de1aafed63026c914d136cdfb",
+   "rows": 47687,
+   "unique": 17783
   },
   {
    "file": "fewkeys-social-russian-train.jsonl.xz",
@@ -360,9 +360,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "048cdb4d3827800125d351d2b020545dec3461c2f249cdd969066da5924a8403",
+   "sha256": "9555dfc5a2499855c6dc70448cb9f522a8631b75c4e9bbe7e1761bf656f16131",
    "rows": 6200,
-   "unique": 2918
+   "unique": 2916
   },
   {
    "file": "fewkeys-sentences-russian-train.jsonl.xz",
@@ -460,8 +460,8 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "c7f83c4646f700c5a36c923ba0c805d022a03a2a7cb2681fb266cbf2f8374283",
-   "rows": 4571,
+   "sha256": "ae79f2cc16ea739ba532161c4f3a94f455f84ef41676ab6e949569f6917bbf03",
+   "rows": 4572,
    "unique": 1788
   },
   {
@@ -555,9 +555,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "d9f7efddc82f3a27ca539e89e61acabd78f8918e636c90e27b4a9080d9bd79ea",
-   "rows": 22966,
-   "unique": 21172
+   "sha256": "321b94eb64c7bd0b01bdb6035fb0a1a4edb976495d487e51afce7868486cd05d",
+   "rows": 22912,
+   "unique": 21127
   },
   {
    "file": "fewkeys-social-slips-train.jsonl.xz",
@@ -584,9 +584,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "ebc5923dbdfa69a38a1fdfbc8787637c53e0b7128242d4f585b0dc03c51ef0f6",
-   "rows": 8531,
-   "unique": 8196
+   "sha256": "d36c826cec4a49eaa36cfd910eab3059c5475d89f1ba421f79a3681ffe4df3fc",
+   "rows": 8518,
+   "unique": 8184
   },
   {
    "file": "fewkeys-sentences-slips-train.jsonl.xz",
@@ -615,9 +615,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "d3e6e8901af19a91bdf081da9d28de56ddd0342b10c09d0ebc70ef5a1c52ae0f",
-   "rows": 22226,
-   "unique": 18611
+   "sha256": "a98f6e1133280ec878b87dabd9bf0929b7042dbe311630b2fed7041b64906e36",
+   "rows": 22198,
+   "unique": 18583
   },
   {
    "file": "fewkeys-chat-slips-dev.jsonl.xz",
@@ -646,9 +646,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "502c9d1504e984f1b65f3cac2ad841781e549da8f5e05a1d13604cb86857f5d8",
-   "rows": 2087,
-   "unique": 2007
+   "sha256": "73a956f472f221577ec731395207251c8b2e741c44d08bc6d72ba08b612b98aa",
+   "rows": 2078,
+   "unique": 1999
   },
   {
    "file": "fewkeys-sentences-slips-dev.jsonl.xz",
@@ -677,9 +677,9 @@
     "english_signs_share": 0.03,
     "questions": "fewkeys"
    },
-   "sha256": "d967ad35849a46eda933c31187fa38371a12a5a064075524a28964f73f76e022",
-   "rows": 2100,
-   "unique": 1955
+   "sha256": "077e8c34d1404dfa047337c1108dfe72a9fc44028bb503e90475083400d61b09",
+   "rows": 2099,
+   "unique": 1954
   },
   {
    "file": "fewkeys-chat-typos-train.jsonl.xz",
@@ -986,6 +986,143 @@
    "sha256": "c3d8bfdbce3cc5aa542c1b5a845ffaac79215593a015a2c1fa3d253d3be356be",
    "rows": 1126,
    "unique": 1004
+  },
+  {
+   "file": "fewkeys-caps-real-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba); CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "Leipzig Corpora Collection (Russian web 2002 and 2019, news 2018, 2019, 2021 and 2023), Tatoeba, Wikipedia and ru.stackoverflow.com: sentences and messages with a Russian word of two or three letters in capitals whose keys are a Latin word, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "few-caps-real-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "prose",
+     "rus-news",
+     "rus-wiki",
+     "tatoeba",
+     "title"
+    ],
+    "count": 15912,
+    "russian_share": 0.0,
+    "seed": "capture-v116-caps-real-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "6aed51db4cfd567d182216b0d96770357173ebe5f7d9957400506192be395f0b",
+   "rows": 17882,
+   "unique": 15651
+  },
+  {
+   "file": "fewkeys-caps-lock-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba); CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date); CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "Leipzig Corpora Collection (Russian web 2002 and 2019, news 2018, 2019, 2021 and 2023), Tatoeba, Wikipedia and ru.stackoverflow.com: sentences and messages with a Russian word of two or three letters whose keys are a Latin word, those of social networks among them, put whole into capitals as Caps Lock types them, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "few-caps-lock-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "prose",
+     "rus-news",
+     "rus-wiki",
+     "taiga_chat",
+     "tatoeba",
+     "title"
+    ],
+    "count": 5000,
+    "russian_share": 0.0,
+    "seed": "capture-v116-caps-lock-train",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "d86d4613b3c50b4a23724ae4287fa4cd75df9b8b9b0f977fe775816ef4a90135",
+   "rows": 5754,
+   "unique": 4733
+  },
+  {
+   "file": "fewkeys-caps-real-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba); CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "Leipzig Corpora Collection (Russian web 2002 and 2019, news 2018, 2019, 2021 and 2023), Tatoeba, Wikipedia and ru.stackoverflow.com: sentences and messages with a Russian word of two or three letters in capitals whose keys are a Latin word, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "few-caps-real-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "prose",
+     "rus-news",
+     "rus-wiki",
+     "title"
+    ],
+    "count": 1737,
+    "russian_share": 0.0,
+    "seed": "capture-v116-caps-real-dev",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "dc3e33710ea481930fcb6f1ca36299a108ce1f6d1f1e941e2082b7a6731fb145",
+   "rows": 1915,
+   "unique": 1716
+  },
+  {
+   "file": "fewkeys-caps-lock-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig Corpora Collection), CC BY-SA (Wikipedia), CC BY 2.0 (Tatoeba); CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date); CC BY-SA 4.0 (Universal Dependencies Russian-Taiga)",
+   "origin": "Leipzig Corpora Collection (Russian web 2002 and 2019, news 2018, 2019, 2021 and 2023), Tatoeba, Wikipedia and ru.stackoverflow.com: sentences and messages with a Russian word of two or three letters whose keys are a Latin word, those of social networks among them, put whole into capitals as Caps Lock types them, typed in an empty field as meant and with one switch to the Russian layout forgotten",
+   "recipe": {
+    "messages": "few-caps-lock-dev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "prose",
+     "rus-news",
+     "rus-wiki",
+     "taiga_chat",
+     "tatoeba",
+     "title"
+    ],
+    "count": 600,
+    "russian_share": 0.0,
+    "seed": "capture-v116-caps-lock-dev",
+    "modes": [
+     "correct",
+     "forget_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "fewkeys"
+   },
+   "sha256": "7fbc52fa459ecc91646b269b4ab9981478930fbec35f7e87abe5f83f7cedfb9f",
+   "rows": 679,
+   "unique": 616
   }
  ]
 }

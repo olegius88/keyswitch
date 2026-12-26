@@ -2366,6 +2366,14 @@
         [
           "model/context_v3/captured/manifest-fewkeys.json",
           "fewkeys-sentences-lost-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-caps-real-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-caps-lock-train.jsonl.xz"
         ]
       ],
       "development": [
@@ -2408,12 +2416,20 @@
         [
           "model/context_v3/captured/manifest-fewkeys.json",
           "fewkeys-sentences-lost-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-caps-real-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-fewkeys.json",
+          "fewkeys-caps-lock-dev.jsonl.xz"
         ]
       ]
     },
     "sample_weight": 1.0,
-    "convert_weight": 30.0,
+    "convert_weight": 50.0,
     "token_cap": 20000,
-    "scope": "The questions about words of two or three letters that both languages write, the first word of a field among them, while open messages of developers and of social networks and sentences with such a word were typed in the same four ways. Beside them messages with a piece of a word that stands alone (`гд где`, `пи ть`) and with a short word mistyped into such letters (`тф` for `ты`, `ак` for `как`, `мгу` for `могу`), which ordinary typing holds and edited text does not: without them the head converted such scraps. Those the model under the head leaves. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight, 30."
+    "scope": "The questions about words of two or three letters that both languages write, the first word of a field among them, while open messages of developers and of social networks and sentences with such a word were typed in the same four ways. Beside them messages with a piece of a word that stands alone (`гд где`, `пи ть`) and with a short word mistyped into such letters (`тф` for `ты`, `ак` for `как`, `мгу` for `могу`), which ordinary typing holds and edited text does not: without them the head converted such scraps; and sentences with such a Russian word in capitals, and messages typed with Caps Lock: without them `я МЫ` came out `я VS`. Those the model under the head leaves. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight, 50."
   }
 }

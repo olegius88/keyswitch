@@ -6,7 +6,7 @@
 use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
 use ks_config::config::SettingsStore;
-use ks_config::constants::{DETECTION_CONTEXT_AWARE, DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_LEARNING, EXCLUSIONS_WORDS};
+use ks_config::constants::{DETECTION_CONTEXT_AWARE, DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_LEARNING, EXCLUSIONS_APPLICATIONS, EXCLUSIONS_WORDS};
 use ks_config::learning::{LearnedRule, RuleAction};
 use ks_replay::harness::{Bundle, KEYS, PAUSE_KEYCODE, Session};
 
@@ -110,6 +110,16 @@ fn russian_words_joined_by_a_hyphen_stay_as_they_are() {
         assert_eq!(typed(&mut bundle, ENGLISH, &format!("build {keys}")), format!("build {meant}"));
         // After an English word the program left the English layout on.
         assert_eq!(typed(&mut bundle, RUSSIAN, &format!("ghj PHP {keys}")), format!("про PHP {meant}"));
+    }
+    bundle.clean();
+}
+
+/// Two letters the list does not hold are told by the whole of their word: `ин-т` is an institute, and `by` a common English word.
+#[test]
+fn a_part_of_two_letters_the_list_does_not_hold_waits_for_the_end_of_its_word() {
+    let mut bundle = Bundle::load(None);
+    for (keys, meant) in [("by-n ", "ин-т "), ("ye;ty fb-fccbcntyn ", "нужен аи-ассистент ")] {
+        assert_eq!(typed(&mut bundle, RUSSIAN, keys), meant);
     }
     bundle.clean();
 }
@@ -233,7 +243,7 @@ fn where_the_program_corrects_nothing_early_a_part_waits_for_the_end_of_its_word
     }
     // An excluded program is left alone, the arrow after a part as well.
     for (group, keys, left) in [(RUSSIAN, "php-rjl this-> ", "зрз-код ершы-Ю "), (ENGLISH, "callback-jd ", "callback-jd ")] {
-        let excluded: fn(&SettingsStore) = |settings| settings.set("exclusions.applications", serde_json::json!(["firefox"]), false).expect("in memory");
+        let excluded: fn(&SettingsStore) = |settings| settings.write(EXCLUSIONS_APPLICATIONS, vec!["firefox".to_owned()], false).expect("in memory");
         assert_eq!(screens(&mut bundle, group, keys, excluded).pop().expect("a key"), left);
     }
     bundle.clean();

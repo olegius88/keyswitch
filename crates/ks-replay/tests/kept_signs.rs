@@ -338,7 +338,7 @@ fn a_word_in_brackets_and_an_argument_come_out_as_meant() {
         assert_eq!(typed_with(&mut bundle, by_the_english_keys, text), text);
     }
     // A smile, a number after another sign, and a semicolon with a sign after it before a name.
-    for text in ["это не работает ;( ", "и так ;) ", "сегодня -5 и ветер ", "смотри (1 и дальше ", "первое ;!docker и всё "] {
+    for text in ["это не работает ;( ", "и так ;) ", "сегодня -5 и ветер ", "смотри (1 и дальше ", "первое ;!docker и всё ", "смотри №1 и дальше "] {
         assert_eq!(typed(&mut bundle, true, text), text);
     }
     bundle.clean();
@@ -378,6 +378,10 @@ fn a_word_that_ends_with_yo_after_an_english_one() {
     // In capitals the key is typed with Shift, and it is no backtick; two letters that are no word say nothing.
     assert_eq!(typed(&mut bundle, true, "это docker ЕЁ сервер "), "это docker ЕЁ сервер ");
     assert_eq!(typed_with(&mut bundle, "`", "в файле `docker` и дальше "), "в файле `docker` и дальше ");
+    // A string of C# is code, not a quotation whose first quote came out `@`.
+    for text in ["вставь docker @\"text\" и дальше ", "вставь docker @\"text\"? и дальше "] {
+        assert_eq!(typed_with(&mut bundle, "@\"", text), text);
+    }
     bundle.clean();
 }
 

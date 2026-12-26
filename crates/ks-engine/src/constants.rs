@@ -50,6 +50,8 @@ pub const DOUBLE_CAPITALS_SHORT_WORD_PROSE_MIN_COUNT: u64 = 5000;
 pub const EARLY_SWITCH_CONFIDENCE: f64 = 15.0;
 pub const ENGINE_EVENT_QUEUE_MAX_SIZE: usize = 4096;
 pub const JOINED_PART_MIN_LETTERS: usize = 2;
+/// The shortest part before a hyphen that is asked about right there though the list of parts holds none such.
+pub const UNLISTED_PART_MIN_LETTERS: usize = 3;
 /// The hyphens the parts of a word are decided at while it is typed (`part_ends_at`).
 pub const PART_HYPHENS: [&str; 3] = ["-", "‐", "‑"];
 /// The layouts a part before a hyphen is ended between: typed in the Russian one, an English word.

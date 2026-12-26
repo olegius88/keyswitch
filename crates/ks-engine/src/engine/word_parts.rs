@@ -149,7 +149,7 @@ impl EngineCore {
     /// (`to\`` for `ещё` at 0.61), and `docker ещё раз` came out `docker to\` hfp`. A backtick that closes quoted code is one (`code_open`), and
     /// two letters that are no word (`пё`) say nothing of theirs.
     fn ends_with_yo(&self, strokes: &[Stroke], target: i64) -> bool {
-        let Some(last) = strokes.last().filter(|last| last.character_for(target.to::<i32>()) == "ё") else { return false };
+        let Some(last) = strokes.last().filter(|last| matches!(last.character_for(target.to::<i32>()), "ё" | "Ё")) else { return false };
         if strokes.len() < YO_WORD_MIN_LETTERS && !self.written(&pystr::casefold(&text_for_group(strokes, target)), target) {
             return false;
         }

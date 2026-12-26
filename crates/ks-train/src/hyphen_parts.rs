@@ -10,7 +10,6 @@ use crate::physical::{hex_digest, reading};
 use ks_lang::hyphen_parts::{Part, RESOURCE_FILE};
 use ks_text::{Indent, JsonOptions, pystr};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
@@ -124,18 +123,6 @@ impl Counts {
         }
     }
 
-    fn add_question(&mut self, record: &Value) {
-        let mut texts = vec![or_empty(record, "title"), or_empty(record, "text_markdown")];
-        texts.extend(list(record, "comments").iter().map(|comment| or_empty(comment, "text")));
-        for answer in list(record, "answers") {
-            texts.push(or_empty(answer, "text_markdown"));
-            texts.extend(list(answer, "comments").iter().map(|comment| or_empty(comment, "text")));
-        }
-        for text in texts {
-            self.add_message(text);
-        }
-    }
-
     /// The parts the list names, each with the sum of what is known of it (`Part`).
     fn known(&self) -> BTreeMap<String, i64> {
         let mut known: BTreeMap<String, i64> = BTreeMap::new();
@@ -212,9 +199,13 @@ fn source(path: &Path, origin: &str, license: &str) -> Result<Source, String> {
 pub fn command(root: &Path, paths: &Paths, verify: bool) -> Result<bool, String> {
     let mut counts = Counts::default();
     zstd_lines(&paths.messages, |record| {
-        let question = record["question_id"].as_i64().ok_or("a question id")?;
+        let question = record.get("question_id").and_then(|id| id.as_i64()).ok_or("a question id")?;
         if split_of(SO_NAMESPACE, &question.to_string()) == "train" {
-            counts.add_question(record);
+            let of_comments = |of| list(of, "comments").iter().map(|comment| or_empty(comment, "text"));
+            let answers = list(record, "answers").iter().flat_map(|answer| std::iter::once(or_empty(answer, "text_markdown")).chain(of_comments(answer)));
+            for text in [or_empty(record, "title"), or_empty(record, "text_markdown")].into_iter().chain(of_comments(record)).chain(answers) {
+                counts.add_message(text);
+            }
         }
         Ok(())
     })?;

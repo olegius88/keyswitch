@@ -170,6 +170,13 @@ fn a_term_of_several_parts_typed_in_the_russian_layout_before_a_russian_word_con
     keys(&mut session, "git-hjenth ");
     assert_eq!(session.backend.text().iter().collect::<String>(), "git-роутер ");
     bundle.give_back(session);
+    // A sign that is no hyphen joins parts told at the end of the token alone.
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.settings.write(DIAGNOSTICS_TECHNICAL_LOGGING, true, false).expect("in memory");
+    keys(&mut session, "git+hjenth ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "git+роутер ");
+    bundle.give_back(session);
     // Kept whole in a sentence, and with a part of one letter; converted whole with three parts before the word, and with
     // one; in a browser field and in an editor.
     for application in ["firefox", "code"] {
@@ -187,6 +194,7 @@ fn a_term_of_several_parts_typed_in_the_russian_layout_before_a_russian_word_con
     // the sign of one letter in a token the model converts whole. In a token of two kinds of joining signs each goes its way.
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "pro-DJ "), "pro-DJ ");
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "git-DJ "), "git-DJ ");
+    assert_eq!(typed_in(&mut bundle, "firefox", 1, "git+DJ "), "git+DJ ");
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "Hjcnjd-yf-Ljye "), "Ростов-на-Дону ");
     assert_eq!(typed_in(&mut bundle, "firefox", 1, "in-fo+hjenth "), "in-fo+роутер ");
     assert_eq!(typed_in(&mut bundle, "firefox", 0, "d-nhtnmb[ "), "в-третьих ");
@@ -318,6 +326,7 @@ fn undo_after_an_early_switch_inside_a_joined_token_puts_back_every_key_as_typed
         ("ljcnegty njkmrj mongo-cthdbcf/ ", "доступен только mongo-сервиса. ", Some("доступен только ьщтпщ-сервиса. ")),
         ("ljcnegty njkmrj mongo-cthdbcf! ", "доступен только mongo-сервиса! ", Some("доступен только ьщтпщ-сервиса! ")),
         ("ljcnegty njkmrj mongo-cthdbcf?", "доступен только mongo-сервиса,", None),
+        ("ljcnegty njkmrj redis+rkfcnth?", "доступен только redis+кластер,", None),
     ] {
         let mut session = bundle.session("firefox", 1, Vec::new());
         session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
