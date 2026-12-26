@@ -4,7 +4,7 @@ use super::logging::technical_event;
 use super::russian_signs::literal;
 use super::shared::QueueItem;
 use super::*;
-use crate::constants::{CORRECTION_ATTEMPTS, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE, SNIPPET_PLAN_MODE};
+use crate::constants::{CORRECTION_ATTEMPTS, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE, SHIFT_KEYS, SHIFT_REFUSAL, SNIPPET_PLAN_MODE};
 use ks_backend::constants::CHORD_MODIFIERS_MASK;
 use ks_backend::{BackendError, Injection, TextExpansion};
 use ks_context::context_policy::{caret_lag, ends_with_typed, typed_short_of};
@@ -312,7 +312,7 @@ impl EngineCore {
                         kept.push(item.clone());
                     } else if is_modifier_key(&key.key_name) {
                         if refusal.is_empty() && !self.queued_conversion_tap(&queued, key) {
-                            refusal = "modifier";
+                            refusal = if SHIFT_KEYS.contains(&key.key_name.as_str()) { SHIFT_REFUSAL } else { "modifier" };
                         }
                         kept.push(item.clone());
                     } else if !key.pressed || self.matches_hotkey("convert_last", key) {
@@ -681,7 +681,14 @@ impl EngineCore {
             Ok(count) => held = i64::from(count),
             Err(error) => failure = Some(error),
         }
-        if late.is_none() {
+        // The Shift of the capital that begins the next word, pressed before the correction was typed, says nothing of the word
+        // before it: the plan waits for that Shift to come up, as it waits for a Shift the engine has taken already, and takes
+        // the capital along. Given up, `МЫ Сщву` typed with the keys overlapping stayed, though the model had read `VS`. An
+        // early switch has its next letter and its boundary to be decided at, and an Enter kept back waits for no other key.
+        let waits_for_shift = late.is_none() && self.late_refusal == SHIFT_REFUSAL && !matches!(plan.mode, "early" | "late_stroke") && self.deferred_action.is_none();
+        if waits_for_shift {
+            technical_event!(self.shared, "correction_waits", "correction_id": correction_id, "mode": plan.mode, "reason": "shift_pressed");
+        } else if late.is_none() {
             if plan.mode == "early" {
                 // The keys stay queued with the word, and its boundary decides it: each of the 14 early
                 // switches field logs showed given up this way (01-26.10.2026) was followed by the
@@ -732,6 +739,11 @@ impl EngineCore {
             // A refusal changed nothing on screen, and says why (a text of several lines for a terminal).
             let action = if matches!(error, BackendError::Refused(_)) { "Сокращение не раскрыто" } else { "Ошибка замены · проверьте текст в приложении" };
             self.shared.update(Update { last_error: Some(error.to_string()), last_action: Some(action.to_owned()), ..Update::default() });
+            return false;
+        }
+        if waits_for_shift {
+            self.pending = Some(requested);
+            self.learning_prompt_after = learning_prompt;
             return false;
         }
         if unsafe_input {

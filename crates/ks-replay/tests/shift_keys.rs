@@ -553,3 +553,32 @@ fn a_double_tap_sent_at_once_converts() {
     }
     bundle.clean();
 }
+
+/// The Shift of the capital that begins the next word goes down before the space of the word before it comes up, and the
+/// engine finds it queued as it comes to type the correction. The correction waits for that Shift and takes the capital
+/// along; given up, the word stayed as typed. A Shift pressed for nothing and let go holds it up no longer.
+#[test]
+fn the_shift_of_the_next_capital_does_not_cancel_a_correction() {
+    let mut bundle = Bundle::load(None);
+    for (capital, shown) in [(true, "он привет Д"), (false, "он привет ")] {
+        let mut field = session(&mut bundle);
+        field.core.settings.set("detection.correct_typos", true.into(), false).expect("in memory");
+        field.select_layout(1);
+        type_keys(&mut field, "jy ghbdnt");
+        let space = |pressed: bool| KeyEvent { group: 1, ..letter_event(&field, ' ', pressed) };
+        let shift = |pressed: bool| KeyEvent { group: 1, ..modifier(&field, "Shift_L", pressed) };
+        let letter = |pressed: bool| KeyEvent { group: 1, ..letter_event(&field, 'L', pressed) };
+        let mut keys = vec![space(true), space(false), shift(true)];
+        if capital {
+            keys.extend([letter(true), letter(false)]);
+        }
+        queue(&field, &keys);
+        drain(&mut field);
+        assert_eq!(text(&field).trim_end_matches('Д'), "он привте ", "the Shift is down: nothing is typed yet");
+        up(&mut field, "Shift_L");
+        field.idle(0.05);
+        assert_eq!(text(&field), shown);
+        bundle.give_back(field);
+    }
+    bundle.clean();
+}

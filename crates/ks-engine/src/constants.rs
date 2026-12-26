@@ -150,6 +150,8 @@ pub const INPUT_DELAY_REPORT_INTERVAL_SECONDS: f64 = 60.0;
 pub const EARLY_PLAN_MODE: &str = "early";
 /// The mode of a boundary/action plan that rewrites unconverted late strokes left after an early switch.
 pub const LATE_STROKE_COMMIT_MODE: &str = "late_stroke_commit";
+/// Why a correction found keys it cannot take along (`EngineCore::late_refusal`): the Shift of the next capital, which it waits for.
+pub const SHIFT_REFUSAL: &str = "shift";
 /// The mode of a plan that replaces an abbreviation with its text (`engine/snippet.rs`): no correction, nothing to undo.
 pub const SNIPPET_PLAN_MODE: &str = "snippet";
 /// The key that puts in the text of an abbreviation shown at the caret (`general.snippets_ghost`), as every backend names
