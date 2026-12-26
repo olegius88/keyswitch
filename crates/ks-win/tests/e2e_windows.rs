@@ -91,6 +91,8 @@ mod scenario {
     const RUSSIAN: u32 = 0x419;
     const STANDARD: u64 = 5_000;
     const LONG: u64 = 10_000;
+    /// How far apart two shades of one dot may be and look the same.
+    const SHADES_ALIKE: u8 = 3;
     const PHASE_START: u64 = 100;
     /// How often a layout not yet taken is asked for again.
     const LAYOUT_ASKED_AGAIN: u64 = 300;
@@ -1427,10 +1429,12 @@ mod scenario {
                     RedrawWindow(page, std::ptr::null(), std::ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
                     stretched
                 };
-                if !editor.pump_until(LONG, |_| picture_of(open_page(window)) == stretched) {
+                // Letters smoothed in a picture come out a shade beside those smoothed on the screen.
+                let differ = |anew: &[u8]| stretched.iter().zip(anew).filter(|(one, other)| one.abs_diff(**other) > SHADES_ALIKE).count();
+                let alike = |anew: &[u8]| anew.len() == stretched.len() && differ(anew) == 0;
+                if !editor.pump_until(LONG, |_| alike(&picture_of(open_page(window)))) {
                     let anew = picture_of(open_page(window));
-                    let differ = stretched.iter().zip(&anew).filter(|(one, other)| one != other).count();
-                    return Err(format!("{name} stretched to {width} is not the page painted anew: {differ} of {} bytes differ", anew.len()));
+                    return Err(format!("{name} stretched to {width} is not the page painted anew: {} of {} bytes differ, {} were there", differ(&anew), anew.len(), stretched.len()));
                 }
                 let (lists, texts) = (controls_of(open_page(window), "ComboBox"), controls_of(open_page(window), "Static"));
                 for control in lists {
