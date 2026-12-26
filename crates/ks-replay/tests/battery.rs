@@ -78,6 +78,10 @@
 //! of its own (`context-v3-d4f6bd55f352`): 54 rows differ in either mode. 20 and 21 are right that were wrong (`Z.` is `Я.`, `d/` is `в.`,
 //! `vuejs^` `vuejs:`), 9 and 7 wrong that were right, most of them a letter alone between random words of both scripts. The rest
 //! change the reading a word was typed in.
+//! Written again on 26.12.2026, in cycle v116, when the parts of a word joined by a hyphen came to be put right while it is typed and
+//! the short words both languages write got a head of their own (`context-v3-c019a1e1fcb5`): 52 rows differ without Hunspell and 55
+//! with it. 19 and 21 are right that were wrong (`"ghbdtn":` was `@ghbdtn@:`, `how^` is `how:`), 10 and 10 wrong that were right:
+//! seven are a Russian name after a hyphen whose keys this stream left on purpose (`mongo-cthdbcf` is `mongo-сервиса`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
