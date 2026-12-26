@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.92.0 — 2026-12-26
+
 - Typed fast, words come out as well as typed slowly. A correction waits until the keys are up, and the next sign or the end of the next word used to drop it: `map()`, both brackets under one Shift, stayed `ьфз()`, `console.log(),` `сщтыщдуюдщп(),`, and of two words typed without a gap the first could stay in the wrong letters. What is typed meanwhile now waits with the correction and goes with it. Of 2400 messages with words of both scripts typed by a person who never switches the layout 2082 come out right with three keys in five overlapping, 1857 before, and 2085 with none, 2000 before.
 - A letter alone typed in the wrong layout comes back more often: `для массива из т элементов` is `для массива из n элементов`, `строка кончается на \т` `строка кончается на \n`, and after an English word a Russian abbreviation stays Russian (`ставим docker, т. к. он проще`, not `n. r.`). Letters that mean themselves stay: `и т. д.`, `г. Москва`, `5 м`, and `С++` with the Russian letter, which looks the same. Of 4082 such English letters in messages of developers 1759 come back, 1331 before. A new context model, `context-v3-d4f6bd55f352`, replaces `context-v3-e5ca3d6f8d12` and has a head of its own for them; the prefix model stays.
 - A path from the root keeps its first slash whatever its folders: `лежит в /etc/hosts`, not `.etc/hosts`.
