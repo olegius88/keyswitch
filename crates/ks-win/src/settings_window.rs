@@ -1402,10 +1402,9 @@ impl Ui {
         self.relayout_open();
         let sidebar = self.sidebar.get();
         if !sidebar.is_null() && w32::client_rect(sidebar).bottom != client.bottom {
-            for layer in [self.sidebar_glass.get(), sidebar] {
-                place(layer, 0, 0, sidebar_width, client.bottom);
-                w32::paint_whole(layer);
-            }
+            let layers = [self.sidebar_glass.get(), sidebar];
+            layers.iter().for_each(|&layer| place(layer, 0, 0, sidebar_width, client.bottom));
+            w32::paint_whole(&layers);
         }
         w32::invalidate(self.window);
     }
@@ -1787,7 +1786,7 @@ impl Ui {
             if let Some(brush) = self.page_brush() {
                 page.layers().for_each(|layer| w32::fill_grown(layer, &before, brush));
             }
-            page.layers().for_each(w32::paint_whole);
+            w32::paint_whole(&page.layers().collect::<Vec<_>>());
         }
         self.show_scroll_bar(page);
     }

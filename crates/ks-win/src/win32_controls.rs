@@ -27,7 +27,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     ANTIALIASED_QUALITY, NULL_BRUSH, BLACK_BRUSH, BeginPaint, EndPaint, PAINTSTRUCT, CLEARTYPE_QUALITY, ClientToScreen, FONT_QUALITY, CreateFontIndirectW, CreateFontW, CreatePen, CreateSolidBrush, DCX_CACHE, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
     DT_END_ELLIPSIS, DT_VCENTER, DT_WORDBREAK, DeleteObject, DrawFocusRect, DrawTextW, Ellipse, FillRect, GetDC, GetDCEx, GetDeviceCaps, GetStockObject,
     GetTextExtentPoint32W, HBRUSH, HFONT, HGDIOBJ, LOGPIXELSY, LineTo, MapWindowPoints, MoveToEx, PS_SOLID, Rectangle, ReleaseDC, ScreenToClient, SelectObject,
-    ExcludeClipRect, RestoreDC, SaveDC,
+    ExcludeClipRect, IntersectClipRect, OffsetViewportOrgEx, RestoreDC, SaveDC,
     SetBkMode, SetPixelV, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT};
@@ -51,7 +51,7 @@ use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi, Sys
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, IsWindowEnabled, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GW_CHILD, GW_HWNDNEXT, GetSystemMetrics, GetWindow, HideCaret, ShowCaret, PRF_CHILDREN, PRF_CLIENT, PRF_ERASEBKGND, PRF_NONCLIENT, SM_CXEDGE, WM_PAINT, WM_PRINT, WM_PRINTCLIENT, WS_EX_CLIENTEDGE,
+    GW_CHILD, GW_HWNDLAST, GW_HWNDPREV, GetWindow, HideCaret, ShowCaret, PRF_CHILDREN, PRF_CLIENT, PRF_ERASEBKGND, PRF_NONCLIENT, WM_PAINT, WM_PRINT, WM_PRINTCLIENT, WS_EX_CLIENTEDGE,
     BS_OWNERDRAW, BS_TYPEMASK, GetClassNameW, GetScrollInfo, HWND_TOP, SB_THUMBPOSITION, SB_VERT, SCROLLINFO, SIF_ALL, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, UIS_CLEAR, UIS_SET, UISF_HIDEFOCUS, WM_CHANGEUISTATE, WM_QUERYUISTATE, WM_VSCROLL, WS_VSCROLL,
     BM_GETSTATE, BST_PUSHED, GetQueueStatus, QS_KEY, QS_MOUSEBUTTON, SPI_GETCLIENTAREAANIMATION, CB_GETDROPPEDSTATE, GA_ROOT, GetAncestor, RealChildWindowFromPoint, WindowFromPoint,
@@ -236,18 +236,18 @@ pub fn paint_now(window: HWND) {
     unsafe { RedrawWindow(window, null(), null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW) };
 }
 
-/// Draws the window and its controls into a picture and puts it on the screen in one piece. Painted one after another, the controls of a page
-/// laid out anew came up over several frames of the screen: a drop-down list in its new place, its text still in the old one.
-pub fn paint_whole(window: HWND) {
-    let size = client_rect(window);
+/// Draws the windows, the layers of a page, and their controls into pictures and puts them on the screen one right after another. Painted piece by
+/// piece, a page laid out anew came up over several frames of the screen: a drop-down list in its new place, its text still in the old one.
+pub fn paint_whole(windows: &[HWND]) {
+    let Some((&window, others)) = windows.split_first() else { return };
     // SAFETY: a device context of the window out of the system's cache, which does not leave out its controls; it is given back at once. What
     // is drawn needs no other painting. The caret of a field, which Windows draws over it, is away meanwhile.
     unsafe {
         HideCaret(null_mut());
         let hdc = GetDCEx(window, null_mut(), DCX_CACHE);
-        at_once(hdc, &size, |whole| {
-            send(window, WM_PRINT, whole.to::<usize>(), (PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND | PRF_CHILDREN).to::<isize>());
-            draw_field_edges(window, whole);
+        at_once(hdc, &client_rect(window), |whole| {
+            draw_with_controls(window, whole);
+            paint_whole(others);
         });
         ReleaseDC(window, hdc);
         RedrawWindow(window, null(), null_mut(), RDW_VALIDATE | RDW_NOERASE | RDW_NOFRAME | RDW_ALLCHILDREN);
@@ -255,27 +255,50 @@ pub fn paint_whole(window: HWND) {
     }
 }
 
-/// The edges of the fields of the window in its picture, by their theme, as they stand on the screen: asked for a picture, a field draws the
-/// white edge of old times.
-fn draw_field_edges(window: HWND, hdc: *mut c_void) {
-    // SAFETY: plain queries of the controls of a window of this thread, and drawing into a device context whose clipping is put back.
+/// Draws the window into the picture, and over it its controls, the lowest first: Windows draws them the other way round, and a list then covers
+/// the scroll bar that stands over it.
+fn draw_with_controls(window: HWND, hdc: *mut c_void) {
+    send(window, WM_PRINT, hdc.to::<usize>(), (PRF_CLIENT | PRF_ERASEBKGND).to::<isize>());
+    // SAFETY: plain queries of the controls of a window of this thread, and drawing into a device context whose origin and clipping are put back
+    // after each.
     unsafe {
-        let (focus, edge, mut field) = (GetFocus(), GetSystemMetrics(SM_CXEDGE), GetWindow(window, GW_CHILD));
-        while !field.is_null() {
-            if GetWindowLongPtrW(field, GWL_EXSTYLE).to::<isize>() & WS_EX_CLIENTEDGE.to::<isize>() != 0 && not_hidden(field) {
-                let mut place = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-                GetWindowRect(field, &raw mut place);
-                MapWindowPoints(null_mut(), window, (&raw mut place).cast::<POINT>(), 2);
-                let state = if !is_enabled(field) { EPSN_DISABLED } else if field == focus { EPSN_FOCUSED } else { EPSN_NORMAL };
-                let theme = OpenThemeData(field, wide("EDIT").as_ptr());
-                let clip = SaveDC(hdc);
-                ExcludeClipRect(hdc, place.left + edge, place.top + edge, place.right - edge, place.bottom - edge);
-                DrawThemeBackground(theme, hdc, EP_EDITBORDER_NOSCROLL, state, &raw const place, null());
-                RestoreDC(hdc, clip);
-                CloseThemeData(theme);
-            }
-            field = GetWindow(field, GW_HWNDNEXT);
+        let mut control = GetWindow(window, GW_CHILD);
+        if !control.is_null() {
+            control = GetWindow(control, GW_HWNDLAST);
         }
+        while !control.is_null() {
+            if not_hidden(control) {
+                let mut place = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                GetWindowRect(control, &raw mut place);
+                MapWindowPoints(null_mut(), window, (&raw mut place).cast::<POINT>(), 2);
+                let size = RECT { left: 0, top: 0, right: place.right - place.left, bottom: place.bottom - place.top };
+                let before = SaveDC(hdc);
+                OffsetViewportOrgEx(hdc, place.left, place.top, null_mut());
+                IntersectClipRect(hdc, 0, 0, size.right, size.bottom);
+                send(control, WM_PRINT, hdc.to::<usize>(), (PRF_NONCLIENT | PRF_CLIENT | PRF_ERASEBKGND | PRF_CHILDREN).to::<isize>());
+                if GetWindowLongPtrW(control, GWL_EXSTYLE).to::<isize>() & WS_EX_CLIENTEDGE.to::<isize>() != 0 {
+                    draw_field_edge(control, hdc, &size);
+                }
+                RestoreDC(hdc, before);
+            }
+            control = GetWindow(control, GW_HWNDPREV);
+        }
+    }
+}
+
+/// The edge of a field in its picture, by its theme, as it stands on the screen: asked for a picture, a field draws the white edge of old times.
+fn draw_field_edge(field: HWND, hdc: *mut c_void, size: &RECT) {
+    // SAFETY: plain queries of a control of this thread, and drawing into the device context its picture is in.
+    unsafe {
+        let (mut shown, mut corner) = (RECT { left: 0, top: 0, right: 0, bottom: 0 }, POINT { x: 0, y: 0 });
+        GetWindowRect(field, &raw mut shown);
+        ClientToScreen(field, &raw mut corner);
+        let (x, y) = (corner.x - shown.left, corner.y - shown.top);
+        let state = if !is_enabled(field) { EPSN_DISABLED } else if field == GetFocus() { EPSN_FOCUSED } else { EPSN_NORMAL };
+        let theme = OpenThemeData(field, wide("EDIT").as_ptr());
+        ExcludeClipRect(hdc, x, y, size.right - x, size.bottom - y);
+        DrawThemeBackground(theme, hdc, EP_EDITBORDER_NOSCROLL, state, size, null());
+        CloseThemeData(theme);
     }
 }
 

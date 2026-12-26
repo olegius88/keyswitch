@@ -43,7 +43,7 @@ mod scenario {
     use serde_json::{Value, json};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
-        BITMAPINFO, BITMAPINFOHEADER, BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, PatBlt, RDW_ALLCHILDREN,
+        BITMAPINFO, BITMAPINFOHEADER, BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, DCX_CACHE, GetDC, GetDCEx, GetDIBits, PatBlt, RDW_ALLCHILDREN,
         RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow, ReleaseDC, SRCCOPY, SelectObject, WHITENESS,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -1408,6 +1408,9 @@ mod scenario {
     /// stands under the control of its setting.
     fn settings_stretched(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
         let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        // A control under the pointer is drawn lit.
+        // SAFETY: a plain call by value.
+        unsafe { SetCursorPos(0, 0) };
         for (name, title) in [PAGE_NAMES[3], PAGE_NAMES[1]] {
             if !editor.pump_until(LONG, |_| !children_saying(window, title).is_empty()) {
                 return Err("the settings window did not open".to_owned());
@@ -1418,17 +1421,20 @@ mod scenario {
             let least = scaled(MAIN_WINDOW_MIN_WIDTH_PIXELS, (unsafe { GetDpiForWindow(window) }).bits::<i32>());
             for width in [least + 160, least + 60, least + 120, least + 20] {
                 // SAFETY: plain calls by value; the drawing goes into a device context that is given back.
-                let stretched = unsafe {
+                let (page, stretched) = unsafe {
                     SetWindowPos(window, std::ptr::null_mut(), frame.left, frame.top, width, frame.bottom - frame.top, SWP_NOACTIVATE | SWP_NOZORDER);
                     let page = open_page(window);
                     let stretched = picture_of(page);
-                    // What stands there is blotted out, and the page is told to paint itself anew.
-                    let hdc = GetDC(page);
+                    // What stands there is blotted out with its controls, and the page is told to paint itself anew.
+                    let hdc = GetDCEx(page, std::ptr::null_mut(), DCX_CACHE);
                     PatBlt(hdc, 0, 0, width, frame.bottom, WHITENESS);
                     ReleaseDC(page, hdc);
                     RedrawWindow(page, std::ptr::null(), std::ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
-                    stretched
+                    (page, stretched)
                 };
+                if page.is_null() || stretched.is_empty() {
+                    return Err(format!("{name} at {width}: no page is open"));
+                }
                 // Letters smoothed in a picture come out a shade beside those smoothed on the screen.
                 let differ = |anew: &[u8]| stretched.iter().zip(anew).filter(|(one, other)| one.abs_diff(**other) > SHADES_ALIKE).count();
                 let alike = |anew: &[u8]| anew.len() == stretched.len() && differ(anew) == 0;
@@ -1438,7 +1444,7 @@ mod scenario {
                 }
                 let (lists, texts) = (controls_of(open_page(window), "ComboBox"), controls_of(open_page(window), "Static"));
                 for control in lists {
-                    if let Some(text) = texts.iter().find(|text| (control.top..=control.bottom).contains(&text.top) && text.right > control.left) {
+                    if let Some(text) = texts.iter().find(|text| (control.top..=control.bottom).contains(&text.top) && text.right > control.left && text.left < control.right) {
                         return Err(format!("{name} at {width}: a text at {}..{} runs under the list at {}", text.left, text.right, control.left));
                     }
                 }
