@@ -1056,11 +1056,15 @@ fn the_tap_starts_delivers_and_stops() {
     let api = FakeMac::new();
     let backend = backend(&api);
     let (listener, events) = collector();
+    let watched = Arc::new(Mutex::new(Vec::new()));
+    let watching = watched.clone();
+    backend.watch_keys(Arc::new(move |event| watching.lock().unwrap().push(event.clone())));
     backend.start(listener).unwrap();
     assert!(backend.running());
     let tap = api.tap.lock().unwrap().clone().unwrap();
     assert!(!tap(native(true, KEY_Q)));
     assert_eq!(events.lock().unwrap().len(), 1);
+    assert_eq!(*watched.lock().unwrap(), *events.lock().unwrap(), "the watcher hears what the engine does");
     backend.stop();
     assert!(!backend.running());
 }

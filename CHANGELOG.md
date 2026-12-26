@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- The mouse pointer no longer covers the text being typed. When the text comes to the pointer, KeySwitch moves it up just far enough for the line to be seen, or under the line where the screen ends above it. The pointer is left alone while the hand moves the mouse and for half a second after, while a button of the mouse is down, while it is hidden or a program keeps it to itself, in password fields and excluded programs, and wherever a field does not say where its text caret is (on Linux, Chrome, VS Code and other programs built on Chromium do not unless started with `--force-renderer-accessibility`). A word being typed and a correction that waits go on as if nothing had moved. It works on Windows, macOS and X11, not in a Wayland session, which tells programs neither where the pointer is nor where the text is. The setting «Убирать указатель мыши со строки набора» (`general.pointer_aside`) is on by default.
+
 ## 0.92.0 — 2026-12-26
 
 - Typed fast, words come out as well as typed slowly. A correction waits until the keys are up, and the next sign or the end of the next word used to drop it: `map()`, both brackets under one Shift, stayed `ьфз()`, `console.log(),` `сщтыщдуюдщп(),`, and of two words typed without a gap the first could stay in the wrong letters. What is typed meanwhile now waits with the correction and goes with it. Of 2400 messages with words of both scripts typed by a person who never switches the layout 2082 come out right with three keys in five overlapping, 1857 before, and 2085 with none, 2000 before.

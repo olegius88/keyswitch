@@ -31,6 +31,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError, Weak
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use ks_ui::pointer_aside::{KeyWatcher, watched};
 use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, PASTE_CHORDS, POINTER_KEY_NAME, SHIFT_MASK};
 use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyEvent, KeyFilter, KeyListener, ScreenAnchor, TextExpansion};
@@ -403,6 +404,8 @@ struct Shared {
     context: Mutex<u32>,
     thread: Mutex<Option<(JoinHandle<()>, Arc<Event>)>>,
     listener: Mutex<Option<KeyListener>>,
+    /// Told of every key before the engine (`X11Backend::watch_keys`).
+    key_watcher: Mutex<Option<KeyWatcher>>,
     running: AtomicBool,
     capture_ready: Event,
     capture_start_finished: Event,
@@ -475,6 +478,7 @@ impl X11Backend {
                 context: Mutex::new(0),
                 thread: Mutex::new(None),
                 listener: Mutex::new(None),
+                key_watcher: Mutex::new(None),
                 running: AtomicBool::new(false),
                 capture_ready: Event::default(),
                 capture_start_finished: Event::default(),
@@ -544,7 +548,12 @@ impl X11Backend {
         self.shared.window_process_id(window)
     }
 
-    /// The same, as a function a reader can keep.
+    /// Tells `watcher` of every key the engine is told of, from the next start on. It is called on the thread that reads them.
+    pub fn watch_keys(&self, watcher: KeyWatcher) {
+        *lock(&self.shared.key_watcher) = Some(watcher);
+    }
+
+    /// `window_process_id` as a function a reader can keep.
     #[must_use]
     pub fn process_for_window(&self) -> ProcessForWindow {
         let shared = self.shared.clone();
@@ -635,7 +644,7 @@ impl Shared {
         if self.running.load(Ordering::SeqCst) {
             return Ok(());
         }
-        *lock(&self.listener) = Some(listener);
+        *lock(&self.listener) = Some(watched(listener, lock(&self.key_watcher).clone()));
         let api = match self.api() {
             Some(api) => api,
             None => self.open()?,

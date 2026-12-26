@@ -24,10 +24,10 @@ use ks_config::constants::{
 use ks_config::history::HistoryStore;
 use ks_config::learning::LearnedRule;
 use ks_config::logsetup::{LogStatus, log_directory, log_path, log_status, rotation_summary};
-use ks_config::constants::HINTS_SETTING;
+use ks_config::constants::{GENERAL_POINTER_ASIDE, HINTS_SETTING};
 use ks_ui::hints::{HintView, Place};
 use ks_ui::windows_ui_model::{
-    BOTH_SHIFTS_TOGGLE_TITLE, CONVERT_LAST_HOTKEY_DESCRIPTION, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE,
+    BOTH_SHIFTS_TOGGLE_TITLE, CONVERT_LAST_HOTKEY_DESCRIPTION, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE, POINTER_ASIDE_TITLE, pointer_aside_description,
     REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, RESTORE_YO_DESCRIPTION, RESTORE_YO_TITLE, SELECTION_HOTKEY_DESCRIPTIONS, snippet_template_hint, both_shifts_toggle_subtitle,
     double_tap_converts_description, hotkey_refusal, hotkey_title, settings_window_title, snippet_count_text, snippet_preview, snippet_settings,
     sound_file_label, SnippetEditor, description_parts, CONVERT_LAST_KEY_TEXT,
@@ -1912,6 +1912,9 @@ impl Builder<'_> {
         sound_row.add_suffix(&sound_actions);
         self.controls.borrow_mut().insert(GENERAL_SOUND_FILE.path().to_owned(), Control::SoundFile { row: sound_row.clone(), clear: clear_sound });
         feedback.add(&sound_row);
+        let aside = self.switch_row(GENERAL_POINTER_ASIDE.path(), POINTER_ASIDE_TITLE, pointer_aside_description(self.wayland));
+        aside.set_sensitive(!self.wayland);
+        feedback.add(&aside);
         feedback.add(&self.switch_row(HINTS_SETTING, HINTS_SETTING_TITLE, HINTS_SETTING_DESCRIPTION));
         feedback.add(&self.switch_row("general.keep_history", "Сохранять историю исправлений", "Только пары слов; полный ввод никогда не сохраняется"));
         page.append(&feedback);

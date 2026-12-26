@@ -306,3 +306,12 @@ pub const CANBERRA_MEDIA_FILENAME: &std::ffi::CStr = c"media.filename";
 pub const CANBERRA_MEDIA_ROLE: &std::ffi::CStr = c"media.role";
 pub const CANBERRA_EVENT_ROLE: &std::ffi::CStr = c"event";
 pub const CANBERRA_THEME_NAME: &std::ffi::CStr = c"canberra.xdg-theme.name";
+
+// ---- the mouse pointer kept off the line typed on (`pointer_x11`)
+/// The versions of the extensions it speaks: `GetCursorImage` came with `XFixes` 1, `GetMonitors` with `RandR` 1.5.
+pub const XFIXES_VERSION: (u32, u32) = (5, 0);
+pub const RANDR_VERSION: (u32, u32) = (1, 5);
+/// Where the opacity of a pixel of the pointer's picture is (ARGB), and the least that counts as drawn: the soft shadow under
+/// a pointer hides no letter.
+pub const POINTER_ALPHA_SHIFT: u32 = 24;
+pub const POINTER_DRAWN_ALPHA_MIN: u32 = 0x60;

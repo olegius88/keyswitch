@@ -35,7 +35,7 @@ mod scenario {
     use ks_mac::macos_app::VERSION;
     use ks_mac::macos_backend::MacBackend;
     use ks_mac::macos_context::{AccessibilityAPI, SelectionAccessibilityAPI};
-    use ks_mac::macos_native::{NativeAccessibility, NativeMacAPI};
+    use ks_mac::macos_native::{NativeAccessibility, NativeMacAPI, pointer_location};
     use ks_mac::macos_objc::frontmost_application;
     use ks_ui::constants::HINT_CARD_WIDTH_PIXELS;
     use ks_config::learning::LearningStore;
@@ -148,6 +148,9 @@ mod scenario {
     /// A page is loaded and its field has the caret.
     const PAGE_OPENS: Duration = Duration::from_secs(8);
     const RETURN: u16 = 0x24;
+    /// `kCGEventMouseMoved`, and how long the mouse is let stand before the text comes to it (`POINTER_STILL_SECONDS`).
+    const MOUSE_MOVED: u32 = 5;
+    const POINTER_STANDS: Duration = Duration::from_millis(600);
     /// `kCGEventLeftMouseDown`, `kCGEventLeftMouseUp`, `kCGMouseButtonLeft`.
     const MOUSE_DOWN: u32 = 1;
     const MOUSE_UP: u32 = 2;
@@ -582,6 +585,17 @@ mod scenario {
                 }
                 std::thread::sleep(KEY_PAUSE);
             }
+        }
+
+        /// The mouse moved by the hand.
+        fn move_mouse(&self, point: CGPoint) {
+            // SAFETY: the source lives as long as the driver; the event is released after it is posted.
+            unsafe {
+                let event = CGEventCreateMouseEvent(self.source, MOUSE_MOVED, point, LEFT_BUTTON);
+                CGEventPost(HID_TAP, event);
+                CFRelease(event);
+            }
+            std::thread::sleep(KEY_PAUSE);
         }
 
         fn front(&self) -> String {
@@ -1071,6 +1085,27 @@ mod scenario {
         Ok(())
     }
 
+    /// The mouse pointer stands on the line ahead of the text (`general.pointer_aside`): it goes up off the line as the text
+    /// comes to it, in the middle of a word, and the word is corrected at its space all the same.
+    fn pointer_off_the_line(driver: &Driver) -> Result<(), String> {
+        driver.put_text("")?;
+        driver.select(0)?;
+        driver.type_keys("the ", false)?;
+        let CaretAnchor::At(letter) = caret_anchor(&driver.ax) else { return Err("TextEdit does not say where its caret is".to_owned()) };
+        let on_the_line = CGPoint { x: letter.right() + 4.0 * letter.height, y: letter.y + letter.height / 2.0 };
+        driver.move_mouse(on_the_line);
+        // The first word finds the pointer where it is, and the hand has let go of it long before the last one ends.
+        driver.type_keys("house garden ", false)?;
+        std::thread::sleep(POINTER_STANDS);
+        driver.type_keys("ghbdtn ", false)?;
+        let text = wait_for(CHANGE_DEADLINE, || Some(driver.value()).filter(|text| text.contains("привет"))).unwrap_or_else(|| driver.value());
+        let (x, y) = pointer_location().ok_or("no pointer")?;
+        driver.check("the pointer goes up off the line", y < letter.y && (x - on_the_line.x).abs() < 1.0, &format!("from {:?} to {:?}, the line at {letter:?}", (on_the_line.x, on_the_line.y), (x, y)));
+        let wanted = "the house garden привет ";
+        driver.check("the word typed meanwhile is corrected", text == wanted, &format!("{text:?}"));
+        Ok(())
+    }
+
     /// The layout switch key (Left Shift here): a lone tap switches the layout and keeps the next word as typed; Right
     /// Shift and Shift held over a letter switch nothing.
     fn layout_key(driver: &Driver) -> Result<(), String> {
@@ -1256,6 +1291,7 @@ mod scenario {
             abbreviations(&driver)?;
             words(&driver)?;
             conversion(&driver)?;
+            pointer_off_the_line(&driver)?;
             layout_key(&driver)?;
             convert_key(&driver)?;
             english_key(&driver)?;

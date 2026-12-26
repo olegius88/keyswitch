@@ -417,3 +417,11 @@ pub const FINISH_RIGHTS_ADMINISTRATOR: &str = "administrator";
 pub const FINISH_RIGHTS_USER: &str = "user";
 /// How long an update waits for the main thread to say whether the settings window is open.
 pub const UPDATE_WINDOW_QUERY_TIMEOUT_SECONDS: f64 = 1.0;
+
+// ---- the mouse pointer kept off the line typed on (`pointer_mac`)
+/// `kCGEventSourceStateCombinedSessionState`: the state of the session's input, whatever it comes from.
+pub const COMBINED_SESSION_STATE: i32 = 0;
+/// The buttons of a mouse asked about: the left, the right, the middle one and the two on its side.
+pub const MOUSE_BUTTONS: u32 = 5;
+/// The displays asked for at once.
+pub const DISPLAYS_MAX: usize = 16;

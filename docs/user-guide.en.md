@@ -137,6 +137,21 @@ short overview are in the [README](../README.en.md).
   application catalog, a Windows `.exe` picker or entered manually, plus word
   exclusions;
 - local history containing only completed corrections;
+- the mouse pointer does not cover the text being typed: when the text comes to
+  the pointer, KeySwitch moves it up just far enough for the line to be seen,
+  or under the line at the top edge of the screen. The pointer stays where it is
+  while you move the mouse (and for half a second after) or hold its button,
+  while it is hidden or a program keeps it to itself (a game), in password fields
+  and in excluded programs. Where a field does not say where on the screen its
+  text caret is, the pointer is not moved either: on Linux this is how Chrome, VS
+  Code and other programs built on Chromium behave until they are started with
+  `--force-renderer-accessibility`. Many programs hide the pointer themselves
+  while you type, and KeySwitch leaves it alone then. It works on Windows, macOS and
+  Linux in an X11 session, where the pointer never leaves the window; a Wayland
+  session has no such feature, as it does not tell programs where the pointer and
+  the text are on the screen. It is on from the start; the switch is «Убирать
+  указатель мыши со строки набора» on the page «Внешний вид и система» («Внешний
+  вид» on macOS);
 - notifications, sound, light/dark themes and startup after OS login;
 - a live `EN/RU` or country-flag layout indicator; either a left or right click
   opens a menu that selects the language opposite to the current one, alongside

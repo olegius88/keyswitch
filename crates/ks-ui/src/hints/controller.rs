@@ -519,7 +519,7 @@ impl<A: Clone> Hints<A> {
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::hints::catalogue::{HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyFilter, KeyListener};
@@ -916,7 +916,11 @@ mod tests {
     }
 
     fn engine_of(root: &Path) -> Arc<Shared> {
-        let settings = Arc::new(SettingsStore::new(Some(root.join("config.json"))));
+        idle_engine(Arc::new(SettingsStore::new(Some(root.join("config.json")))))
+    }
+
+    /// What an engine shares, over a keyboard that does nothing.
+    pub(crate) fn idle_engine(settings: Arc<SettingsStore>) -> Arc<Shared> {
         Shared::new(settings, Arc::new(Minimal), Arc::new(|| 0.0), 2, EngineSnapshot::default())
     }
 

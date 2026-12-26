@@ -30,6 +30,7 @@ use ks_backend::{
 use ks_config::constants::SELECTION_COMMAND_MAX_CHARACTERS;
 use ks_config::selection_commands::{SOURCE_CLIPBOARD, caret_steps};
 use ks_text::layouts::LayoutPair;
+use ks_ui::pointer_aside::{KeyWatcher, watched};
 use ks_text::pystr;
 
 use crate::constants::{
@@ -501,6 +502,8 @@ struct Inner {
     /// The group of each layout seen that is not of the pair (`group_for_source`).
     other_groups: Mutex<Vec<(String, i32)>>,
     listener: Mutex<Option<KeyListener>>,
+    /// Told of every key before the engine (`MacBackend::watch_keys`).
+    key_watcher: Mutex<Option<KeyWatcher>>,
     key_filter: Mutex<Option<KeyFilter>>,
     thread: Mutex<Option<TapThread>>,
     running: AtomicBool,
@@ -557,6 +560,7 @@ impl MacBackend {
                 sources: Mutex::new(None),
                 other_groups: Mutex::new(Vec::new()),
                 listener: Mutex::new(None),
+                key_watcher: Mutex::new(None),
                 key_filter: Mutex::new(None),
                 thread: Mutex::new(None),
                 running: AtomicBool::new(false),
@@ -598,6 +602,11 @@ impl MacBackend {
     /// `_listener` set without the tap, for what drives `handle_native` itself.
     pub fn set_listener(&self, listener: Option<KeyListener>) {
         *lock(&self.inner.listener) = listener;
+    }
+
+    /// Tells `watcher` of every key the engine is told of, from the next start on. It is called on the tap's thread.
+    pub fn watch_keys(&self, watcher: KeyWatcher) {
+        *lock(&self.inner.key_watcher) = Some(watcher);
     }
 
     /// Whether macOS currently lets the program watch the keyboard.
@@ -860,7 +869,7 @@ impl Inner {
             return Ok(());
         }
         self.sources()?;
-        *lock(&self.listener) = Some(listener);
+        *lock(&self.listener) = Some(watched(listener, lock(&self.key_watcher).clone()));
         *lock(&self.start_error) = None;
         self.running.store(true, Ordering::Release);
         let (ready_sender, ready) = mpsc::channel::<()>();

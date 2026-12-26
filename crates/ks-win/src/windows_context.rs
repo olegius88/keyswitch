@@ -98,6 +98,7 @@ const RANGES_GET_ELEMENT: usize = 4;
 const RANGE_CLONE: usize = 3;
 const RANGE_COMPARE_ENDPOINTS: usize = 5;
 const RANGE_GET_ATTRIBUTE_VALUE: usize = 9;
+const RANGE_GET_BOUNDING_RECTANGLES: usize = 10;
 const RANGE_GET_TEXT: usize = 12;
 const RANGE_MOVE_ENDPOINT_BY_UNIT: usize = 14;
 const RANGE_MOVE_ENDPOINT_BY_RANGE: usize = 15;
@@ -373,13 +374,22 @@ fn runtime_id(element: &ComPtr) -> Result<Vec<i32>, ReaderFailure> {
     let mut array = null_mut();
     // SAFETY: the slot has this signature, and `array` is a valid place.
     check(unsafe { method::<GetRuntimeId>(element.raw(), ELEMENT_GET_RUNTIME_ID)(element.raw(), &raw mut array) })?;
+    // SAFETY: the call hands over a SAFEARRAY of VT_I4, or null.
+    Ok(unsafe { take_array::<i32>(array) })
+}
+
+/// What a `SAFEARRAY` of one dimension holds; the array is destroyed. A null one and one of no dimensions are empty.
+///
+/// # Safety
+/// `array` is null, or a live array of `T` this code owns.
+unsafe fn take_array<T: Copy>(array: *mut SAFEARRAY) -> Vec<T> {
     if array.is_null() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    // SAFETY: `array` is a live SAFEARRAY of VT_I4 this code owns and destroys once, after the copy. The data pointer is
-    // used only between AccessData and UnaccessData, and within the bounds the array states.
+    // SAFETY: the array is live and destroyed once, after the copy. The data pointer is used only between AccessData and
+    // UnaccessData, and within the bounds the array states.
     unsafe {
-        let mut identity = Vec::new();
+        let mut items = Vec::new();
         if SafeArrayGetDim(array) == 1 {
             let (mut lower, mut upper) = (0, 0);
             let mut data = null_mut();
@@ -390,14 +400,25 @@ fn runtime_id(element: &ComPtr) -> Result<Vec<i32>, ReaderFailure> {
                 let count = usize::try_from(i64::from(upper) + 1 - i64::from(lower)).unwrap_or(0);
                 // An empty array may have no data at all.
                 if count > 0 && !data.is_null() {
-                    identity.extend_from_slice(std::slice::from_raw_parts(data.cast::<i32>(), count));
+                    items.extend_from_slice(std::slice::from_raw_parts(data.cast::<T>(), count));
                 }
                 SafeArrayUnaccessData(array);
             }
         }
         SafeArrayDestroy(array);
-        Ok(identity)
+        items
     }
+}
+
+/// The rectangles of a range, a line each, as UI Automation gives them: left, top, width and height, one after another. None
+/// for a range with nothing to show.
+fn bounding_rectangles(range: &ComPtr) -> Result<Vec<f64>, ReaderFailure> {
+    type GetBoundingRectangles = unsafe extern "system" fn(*mut c_void, *mut *mut SAFEARRAY) -> HRESULT;
+    let mut array = null_mut();
+    // SAFETY: the slot has this signature, and `array` is a valid place.
+    check(unsafe { method::<GetBoundingRectangles>(range.raw(), RANGE_GET_BOUNDING_RECTANGLES)(range.raw(), &raw mut array) })?;
+    // SAFETY: the call hands over a SAFEARRAY of VT_R8, or null.
+    Ok(unsafe { take_array::<f64>(array) })
 }
 
 fn selection_ranges(pattern: &ComPtr) -> Result<ComPtr, ReaderFailure> {
@@ -781,6 +802,26 @@ impl WindowsFieldReader {
         let whole_field = compare_endpoints(&selection, ENDPOINT_START, &field, ENDPOINT_START)? == 0
             && compare_endpoints(&selection, ENDPOINT_END, &field, ENDPOINT_END)? == 0;
         Ok(Some(ReportedSelection { selected: SelectedText { text, source: SOURCE_UIA.to_owned() }, whole_field }))
+    }
+
+    /// The letter before the caret of the focused field of `window`, on the screen: left, top, width and height. Only the
+    /// place is asked for, never the text. None for a password field, and where UI Automation cannot say.
+    pub fn caret_rectangle(&self, window: i64) -> Result<Option<[f64; 4]>, ReaderFailure> {
+        let focused = self.focused(self.automation()?, self.read_request.as_ref(), window, true)?;
+        if i64::from(focused.number(ELEMENT_CACHED_PROCESS_ID, ELEMENT_CURRENT_PROCESS_ID)?) != process_for_window(window) || focused.is_password()? {
+            return Ok(None);
+        }
+        let Some(supported) = focused.text_pattern()? else {
+            return Ok(None);
+        };
+        let ranges = selection_ranges(&supported.query_interface(&IID_IUIAUTOMATION_TEXT_PATTERN)?)?;
+        if ranges.get_number(RANGES_LENGTH)? != 1 {
+            return Ok(None);
+        }
+        let caret = ranges.get_indexed(RANGES_GET_ELEMENT, 0)?.ok_or_else(value_error)?;
+        move_endpoint_by_range(&caret, ENDPOINT_START, &caret, ENDPOINT_END)?;
+        move_endpoint_by_unit(&caret, ENDPOINT_START, -1)?;
+        Ok(bounding_rectangles(&caret)?.rchunks_exact(4).next().and_then(|last| last.try_into().ok()))
     }
 
     /// Whether the focused element of `window` is an edit field, which may still have no text pattern.
