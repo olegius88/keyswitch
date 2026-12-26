@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::*;
 use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
-use ks_context::context_action_features::{cyrletter_question, english_goes_on, latin_far_commoner, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
+use ks_context::context_action_features::{cyrletter_question, english_goes_on, few_keys_question, latin_far_commoner, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
 use ks_context::input_context::CONTEXT_TTL;
@@ -835,6 +835,12 @@ impl EngineCore {
             // `gpu но` `пзг но`, `принимай зк и` with `pr`; field typing, 0.43.0-0.59.0). A word of no such
             // class is still asked about: `кз в` went back to `кз`, and `rp` had been wrong. So is a term the second look
             // reads, which is fitted on such questions: `Умут` is the keys of `Even`, a word as common as a term.
+            return Ok(true);
+        }
+        if few_keys_question(&word.original, &word.replacement, word.source_group, [before, next], &tables).map_err(PolicyError::from)? {
+            // A Latin word whose keys are a Russian one too (`exe` is `учу`): the head that knows such words converted it, sure of it by the
+            // words before. Asked again it is seldom as sure, and the rest of the model, which knows the Russian word alone, took the Latin one
+            // back at the next word: 35 times over 4 000 messages of developers with such a word, and 21 of those were meant.
             return Ok(true);
         }
         if word.target_group == RUSSIAN_LAYOUT_GROUP && in_capitals(next) {

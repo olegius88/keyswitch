@@ -211,8 +211,11 @@ fn asked_again_with(bundle: &mut Bundle, layout: usize, first: &str, next: &str,
 #[test]
 fn a_word_converted_into_latin_letters_goes_back_only_where_its_typed_reading_is_the_likelier() {
     let mut bundle = Bundle::load(None);
-    assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Мгу ", "rjvgjytyn ", 0.6), "Vue компонент ");
-    assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Мгу ", "rjvgjytyn ", 0.4), "Мгу компонент ");
+    assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Руку ", "rjvgjytyn ", 0.6), "Here компонент ");
+    assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Руку ", "rjvgjytyn ", 0.4), "Руку компонент ");
+    // A short word both languages write is not asked about again: the head that knows such words was sure of it, and the rest of the
+    // model knows the Russian one alone.
+    assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Мгу ", "rjvgjytyn ", 0.4), "Vue компонент ");
     for (converts, expected) in [(0.6, "Мы code "), (0.02, "Мы code "), (0.004, "Vs code ")] {
         assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Vs ", "сщву ", converts), expected, "asked again at {converts}");
     }

@@ -356,11 +356,11 @@ fn signs_no_english_line_ends_a_word_with_come_back_in_any_line() {
 }
 
 /// A word between two others: one every text writes stays as typed when a waiting letter before it goes to the other layout, and a Latin one a
-/// hundred times commoner than its keys stays converted whatever follows.
+/// hundred times commoner than its keys, or one both languages write (`exe`, `учу`), stays converted whatever follows.
 #[test]
 fn a_word_as_meant_is_not_turned_by_its_neighbour() {
     let mut bundle = Bundle::load(None);
-    for text in ["IoC в WPF по правилам ", "Оператор if в коде ", "тут if и else вместе "] {
+    for text in ["IoC в WPF по правилам ", "Оператор if в коде ", "тут if и else вместе ", "рядом с exe лежит файл "] {
         assert_eq!(typed(&mut bundle, true, text), text);
     }
     bundle.clean();
