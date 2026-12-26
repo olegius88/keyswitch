@@ -1391,6 +1391,25 @@ mod scenario {
         }
     }
 
+    /// How many dots of two pictures of a page look different, and the first of them. Letters smoothed in a picture come out a shade beside those
+    /// smoothed on the screen.
+    fn differing(one: &[u8], other: &[u8]) -> Option<(usize, usize)> {
+        if one.len() != other.len() {
+            return Some((one.len().abs_diff(other.len()) / 4, 0));
+        }
+        let look_different = |one: &[u8; 4], other: &[u8; 4]| one.iter().zip(other).any(|(one, other)| one.abs_diff(*other) > SHADES_ALIKE);
+        let pairs = one.as_chunks::<4>().0.iter().zip(other.as_chunks::<4>().0);
+        let mut dots = pairs.enumerate().filter(|(_, (one, other))| look_different(one, other)).map(|(dot, _)| dot).peekable();
+        let first = *dots.peek()?;
+        Some((dots.count(), first))
+    }
+
+    /// Where a control stands on its page.
+    fn rect_on(page: HWND, control: HWND) -> RECT {
+        let (page, control) = (window_rect(page), window_rect(control));
+        RECT { left: control.left - page.left, top: control.top - page.top, right: control.right - page.left, bottom: control.bottom - page.top }
+    }
+
     /// Where the controls of this class stand on the page.
     fn controls_of(page: HWND, class: &str) -> Vec<RECT> {
         let (class, mut found, mut control) = (wide(class), Vec::new(), std::ptr::null_mut());
@@ -1435,12 +1454,15 @@ mod scenario {
                 if page.is_null() || stretched.is_empty() {
                     return Err(format!("{name} at {width}: no page is open"));
                 }
-                // Letters smoothed in a picture come out a shade beside those smoothed on the screen.
-                let differ = |anew: &[u8]| stretched.iter().zip(anew).filter(|(one, other)| one.abs_diff(**other) > SHADES_ALIKE).count();
-                let alike = |anew: &[u8]| anew.len() == stretched.len() && differ(anew) == 0;
-                if !editor.pump_until(LONG, |_| alike(&picture_of(open_page(window)))) {
-                    let anew = picture_of(open_page(window));
-                    return Err(format!("{name} stretched to {width} is not the page painted anew: {} of {} bytes differ, {} were there", differ(&anew), anew.len(), stretched.len()));
+                if !editor.pump_until(LONG, |_| differing(&stretched, &picture_of(page)).is_none()) {
+                    let anew = picture_of(page);
+                    let (count, dot) = differing(&stretched, &anew).ok_or("the pictures came to agree at last")?;
+                    let wide = window_rect(page).right - window_rect(page).left;
+                    let (x, y) = (dot.to::<i32>() % wide, dot.to::<i32>() / wide);
+                    let shades = |picture: &[u8]| picture.get(dot * 4..dot * 4 + 3).map(<[u8]>::to_vec);
+                    let there: Vec<(String, RECT)> = children_of(page).into_iter().map(|child| (child_text(child), rect_on(page, child))).filter(|(_, place)| (place.left..place.right).contains(&x) && (place.top..place.bottom).contains(&y)).collect();
+                    let there: Vec<String> = there.iter().map(|(text, place)| format!("{text:?} at {}..{} x {}..{}", place.left, place.right, place.top, place.bottom)).collect();
+                    return Err(format!("{name} stretched to {width} is not the page painted anew: {count} dots differ, the first at {x}, {y} ({there:?}): {:?} and {:?}", shades(&stretched), shades(&anew)));
                 }
                 let (lists, texts) = (controls_of(open_page(window), "ComboBox"), controls_of(open_page(window), "Static"));
                 for control in lists {
