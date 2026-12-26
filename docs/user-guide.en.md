@@ -25,6 +25,11 @@ short overview are in the [README](../README.en.md).
   be turned off in the settings. `off`,
   `shadow`, or disabling context uses the legacy lexical prefix algorithm.
   [Training evidence and limitations](../model/prefix_v1/README.md);
+- words joined by a hyphen are put right part by part while you type them: in `йк-реализации` the first part
+  becomes `qr` before the space, and `реализации` is typed in Russian from its first letter. The first part tells
+  the layout after the hyphen: Russian after `php-` or `callback-` (`php-код`, `callback-ов`), English after `wi-`
+  or `justify-` (`Wi-Fi`, `justify-content`). It works along with the early switch; exclusions and "do not
+  convert" rules hold for a part too;
 - precision-first hybrid detection using hard guards, frequency lexicons,
   Hunspell morphology, character n-grams, recent context and a lightweight
   first-party linear model;

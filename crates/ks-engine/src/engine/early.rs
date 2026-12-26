@@ -63,8 +63,8 @@ impl EngineCore {
         policy.minimum_length.max(floor)
     }
 
-    /// Switch the layout as soon as the typed prefix proves it wrong.
-    pub fn maybe_early_switch(&mut self) -> EngineResult<()> {
+    /// Switch the layout as soon as the typed prefix (`strokes`) proves it wrong.
+    pub(super) fn early_switch_of_prefix(&mut self) -> EngineResult<()> {
         if self.boundary_model.is_some()
             && let Some(last) = self.strokes.last()
             && !pystr::isalpha(&last.character)
@@ -390,14 +390,14 @@ impl EngineCore {
         let effective_min = self.effective_early_min_length(&self.early_switch_policy());
         if plan.mode == "early"
             && (!self.flag("detection.early_switch", true)
-                || strokes.len() < effective_min
-                || !self.early_prefix_protection(&original, plan.source_group, plan.target_group).is_empty()
-                || !pystr::isalpha(&replacement))
+                || strokes.len() < effective_min && !Self::asked_already(plan)
+                || !Self::asked_already(plan) && !self.early_prefix_protection(&original, plan.source_group, plan.target_group).is_empty()
+                || !(pystr::isalpha(&replacement) || Self::asked_already(plan)))
         {
             return Ok(None);
         }
         let mut confidence = plan.confidence;
-        if plan.mode == "early" {
+        if plan.mode == "early" && !Self::asked_already(plan) {
             let (field, protection) = self.early_prefix_field(&original, &plan.application);
             if !protection.is_empty() {
                 return Ok(None);
@@ -642,12 +642,12 @@ impl EngineCore {
     }
 
     /// The word is the user's own (`personal_words`), or a rule of theirs keeps it as it is.
-    fn kept_as_written(&self, group: i64, word: &str) -> bool {
+    pub(super) fn kept_as_written(&self, group: i64, word: &str) -> bool {
         self.personal.contains(word) || (self.flag("detection.learning", true) && self.learning.keeps(group, word))
     }
 
     /// The words the user excluded, as `LanguageDetector::token_key` names them.
-    fn excluded_words(&self) -> HashSet<String> {
+    pub(super) fn excluded_words(&self) -> HashSet<String> {
         self.words_setting("exclusions.words").iter().map(|item| LanguageDetector::token_key(item)).collect()
     }
 

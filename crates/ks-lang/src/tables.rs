@@ -1327,6 +1327,12 @@ impl WordTable {
         self.words.contains(word)
     }
 
+    /// Whether a word of the table begins with `prefix`.
+    #[must_use]
+    pub fn has_prefix(&self, prefix: &str) -> bool {
+        self.words.has_prefix(prefix)
+    }
+
     /// `max(table.values(), default=None)`.
     #[must_use]
     pub fn max_value(&self) -> Option<i64> {

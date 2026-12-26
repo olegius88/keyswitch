@@ -67,7 +67,7 @@ const DEVCHAT_NAMESPACE: &str = "keyswitch:devchat-2026-10-15:question";
 const DEVCHAT_CODE_SIGNS: &str = "\\{}|^$";
 const DEVCHAT_PROSE_SIGNS: &str = ".,!?():-\"'";
 const DEVCHAT_SIGN_RUN: usize = 3;
-const SO_NAMESPACE: &str = "keyswitch:research-2026-09-29:ru_stackoverflow";
+pub(crate) const SO_NAMESPACE: &str = "keyswitch:research-2026-09-29:ru_stackoverflow";
 const TATOEBA_NAMESPACE: &str = "keyswitch:research-2026-09-29:tatoeba";
 const ENTITIES: &str = include_str!("../data/html-entities.json");
 /// The ISO 4217 code list the capitals table reads its currency codes from: SIX Financial Information's list one, published
@@ -81,7 +81,7 @@ const LEIPZIG_QUESTION_STRIDE: i64 = 10_000_000;
 const LEIPZIG_KIND: &str = "prose";
 /// The Leipzig word lists the tables of capitals count, as their sources name them.
 const LEIPZIG_ORIGIN: &str = "Leipzig Corpora Collection, Russian corpora of 1M sentences each: news 2019-2024, newscrawl-public 2018, web 2002, ru web-public 2019, Wikipedia 2021";
-const LEIPZIG_LICENSE: &str = "CC BY (the Leipzig Corpora Collection's terms for downloaded corpora)";
+pub(crate) const LEIPZIG_LICENSE: &str = "CC BY (the Leipzig Corpora Collection's terms for downloaded corpora)";
 const LEXICON_PATH: &str = "model/intent_v1/sources/ru_RU.lm";
 
 fn regex(pattern: &str) -> Regex {
@@ -314,7 +314,7 @@ fn code_lines(markdown: &str) -> Vec<String> {
         .collect()
 }
 
-fn split_of(namespace: &str, identifier: &str) -> &'static str {
+pub(crate) fn split_of(namespace: &str, identifier: &str) -> &'static str {
     let digest = hex_digest(&format!("{namespace}:{identifier}"));
     let bucket = u64::from_str_radix(digest.get(..SPLIT_HEX_DIGITS).unwrap_or_default(), 16).expect("a digest") % SPLIT_BUCKET_COUNT;
     if bucket < TEST_SPLIT_BUCKETS {
@@ -461,7 +461,7 @@ pub fn build_tatoeba_bare(tatoeba: &Path, out: &Path) -> Result<BTreeMap<String,
     Ok(counts)
 }
 
-fn zstd_lines(path: &Path, mut each: impl FnMut(&Value) -> Result<(), String>) -> Result<(), String> {
+pub(crate) fn zstd_lines(path: &Path, mut each: impl FnMut(&Value) -> Result<(), String>) -> Result<(), String> {
     let file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let decoder = ruzstd::decoding::StreamingDecoder::new(BufReader::new(file)).map_err(|error| format!("{error:?}"))?;
     for line in BufReader::with_capacity(1 << 20, decoder).split(b'\n') {
@@ -472,11 +472,11 @@ fn zstd_lines(path: &Path, mut each: impl FnMut(&Value) -> Result<(), String>) -
     Ok(())
 }
 
-fn or_empty<'a>(value: &'a Value, name: &str) -> &'a str {
+pub(crate) fn or_empty<'a>(value: &'a Value, name: &str) -> &'a str {
     value.get(name).and_then(Value::as_str).unwrap_or("")
 }
 
-fn list<'a>(value: &'a Value, name: &str) -> &'a [Value] {
+pub(crate) fn list<'a>(value: &'a Value, name: &str) -> &'a [Value] {
     value.get(name).and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
@@ -1847,7 +1847,7 @@ const LETTER_MANIFEST_COLUMNS: [&str; 22] = [
     "after_origin", "before_origin", "source_typo", "target_typo", "source_opening", "target_opening", "inside", "before", "after", "role", "label",
 ];
 const LETTER_SO_ORIGIN: &str = "ru.stackoverflow.com questions, answers and comments (so-train / so-dev of research-2026-09-29, every developer-chat question left out; dev split takes the half whose letter-dev-holdout SHA-256 begins with 0..7)";
-const LETTER_SO_LICENSE: &str = "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)";
+pub(crate) const LETTER_SO_LICENSE: &str = "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)";
 const LETTER_CODE_ORIGIN: &str = "ru.stackoverflow.com fenced code blocks (code-train / code-dev of research-2026-09-29)";
 const LETTER_RU_STRATA: [&str; 13] = [
     "ver_next_lat",

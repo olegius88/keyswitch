@@ -666,7 +666,8 @@ impl EngineCore {
         let previous = self.last_correction.as_ref()?;
         let after = self.typed_after_correction.as_ref()?;
         let boundary = previous.boundary.as_ref()?;
-        let group = previous.target_group;
+        // After a part ended at its hyphen the text goes on in the layout the part was typed in, which the undo types it in too.
+        let group = if previous.layout_returns { previous.source_group } else { previous.target_group };
         // A plan waiting for its keys to come up is left to `schedule_undo`: an early switch of the word in progress, which
         // the undo hotkey takes back before it lands. Enter, Tab, an early switch, a shown mention and a key not typed
         // again end the record of what follows the correction before they could stand in the way here.
@@ -699,7 +700,7 @@ impl EngineCore {
             if !plan.replaced_strokes.is_empty() {
                 plan.replaced_strokes.extend(again.iter().cloned());
             }
-            plan.kept_tail += again.len();
+            plan.kept_tail += if previous.layout_returns { 0 } else { again.len() };
             plan.typed_after = again.len();
             plan.original.push_str(&text);
             plan.replacement.push_str(&text);

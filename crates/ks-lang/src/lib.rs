@@ -13,6 +13,7 @@ pub mod boundary_policy;
 pub mod constants;
 pub mod detector;
 pub mod early_switch;
+pub mod hyphen_parts;
 pub mod identifier_lexicon;
 pub mod intent_model;
 pub mod language_model;

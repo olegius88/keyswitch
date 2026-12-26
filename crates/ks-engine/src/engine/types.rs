@@ -158,6 +158,8 @@ pub struct CorrectionPlan {
     // (decide_before_picked_word): converted with the rest they stay as typed, and the plans that put the text back
     // (undo, Pause right after) keep them as their `kept_tail`, typed again in the layout they were typed in.
     pub picked_tail: usize,
+    // The boundary is typed again in `source_group`, and that layout stays: the part of a word before a hyphen (end_part).
+    pub layout_returns: bool,
     // The keys on screen that `strokes` replace when they are other keys: a typo correction
     // (mode "typo", typo_plan) types the corrected word over the keys typed, and its undo types
     // those back; so does the plan that puts `ё` in a word (mode "yo", yo_plan). Empty: `strokes`
@@ -209,6 +211,7 @@ impl CorrectionPlan {
             typed: String::new(),
             kept_tail: 0,
             picked_tail: 0,
+            layout_returns: false,
             replaced_strokes: Vec::new(),
             replaced: Vec::new(),
             typed_after: 0,

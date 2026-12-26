@@ -1,6 +1,7 @@
 //! A correction is carried out: the keys typed after it collected, the backend's injection, and what the engine then knows.
 
 use super::logging::technical_event;
+use super::russian_signs::literal;
 use super::shared::QueueItem;
 use super::*;
 use crate::constants::{CORRECTION_ATTEMPTS, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE, SNIPPET_PLAN_MODE};
@@ -757,7 +758,7 @@ impl EngineCore {
         let typed_events = self.shared.typed_events.load(Ordering::Relaxed);
         let typed_presses = self.shared.typed_presses.load(Ordering::Relaxed);
         // A word converted before a kept neighbour leaves the layout where the neighbour was typed.
-        let layout_after = if plan.kept_tail != 0 { plan.source_group } else { plan.target_group };
+        let layout_after = if plan.kept_tail != 0 || plan.layout_returns { plan.source_group } else { plan.target_group };
         // A correction that leaves the layout as it was says nothing of who chose it.
         let left = if plan.source_group == layout_after {
             self.left_by_program
@@ -873,6 +874,10 @@ impl EngineCore {
                     self.early_switch_length = 0;
                     self.early_switch_returned = true;
                     self.early_return_left = Some(plan.source_group);
+                    if self.last_correction.as_ref().is_some_and(|last| last.layout_returns) {
+                        // The part after a hyphen, back in the layout the part before was typed in: text typed after that correction.
+                        self.typed_after_correction = Some(self.strokes.iter().map(|stroke| literal(stroke, plan.target_group)).collect());
+                    }
                 } else {
                     self.early_switch_origin = Some(plan.source_group);
                     self.early_switch_at = Some(self.monotonic());
@@ -916,8 +921,11 @@ impl EngineCore {
             return true;
         }
         if plan.mode == KEPT_SIGNS_PLAN_MODE {
-            // The words stand as they were, and what Pause and undo reach of them with them, but for the keys between.
-            self.typed_after_correction = None;
+            // The words stand as they were, and what Pause and undo reach of them with them, but for the keys between. A hyphen typed
+            // again as it was, for the layout alone (`end_part`), leaves the keys after the last correction as they are.
+            if plan.original != plan.replacement {
+                self.typed_after_correction = None;
+            }
             self.shared.update(Update { last_error: Some(String::new()), ..Update::default() });
             return true;
         }
@@ -1053,9 +1061,14 @@ impl EngineCore {
                 mode: plan.mode,
             });
         }
-        let strokes = owned(&plan.strokes);
+        let mut strokes = owned(&plan.strokes);
         let mut trailing = owned(&plan.trailing);
         let mut boundary = plan.boundary.as_ref().map(|boundary| (**boundary).clone());
+        let mut kept_tail = plan.kept_tail;
+        if plan.layout_returns {
+            kept_tail = trailing.len() + usize::from(boundary.is_some());
+            strokes.extend(trailing.drain(..).chain(boundary.take()));
+        }
         one_layout(&mut trailing, boundary.as_mut());
         let mut injection = Injection {
             strokes: &strokes,
@@ -1065,7 +1078,7 @@ impl EngineCore {
             late: &late,
             trailing: &trailing,
             // The undo of a typo correction with the text after it typed again has both (undo_across_words).
-            kept_tail: plan.kept_tail,
+            kept_tail,
             erased: None,
             mode: plan.mode,
         };

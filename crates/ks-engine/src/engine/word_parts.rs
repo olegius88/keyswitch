@@ -391,7 +391,7 @@ impl EngineCore {
     /// `ПшеРги-репозиторий`). One typed in the English layout is guarded as typed, as before: a name of two capitalised
     /// English parts is right as it stands, and its head, asked about alone, has a Russian reading the model may take
     /// (`Vue-Router` became `Мгу-Router`). The part after the sign of such a token is still asked about (`joined_head`).
-    fn joined_head_guarded(&self, token: &str, source_group: i64) -> bool {
+    pub(super) fn joined_head_guarded(&self, token: &str, source_group: i64) -> bool {
         if source_group == JOINED_HEAD_KEPT_GROUP { self.detector.is_protected_token(token) } else { self.joined_token_guarded(token) }
     }
 
@@ -408,6 +408,9 @@ impl EngineCore {
         &mut self, strokes: &[Stroke], signs: &[Stroke], source_group: i64, targets: &[i64], application: &str, trigger: CorrectionTrigger,
         boundary: Option<&Stroke>, whole: &DetectionDecision,
     ) -> EngineResult<Option<(usize, DetectionDecision)>> {
+        if let Some(found) = self.listed_part_after(strokes, source_group) {
+            return Ok(Some(found));
+        }
         let split = self.joined_head(strokes, source_group);
         if split == 0 {
             return Ok(None);
