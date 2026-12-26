@@ -227,6 +227,14 @@ jobs:
         run: |
           # The Windows 11 Arm image opens the host of web apps at sign-in, and it holds the foreground.
           Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
+          # The machine's own agent asks wsl.exe something every 30 seconds. WSL is not installed on that image, and every
+          # third time its wsl.exe opens a console that offers to install it, in front of the test's window. A program that
+          # shows no window answers the agent instead.
+          if ("${{ matrix.architecture }}" -eq "arm64") {
+            $wsl = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe"
+            New-Item -Path $wsl -Force | Out-Null
+            New-ItemProperty -Path $wsl -Name Debugger -Value "$env:SystemRoot\System32\systray.exe" -PropertyType String -Force | Out-Null
+          }
           # Its image of 15.11.2026 opens Windows Terminal too, in front of the test's window: the test's keys went to the
           # terminal. Its windows are minimized, not closed, since the terminal may host the runner's own shell.
           Add-Type -TypeDefinition @"
