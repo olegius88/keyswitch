@@ -125,7 +125,7 @@ pub const HINTS_SETTING_DESCRIPTION: &str =
 pub const POINTER_ASIDE_TITLE: &str = "Убирать указатель мыши со строки набора";
 pub const POINTER_ASIDE_DESCRIPTION: &str =
     "Когда текст доходит до указателя мыши, указатель поднимается над строкой и не закрывает буквы";
-pub const POINTER_ASIDE_WAYLAND_DESCRIPTION: &str = "Недоступно в сеансе Wayland: он не сообщает программам, где стоит указатель мыши";
+const POINTER_ASIDE_WAYLAND_DESCRIPTION: &str = "Недоступно в сеансе Wayland: он не сообщает программам, где стоит указатель мыши";
 /// What every settings window says of `detection.double_tap_converts` and `detection.both_shifts_toggle`, on the hotkeys
 /// page right after the layout switch key.
 pub const DOUBLE_TAP_CONVERTS_TITLE: &str = "Двойное нажатие переводит слово";
@@ -135,6 +135,12 @@ pub const BOTH_SHIFTS_TOGGLE_TITLE: &str = "Оба Shift выключают ав
 pub const BOTH_SHIFTS_TAKEN_MESSAGE: &str =
     "Недоступно: в настройках клавиатуры системы оба Shift вместе {what}. KeySwitch оставляет это сочетание системе";
 pub const BOTH_SHIFTS_TAKEN_PLACE: &str = "{what}";
+
+/// The description of `general.pointer_aside` in the GTK window.
+#[must_use]
+pub fn pointer_aside_description(wayland: bool) -> &'static str {
+    if wayland { POINTER_ASIDE_WAYLAND_DESCRIPTION } else { POINTER_ASIDE_DESCRIPTION }
+}
 
 /// The description of `detection.double_tap_converts`.
 #[must_use]
@@ -2118,6 +2124,12 @@ mod tests {
             }
         }
         assert_eq!(count, 19 + 1 + 6 + 13 + 13 + 2 + 1 + 3 + 1 + 1 + 3);
+    }
+
+    #[test]
+    fn the_pointer_setting_says_that_wayland_has_no_such_thing() {
+        assert_eq!(pointer_aside_description(false), POINTER_ASIDE_DESCRIPTION);
+        assert!(pointer_aside_description(true).starts_with("Недоступно в сеансе Wayland"));
     }
 
     #[test]

@@ -22,7 +22,6 @@ use ks_config::constants::{DEFAULT_POINTER_ASIDE, GENERAL_POINTER_ASIDE};
 use ks_config::logsetup;
 use ks_engine::Shared;
 use ks_engine::constants::MILLISECONDS_PER_SECOND;
-use serde_json::Map;
 
 use crate::constants::{
     POINTER_ASK_FAR_SECONDS, POINTER_ASK_NEAR_SECONDS, POINTER_ASK_REST_FACTOR, POINTER_ASK_UNKNOWN_SECONDS, POINTER_CARET_MAX_SCREEN_PART,
@@ -323,9 +322,7 @@ impl PointerAside {
     }
 
     fn wake(&self) {
-        if let Some(worker) = self.worker.get() {
-            worker.unpark();
-        }
+        self.worker.get().into_iter().for_each(Thread::unpark);
     }
 
     /// Whether the pointer is looked after now: the setting is on, and the engine knows of no password field and no
@@ -336,13 +333,9 @@ impl PointerAside {
     }
 
     fn report(&self, answer: &Answer) {
-        if let Some(engine) = self.engine.get().filter(|engine| engine.technical_logging()) {
-            let mut event = Map::new();
-            event.insert("event".to_owned(), "pointer_aside".into());
-            event.insert("caret_known".to_owned(), answer.known.into());
-            event.insert("moved".to_owned(), answer.moved.into());
-            event.insert("answer_ms".to_owned(), (answer.seconds * MILLISECONDS_PER_SECOND).round().into());
-            engine.emit_technical(event);
+        if self.engine.get().is_some_and(|engine| engine.technical_logging()) {
+            let Answer { known, moved, seconds } = answer;
+            logsetup::info(LOGGER, &format!("TECHNICAL caret known: {known}, pointer moved: {moved}, answered in {:.0} ms", seconds * MILLISECONDS_PER_SECOND));
         }
     }
 

@@ -553,7 +553,7 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
                 Arc::new(move |_, window, x, y| placer.position_window(window, x, y))
             },
             wayland: false,
-            watch_keys: None,
+            watch_keys: Arc::new(|_| {}),
         };
         let wants_anchor = Arc::new(AtomicBool::new(true));
         let inputs = hint_inputs.clone();

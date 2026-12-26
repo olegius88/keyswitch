@@ -18,8 +18,9 @@ pub struct DesktopBackend {
     /// Puts a window of this program at a screen position: X11 goes by its native id, the Wayland desktops by its title.
     pub position_window: Arc<dyn Fn(&str, i64, i32, i32) -> bool + Send + Sync>,
     pub wayland: bool,
-    /// Tells the watcher given of every key typed, where this program can move the mouse pointer: on X11 alone.
-    pub watch_keys: Option<Arc<dyn Fn(KeyWatcher) + Send + Sync>>,
+    /// Tells the watcher given of every key typed, where this program can move the mouse pointer: on X11 alone. A Wayland
+    /// session tells a program neither where the pointer is nor where a window is.
+    pub watch_keys: Arc<dyn Fn(KeyWatcher) + Send + Sync>,
 }
 
 fn x11_backend() -> DesktopBackend {
@@ -31,7 +32,7 @@ fn x11_backend() -> DesktopBackend {
         process_for_window,
         position_window: Arc::new(move |_title, window, x, y| placer.position_window(window, x, y)),
         wayland: false,
-        watch_keys: Some(Arc::new(move |watcher| keys.watch_keys(watcher))),
+        watch_keys: Arc::new(move |watcher| keys.watch_keys(watcher)),
     }
 }
 
@@ -50,7 +51,7 @@ pub fn desktop_of_wayland(backend: Arc<crate::wayland_backend::WaylandBackend>) 
         process_for_window,
         position_window: Arc::new(move |title, window, x, y| placer.position_window(title, window, i64::from(x), i64::from(y))),
         wayland: true,
-        watch_keys: None,
+        watch_keys: Arc::new(|_| {}),
     }
 }
 
@@ -70,7 +71,7 @@ fn desktop_or_reason(built: Result<DesktopBackend, String>) -> DesktopBackend {
         process_for_window: Arc::new(|_| 0),
         position_window: Arc::new(|_, _, _, _| false),
         wayland: true,
-        watch_keys: None,
+        watch_keys: Arc::new(|_| {}),
     })
 }
 
@@ -133,7 +134,8 @@ mod tests {
     #[test]
     fn a_session_without_its_backend_gets_one_that_says_why() {
         let desktop = desktop_or_reason(Err("why not".to_owned()));
-        assert!(desktop.wayland && desktop.watch_keys.is_none());
+        assert!(desktop.wayland);
+        (desktop.watch_keys)(Arc::new(|_| {}));
         assert_eq!((desktop.process_for_window)(5), 0);
         assert!(!(desktop.position_window)("окно", 5, 1, 2));
         assert_eq!(desktop.input.probe().error, "why not");

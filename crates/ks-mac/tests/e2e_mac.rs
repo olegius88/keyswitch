@@ -1101,7 +1101,8 @@ mod scenario {
         let text = wait_for(CHANGE_DEADLINE, || Some(driver.value()).filter(|text| text.contains("привет"))).unwrap_or_else(|| driver.value());
         let (x, y) = pointer_location().ok_or("no pointer")?;
         driver.check("the pointer goes up off the line", y < letter.y && (x - on_the_line.x).abs() < 1.0, &format!("from {:?} to {:?}, the line at {letter:?}", (on_the_line.x, on_the_line.y), (x, y)));
-        driver.check("the word typed meanwhile is corrected", text == "the house garden привет ", &format!("{text:?}"));
+        let wanted = "the house garden привет ";
+        driver.check("the word typed meanwhile is corrected", text == wanted, &format!("{text:?}"));
         Ok(())
     }
 

@@ -90,8 +90,8 @@ pub struct App {
     /// The switch of the autostart row being put back after a failed change.
     pub reverting_autostart: Cell<bool>,
     pub hints: Rc<HintDriver>,
-    /// Looks after the mouse pointer, where this session lets a program move it (X11).
-    pointer: Option<Arc<PointerAside>>,
+    /// Looks after the mouse pointer: on X11, for in a Wayland session it is told of no key.
+    pointer: Arc<PointerAside>,
     sound: SoundPlayer,
     choose_sound_file: fn(&adw::ApplicationWindow, fn(&Path)),
 }
@@ -385,11 +385,8 @@ fn startup(application: &adw::Application, hidden: bool, no_engine: bool) {
     let snippets = Arc::new(ks_config::snippets::SnippetStore::open(ks_config::snippets::SnippetStore::default_path()));
     let desktop = new_desktop_backend();
     // Before the engine starts the backend: a watcher given later would not be told of the keys.
-    let pointer = desktop.watch_keys.as_ref().map(|watch_keys| {
-        let pointer = PointerAside::start(settings.clone(), X11Pointer::maker(desktop.process_for_window.clone()));
-        watch_keys(pointer.watcher());
-        pointer
-    });
+    let pointer = PointerAside::start(settings.clone(), X11Pointer::maker(desktop.process_for_window.clone()));
+    (desktop.watch_keys)(pointer.watcher());
     let hints = HintDriver::new(hints, hints_origin, hint_screen(application, &desktop));
     let models: SharedModelInfo = Arc::new(Mutex::new(ModelInfo::default()));
     let build: Build = {
@@ -528,9 +525,7 @@ fn shutdown() {
         (app.close_updates)();
         app.services.engine.stop();
         app.hints.close();
-        if let Some(pointer) = &app.pointer {
-            pointer.close();
-        }
+        app.pointer.close();
         if let Some(tray) = app.tray.borrow_mut().take() {
             tray.close();
         }
@@ -658,9 +653,7 @@ impl App {
         let wants_anchor = self.hints.caret_anchor_wanted();
         let pointer = self.pointer.clone();
         self.services.engine.when_built(Box::new(move |engine: &KeySwitchEngine| {
-            if let Some(pointer) = &pointer {
-                pointer.engine_built(engine.shared.clone());
-            }
+            pointer.engine_built(engine.shared.clone());
             engine.subscribe(Arc::new(|snapshot: &EngineSnapshot| {
                 let snapshot = snapshot.clone();
                 post_app(move |app| app.apply_engine_snapshot(&snapshot));
