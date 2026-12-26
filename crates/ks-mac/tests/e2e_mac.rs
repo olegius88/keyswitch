@@ -956,6 +956,7 @@ mod scenario {
 
     fn browser_selections(driver: &Driver, tree: &str) -> Result<(), String> {
         const TRANSLITERATED: &str = "Shchuka";
+        const OF_TWO_LAYOUTS: &str = "для массива из n элементов ";
         // The second press of a hotkey works only where the first one left its result selected.
         const CASES: [(&str, &str, &[char], &str, Option<i32>); 5] = [
             ("layout", "ghbdtn vbh", &['l'], "привет мир", Some(1)),
@@ -1005,12 +1006,12 @@ mod scenario {
         // A correction typed in two layouts, over what the field held.
         driver.select(1)?;
         driver.chord('a', &[COMMAND])?;
-        for (text, russian) in [("для массива из ", true), ("n", false), (" элементов ", true)] {
-            driver.type_keys(text, russian)?;
+        for character in OF_TWO_LAYOUTS.chars() {
+            driver.type_keys(&character.to_string(), !character.is_ascii())?;
         }
         std::thread::sleep(SETTLED);
         let after = whole()?;
-        driver.check(&format!("a letter alone in a browser, {tree}"), after == "для массива из n элементов ", &after);
+        driver.check(&format!("a letter alone in a browser, {tree}"), after == OF_TWO_LAYOUTS, &after);
         Ok(())
     }
 
