@@ -16,7 +16,7 @@ impl EngineCore {
         SETTING_FROM_CORE.set(true);
         let saved = self.settings.set("enabled", json!(enabled), true);
         SETTING_FROM_CORE.set(false);
-        // In force whether or not it could be saved.
+        // In force whether or not it could be saved (`SettingsStore::set`).
         self.settings_changed("enabled", &json!(enabled));
         saved.map_err(|error| EngineError(error.to_string()))?;
         self.clear_word(Some(if enabled { "Автокоррекция включена" } else { "Автокоррекция на паузе" }), "engine_toggled");

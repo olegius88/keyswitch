@@ -1833,7 +1833,7 @@ mod scenario {
         let api = &editor.api;
         let (before, version) = with_clipboard(|| Ok(api.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)))?;
         if !before.complete {
-            println!("the clipboard holds what cannot be kept as bytes: its phase is skipped");
+            println!("WINDOWS_CLIPBOARD_SKIPPED: it holds what cannot be kept as bytes");
             return Ok(());
         }
         let ours = put_text(api, "первое", version)?.ok_or("the clipboard changed while nobody copied")?;
@@ -1867,6 +1867,7 @@ mod scenario {
         if before.formats.iter().any(|format| !after.formats.contains(format)) {
             return Err(format!("of {} formats the clipboard has {} back", before.formats.len(), after.formats.len()));
         }
+        println!("WINDOWS_CLIPBOARD_E2E_OK");
         Ok(())
     }
 
@@ -1939,7 +1940,7 @@ mod scenario {
         let api = &editor.api;
         let (before, version) = with_clipboard(|| Ok(api.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)))?;
         if !before.complete {
-            println!("the clipboard holds what cannot be kept as bytes: its phase is skipped");
+            println!("WINDOWS_CLIPBOARD_SKIPPED: it holds what cannot be kept as bytes");
             return Ok(());
         }
         let root = std::env::temp_dir().join(format!("keyswitch-e2e-clipboard-{}", std::process::id()));
@@ -1992,7 +1993,9 @@ mod scenario {
             if !converted {
                 return Err(format!("the selection only a copy can read: the field holds {shown:?} with the layout {}", editor.group()));
             }
-            given_back("after the selection")
+            given_back("after the selection")?;
+            println!("WINDOWS_COPIED_SELECTION_E2E_OK");
+            Ok(())
         })();
         let _ = child.kill();
         let _ = child.wait();
@@ -2102,7 +2105,6 @@ mod scenario {
         editor.pump(PHASE_SETTLE);
         editor.probe()?;
         clipboard_calls(&editor)?;
-        println!("WINDOWS_CLIPBOARD_E2E_OK");
         let mut child = start(binary, &root)?;
         let outcome = (|| -> Result<(), String> {
             corrections(&editor, &root)?;
@@ -2164,7 +2166,7 @@ mod scenario {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).inspect(|()| println!("WINDOWS_CLIPBOARD_GIVEN_BACK_E2E_OK")).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
+        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {

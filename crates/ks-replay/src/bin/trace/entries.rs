@@ -646,9 +646,7 @@ mod tests {
             assert!(unknown(&learning_step(core, name, &with(&positional))).is_some(), "{name}");
         }
         assert!(failed(&learning_step(core, "add_rule", &with(&[rule(" ", "exact")]))));
-        let learning_folder = folder("learning").join("learning.json");
-        std::fs::create_dir_all(&learning_folder).expect("a folder in place of the file");
-        core.learning = Arc::new(LearningStore::new(Some(learning_folder), None).expect("a store over an unreadable file"));
+        core.learning = Arc::new(LearningStore::new(Some(blocking.join("learning.json")), None).expect("a store that cannot write"));
         assert!(failed(&learning_step(core, "add_rule", &with(&[rule("ghb", "exact")]))));
         assert!(failed(&learning_step(core, "replace_rule", &with(&[rule("ghb", "exact"), rule("ghbd", "exact")]))));
         assert!(failed(&learning_step(core, "remove_rule", &with(&[rule("ghbd", "exact")]))));

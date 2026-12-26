@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering;
 use ks_backend::constants::{ALT_MASK, CONTROL_MASK, SHIFT_MASK, SUPER_MASK};
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_config::config::SettingsStore;
+use ks_config::constants::{DETECTION_EARLY_SWITCH, ENABLED, HOTKEYS_TOGGLE};
 use ks_config::selection_commands::SelectionCommand;
 use ks_engine::engine::{ConvertOutcome, CorrectionPlan, EarlyField, EngineCore, FieldWait, Hotkey, HotkeyProblem, InsertionPoint, KeptWord, PlanRef, QueueItem, Shared, Stroke, Strokes, WordEvaluation, WordOptions};
 use ks_lang::detector::DetectionDecision;
@@ -986,6 +987,42 @@ fn the_toggle_says_when_it_could_not_be_saved() {
     assert!(session.core.handle_inner(Arc::new(pause)).is_err());
     session.core.settings = good;
     std::fs::remove_file(blocker).expect("removed");
+    bundle.give_back(session);
+    bundle.clean();
+}
+
+/// The settings file held by another program (a link that leads to itself stands for the hold): the toggle works meanwhile,
+/// the program says what is in force, and the rest of the file is in force as soon as the toggle has made it read.
+#[cfg(unix)]
+#[test]
+fn the_toggle_works_beside_a_settings_file_that_cannot_be_read_yet() {
+    let mut bundle = Bundle::load(None);
+    let mut session = session(&mut bundle);
+    let folder = std::env::temp_dir().join(format!("ks-settings-held-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let path = folder.join("config.json");
+    std::os::unix::fs::symlink(&path, &path).expect("a link");
+    let good = std::mem::replace(&mut session.core.settings, Arc::new(SettingsStore::new(Some(path.clone()))));
+    session.core.settings.write(HOTKEYS_TOGGLE, "Pause".to_owned(), false).expect("in memory");
+    let press = |session: &mut Session| {
+        let toggled = session.core.handle_inner(Arc::new(KeyEvent { keycode: PAUSE_KEYCODE, ..named("Pause") }));
+        session.core.handle_inner(Arc::new(KeyEvent { keycode: PAUSE_KEYCODE, pressed: false, ..named("Pause") })).expect("a key let go");
+        toggled.is_ok()
+    };
+    let in_force = |session: &Session| (session.core.settings.read(ENABLED) == Some(true), session.core.shared.snapshot().enabled);
+    assert_eq!(session.core.settings.read(ENABLED), Some(false), "off until the file is read");
+    assert!(!press(&mut session), "not saved yet");
+    assert_eq!(in_force(&session), (true, true));
+    std::fs::remove_file(&path).expect("the link goes");
+    std::fs::write(&path, r#"{"enabled": false, "detection": {"early_switch": false}}"#).expect("the file");
+    assert!(press(&mut session));
+    assert_eq!(in_force(&session), (false, false));
+    assert_eq!(session.core.settings.read(DETECTION_EARLY_SWITCH), Some(false));
+    let read = SettingsStore::new(Some(path));
+    assert_eq!((read.read(ENABLED), read.read(DETECTION_EARLY_SWITCH)), (Some(false), Some(false)));
+    session.core.settings = good;
+    std::fs::remove_dir_all(folder).expect("removed");
     bundle.give_back(session);
     bundle.clean();
 }

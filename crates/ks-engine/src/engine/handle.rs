@@ -381,6 +381,7 @@ fn joined<T>(reading: std::thread::ScopedJoinHandle<'_, T>) -> T {
 /// failure, up to `USER_FILES_RETRY_MAX_SECONDS`.
 struct FileWatch {
     due: Instant,
+    /// How long after the look at `due` the next one comes.
     wait: f64,
 }
 
@@ -389,8 +390,9 @@ impl FileWatch {
         if Instant::now() < self.due {
             return;
         }
-        self.wait = if core.user_files_settled() { USER_FILES_RETRY_SECONDS } else { (self.wait * 2.0).min(USER_FILES_RETRY_MAX_SECONDS) };
+        // The next look is set first: a failure nobody foresaw in this one must not bring it back at every turn.
         self.due = Instant::now() + Duration::from_secs_f64(self.wait);
+        self.wait = if core.user_files_settled() { USER_FILES_RETRY_SECONDS } else { (self.wait * 2.0).min(USER_FILES_RETRY_MAX_SECONDS) };
     }
 }
 

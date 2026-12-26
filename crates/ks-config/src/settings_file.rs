@@ -438,6 +438,13 @@ impl Subscriber {
     }
 }
 
+impl Data {
+    /// Settings no file has been read for yet.
+    pub(crate) fn of(data: SettingsData) -> Data {
+        Data { data, unsaved: false, off_until_read: false, pending: Map::new() }
+    }
+}
+
 impl SettingsStore {
     /// The first reading. While another program holds the file, the automatic switching is off: the user may have turned it
     /// off there, or kept it out of the program in front. A file this program may not touch at all leaves the defaults on:
@@ -469,6 +476,14 @@ impl SettingsStore {
             // No file after all: nothing says that the program is to be off.
             if std::mem::take(&mut state.off_until_read) && !found {
                 state.data.insert(ENABLED.path().to_owned(), self.defaults[ENABLED.path()].clone());
+            }
+            let pending = std::mem::take(&mut state.pending);
+            for (path, value) in &pending {
+                put(&mut state.data, path, value);
+            }
+            if !pending.is_empty() {
+                // One that fails is tried again as any other.
+                let _ = self.save_locked(&mut state);
             }
         }
         self.all_changed();
@@ -613,19 +628,27 @@ impl SettingsStore {
     /// is returned and the save tried again later (`recover`). The same value set again used to find nothing to change
     /// and to answer that all was well, with the old value on the disk.
     ///
-    /// While another program holds the file, and when it could be read only now, nothing is changed, and that is the error:
-    /// the value was chosen beside the defaults, and a list made of those would take the place of the user's own.
+    /// A value set while another program holds the file is laid over the file once that is read. Not a list: it was made of
+    /// the shipped one, and would take the place of the user's own. It is refused as long as the file is not read, and once
+    /// more by the call that reads it.
     pub fn set(&self, dotted_path: &str, value: Value, persist: bool) -> io::Result<()> {
         if persist && self.unread.waits() {
-            changeable(self.recover())?;
-            if !self.unread.waits() {
-                return Err(io::Error::other(READ_ONLY_NOW_MESSAGE));
+            let tried = self.recover();
+            if value.is_array() {
+                changeable(tried)?;
+                if !self.unread.waits() {
+                    return Err(io::Error::other(READ_ONLY_NOW_MESSAGE));
+                }
             }
         }
         let (changed, saved) = {
             let mut state = lock(&self.state);
             let changed = put(&mut state.data, dotted_path, &value);
-            let to_save = persist && (changed || state.unsaved || self.unread.waits());
+            let waits = self.unread.waits();
+            if persist && waits && !value.is_array() {
+                state.pending.insert(dotted_path.to_owned(), value.clone());
+            }
+            let to_save = persist && (changed || state.unsaved || waits);
             let saved = if to_save { self.save_locked(&mut state) } else { Ok(()) };
             (changed, saved)
         };

@@ -13,7 +13,7 @@ pub use crate::settings_file::{Key, SettingCallback, SettingsData, default_setti
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Once};
 
 const LOGGER_NAME: &str = "keyswitch.config";
 
@@ -90,6 +90,7 @@ fn move_aside(path: &Path) -> io::Result<PathBuf> {
 pub(crate) struct UnreadFile {
     waits: AtomicBool,
     aside: Mutex<Option<PathBuf>>,
+    told: Once,
 }
 
 impl UnreadFile {
@@ -116,13 +117,11 @@ impl UnreadFile {
         Ok(())
     }
 
-    /// The file waits after a failure. The log hears of the first one of a row: the tries go on for as long as it takes.
+    /// The file waits after a failure. The log hears of the first one: the tries go on for as long as it takes.
     fn note<T>(&self, path: &Path, tried: &io::Result<T>) {
-        let waited = self.waits.swap(tried.is_err(), Ordering::Relaxed);
-        if let Err(error) = tried
-            && !waited
-        {
-            warning(LOGGER_NAME, &format!("{} could not be read or moved aside: {error}", path.display()));
+        self.waits.store(tried.is_err(), Ordering::Relaxed);
+        if let Err(error) = tried {
+            self.told.call_once(|| warning(LOGGER_NAME, &format!("{} could not be read or moved aside: {error}", path.display())));
         }
     }
 
@@ -145,9 +144,9 @@ impl UnreadFile {
     }
 }
 
-/// Whether something may be changed beside a file that waits, after another try to read it. One that another program holds
-/// is a good file: a change made without knowing what is in it would be lost with the next reading, or take its place. One
-/// out of this program's reach stops no change for this session.
+/// Whether a list may be changed beside a file that waits, after another try to read it. One that another program holds is a
+/// good file: a list made without knowing what is in it would be lost with the next reading, or take its place. One out of
+/// this program's reach stops no change for this session.
 pub(crate) fn changeable(tried: io::Result<()>) -> io::Result<()> {
     tried.or_else(|error| if error.kind() == io::ErrorKind::PermissionDenied { Ok(()) } else { Err(error) })
 }
@@ -162,6 +161,8 @@ pub(crate) struct Data {
     pub(crate) unsaved: bool,
     /// Whether the switching is off only because the file could not be read at the start (`load_first`).
     pub(crate) off_until_read: bool,
+    /// The settings changed while the file waited, by their dotted paths: they are laid over what is read.
+    pub(crate) pending: SettingsData,
 }
 
 type Callbacks = Arc<Mutex<Vec<(u64, Subscriber)>>>;
@@ -188,7 +189,7 @@ impl SettingsStore {
     pub fn with_defaults(path: Option<PathBuf>, defaults: SettingsData) -> SettingsStore {
         let store = SettingsStore {
             path: path.unwrap_or_else(|| config_dir().join(SETTINGS_FILE_NAME)),
-            state: Mutex::new(Data { data: defaults.clone(), unsaved: false, off_until_read: false }),
+            state: Mutex::new(Data::of(defaults.clone())),
             unread: UnreadFile::default(),
             defaults,
             callbacks: Arc::new(Mutex::new(Vec::new())),
@@ -333,15 +334,20 @@ mod tests {
         assert_eq!((store.read(ENABLED), store.read(INTERVAL)), (Some(false), Some(DEFAULT_REMOTE_KEY_INTERVAL_MS)));
         assert_eq!(store.unreadable(), None);
         assert!(store.recover().is_err() && store.save().is_err());
-        // Nothing is changed beside a file nobody has read; for this session only it may be.
-        assert!(store.write(INTERVAL, 55, true).is_err() && store.reset().is_err() && store.write(ENABLED, false, true).is_err());
-        assert_eq!(store.read(INTERVAL), Some(DEFAULT_REMOTE_KEY_INTERVAL_MS));
-        store.write(GENERAL_KEEP_HISTORY, false, false).unwrap();
+        // A setting changed meanwhile holds at once, and is not saved over what nobody has read.
+        assert!(store.write(GENERAL_KEEP_HISTORY, false, true).is_err() && store.write(GENERAL_KEEP_HISTORY, false, true).is_err());
+        assert_eq!(store.read(GENERAL_KEEP_HISTORY), Some(false));
+        // Everything as shipped, or a list made of what is shipped, is not: that would be the user's file gone.
+        assert!(store.reset().is_err() && store.set("exclusions.words", vec!["слово"].into(), true).is_err());
+        assert!(store.get("exclusions.words") == store.default("exclusions.words") && store.read(GENERAL_KEEP_HISTORY) == Some(false));
         drop(held);
         assert_eq!(names(&folder), ["config.json"]);
         store.recover().unwrap();
         store.recover().unwrap();
         assert_eq!((store.read(ENABLED), store.read(INTERVAL)), (Some(true), Some(77)));
+        // It is laid over the file, and in it.
+        let saved = SettingsStore::new(Some(path.clone()));
+        assert_eq!((store.read(GENERAL_KEEP_HISTORY), saved.read(GENERAL_KEEP_HISTORY), saved.read(INTERVAL)), (Some(false), Some(false), Some(77)));
         assert_eq!(*told.lock().unwrap(), ["general.keep_history", "*"]);
         store.write(INTERVAL, 88, true).unwrap();
         let saved = SettingsStore::new(Some(path.clone()));
@@ -359,6 +365,20 @@ mod tests {
         let saved = SettingsStore::new(Some(path.clone()));
         assert_eq!(saved.get("exclusions.words"), Some(vec!["один", "два", "три"].into()));
         assert_eq!(names(&folder), ["config.json"]);
+        // Turned on by the user while nobody knew what the file says: on it stays.
+        std::fs::write(&path, r#"{"enabled": false, "exclusions": {"words": ["один", "два", "три"]}}"#).unwrap();
+        let held = Held::new(&path);
+        let store = SettingsStore::new(Some(path.clone()));
+        assert!(store.write(ENABLED, true, true).is_err() && store.read(ENABLED) == Some(true));
+        drop(held);
+        store.recover().unwrap();
+        assert!(store.read(ENABLED) == Some(true) && SettingsStore::new(Some(path.clone())).read(ENABLED) == Some(true));
+        // Changed in the moment between the file let go and read: over what it holds.
+        let held = Held::new(&path);
+        let store = SettingsStore::new(Some(path.clone()));
+        drop(held);
+        store.write(INTERVAL, 33, true).unwrap();
+        assert!(store.read(INTERVAL) == Some(33) && store.get("exclusions.words") == saved.get("exclusions.words"));
         // Saved and put back whole once it can be read.
         let held = Held::new(&path);
         let store = SettingsStore::new(Some(path.clone()));

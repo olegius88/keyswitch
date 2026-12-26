@@ -304,7 +304,8 @@ impl Shared {
         let unsubscribe = shared.settings.subscribe(Arc::new(move |path: &str, value: &Value| {
             if let Some(shared) = weak.upgrade() {
                 shared.refresh_hook_settings();
-                if !SETTING_FROM_CORE.get() {
+                // The core tells itself of the setting it changes, not of a file of settings that change made it read.
+                if path == "*" || !SETTING_FROM_CORE.get() {
                     shared.post(Command::SettingsChanged(path.to_owned(), value.clone()));
                 }
             }
