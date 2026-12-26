@@ -310,3 +310,23 @@ fn the_log_says_what_the_field_showed_and_that_the_word_waits() {
     assert!(lines.lines().filter(|line| line.contains("context_wait_started") && line.contains("field_not_read")).count() >= 2, "{lines}");
     let _ = std::fs::remove_file(&path);
 }
+
+/// Such a word was converted by the engine, whenever its field was read: it stands in the history and is counted.
+#[test]
+fn a_word_corrected_after_a_late_read_is_a_correction_of_the_engine() {
+    let mut bundle = Bundle::load(None);
+    for (when, ends) in [("at a pause", vec![Idle(2.0)]), ("at Enter", vec![Enter]), ("before the next word", vec![Keys("claude ")])] {
+        let mut session = bundle.session("Code", 0, Vec::new());
+        session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+        let gives = Arc::new(AtomicU8::new(Right as u8));
+        let inner = CaretReader { backend: session.backend.clone() };
+        session.core.context_policy.reader = Some(Arc::new(MisreadField { inner, gives: gives.clone() }));
+        session.core.executed = Some(Vec::new());
+        play(&mut session, &gives, &[Gives(Elsewhere), Keys("ghbdtn "), Gives(Right)]);
+        play(&mut session, &gives, &ends);
+        let done = session.core.executed.take().expect("asked for");
+        assert!(matches!(done.as_slice(), [plan] if plan.automatic), "{when}: {:?}", done.iter().map(|plan| (&plan.original, plan.automatic)).collect::<Vec<_>>());
+        assert_eq!(session.core.shared.correction_count(), 1, "{when}");
+        bundle.give_back(session);
+    }
+}

@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- A word corrected late, at a pause or at Enter, because its field could not be read right at its space, is in the history and counted, as any other correction of the program. Undone, it is taken for the program's correction, not for one the user asked for.
+
 ## 0.93.1 — 2026-12-27
 
 - A settings file that another program holds for a moment when KeySwitch starts (an antivirus, a backup, a cloud folder) is no longer taken for a broken one. The first change of a setting after that moved it aside and saved the defaults in its place: exclusions and hotkeys were gone, and a program turned off was on again. Such a file is read as soon as it can be, within a quarter of a second as a rule, and nothing is written over it until then; the automatic switching stays off meanwhile. The rules, the personal words and the abbreviations are kept the same way.
