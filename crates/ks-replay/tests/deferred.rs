@@ -4,11 +4,11 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ks_config::learning::LearningStore;
+use ks_config::learning::{LearnedRule, LearningStore};
 use ks_engine::engine::{EngineError, KeySwitchEngine};
 use ks_engine::engine_loader::{Build, DeferredEngine, Post, StartFailed, LOADING_ACTION};
 use ks_backend::KeyEvent;
-use ks_replay::harness::{Bundle, KEYS};
+use ks_replay::harness::{Backend, Bundle, KEYS};
 
 type Posted = Arc<Mutex<Vec<Box<dyn FnOnce() + Send>>>>;
 
@@ -55,6 +55,16 @@ fn a_build_that_fails_is_heard_once() {
     deferred.stop();
 }
 
+/// The program without a window has no other thread to hand the call to.
+#[test]
+fn a_failed_build_is_heard_where_calls_are_made_at_once() {
+    let build: Build = Box::new(|| Err(EngineError("no models".to_owned())));
+    let deferred = DeferredEngine::new(build, learning(), false, Arc::new(|call| call()), false);
+    let (failed, heard) = counting();
+    deferred.start(failed).unwrap();
+    assert_eq!(*heard.lock().unwrap(), ["no models"]);
+}
+
 #[test]
 fn calls_wait_for_the_engine_and_reach_it() {
     let mut bundle = Bundle::load(None);
@@ -75,6 +85,9 @@ fn calls_wait_for_the_engine_and_reach_it() {
     deferred.when_built(Box::new(move |_engine| *count.lock().unwrap() += 1));
     let (failed, heard) = counting();
     deferred.start(failed.clone()).unwrap();
+    // Stopped for an update that could not be installed, while the models still load.
+    deferred.stop();
+    deferred.start(failed.clone()).unwrap();
     drop(held);
     assert!(deferred.engine().is_ok() && deferred.ready());
     // The builder posts its calls just after the engine is ready.
@@ -88,6 +101,7 @@ fn calls_wait_for_the_engine_and_reach_it() {
     let count = subscribed.clone();
     deferred.when_built(Box::new(move |_engine| *count.lock().unwrap() += 1));
     assert_eq!(*subscribed.lock().unwrap(), 2);
+    assert!(deferred.snapshot().running, "the last call was a start");
     assert!(deferred.snapshot().last_action != LOADING_ACTION);
     assert!(deferred.learning_prompt().is_none());
     assert!(!deferred.confirm_learning_prompt(None) && !deferred.dismiss_learning_prompt(None));
@@ -151,7 +165,15 @@ fn an_engine_starts_once_and_says_why_it_cannot() {
     assert_eq!(engine.snapshot().backend, "недоступен");
     backend.set_failing(false);
     engine.stop();
-
+    // What kept it from starting is over.
+    starts_again(&engine, &backend);
+    // The keyboard is listened to, and only the layout cannot be read: the keyboard is let go of.
+    let stops = backend.stops();
+    backend.set_layout_unread(true);
+    assert!(engine.start().is_err());
+    assert_eq!(backend.stops(), stops + 1);
+    backend.set_layout_unread(false);
+    starts_again(&engine, &backend);
     bundle.clean();
 
     let mut bundle = Bundle::load(None);
@@ -181,8 +203,82 @@ fn an_engine_starts_once_and_says_why_it_cannot() {
     assert!(!heard.lock().unwrap().is_empty());
     engine.stop();
     engine.stop();
-    assert!(engine.start().is_err() || engine.start().is_ok());
+    starts_again(&engine, &backend);
+    bundle.clean();
+}
+
+/// The engine starts, says it runs, does what it is asked to, and stops.
+fn starts_again(engine: &KeySwitchEngine, backend: &Backend) {
+    backend.set_group(0);
+    engine.start().unwrap();
+    assert!(engine.snapshot().running && engine.select_alternate_group());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while engine.snapshot().current_group != 1 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(engine.snapshot().current_group, 1);
     engine.stop();
+}
+
+/// The rest of a word begun before the engine was stopped is a word of its own to the next start: put together with the
+/// beginning it would be corrected in a window the engine did not follow meanwhile.
+#[test]
+fn nothing_typed_before_a_stop_is_left_for_the_next_start() {
+    let mut bundle = Bundle::load(None);
+    let session = bundle.session("app", 0, Vec::new());
+    let backend = session.backend.clone();
+    let engine = KeySwitchEngine::of(session.core);
+    let press = |character: char| {
+        let key = KEYS.iter().find(|key| key.characters[0] == character).expect("a key of the first layout");
+        let event = |pressed| KeyEvent { pressed, keycode: key.keycode, key_name: character.to_string(), character: character.to_string(), characters: key.strings(), ..KeyEvent::default() };
+        engine.enqueue(event(true));
+        engine.enqueue(event(false));
+    };
+    let handled = || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !engine.shared.queued().is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    engine.start().unwrap();
+    "gh".chars().for_each(press);
+    handled();
+    assert_eq!(engine.snapshot().current_word, "gh");
+    engine.stop();
+    // A key of the time in between, late from the hook.
+    press('b');
+    backend.set_group(0);
+    engine.start().unwrap();
+    assert_eq!(engine.snapshot().current_word, "");
+    press('d');
+    handled();
+    assert_eq!(engine.snapshot().current_word, "d");
+    engine.stop();
+    bundle.clean();
+}
+
+/// A rule of the user's that could not be written is written by the engine itself, once it can be.
+#[test]
+fn a_file_of_the_user_that_could_not_be_written_is_written_later() {
+    let mut bundle = Bundle::load(None);
+    let session = bundle.session("app", 0, Vec::new());
+    let engine = KeySwitchEngine::of(session.core);
+    let path = engine.learning().path.clone();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let in_the_way = path.with_extension("json.tmp");
+    std::fs::create_dir(&in_the_way).unwrap();
+    assert!(engine.add_learning_rule(LearnedRule::new("слово", 1, 0), None, "").is_err());
+    engine.start().unwrap();
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(!path.exists());
+    std::fs::remove_dir(&in_the_way).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !path.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    engine.stop();
+    assert_eq!(LearningStore::new(Some(path), None).unwrap().count(), 1);
     bundle.clean();
 }
 
@@ -254,7 +350,7 @@ fn stopping_does_not_wait_for_ever_nor_for_itself() {
     let backend = session.backend.clone();
     let engine = KeySwitchEngine::of(session.core);
     engine.start().unwrap();
-    backend.set_stall(Duration::from_secs(4));
+    backend.set_stall(Duration::from_secs(5));
     let key = KEYS.iter().find(|key| key.characters[0] == 'a').expect("a key of the first layout");
     engine.enqueue(KeyEvent { pressed: true, keycode: key.keycode, key_name: "a".to_owned(), character: "a".to_owned(), characters: key.strings(), ..KeyEvent::default() });
     std::thread::sleep(Duration::from_millis(200));
@@ -262,6 +358,10 @@ fn stopping_does_not_wait_for_ever_nor_for_itself() {
     engine.stop();
     assert!(began.elapsed() < Duration::from_secs(4));
     backend.set_stall(Duration::ZERO);
+    // The worker still has the core: a second one does not start beside it. Once it is over, the engine starts again, and
+    // the word to stop that the busy worker never took does not end the new one.
+    assert!(engine.start().unwrap_err().to_string().contains("ещё останавливается"));
+    starts_again(&engine, &backend);
     bundle.clean();
     // A stop asked from the worker itself must not wait for the worker.
     let mut bundle = Bundle::load(None);

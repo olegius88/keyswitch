@@ -189,9 +189,16 @@ impl DeferredEngine {
     pub fn start(self: &Arc<Self>, failed: StartFailed) -> Result<(), BackendError> {
         let engine = {
             let mut state = self.lock();
+            // The last call counts: an update that stops the engine and could not be installed starts it again, and the
+            // models may still be loading.
+            state.stopped = false;
             if let Some(engine) = state.engine.clone() { engine } else {
                 state.start_failed = Some(failed);
-                if state.error.is_some() {
+                let failed_to_build = state.error.is_some();
+                // The program without a window makes the call at once, on this thread: with the lock still held it waited
+                // for itself, and nobody heard why the engine does not work.
+                drop(state);
+                if failed_to_build {
                     let this = self.clone();
                     (self.post)(Box::new(move || this.report_error()));
                 }

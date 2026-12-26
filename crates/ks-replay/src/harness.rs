@@ -120,6 +120,8 @@ struct EditorState {
     record_corrections: bool,
     serial: usize,
     failing: bool,
+    layout_unread: bool,
+    stops: usize,
     panicking: bool,
     swallows: bool,
     selection: Option<String>,
@@ -175,7 +177,7 @@ impl Backend {
     #[must_use]
     pub fn new(application: &str, group: i32, text: Vec<char>) -> Backend {
         let caret = text.len();
-        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, selection_unreported: false, selection_refusal: None, selection_read_fails: false, selection_write_fails: false, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false, kept_enter_modifiers: 0, untyped_letter: None }) }
+        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, layout_unread: false, stops: 0, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, selection_unreported: false, selection_refusal: None, selection_read_fails: false, selection_write_fails: false, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false, kept_enter_modifiers: 0, untyped_letter: None }) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, EditorState> {
@@ -284,6 +286,16 @@ impl Backend {
     /// The next corrections and layout switches fail, as when a window closes under them.
     pub fn set_failing(&self, failing: bool) {
         self.lock().failing = failing;
+    }
+
+    /// The layout of the window cannot be told, with everything else in order.
+    pub fn set_layout_unread(&self, unread: bool) {
+        self.lock().layout_unread = unread;
+    }
+
+    /// How many times the engine let go of the keyboard.
+    pub fn stops(&self) -> usize {
+        self.lock().stops
     }
 
     /// The modifiers an Enter may be pressed with and still be kept back, as a backend names them that delivers such an
@@ -545,7 +557,9 @@ impl InputBackend for Backend {
         &PASTE_CHORDS
     }
 
-    fn stop(&self) {}
+    fn stop(&self) {
+        self.lock().stops += 1;
+    }
 
     fn close(&self) {}
 
@@ -555,7 +569,7 @@ impl InputBackend for Backend {
             std::thread::sleep(stall);
         }
         let state = self.lock();
-        if state.failing {
+        if state.failing || state.layout_unread {
             return Err(BackendError::Failed("the window is gone".to_owned()));
         }
         Ok(state.group)

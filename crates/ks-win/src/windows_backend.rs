@@ -301,18 +301,53 @@ pub struct ClipboardContents {
     pub complete: bool,
 }
 
+/// One copy on the clipboard: the number every change of the clipboard raises, and the window that made the copy, 0 for
+/// none.
+///
+/// It is read while the clipboard is open, when nobody can change it. One copy raises the number several times: 5 in
+/// Notepad, 7 in Edge and 18 in `WordPad`, over 0.4 to 1.6 ms (a probe on Windows 10, 26.12.2026), so a number read in the
+/// middle of a copy is of no copy at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClipboardVersion {
+    pub sequence: i64,
+    pub owner: i64,
+}
+
+impl ClipboardVersion {
+    /// Whether `now` is the same copy still. A program that makes its formats only when they are asked for raises the
+    /// number with each of them, and stays the owner.
+    pub(crate) fn still(self, now: ClipboardVersion) -> bool {
+        self.sequence == now.sequence || (self.owner != 0 && self.owner == now.owner)
+    }
+}
+
+/// What came of a write to a clipboard that was not busy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipboardWrite {
+    /// Everything is on it, under this version.
+    Written(ClipboardVersion),
+    /// It holds another copy than the one to be replaced, which was left alone, or has already been replaced in turn.
+    Changed,
+}
+
 /// What the selection hotkeys need of Windows besides typing: the window class and the clipboard.
 ///
-/// Each clipboard call opens the clipboard once and closes it again; None (false for the write) says another program
-/// has it open, and the backend asks again until its deadline.
+/// Each clipboard call opens the clipboard once and closes it again; None says another program has it open, and the backend
+/// asks again until its deadline.
 pub trait WindowsSelectionAPI {
     fn window_class(&self, window: i64) -> String;
     /// Whether the thread of `window` shows a text caret: `GetGUIThreadInfo`'s hwndCaret, with a rcCaret that is not empty.
     fn text_caret(&self, window: i64) -> bool;
-    fn clipboard_sequence(&self) -> i64;
-    fn read_clipboard(&self, limit_bytes: usize) -> Option<ClipboardContents>;
-    fn clipboard_text(&self, limit_characters: usize) -> Option<String>;
-    fn write_clipboard(&self, contents: &ClipboardContents) -> Result<bool, WindowsBackendError>;
+    /// The version of the clipboard at this moment, opened or not: in the middle of a copy it is of no copy (`ClipboardVersion`).
+    fn clipboard_version(&self) -> ClipboardVersion;
+    fn read_clipboard(&self, limit_bytes: usize) -> Option<(ClipboardContents, ClipboardVersion)>;
+    fn clipboard_text(&self, limit_characters: usize) -> Option<(String, ClipboardVersion)>;
+    /// Put `contents` on the clipboard in place of `over`, and only of that: the user may have copied something since it was
+    /// read, and between two tries. An error says that not all of it went there; `before` is put back then, as far as it
+    /// goes.
+    fn write_clipboard(
+        &self, contents: &ClipboardContents, over: ClipboardVersion, before: Option<&ClipboardContents>,
+    ) -> Result<Option<ClipboardWrite>, WindowsBackendError>;
     /// The text and the selection of the field `window` (`WM_GETTEXT`, `EM_GETSEL`), None when it has not answered each
     /// within `FIELD_TEXT_TIMEOUT_MS`.
     fn field_text(&self, window: i64) -> Option<FieldText>;
@@ -520,17 +555,19 @@ fn unicode_text_bytes(text: &str) -> Vec<u8> {
     bytes
 }
 
+const CLIPBOARD_CHANGED_MESSAGE: &str = "Другая программа успела поменять содержимое буфера обмена, поэтому текст не вставлен";
+
 /// The text of an abbreviation not put in, and why: nothing on screen has changed.
 fn not_expanded(message: impl Into<String>) -> WindowsBackendError {
     BackendError::Refused(message.into())
 }
 
-/// The clipboard borrowed for the text of an abbreviation: what it held, to be given back, and its sequence number once
-/// the text was on it. `pasted` says Ctrl+V went out, after which the window is given the time to read it.
+/// The clipboard borrowed for the text of an abbreviation: what it held, to be given back, and its version once the text
+/// was on it. `pasted` says Ctrl+V went out, after which the window is given the time to read it.
 struct BorrowedClipboard<'a> {
     clipboard: &'a dyn WindowsSelectionAPI,
     saved: ClipboardContents,
-    sequence: i64,
+    version: ClipboardVersion,
     pasted: bool,
 }
 
@@ -2262,7 +2299,7 @@ impl Inner {
         };
         let units = limit * 2;
         let deadline = self.clock.monotonic() + SELECTION_CLIPBOARD_TIMEOUT_SECONDS;
-        let Some(text) = self.clipboard_call(|| Ok(clipboard.clipboard_text(units + 1)), deadline)? else {
+        let Some((text, _)) = self.clipboard_call(|| Ok(clipboard.clipboard_text(units + 1)), deadline)? else {
             return Err(not_expanded("Буфер обмена занят другой программой"));
         };
         if text.encode_utf16().count() > units || pystr::len(&text) > limit {
@@ -2338,17 +2375,19 @@ impl Inner {
             };
             // Put on the clipboard before anything is erased: a clipboard another program holds leaves the text as typed.
             let deadline = self.clock.monotonic() + SELECTION_CLIPBOARD_TIMEOUT_SECONDS;
-            let Some(saved) = self.clipboard_call(|| Ok(clipboard.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)), deadline)? else {
+            let Some((saved, before)) = self.clipboard_call(|| Ok(clipboard.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)), deadline)? else {
                 return Err(not_expanded("Буфер обмена занят другой программой"));
             };
             if !saved.complete {
                 return Err(not_expanded("Буфер обмена не вернуть таким, как он есть, поэтому текст не вставлен"));
             }
             let ours = ClipboardContents { formats: vec![(CF_UNICODETEXT, unicode_text_bytes(&text.replace('\n', "\r\n")))], complete: true };
-            if self.clipboard_call(|| Ok(clipboard.write_clipboard(&ours)?.then_some(())), deadline)?.is_none() {
+            let Some(ClipboardWrite::Written(version)) = self.clipboard_call(
+                || clipboard.write_clipboard(&ours, before, Some(&saved)), deadline,
+            )? else {
                 return Err(not_expanded("Буфер обмена занят другой программой"));
-            }
-            *borrowed = Some(BorrowedClipboard { clipboard, saved, sequence: clipboard.clipboard_sequence(), pasted: false });
+            };
+            *borrowed = Some(BorrowedClipboard { clipboard, saved, version, pasted: false });
             // A Shift the user still holds (the boundary was `!`) is let go around the shortcut: Ctrl+Shift+V is another
             // command in many programs.
             let held = self.held_shift();
@@ -2386,6 +2425,10 @@ impl Inner {
             return Err(not_expanded("Место ввода изменилось до вставки"));
         }
         if let Some(borrowed) = borrowed.as_mut() {
+            // Copied by another program since: Ctrl+V would put that in.
+            if borrowed.clipboard.clipboard_version().sequence != borrowed.version.sequence {
+                return Err(not_expanded(CLIPBOARD_CHANGED_MESSAGE));
+            }
             borrowed.pasted = true;
         }
         self.type_keys(&keys, pace)?;
@@ -2463,11 +2506,10 @@ impl Inner {
         if borrowed.pasted {
             self.clock.sleep(TEXT_EXPANSION_PASTE_SETTLE_SECONDS);
         }
-        if borrowed.clipboard.clipboard_sequence() != borrowed.sequence {
-            return;
-        }
-        if !self.put_back_clipboard(borrowed.clipboard, &borrowed.saved).unwrap_or(false) {
-            log::error(LOGGER, "Буфер обмена не удалось вернуть: в нём остался текст сокращения");
+        match self.put_back_clipboard(borrowed.clipboard, &borrowed.saved, borrowed.version) {
+            Ok(true) => {}
+            Ok(false) => log::error(LOGGER, "Буфер обмена не удалось вернуть: в нём остался текст сокращения"),
+            Err(error) => log::error(LOGGER, &error.to_string()),
         }
     }
 
@@ -2589,11 +2631,25 @@ impl Inner {
         let Some(pause) = pace else {
             return self.send_exact(&keys.concat());
         };
+        // The result is selected back with Shift in a call of its own and the arrows after it (`replace_selection`): stopped
+        // among them, the other computer was left with Shift down, and the user's next arrow or click selected.
+        // The books of the hook hold a Shift of KeySwitch's own as well: whose it is, is asked before it goes down.
+        let user_holds_shift = self.held_shift().is_some();
+        let mut shift_down = false;
         for key in keys {
-            if self.typing_place_left() {
-                return Err(failed("Место ввода изменилось во время замены; набрана только её часть"));
+            let typed = if self.typing_place_left() {
+                Err(failed("Место ввода изменилось во время замены; набрана только её часть"))
+            } else {
+                self.send_exact(key)
+            };
+            if typed.is_err() && shift_down && !user_holds_shift {
+                self.api.send_inputs(&[NativeInput::key(false, VK_SHIFT)])?;
             }
-            self.send_exact(key)?;
+            typed?;
+            // Every key goes down and up in one call, but for that Shift.
+            if let [shift] = key.as_slice() {
+                shift_down = shift.pressed;
+            }
             self.clock.sleep(pause);
         }
         Ok(())
@@ -2768,7 +2824,7 @@ impl Inner {
             }
             clipboard
         };
-        self.copied_selection(clipboard)
+        self.copied_selection(clipboard, foreground)
     }
 
     /// The selected text as UI Automation reports it, and nothing more (`InputBackend::read_reported_selection`): no copy,
@@ -2826,14 +2882,16 @@ impl Inner {
         }
     }
 
-    /// Give the clipboard back: asks until `write_clipboard` takes it or a fresh deadline passes; whether it did.
+    /// Give the clipboard back in place of `over`: asks until `write_clipboard` answers or a fresh deadline passes; whether it
+    /// did. What the user copied meanwhile stays, and there is nothing to give back then.
     fn put_back_clipboard(
         &self,
         clipboard: &dyn WindowsSelectionAPI,
         saved: &ClipboardContents,
+        over: ClipboardVersion,
     ) -> Result<bool, WindowsBackendError> {
         let deadline = self.clock.monotonic() + SELECTION_CLIPBOARD_TIMEOUT_SECONDS;
-        let answer = self.clipboard_call(|| Ok(clipboard.write_clipboard(saved)?.then_some(())), deadline)?;
+        let answer = self.clipboard_call(|| clipboard.write_clipboard(saved, over, None), deadline)?;
         Ok(answer.is_some())
     }
 
@@ -2842,15 +2900,15 @@ impl Inner {
         &self,
         clipboard: &dyn WindowsSelectionAPI,
         deadline: f64,
-    ) -> Result<ClipboardContents, SelectionError> {
+    ) -> Result<(ClipboardContents, ClipboardVersion), SelectionError> {
         let saved = self.clipboard_call(|| Ok(clipboard.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)), deadline)?;
-        let Some(saved) = saved else {
+        let Some((saved, version)) = saved else {
             return Err(refused(RefusalReason::ClipboardBusy));
         };
         if !saved.complete {
             return Err(refused(RefusalReason::ClipboardUnrestorable));
         }
-        Ok(saved)
+        Ok((saved, version))
     }
 
     /// Copy the selection with Ctrl+Insert and give the clipboard back what it held.
@@ -2862,10 +2920,22 @@ impl Inner {
     /// in time means nothing was selected (or the program does not copy with Ctrl+Insert), and the clipboard is then
     /// untouched. A clipboard that cannot be put back as it was is not borrowed at all. One that could not be put back
     /// after the copy is an error the status line reports, since the user's data is no longer on it.
-    fn copied_selection(&self, clipboard: &dyn WindowsSelectionAPI) -> Result<SelectedText, SelectionError> {
+    ///
+    /// Another program may copy something at that very moment. What it put there is no selection, and the user's data to
+    /// stay: only a copy of the window's own program is taken and put away. The program is that of the window or of the
+    /// control with the keys, which differ in an application of the Microsoft Store; a program that names no window as the
+    /// owner, and one that shows another computer, whose copies come by a helper of their own, are taken at their word.
+    fn copied_selection(&self, clipboard: &dyn WindowsSelectionAPI, foreground: i64) -> Result<SelectedText, SelectionError> {
         let deadline = self.clock.monotonic() + SELECTION_CLIPBOARD_TIMEOUT_SECONDS;
-        let saved = self.borrow_clipboard(clipboard, deadline)?;
-        let before = clipboard.clipboard_sequence();
+        let programs = [foreground, self.input_place()].map(|window| self.api.window_process_id(window));
+        let any_program = remote_input_application(&self.api.active_application());
+        let (saved, read) = self.borrow_clipboard(clipboard, deadline)?;
+        // The reading itself may have made the copy's formats, and closing the clipboard others of them: the number to wait
+        // from is the one after both.
+        let before = clipboard.clipboard_version();
+        if !read.still(before) {
+            return Err(refused(RefusalReason::ClipboardBusy));
+        }
         // Insert is an extended key: without the flag it is the keypad's 0, which types a digit under Num Lock.
         self.send_exact(&[
             NativeInput::key(true, VK_CONTROL),
@@ -2873,17 +2943,23 @@ impl Inner {
             NativeInput::extended_key(false, VK_INSERT),
             NativeInput::key(false, VK_CONTROL),
         ])?;
-        while clipboard.clipboard_sequence() == before {
+        while clipboard.clipboard_version().sequence == before.sequence {
             if self.clock.monotonic() >= deadline {
                 return Err(refused(RefusalReason::NoSelection));
             }
             self.clock.sleep(SELECTION_CLIPBOARD_POLL_SECONDS);
         }
-        let text = self.clipboard_call(|| Ok(clipboard.clipboard_text(SELECTION_COMMAND_MAX_CHARACTERS + 1)), deadline)?;
-        if !self.put_back_clipboard(clipboard, &saved)? {
+        // Read once the copy is whole: the program holds the clipboard until then. A clipboard that stays busy is given back
+        // as it is found then.
+        let copied = self.clipboard_call(|| Ok(clipboard.clipboard_text(SELECTION_COMMAND_MAX_CHARACTERS + 1)), deadline)?;
+        let version = copied.as_ref().map_or_else(|| clipboard.clipboard_version(), |(_, version)| *version);
+        if version.owner != 0 && !any_program && !programs.contains(&self.api.window_process_id(version.owner)) {
+            return Err(refused(RefusalReason::ClipboardBusy));
+        }
+        if !self.put_back_clipboard(clipboard, &saved, version)? {
             return Err(failed("Буфер обмена не удалось вернуть: в нём осталось скопированное выделение").into());
         }
-        let Some(text) = text else {
+        let Some((text, _)) = copied else {
             return Err(refused(RefusalReason::ClipboardBusy));
         };
         Ok(SelectedText { text, source: SOURCE_CLIPBOARD.to_owned() })
@@ -2954,12 +3030,13 @@ impl Inner {
         reselect: &[NativeInput],
     ) -> Result<bool, SelectionError> {
         let deadline = self.clock.monotonic() + SELECTION_CLIPBOARD_TIMEOUT_SECONDS;
-        let saved = self.borrow_clipboard(clipboard, deadline)?;
+        let (saved, before) = self.borrow_clipboard(clipboard, deadline)?;
         let ours = ClipboardContents { formats: vec![(CF_UNICODETEXT, unicode_text_bytes(replacement))], complete: true };
-        if self.clipboard_call(|| Ok(clipboard.write_clipboard(&ours)?.then_some(())), deadline)?.is_none() {
+        let Some(ClipboardWrite::Written(version)) = self.clipboard_call(
+            || clipboard.write_clipboard(&ours, before, Some(&saved)), deadline,
+        )? else {
             return Err(refused(RefusalReason::ClipboardBusy));
-        }
-        let sequence = clipboard.clipboard_sequence();
+        };
         let shown = (|| -> Result<bool, WindowsBackendError> {
             let mut batch = vec![
                 NativeInput::key(true, VK_CONTROL),
@@ -2968,6 +3045,10 @@ impl Inner {
                 NativeInput::key(false, VK_CONTROL),
             ];
             batch.extend_from_slice(reselect);
+            // Copied by another program since: Ctrl+V would put that in place of the selection.
+            if clipboard.clipboard_version().sequence != version.sequence {
+                return Err(failed(CLIPBOARD_CHANGED_MESSAGE));
+            }
             self.send_exact(&batch)?;
             let mut slot = lock(&self.selection_reader);
             let reader = self.uia_reader(&mut slot);
@@ -2981,7 +3062,7 @@ impl Inner {
             Ok(shown)
         })();
         // In the Python this runs in a `finally`: a failure here takes the place of one above.
-        let restored = clipboard.clipboard_sequence() != sequence || self.put_back_clipboard(clipboard, &saved)?;
+        let restored = self.put_back_clipboard(clipboard, &saved, version)?;
         let shown = shown?;
         if !restored {
             return Err(failed("Буфер обмена не удалось вернуть: в нём остался вставленный текст").into());

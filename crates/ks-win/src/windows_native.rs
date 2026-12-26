@@ -22,6 +22,8 @@ use crate::constants::{
     VK_RMENU, VK_RSHIFT, VK_SHIFT, VK_STATE_DOWN_BIT, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 use crate::windows_backend::{NativeInput, NativeKeyEvent};
+#[cfg(any(windows, test))]
+use crate::windows_backend::{ClipboardContents, WindowsBackendError};
 
 /// The time of every key and pointer event the hooks got, newest last (`hook_input_times`).
 ///
@@ -194,6 +196,38 @@ pub use win32::NativeWindowsAPI;
 #[cfg(windows)]
 pub(crate) use win32::wide;
 
+/// Put `contents` on the open clipboard in place of everything there, by the calls given: `prepare` takes the memory for the
+/// formats, `empty` clears the clipboard, `publish` hands it one format.
+///
+/// The memory for all of it is taken before the clipboard is cleared: when there is none, the clipboard stays as it was. A
+/// format refused after that is an error: a text that never got there was erased from the window and "pasted", with
+/// nothing in its place. `before` goes back then; without one the formats that were taken stay.
+#[cfg(any(windows, test))]
+fn publish_formats<Block, Error: std::fmt::Display>(
+    contents: &ClipboardContents,
+    before: Option<&ClipboardContents>,
+    mut prepare: impl FnMut(&ClipboardContents) -> Result<Vec<Block>, Error>,
+    mut empty: impl FnMut() -> Result<(), Error>,
+    mut publish: impl FnMut(Block) -> Result<(), Error>,
+) -> Result<(), WindowsBackendError> {
+    let mut replace = || {
+        let blocks = prepare(contents)?;
+        let kept = before.map(&mut prepare).transpose()?;
+        empty()?;
+        // Each is handed over whatever came of the one before; the first refusal is the answer.
+        let mut publish_all = |blocks: Vec<Block>| blocks.into_iter().map(&mut publish).fold(Ok(()), Result::and);
+        let published = publish_all(blocks);
+        if published.is_err()
+            && let Some(kept) = kept
+        {
+            empty()?;
+            publish_all(kept)?;
+        }
+        published
+    };
+    replace().map_err(|error| WindowsBackendError::Failed(format!("Буфер обмена не принял данные: {error}")))
+}
+
 #[cfg(windows)]
 mod win32 {
     use ks_cast::To as _;
@@ -210,8 +244,8 @@ mod win32 {
     };
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardSequenceNumber, OpenClipboard,
-        RegisterClipboardFormatW, SetClipboardData,
+        CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner, GetClipboardSequenceNumber,
+        OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
@@ -246,8 +280,8 @@ mod win32 {
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
     use crate::windows_backend::{
-        ClipboardContents, FieldMessage, FieldText, HookListener, HookReady, NativeInput, NativeKeyEvent, WindowsAPI, WindowsBackendError,
-        WindowsSelectionAPI,
+        ClipboardContents, ClipboardVersion, ClipboardWrite, FieldMessage, FieldText, HookListener, HookReady, NativeInput, NativeKeyEvent,
+        WindowsAPI, WindowsBackendError, WindowsSelectionAPI,
     };
     use crate::windows_system::{ntpath_basename, ntpath_splitext};
 
@@ -904,26 +938,26 @@ mod win32 {
                 .is_some_and(|info| !info.hwndCaret.is_null() && info.rcCaret.bottom > info.rcCaret.top)
         }
 
-        fn clipboard_sequence(&self) -> i64 {
-            // SAFETY: GetClipboardSequenceNumber takes nothing.
-            i64::from(unsafe { GetClipboardSequenceNumber() })
+        fn clipboard_version(&self) -> ClipboardVersion {
+            clipboard_version()
         }
 
         /// Every format on the clipboard as bytes; incomplete when one of them cannot be kept that way.
         ///
         /// Opened with no window: reading needs none, and only a window that empties the clipboard becomes its owner.
-        fn read_clipboard(&self, limit_bytes: usize) -> Option<ClipboardContents> {
+        fn read_clipboard(&self, limit_bytes: usize) -> Option<(ClipboardContents, ClipboardVersion)> {
             // SAFETY: a null owner is allowed for reading.
             if unsafe { OpenClipboard(null_mut()) } == 0 {
                 return None;
             }
             let contents = read_opened_clipboard(limit_bytes);
+            let version = clipboard_version();
             // SAFETY: this thread opened the clipboard above.
             unsafe { CloseClipboard() };
-            Some(contents)
+            Some((contents, version))
         }
 
-        fn clipboard_text(&self, limit_characters: usize) -> Option<String> {
+        fn clipboard_text(&self, limit_characters: usize) -> Option<(String, ClipboardVersion)> {
             // SAFETY: a null owner is allowed for reading.
             if unsafe { OpenClipboard(null_mut()) } == 0 {
                 return None;
@@ -937,19 +971,22 @@ mod win32 {
             } else {
                 global_bytes(handle, limit).map_or_else(String::new, |data| clipboard_bytes_to_text(&data))
             };
+            let version = clipboard_version();
             // SAFETY: this thread opened the clipboard above.
             unsafe { CloseClipboard() };
-            Some(text)
+            Some((text, version))
         }
 
-        /// Put `contents` back as the clipboard's only data, kept out of the clipboard history.
+        /// Put `contents` in place of `over` as the clipboard's only data, kept out of the clipboard history.
         ///
         /// `SetClipboardData` fails for a clipboard opened without a window ("If an application calls `OpenClipboard` with hwnd
         /// set to NULL, `EmptyClipboard` sets the clipboard owner to NULL; this causes `SetClipboardData` to fail",
         /// `OpenClipboard` on Microsoft Learn), so a hidden window of this thread owns it for the call. The window is
         /// destroyed at once: it would not answer the messages a clipboard owner is sent, and nothing here is rendered
         /// late, so no owner is needed afterwards.
-        fn write_clipboard(&self, contents: &ClipboardContents) -> Result<bool, WindowsBackendError> {
+        fn write_clipboard(
+            &self, contents: &ClipboardContents, over: ClipboardVersion, before: Option<&ClipboardContents>,
+        ) -> Result<Option<ClipboardWrite>, WindowsBackendError> {
             let class = wide("STATIC");
             // SAFETY: `class` is a NUL-terminated name of a system class; the other pointers may be null.
             let window = unsafe {
@@ -959,15 +996,23 @@ mod win32 {
                 return Err(error("Не удалось создать окно для буфера обмена"));
             }
             // SAFETY: `window` belongs to this thread.
-            let opened = unsafe { OpenClipboard(window) } != 0;
-            if opened {
-                write_opened_clipboard(contents);
+            let written = if unsafe { OpenClipboard(window) } == 0 {
+                Ok(None)
+            } else {
+                // Nobody changes the clipboard while it is open here: what is compared is what is replaced.
+                let published =
+                    if over.still(clipboard_version()) { super::publish_formats(contents, before, blocks_of, empty_clipboard, Block::publish).map(|()| true) } else { Ok(false) };
                 // SAFETY: this thread opened the clipboard above.
                 unsafe { CloseClipboard() };
-            }
+                // Closing raises the number too, by the other text formats Windows makes of a text then (by 3 in the probe of
+                // `ClipboardVersion`). A window that is no longer the owner says somebody has copied something since.
+                let version = clipboard_version();
+                let written = if version.owner == from_handle(window) { ClipboardWrite::Written(ClipboardVersion { owner: 0, ..version }) } else { ClipboardWrite::Changed };
+                published.map(|published| Some(if published { written } else { ClipboardWrite::Changed }))
+            };
             // SAFETY: `window` belongs to this thread and is destroyed once.
             unsafe { DestroyWindow(window) };
-            Ok(opened)
+            written
         }
 
         /// `WM_GETTEXTLENGTH`: the field's length in UTF-16 units, asked before its text is read.
@@ -1035,37 +1080,74 @@ mod win32 {
         ClipboardContents { formats: kept, complete: true }
     }
 
-    fn write_opened_clipboard(contents: &ClipboardContents) {
+    /// The number is read first: a copy made between the two calls shows in the owner.
+    fn clipboard_version() -> ClipboardVersion {
+        // SAFETY: neither call takes anything; the owner is a handle or null, used as a number only.
+        unsafe {
+            let sequence = i64::from(GetClipboardSequenceNumber());
+            ClipboardVersion { sequence, owner: from_handle(GetClipboardOwner()) }
+        }
+    }
+
+    fn empty_clipboard() -> Result<(), WindowsBackendError> {
+        // SAFETY: the clipboard is open on this thread.
+        if unsafe { EmptyClipboard() } == 0 { Err(error("EmptyClipboard")) } else { Ok(()) }
+    }
+
+    /// One format in memory the clipboard can take over.
+    struct Block {
+        format: u32,
+        handle: HGLOBAL,
+    }
+
+    impl Block {
+        fn of(format: u32, data: &[u8]) -> Result<Block, WindowsBackendError> {
+            // SAFETY: GMEM_MOVEABLE memory of at least one byte is what SetClipboardData takes; the copy stays inside the block
+            // while it is locked.
+            unsafe {
+                let block = Block { format, handle: GlobalAlloc(GMEM_MOVEABLE, data.len().max(1)) };
+                let pointer = if block.handle.is_null() { null_mut() } else { GlobalLock(block.handle) };
+                if pointer.is_null() {
+                    return Err(error("GlobalAlloc"));
+                }
+                std::ptr::copy_nonoverlapping(data.as_ptr(), pointer.cast::<u8>(), data.len());
+                GlobalUnlock(block.handle);
+                Ok(block)
+            }
+        }
+
+        fn publish(mut self) -> Result<(), WindowsBackendError> {
+            // SAFETY: the clipboard is open on this thread and owned by its window. The system owns the block once it is set;
+            // one it refused is still ours to free (`drop`).
+            if unsafe { SetClipboardData(self.format, self.handle) }.is_null() {
+                return Err(error("SetClipboardData"));
+            }
+            self.handle = null_mut();
+            Ok(())
+        }
+    }
+
+    impl Drop for Block {
+        fn drop(&mut self) {
+            if !self.handle.is_null() {
+                // SAFETY: the block is this program's until the clipboard takes it over.
+                unsafe { GlobalFree(self.handle) };
+            }
+        }
+    }
+
+    /// The formats of `contents` in memory, with the word that keeps them out of the clipboard history.
+    fn blocks_of(contents: &ClipboardContents) -> Result<Vec<Block>, WindowsBackendError> {
         let name = wide(CLIPBOARD_HISTORY_FORMAT_NAME);
-        // SAFETY: the clipboard is open on this thread and owned by its window; `name` is NUL-terminated.
-        let history = unsafe {
-            EmptyClipboard();
-            RegisterClipboardFormatW(name.as_ptr())
-        };
+        // SAFETY: `name` is NUL-terminated.
+        let history = unsafe { RegisterClipboardFormatW(name.as_ptr()) };
         let marker = vec![0u8; size_of::<u32>()];
         let mut items: Vec<(u32, &[u8])> = contents.formats.iter().map(|(item, data)| (*item, data.as_slice())).collect();
         // An empty clipboard is put back empty, without even this marker.
         if !items.is_empty() && history != 0 && items.iter().all(|(item, _data)| *item != history) {
             items.push((history, &marker));
         }
-        for (item, data) in items {
-            // SAFETY: GMEM_MOVEABLE memory of at least one byte is what SetClipboardData takes; the copy stays inside the
-            // block while it is locked. The system owns the block once it is set; one it refused is still ours to free.
-            unsafe {
-                let handle = GlobalAlloc(GMEM_MOVEABLE, data.len().max(1));
-                if handle.is_null() {
-                    continue;
-                }
-                let pointer = GlobalLock(handle);
-                if !pointer.is_null() {
-                    std::ptr::copy_nonoverlapping(data.as_ptr(), pointer.cast::<u8>(), data.len());
-                    GlobalUnlock(handle);
-                }
-                if pointer.is_null() || SetClipboardData(item, handle).is_null() {
-                    GlobalFree(handle);
-                }
-            }
-        }
+        items.into_iter().map(|(item, data)| Block::of(item, data)).collect()
     }
 }
 
@@ -1074,6 +1156,37 @@ mod win32 {
 mod tests {
     use super::*;
     use crate::constants::{VK_BACK, VK_MENU_MASK, WM_LBUTTONDOWN};
+
+    /// What `publish_formats` did with the formats 1 and 2 over a clipboard that held 8 and 9, when `refused` says no: a
+    /// format for which there is no memory, `-1` for a clipboard that is not cleared, a format not taken.
+    fn published(refused: &[(&str, i64)], give_back: bool) -> (bool, Vec<u32>) {
+        let contents = |formats: &[u32]| ClipboardContents { formats: formats.iter().map(|format| (*format, vec![0])).collect(), complete: true };
+        let fails = |step: &str, format: i64| refused.contains(&(step, format));
+        let clipboard = std::cell::RefCell::new(vec![8, 9]);
+        let kept = contents(&[8, 9]);
+        let answer = publish_formats(
+            &contents(&[1, 2]),
+            give_back.then_some(&kept),
+            |contents| contents.formats.iter().map(|(format, _)| if fails("memory", i64::from(*format)) { Err("no memory") } else { Ok(*format) }).collect(),
+            || if fails("empty", -1) { Err("not cleared") } else { clipboard.borrow_mut().clear(); Ok(()) },
+            |format: u32| if fails("set", i64::from(format)) { Err("not taken") } else { clipboard.borrow_mut().push(format); Ok(()) },
+        );
+        (answer.is_ok(), clipboard.into_inner())
+    }
+
+    #[test]
+    fn a_clipboard_that_does_not_take_the_data_says_so_and_loses_nothing() {
+        assert_eq!(published(&[], true), (true, vec![1, 2]));
+        // No memory for the text, or for what is to go back: nothing is cleared.
+        assert_eq!(published(&[("memory", 2)], true), (false, vec![8, 9]));
+        assert_eq!(published(&[("memory", 9)], true), (false, vec![8, 9]));
+        assert_eq!(published(&[("empty", -1)], true), (false, vec![8, 9]));
+        // Cleared, and a format refused: what was there goes back.
+        assert_eq!(published(&[("set", 1)], true), (false, vec![8, 9]));
+        // A clipboard given back takes what it can.
+        assert_eq!(published(&[("set", 1)], false), (false, vec![2]));
+        assert_eq!(published(&[("set", 2), ("set", 8)], true), (false, vec![9]));
+    }
 
     #[test]
     fn the_ring_keeps_the_newest_times_in_order() {

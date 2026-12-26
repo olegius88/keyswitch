@@ -5,7 +5,7 @@
 //! by itself and typed it again as first typed, which makes a "keep" rule of it (`detection.remember_retyped`): a manual
 //! conversion, an undo or a cancelled correction teaches nothing on its own.
 
-use crate::config::UnreadFile;
+use crate::config::{UnreadFile, changeable};
 use crate::constants::{
     LEARNING_FILE_NAME, LEARNING_STORE_BACKUP_SUFFIX, LEARNING_STORE_SCHEMA_VERSION, LEGACY_RULE_CONFIRMATIONS_REQUIRED, MAX_WORD_STROKES,
     USER_DATA_JSON_INDENT,
@@ -333,7 +333,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 struct State {
     rules: Vec<LearnedRule>,
     migrated: usize,
-    unreadable: Option<PathBuf>,
+    /// Whether the last save failed: the file holds other rules than these.
+    unsaved: bool,
 }
 
 /// Persist the user's switching rules in `learning.json`.
@@ -348,16 +349,19 @@ pub struct LearningStore {
 }
 
 impl LearningStore {
-    /// `LearningStore(path, legacy_confirmations=...)`; the file is read at once.
+    /// `LearningStore(path, legacy_confirmations=...)`; the file is read at once, or later when it cannot be read now
+    /// (`UnreadFile`).
     pub fn new(path: Option<PathBuf>, legacy_confirmations: Option<i64>) -> Result<LearningStore, LearningError> {
         let store = LearningStore {
             path: path.unwrap_or_else(|| data_dir().join(LEARNING_FILE_NAME)),
             legacy_confirmations: legacy_confirmations.unwrap_or(LEGACY_RULE_CONFIRMATIONS_REQUIRED),
-            state: Mutex::new(State { rules: Vec::new(), migrated: 0, unreadable: None }),
+            state: Mutex::new(State { rules: Vec::new(), migrated: 0, unsaved: false }),
             unread: UnreadFile::default(),
         };
-        store.load()?;
-        Ok(store)
+        match store.load() {
+            Ok(()) | Err(LearningError::Io(_)) => Ok(store),
+            Err(error) => Err(error),
+        }
     }
 
     /// How many rules the last load carried over from an older file.
@@ -365,26 +369,44 @@ impl LearningStore {
         lock(&self.state).migrated
     }
 
-    /// Where an unreadable learning file was moved by the last load, if anywhere.
+    /// Where an unreadable learning file was moved, if anywhere.
     pub fn unreadable(&self) -> Option<PathBuf> {
-        lock(&self.state).unreadable.clone()
+        self.unread.aside()
     }
 
     pub fn load(&self) -> Result<(), LearningError> {
+        self.load_locked(&mut lock(&self.state))
+    }
+
+    /// Do what could not be done with the file before: read it, or save the rules in force. An error: not yet.
+    pub fn recover(&self) -> io::Result<()> {
         let mut state = lock(&self.state);
-        state.rules = Vec::new();
-        if !self.path.is_file() {
-            return Ok(());
+        if self.unread.waits() {
+            self.load_locked(&mut state).map_err(|error| if let LearningError::Io(error) = error { error } else { io::Error::other(error.to_string()) })
+        } else if state.unsaved {
+            self.save_locked(&mut state)
+        } else {
+            Ok(())
         }
-        let mut raw: Vec<u8> = Vec::new();
-        let payload: Option<LearningFile> = match std::fs::read(&self.path) {
-            Ok(bytes) => {
-                raw = bytes;
-                // utf-8-sig: Notepad saves UTF-8 with a byte order mark, which json rejects.
-                decode_text(&raw, true).and_then(|text| loads_lenient::<ObjectOf<LearningFile>>(text.as_bytes()).ok()).map(|file| file.0)
-            }
-            Err(_) => None,
+    }
+
+    /// The rules for a change, with the file read first if it could not be read before.
+    fn state_to_change(&self) -> io::Result<MutexGuard<'_, State>> {
+        if self.unread.waits() {
+            changeable(self.recover())?;
+        }
+        Ok(lock(&self.state))
+    }
+
+    fn load_locked(&self, state: &mut State) -> Result<(), LearningError> {
+        let raw = self.unread.read(&self.path)?;
+        state.rules = Vec::new();
+        state.unsaved = false;
+        let Some(raw) = raw else {
+            return Ok(());
         };
+        // utf-8-sig: Notepad saves UTF-8 with a byte order mark, which json rejects.
+        let payload = decode_text(&raw, true).and_then(|text| loads_lenient::<ObjectOf<LearningFile>>(text.as_bytes()).ok()).map(|file| file.0);
         if let Some(LearningFile { rules: Some(RulesField::List(stored)), .. }) = payload {
             for rule in stored.into_iter().filter_map(Tolerant::into_read) {
                 let ObjectOf(rule) = rule;
@@ -396,8 +418,7 @@ impl LearningStore {
         }
         let Some(payload) = payload.filter(LearningFile::is_legacy) else {
             // The next rule would save over the file: keep the user's rules aside.
-            state.unreadable = self.unread.set_aside(&self.path);
-            return Ok(());
+            return Ok(self.unread.set_aside(&self.path)?);
         };
         for rule in migrate_legacy(&payload, self.legacy_confirmations)? {
             Self::insert(&mut state.rules, rule);
@@ -408,27 +429,31 @@ impl LearningStore {
             if !backup.exists() {
                 std::fs::write(&backup, &raw)?;
             }
-            self.save_locked(&state.rules)
+            self.save_locked(state)
         })();
         // An OSError here ends the load; the rules are kept in memory.
         let _ = saved;
         Ok(())
     }
 
-    fn save_locked(&self, rules: &[LearnedRule]) -> io::Result<()> {
+    /// The rules in force are what is saved, whether or not this one works out: a rule removed while the file could not be
+    /// written was back after a restart, and removing it again found nothing to remove and wrote nothing.
+    fn save_locked(&self, state: &mut State) -> io::Result<()> {
+        state.unsaved = true;
         self.unread.before_save(&self.path)?;
         create_parent(&self.path)?;
         let temporary = with_suffix(&self.path, ".json.tmp");
         let options =
             JsonOptions { ensure_ascii: false, indent: Some(Indent::Spaces(USER_DATA_JSON_INDENT)), ..JsonOptions::default() };
-        let mut text = dumps(&SavedRules { schema_version: LEARNING_STORE_SCHEMA_VERSION, rules }, &options);
+        let mut text = dumps(&SavedRules { schema_version: LEARNING_STORE_SCHEMA_VERSION, rules: &state.rules }, &options);
         text.push('\n');
-        replace_text(&self.path, &temporary, &text)
+        replace_text(&self.path, &temporary, &text)?;
+        state.unsaved = false;
+        Ok(())
     }
 
     pub fn save(&self) -> io::Result<()> {
-        let state = lock(&self.state);
-        self.save_locked(&state.rules)
+        self.save_locked(&mut *self.state_to_change()?)
     }
 
     fn insert(rules: &mut Vec<LearnedRule>, rule: LearnedRule) {
@@ -458,38 +483,39 @@ impl LearningStore {
     /// Keep a rule; one with the same pattern and condition is replaced.
     pub fn add_rule(&self, rule: LearnedRule) -> Result<LearnedRule, LearningError> {
         validate_rule(&rule)?;
-        let mut state = lock(&self.state);
+        let mut state = self.state_to_change()?;
         Self::insert(&mut state.rules, rule.clone());
-        self.save_locked(&state.rules)?;
+        self.save_locked(&mut state)?;
         Ok(rule)
     }
 
     /// Store an edited rule in place of the one the user opened.
     pub fn replace_rule(&self, old: &LearnedRule, new: LearnedRule) -> Result<LearnedRule, LearningError> {
         validate_rule(&new)?;
-        let mut state = lock(&self.state);
+        let mut state = self.state_to_change()?;
         state.rules.retain(|item| item != old);
         Self::insert(&mut state.rules, new.clone());
-        self.save_locked(&state.rules)?;
+        self.save_locked(&mut state)?;
         Ok(new)
     }
 
     /// Forget one rule; true when it was there.
     pub fn remove_rule(&self, rule: &LearnedRule) -> io::Result<bool> {
-        let mut state = lock(&self.state);
-        let remaining: Vec<LearnedRule> = state.rules.iter().filter(|item| *item != rule).cloned().collect();
-        if remaining.len() == state.rules.len() {
-            return Ok(false);
+        let mut state = self.state_to_change()?;
+        let before = state.rules.len();
+        state.rules.retain(|item| item != rule);
+        let found = state.rules.len() != before;
+        // Nothing to remove here says nothing of a file that holds other rules than these.
+        if found || state.unsaved {
+            self.save_locked(&mut state)?;
         }
-        state.rules = remaining;
-        self.save_locked(&state.rules)?;
-        Ok(true)
+        Ok(found)
     }
 
     pub fn clear(&self) -> io::Result<()> {
-        let mut state = lock(&self.state);
+        let mut state = self.state_to_change()?;
         state.rules = Vec::new();
-        self.save_locked(&state.rules)
+        self.save_locked(&mut state)
     }
 
     /// The rule that decides about `word` typed in `source_group`, if any.
@@ -541,8 +567,9 @@ mod tests {
         let folder = directory("folder").join("learning.json");
         std::fs::create_dir_all(&folder).unwrap();
         let store = LearningStore::new(Some(folder.clone()), None).unwrap();
-        assert!(store.rules().is_empty());
-        assert!(store.save().is_err());
+        assert!(store.rules().is_empty() && store.unreadable().is_some_and(|aside| aside.is_dir()));
+        store.save().unwrap();
+        assert!(folder.is_file());
     }
 
     #[test]

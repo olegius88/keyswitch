@@ -410,26 +410,39 @@ impl SnippetStore {
         data_dir().join(SNIPPETS_FILE_NAME)
     }
 
-    /// The abbreviations kept at `path`. A file that cannot be read is moved aside (`UnreadFile`) and the list
-    /// starts empty; one with entries that cannot be used is moved aside too, and the entries that can are written back.
+    /// The abbreviations kept at `path`. A file that cannot be understood is moved aside (`UnreadFile`) and the list
+    /// starts empty; one with entries that cannot be used is moved aside too, and the entries that can are written back. A
+    /// file another program holds is read later (`recover`).
     #[must_use]
     pub fn open(path: PathBuf) -> SnippetStore {
-        let unread = UnreadFile::default();
-        let (loaded, rewrite) = load_snippets(&path, &unread);
-        let store = SnippetStore {
-            path,
-            persist: true,
-            any_enabled: AtomicBool::new(any_enabled(&loaded)),
-            snippets: Mutex::new(loaded),
-            observers: Mutex::new(Vec::new()),
-            unread,
-        };
+        let store = SnippetStore { path, persist: true, ..SnippetStore::in_memory() };
+        // A file that cannot be read now is read again before the first change.
+        let _ = store.load(&mut lock(&store.snippets));
+        store
+    }
+
+    /// Read the file if it could not be read before, and tell of the list as of a change. An error: not yet.
+    pub fn recover(&self) -> io::Result<()> {
+        {
+            let mut items = lock(&self.snippets);
+            if !self.unread.waits() {
+                return Ok(());
+            }
+            self.load(&mut items)?;
+        }
+        self.notify();
+        Ok(())
+    }
+
+    fn load(&self, items: &mut Vec<Snippet>) -> io::Result<()> {
+        let (loaded, rewrite) = load_snippets(&self.path, &self.unread)?;
+        self.any_enabled.store(any_enabled(&loaded), Ordering::Relaxed);
+        *items = loaded;
         if rewrite {
             // The file is aside whole; a list not written back now is written with the next change.
-            let snippets = lock(&store.snippets).clone();
-            let _ = store.write(&snippets).inspect_err(|error| warning(LOGGER_NAME, &format!("{}: {error}", store.path.display())));
+            let _ = self.write(items).inspect_err(|error| warning(LOGGER_NAME, &format!("{}: {error}", self.path.display())));
         }
-        store
+        Ok(())
     }
 
     /// An empty list kept in memory only: the engine's until the program gives it the user's.
@@ -568,6 +581,7 @@ impl SnippetStore {
 
     /// Give the abbreviation `previous` the name `trigger`, its text and its state kept (`save`).
     pub fn rename(&self, previous: &str, trigger: &str) -> Result<Snippet, SnippetError> {
+        self.recover()?;
         let replacement = lock(&self.snippets).iter().find(|snippet| snippet.trigger == previous).map(|snippet| snippet.replacement.clone());
         let Some(replacement) = replacement else {
             return Err(SnippetError::Missing(previous.to_owned()));
@@ -582,6 +596,7 @@ impl SnippetStore {
     /// (`SnippetError::Taken`). The list changes only when the file is written.
     pub fn save(&self, previous: Option<&str>, trigger: &str, replacement: &str) -> Result<Snippet, SnippetError> {
         let (trigger, replacement) = validate_snippet(trigger, replacement)?;
+        self.recover()?;
         let mut items = lock(&self.snippets);
         let mut updated = items.clone();
         let edited = previous.map(str::trim).and_then(|previous| updated.iter().position(|item| item.trigger == previous));
@@ -604,6 +619,7 @@ impl SnippetStore {
 
     /// Remove the abbreviation `trigger`; whether there was one.
     pub fn remove(&self, trigger: &str) -> Result<bool, SnippetError> {
+        self.recover()?;
         let mut items = lock(&self.snippets);
         let mut updated = items.clone();
         updated.retain(|item| item.trigger != trigger.trim());
@@ -620,6 +636,7 @@ impl SnippetStore {
 
     /// Remove every abbreviation.
     pub fn clear(&self) -> Result<(), SnippetError> {
+        self.recover()?;
         let mut items = lock(&self.snippets);
         if items.is_empty() {
             return Ok(());
@@ -659,19 +676,17 @@ impl SnippetStore {
 
 /// The abbreviations of the file at `path`, and whether the file has to be written again: it was moved aside because some
 /// of its entries could not be used, and the others are to be kept.
-fn load_snippets(path: &Path, unread: &UnreadFile) -> (Vec<Snippet>, bool) {
-    if !path.exists() {
-        return (Vec::new(), false);
-    }
-    let parsed = std::fs::read(path)
-        .ok()
-        .and_then(|raw| decode_text(&raw, true))
+fn load_snippets(path: &Path, unread: &UnreadFile) -> io::Result<(Vec<Snippet>, bool)> {
+    let Some(raw) = unread.read(path)? else {
+        return Ok((Vec::new(), false));
+    };
+    let parsed = decode_text(&raw, true)
         .and_then(|text| loads_lenient::<ObjectOf<SnippetFile>>(text.as_bytes()).ok())
         .map(|file| file.0)
         .filter(|file| file.schema_version == Some(SNIPPETS_STORE_SCHEMA_VERSION));
     let Some(parsed) = parsed else {
-        let _ = unread.set_aside(path);
-        return (Vec::new(), false);
+        unread.set_aside(path)?;
+        return Ok((Vec::new(), false));
     };
     let total = parsed.snippets.len();
     let mut kept: Vec<Snippet> = Vec::new();
@@ -683,11 +698,12 @@ fn load_snippets(path: &Path, unread: &UnreadFile) -> (Vec<Snippet>, bool) {
         }
     }
     if kept.len() == total {
-        return (kept, false);
+        return Ok((kept, false));
     }
     warning(LOGGER_NAME, &format!("{}: {} of {total} entries cannot be used", path.display(), total - kept.len()));
-    let moved = unread.set_aside(path).is_some();
-    (kept, moved)
+    // The entries that can be used are in force even while the file cannot be moved.
+    let moved = unread.set_aside(path).is_ok();
+    Ok((kept, moved))
 }
 
 #[cfg(test)]

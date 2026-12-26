@@ -12,15 +12,15 @@
 #![expect(clippy::disallowed_types, clippy::disallowed_methods, reason = "the settings file keeps unknown keys and values of any type at every nesting level, read and written as the tree they are; the dotted-path calls of the crates not yet typed stay here until they move to Key<T>")]
 #![cfg_attr(test, expect(clippy::disallowed_macros, reason = "the tests build the trees a hand-edited file holds"))]
 
-use crate::config::{ChangeCallback, SettingsStore, lock};
+use crate::config::{ChangeCallback, Data, SettingsStore, changeable, lock};
 use crate::constants::{
     DEFAULT_CONVERT_LAST_HOTKEY, DEFAULT_EARLY_SWITCH_MIN_LENGTH, DEFAULT_HISTORY_LIMIT, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_SETTINGS,
-    EARLY_SWITCH_DEFAULT_SCHEMA_VERSION, EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, HOTKEY_CONVERT_LAST, LOGGED_SETTING_VALUE_MAX_CHARACTERS,
+    EARLY_SWITCH_DEFAULT_SCHEMA_VERSION, EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, ENABLED, HOTKEY_CONVERT_LAST, LOGGED_SETTING_VALUE_MAX_CHARACTERS,
     MACOS_CONVERT_HOTKEY_SCHEMA_VERSION, MACOS_HOTKEY_DEFAULTS, PAUSE_DELAY_DEFAULT_SCHEMA_VERSION, PREVIOUS_DEFAULT_EARLY_SWITCH_MIN_LENGTH,
     PREVIOUS_DEFAULT_PAUSE_DELAY_SECONDS, SETTINGS_SINCE_PYTHON, SettingChange, USER_DATA_JSON_INDENT, for_each_setting,
 };
 use crate::indicator::INDICATOR_STYLES;
-use crate::pycompat::{ReadError, create_parent, read_text, replace_text, with_suffix};
+use crate::pycompat::{create_parent, decode_text, replace_text, with_suffix};
 use crate::settings_diagnostics::{LoggedValue, Operation, SettingChangeRecord};
 use indexmap::IndexMap;
 use ks_cast::To as _;
@@ -35,6 +35,8 @@ use std::sync::Arc;
 pub type SettingsData = Map<String, Value>;
 /// `Callable[[str, object], None]`: called with the dotted path that changed (`"*"` for a reset) and its new value.
 pub type SettingCallback = Arc<dyn Fn(&str, &Value) + Send + Sync>;
+
+const READ_ONLY_NOW_MESSAGE: &str = "Файл настроек удалось прочитать только сейчас: повторите изменение";
 
 /// `_deep_merge`: the defaults with every loaded key laid over them; mappings on both sides are merged, anything else
 /// is replaced. Keys the defaults do not know are kept, after the known ones.
@@ -437,26 +439,70 @@ impl Subscriber {
 }
 
 impl SettingsStore {
-    pub fn load(&self) {
+    /// The first reading. While another program holds the file, the automatic switching is off: the user may have turned it
+    /// off there, or kept it out of the program in front. A file this program may not touch at all leaves the defaults on:
+    /// it will not be read later either.
+    pub(crate) fn load_first(&self) {
         let mut state = lock(&self.state);
-        if !self.path.exists() {
-            return;
+        if let Err(error) = self.load_locked(&mut state)
+            && error.kind() != io::ErrorKind::PermissionDenied
+        {
+            state.data.insert(ENABLED.path().to_owned(), false.into());
+            state.off_until_read = true;
         }
-        // utf-8-sig: Notepad saves UTF-8 with a byte order mark, which json rejects.
-        let loaded: Option<Value> = match read_text(&self.path, true) {
-            Ok(text) => json_loads(&text),
-            Err(ReadError::Os(_) | ReadError::Decode) => None,
+    }
+
+    pub fn load(&self) {
+        // A file that cannot be read now changes nothing, and is read again before the next save.
+        let _ = self.load_locked(&mut lock(&self.state));
+    }
+
+    /// Do what could not be done with the file before: read it, and tell of what it holds as of a reset, or save the
+    /// settings in force. An error: not yet.
+    pub fn recover(&self) -> io::Result<()> {
+        {
+            let mut state = lock(&self.state);
+            if !self.unread.waits() {
+                return if state.unsaved { self.save_locked(&mut state) } else { Ok(()) };
+            }
+            let found = self.load_locked(&mut state)?;
+            // No file after all: nothing says that the program is to be off.
+            if std::mem::take(&mut state.off_until_read) && !found {
+                state.data.insert(ENABLED.path().to_owned(), self.defaults[ENABLED.path()].clone());
+            }
+        }
+        self.all_changed();
+        Ok(())
+    }
+
+    /// Whether there was a file to read.
+    fn load_locked(&self, state: &mut Data) -> io::Result<bool> {
+        let Some(bytes) = self.unread.read(&self.path)? else {
+            return Ok(false);
         };
-        let loaded_mapping = loaded.as_ref().and_then(Value::as_object);
-        let Some(loaded_mapping) = loaded_mapping else {
+        // utf-8-sig: Notepad saves UTF-8 with a byte order mark, which json rejects.
+        let loaded = decode_text(&bytes, true).and_then(|text| json_loads(&text));
+        if let Some(loaded_mapping) = loaded.as_ref().and_then(Value::as_object) {
+            state.data = deep_merge(&self.defaults, loaded_mapping);
+            Self::adopt_new_defaults(&mut state.data, loaded_mapping, &self.defaults);
+        } else {
             // Keep safe defaults, and keep the user's file: the next change of any setting would otherwise save the
             // defaults over it.
+            self.unread.set_aside(&self.path)?;
             state.data.clone_from(&self.defaults);
-            state.unreadable = self.unread.set_aside(&self.path);
-            return;
-        };
-        state.data = deep_merge(&self.defaults, loaded_mapping);
-        Self::adopt_new_defaults(&mut state.data, loaded_mapping, &self.defaults);
+        }
+        state.unsaved = false;
+        Ok(true)
+    }
+
+    fn each_subscriber(&self, tell: impl Fn(&Subscriber)) {
+        self.callbacks_snapshot().iter().for_each(tell);
+    }
+
+    /// Tell of every setting at once, as after a reset.
+    fn all_changed(&self) {
+        let snapshot = Value::Object(self.snapshot());
+        self.each_subscriber(|subscriber| subscriber.notify("*", &snapshot));
     }
 
     /// Let a file written by an older schema take the defaults that changed since.
@@ -506,7 +552,8 @@ impl SettingsStore {
         data.insert("schema_version".into(), defaults["schema_version"].clone());
     }
 
-    pub(crate) fn save_locked(&self, data: &SettingsData) -> io::Result<()> {
+    pub(crate) fn save_locked(&self, state: &mut Data) -> io::Result<()> {
+        state.unsaved = true;
         self.unread.before_save(&self.path)?;
         create_parent(&self.path)?;
         let temporary = with_suffix(&self.path, ".json.tmp");
@@ -515,9 +562,11 @@ impl SettingsStore {
             indent: Some(Indent::Spaces(USER_DATA_JSON_INDENT)),
             ..JsonOptions::default()
         };
-        let mut text = json_dumps(&Value::Object(data.clone()), &options);
+        let mut text = json_dumps(&Value::Object(state.data.clone()), &options);
         text.push('\n');
-        replace_text(&self.path, &temporary, &text)
+        replace_text(&self.path, &temporary, &text)?;
+        state.unsaved = false;
+        Ok(())
     }
 
     /// A setting as its key's type reads it, or `None` where the path leads nowhere or the file holds what the type cannot
@@ -558,38 +607,32 @@ impl SettingsStore {
     }
 
     /// `set(dotted_path, value, persist=...)`. Intermediate levels that are not mappings are replaced by empty ones. An
-    /// unchanged value (Python `==`: `1` equals `True`) changes nothing and calls nobody. A failure to save is returned
-    /// after the value has been changed in memory, and the callbacks are not called.
+    /// unchanged value (Python `==`: `1` equals `True`) changes nothing and calls nobody.
+    ///
+    /// The value holds for this session whether it could be saved or not, and the callbacks are called. A failure to save
+    /// is returned and the save tried again later (`recover`). The same value set again used to find nothing to change
+    /// and to answer that all was well, with the old value on the disk.
+    ///
+    /// While another program holds the file, and when it could be read only now, nothing is changed, and that is the error:
+    /// the value was chosen beside the defaults, and a list made of those would take the place of the user's own.
     pub fn set(&self, dotted_path: &str, value: Value, persist: bool) -> io::Result<()> {
-        let callbacks;
-        {
+        if persist && self.unread.waits() {
+            changeable(self.recover())?;
+            if !self.unread.waits() {
+                return Err(io::Error::other(READ_ONLY_NOW_MESSAGE));
+            }
+        }
+        let (changed, saved) = {
             let mut state = lock(&self.state);
-            let parts: Vec<&str> = dotted_path.split('.').collect();
-            let (last, inner) = parts.split_last().expect("split gives a part");
-            let mut target: &mut SettingsData = &mut state.data;
-            for part in inner {
-                let is_mapping = target.get(*part).is_some_and(Value::is_object);
-                if !is_mapping {
-                    target.insert((*part).to_string(), Value::Object(Map::new()));
-                }
-                target = target.get_mut(*part).and_then(Value::as_object_mut).expect("a mapping was just put there");
-            }
-            // Python's `target.get(last) == value`: a missing key reads as None.
-            let current = target.get(*last).unwrap_or(&Value::Null);
-            if py_eq(current, &value) {
-                return Ok(());
-            }
-            target.insert((*last).to_string(), value.clone());
-            if persist {
-                let data = state.data.clone();
-                self.save_locked(&data)?;
-            }
-            callbacks = self.callbacks_snapshot();
+            let changed = put(&mut state.data, dotted_path, &value);
+            let to_save = persist && (changed || state.unsaved || self.unread.waits());
+            let saved = if to_save { self.save_locked(&mut state) } else { Ok(()) };
+            (changed, saved)
+        };
+        if changed {
+            self.each_subscriber(|subscriber| subscriber.notify(dotted_path, &value));
         }
-        for callback in callbacks {
-            callback.notify(dotted_path, &value);
-        }
-        Ok(())
+        saved
     }
 
     /// The shipped value of a path without touching stored data; `None` for a path the defaults do not have.
@@ -632,20 +675,39 @@ impl SettingsStore {
         lock(&self.state).data.clone()
     }
 
+    /// Every setting as shipped, for this session even when that could not be saved (`set`).
     pub fn reset(&self) -> io::Result<()> {
-        let callbacks;
-        {
+        if self.unread.waits() {
+            changeable(self.recover())?;
+        }
+        let saved = {
             let mut state = lock(&self.state);
             state.data.clone_from(&self.defaults);
-            let data = state.data.clone();
-            self.save_locked(&data)?;
-            callbacks = self.callbacks_snapshot();
-        }
-        for callback in callbacks {
-            callback.notify("*", &Value::Object(self.snapshot()));
-        }
-        Ok(())
+            self.save_locked(&mut state)
+        };
+        self.all_changed();
+        saved
     }
+}
+
+/// Put `value` at the dotted path of `data`; whether that changed anything.
+fn put(data: &mut SettingsData, dotted_path: &str, value: &Value) -> bool {
+    let parts: Vec<&str> = dotted_path.split('.').collect();
+    let (last, inner) = parts.split_last().expect("split gives a part");
+    let mut target = data;
+    for part in inner {
+        let is_mapping = target.get(*part).is_some_and(Value::is_object);
+        if !is_mapping {
+            target.insert((*part).to_string(), Value::Object(Map::new()));
+        }
+        target = target.get_mut(*part).and_then(Value::as_object_mut).expect("a mapping was just put there");
+    }
+    // Python's `target.get(last) == value`: a missing key reads as None.
+    let changed = !py_eq(target.get(*last).unwrap_or(&Value::Null), value);
+    if changed {
+        target.insert((*last).to_string(), value.clone());
+    }
+    changed
 }
 
 /// The name of a table of defaults in the technical journal: the SHA-256 of its JSON with sorted keys.
@@ -842,14 +904,12 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_moved_stays_and_the_macos_hotkeys_are_laid_over() {
-        // Held by another program when it was read, let go by the time of the next save: it goes aside then.
-        let held = temporary("held").join("settings.json");
+        let missing = temporary("held").join("settings.json");
         let unread = UnreadFile::default();
-        assert_eq!(unread.set_aside(&held), None);
-        std::fs::write(&held, "{broken").unwrap();
-        unread.before_save(&held).unwrap();
-        assert!(!held.exists());
-        assert_eq!(std::fs::read_dir(held.parent().unwrap()).unwrap().count(), 1);
+        unread.before_save(&missing).unwrap();
+        assert!(unread.set_aside(&missing).is_err() && unread.before_save(&missing).is_err());
+        assert_eq!((unread.read(&missing).unwrap(), unread.aside()), (None, None));
+        unread.before_save(&missing).unwrap();
         assert_ne!(default_settings(Some("darwin"))["hotkeys"], default_settings(Some("linux"))["hotkeys"]);
         let store = SettingsStore::new(Some(temporary("unknown").join("config.json")));
         store.set("unknown.key", json!(1), false).unwrap();

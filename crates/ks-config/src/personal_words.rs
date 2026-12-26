@@ -24,6 +24,7 @@ use sha2::{Digest, Sha256};
 use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasher, Hasher};
+use std::io;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -157,7 +158,6 @@ struct State {
     salt: String,
     personal: Ordered<()>,
     counts: Ordered<i64>,
-    unreadable: Option<PathBuf>,
 }
 
 /// The user's own words as salted hashes, in `personal-words.json`.
@@ -192,7 +192,7 @@ impl PersonalWords {
             path: path.unwrap_or_else(|| data_dir().join(PERSONAL_WORDS_FILE_NAME)),
             persist,
             salt_source,
-            state: Mutex::new(State { salt: String::new(), personal: Ordered::new(), counts: Ordered::new(), unreadable: None }),
+            state: Mutex::new(State { salt: String::new(), personal: Ordered::new(), counts: Ordered::new() }),
             unread: UnreadFile::default(),
             saving: Mutex::new(None),
         };
@@ -206,30 +206,45 @@ impl PersonalWords {
         PersonalWords::new(path, Box::new(|| true))
     }
 
-    /// Where an unreadable file was moved by the last load, if anywhere.
+    /// Where an unreadable file was moved, if anywhere.
     pub fn unreadable(&self) -> Option<PathBuf> {
-        lock(&self.state).unreadable.clone()
+        self.unread.aside()
     }
 
     pub fn load(&self) {
+        // A file that cannot be read now is read again before the next word is saved (`UnreadFile`).
+        let _ = self.load_locked(&mut lock(&self.state));
+    }
+
+    /// Read the file if it could not be read before. An error: not yet.
+    pub fn recover(&self) -> io::Result<()> {
         let mut state = lock(&self.state);
+        if self.unread.waits() { self.load_locked(&mut state) } else { Ok(()) }
+    }
+
+    /// The words for a change, with the file read first if it could not be read before. While it still cannot be, the
+    /// words are the user's for this session only: nothing is saved over the file.
+    fn state_to_change(&self) -> MutexGuard<'_, State> {
+        let _ = self.recover();
+        lock(&self.state)
+    }
+
+    fn load_locked(&self, state: &mut State) -> io::Result<()> {
         self.settle();
+        let bytes = self.unread.read(&self.path)?;
         state.salt = String::new();
         state.personal = Ordered::new();
         state.counts = Ordered::new();
-        if !self.path.is_file() {
-            return;
-        }
-        let payload = std::fs::read(&self.path)
-            .ok()
-            .and_then(|bytes| decode_text(&bytes, true))
+        let Some(bytes) = bytes else {
+            return Ok(());
+        };
+        let payload = decode_text(&bytes, true)
             .and_then(|text| loads_lenient::<ObjectOf<WordsFile>>(text.as_bytes()).ok())
             .map(|file| file.0)
             .filter(|file| file.schema_version.equals(PERSONAL_WORDS_SCHEMA_VERSION));
         let Some(payload) = payload else {
             // The next word would save over the file: keep the user's words aside.
-            state.unreadable = self.unread.set_aside(&self.path);
-            return;
+            return self.unread.set_aside(&self.path);
         };
         state.salt = payload.salt;
         for key in payload.personal.into_iter().filter_map(Tolerant::into_read) {
@@ -240,6 +255,7 @@ impl PersonalWords {
                 state.counts.set(key, count);
             }
         }
+        Ok(())
     }
 
     fn key(&self, state: &mut State, word: &str) -> String {
@@ -271,7 +287,7 @@ impl PersonalWords {
 
     /// Make the word the user's own at once (a typo correction of it was taken back).
     pub fn add(&self, word: &str) {
-        let mut state = lock(&self.state);
+        let mut state = self.state_to_change();
         let key = self.key(&mut state, word);
         state.counts.pop(&key);
         Self::remember(&mut state, key);
@@ -280,7 +296,7 @@ impl PersonalWords {
 
     /// Count the word left as typed once more; whether it is the user's own now.
     pub fn keep(&self, word: &str) -> bool {
-        let mut state = lock(&self.state);
+        let mut state = self.state_to_change();
         let key = self.key(&mut state, word);
         if state.personal.contains(&key) {
             return true;
@@ -308,7 +324,7 @@ impl PersonalWords {
 
     /// Forget every word, with a new salt: hashes kept elsewhere match nothing any more.
     pub fn clear(&self) {
-        let mut state = lock(&self.state);
+        let mut state = self.state_to_change();
         state.salt = String::new();
         state.personal.clear();
         state.counts.clear();
@@ -317,7 +333,7 @@ impl PersonalWords {
     }
 
     pub fn save(&self) {
-        let state = lock(&self.state);
+        let state = self.state_to_change();
         self.save_locked(&state);
         self.settle();
     }

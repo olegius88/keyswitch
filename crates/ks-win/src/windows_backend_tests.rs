@@ -123,6 +123,13 @@ struct FakeState {
     caret: bool,
     caret_windows: Vec<i64>,
     sequence: i64,
+    /// The window that made the copy on the clipboard, 0 for none.
+    clipboard_owner: i64,
+    /// Another program copies something right after the next write, or right after the next reading.
+    replaced_at_once: bool,
+    copied_after_reading: bool,
+    /// Windows refuses the data given to the clipboard.
+    write_error: bool,
     saved: ClipboardContents,
     copied: Option<String>,
     copies: bool,
@@ -150,6 +157,12 @@ struct FakeState {
     /// The messages sent to a field, with the field, and whether it takes the next ones (it does once none are left).
     field_messages: Vec<(i64, FieldMessage)>,
     field_answers: VecDeque<bool>,
+}
+
+impl FakeState {
+    fn clipboard_version(&self) -> ClipboardVersion {
+        ClipboardVersion { sequence: self.sequence, owner: self.clipboard_owner }
+    }
 }
 
 struct FakeWindowsAPI {
@@ -204,6 +217,10 @@ impl FakeWindowsAPI {
                 caret: true,
                 caret_windows: Vec::new(),
                 sequence: SELECTION_FIXTURE_SEQUENCE_BEFORE,
+                clipboard_owner: 0,
+                replaced_at_once: false,
+                copied_after_reading: false,
+                write_error: false,
                 saved: saved_clipboard(),
                 copied: Some("ghbdtn".to_owned()),
                 copies: true,
@@ -459,43 +476,66 @@ impl WindowsSelectionAPI for FakeWindowsAPI {
         state.caret
     }
 
-    fn clipboard_sequence(&self) -> i64 {
+    fn clipboard_version(&self) -> ClipboardVersion {
         let mut state = self.state();
         if state.copy_pending && state.copy_delay != 0 {
             state.copy_delay -= 1;
         } else if state.copy_pending {
             state.copy_pending = false;
             state.sequence += 1;
+            state.clipboard_owner = state.foreground;
         }
-        state.sequence
+        state.clipboard_version()
     }
 
-    fn read_clipboard(&self, _limit_bytes: usize) -> Option<ClipboardContents> {
+    fn read_clipboard(&self, _limit_bytes: usize) -> Option<(ClipboardContents, ClipboardVersion)> {
         let mut state = self.state();
         if state.busy_reads != 0 {
             state.busy_reads -= 1;
             return None;
         }
-        Some(state.saved.clone())
+        let version = state.clipboard_version();
+        if state.copied_after_reading {
+            state.sequence += 1;
+        }
+        Some((state.saved.clone(), version))
     }
 
-    fn clipboard_text(&self, limit_characters: usize) -> Option<String> {
+    fn clipboard_text(&self, limit_characters: usize) -> Option<(String, ClipboardVersion)> {
         let mut state = self.state();
         state.text_limit = limit_characters;
         if state.busy_texts != 0 {
             state.busy_texts -= 1;
+            // The program that copies still has it open, and goes on putting formats there.
+            state.sequence += 1;
             return None;
         }
-        state.copied.clone()
+        state.copied.clone().map(|text| (text, state.clipboard_version()))
     }
 
-    fn write_clipboard(&self, contents: &ClipboardContents) -> Result<bool, WindowsBackendError> {
+    /// Each try is in `written`, a busy one too, but not one that finds another copy than `over`.
+    fn write_clipboard(
+        &self, contents: &ClipboardContents, over: ClipboardVersion, _before: Option<&ClipboardContents>,
+    ) -> Result<Option<ClipboardWrite>, WindowsBackendError> {
         let mut state = self.state();
-        state.written.push(contents.clone());
-        if state.restores.is_empty() {
-            return Ok(true);
+        if state.write_error {
+            return Err(failed("write refused"));
         }
-        Ok(state.restores.remove(0))
+        let opened = if state.restores.is_empty() { true } else { state.restores.remove(0) };
+        if opened && !over.still(state.clipboard_version()) {
+            return Ok(Some(ClipboardWrite::Changed));
+        }
+        state.written.push(contents.clone());
+        if !opened {
+            return Ok(None);
+        }
+        state.sequence += 1;
+        state.clipboard_owner = 0;
+        let version = state.clipboard_version();
+        if state.replaced_at_once {
+            state.sequence += 1;
+        }
+        Ok(Some(ClipboardWrite::Written(version)))
     }
 
     fn field_text_length(&self, _window: i64) -> Option<usize> {
@@ -5570,4 +5610,200 @@ fn keys_held_meanwhile_are_typed_after_the_text_and_a_failed_release_is_the_answ
     assert!(subject.handle_native(native(true, VK_D, HELD_KEY_SCAN_CODE, false, 10)));
     api.state().send_error = true;
     assert_eq!(subject.inject_text_expansion(expansion(0, "", None, &[], false)), Err(failed("send refused")));
+}
+
+#[test]
+fn a_copy_is_the_same_one_by_its_number_or_its_window() {
+    let copy = ClipboardVersion { sequence: 12, owner: 7 };
+    assert!(copy.still(ClipboardVersion { sequence: 12, owner: 0 }));
+    // Its program made another format of it for somebody who asked.
+    assert!(copy.still(ClipboardVersion { sequence: 13, owner: 7 }));
+    assert!(!copy.still(ClipboardVersion { sequence: 13, owner: 8 }));
+    assert!(!ClipboardVersion { sequence: 12, owner: 0 }.still(ClipboardVersion { sequence: 13, owner: 0 }));
+}
+
+/// The clipboard of a window with nothing selected, where another program copies something while the copy is waited for.
+fn copied_elsewhere(owner: i64) -> Arc<FakeWindowsAPI> {
+    let api = FakeWindowsAPI::with_clipboard();
+    api.state().copies = false;
+    let other = Arc::downgrade(&api);
+    api.state().on_send = Some(Arc::new(move |_: &[NativeInput]| {
+        let api = other.upgrade().unwrap();
+        let mut state = api.state();
+        state.sequence += 1;
+        state.clipboard_owner = owner;
+        state.copied = Some("чужое".to_owned());
+    }));
+    api
+}
+
+#[test]
+fn what_another_program_copies_at_that_moment_is_no_selection_and_stays_on_the_clipboard() {
+    const OTHER_WINDOW: i64 = WINDOWS_FAKE_HWND + 70;
+    const OTHER_PROCESS: i64 = FAKE_FOREGROUND_PROCESS_ID + 70;
+    let elsewhere = || {
+        let api = copied_elsewhere(OTHER_WINDOW);
+        api.state().window_owners.insert(OTHER_WINDOW, OTHER_PROCESS);
+        api
+    };
+    let api = elsewhere();
+    assert_eq!(refusal(&reading_backend(&api, &script(|_| {}))), RefusalReason::ClipboardBusy);
+    assert!(api.state().written.is_empty());
+
+    // The control with the keys is of that program, as in an application of the Microsoft Store.
+    let api = elsewhere();
+    api.state().control = Some(WINDOWS_FAKE_HWND + 71);
+    api.state().window_owners.insert(WINDOWS_FAKE_HWND + 71, OTHER_PROCESS);
+    assert_eq!(reading_backend(&api, &script(|_| {})).read_selection("Notepad", 0).unwrap().text, "чужое");
+    assert_eq!(api.state().written, [saved_clipboard()]);
+
+    // A window that shows another computer: its copies come by a helper.
+    let api = elsewhere();
+    "TeamViewer".clone_into(&mut api.state().application);
+    assert_eq!(reading_backend(&api, &script(|_| {})).read_selection("TeamViewer", 0).unwrap().text, "чужое");
+
+    // A program that names no window as the owner says nothing against it.
+    let api = copied_elsewhere(0);
+    assert_eq!(reading_backend(&api, &script(|_| {})).read_selection("Notepad", 0).unwrap().text, "чужое");
+}
+
+#[test]
+fn a_copy_made_while_the_clipboard_was_being_read_is_not_waited_past() {
+    let api = FakeWindowsAPI::with_clipboard();
+    api.state().copied_after_reading = true;
+    assert_eq!(refusal(&reading_backend(&api, &script(|_| {}))), RefusalReason::ClipboardBusy);
+    assert!(api.sent().is_empty() && api.state().written.is_empty());
+}
+
+#[test]
+fn what_is_copied_between_two_tries_to_give_the_clipboard_back_stays() {
+    let api = typing_api("ab");
+    let clock = FakeClock::stepping(0.0);
+    let subject = backend_with(&api, clock.clone(), script(|_| {}));
+    // The text goes there; the first try to give the clipboard back finds it busy, and by the second the user has copied.
+    api.state().restores = vec![true, false, true];
+    let copied = Arc::clone(&api);
+    *clock.on_sleep.lock().unwrap() = Some(Arc::new(move || {
+        let mut state = copied.state();
+        if state.written.len() == 2 {
+            state.sequence += 1;
+        }
+    }));
+    assert_eq!(subject.inject_text_expansion(expansion(2, "a\nb", None, &[], false)), Ok(0));
+    assert_eq!(api.state().written.len(), 2, "the busy try was the last");
+}
+
+#[test]
+fn a_clipboard_changed_before_the_paste_or_refusing_the_text_is_not_pasted() {
+    // The text of an abbreviation: another program copies as soon as it is on the clipboard.
+    let api = typing_api("ab");
+    api.state().replaced_at_once = true;
+    let subject = backend(&api);
+    assert_eq!(subject.inject_text_expansion(expansion(2, "a\nb", None, &[], false)), not_put_in(CLIPBOARD_CHANGED_MESSAGE));
+    assert!(api.sent().is_empty());
+    assert_eq!(api.state().written, [clipboard_holding("a\r\nb")]);
+    // The same for the result of a selection hotkey.
+    let api = pasting_api();
+    api.state().replaced_at_once = true;
+    let result = reading_backend(&api, &showing("пр", 0)).replace_selection(&selected_by(SOURCE_UIA, "gh"), "пр", None);
+    assert_eq!(result.unwrap_err(), failed(CLIPBOARD_CHANGED_MESSAGE).into());
+    assert!(api.sent().is_empty());
+    // Copied since the clipboard was read: the text is not put over it.
+    let api = typing_api("ab");
+    api.state().copied_after_reading = true;
+    assert_eq!(backend(&api).inject_text_expansion(expansion(2, "a\nb", None, &[], false)), not_put_in("Буфер обмена занят другой программой"));
+    assert!(api.sent().is_empty() && api.state().written.is_empty());
+    // Windows refuses the text: nothing is erased for it.
+    let api = typing_api("ab");
+    api.state().write_error = true;
+    assert_eq!(backend(&api).inject_text_expansion(expansion(2, "a\nb", None, &[], false)), Err(failed("write refused")));
+    assert!(api.sent().is_empty());
+    let api = pasting_api();
+    api.state().write_error = true;
+    let result = reading_backend(&api, &showing("пр", 0)).replace_selection(&selected_by(SOURCE_UIA, "gh"), "пр", None);
+    assert_eq!(result.unwrap_err(), failed("write refused").into());
+    assert!(api.sent().is_empty());
+    // It refuses the clipboard given back: the text is in place, and the log says so.
+    let api = typing_api("ab");
+    let refusing = Arc::downgrade(&api);
+    api.state().on_send = Some(Arc::new(move |_: &[NativeInput]| refusing.upgrade().unwrap().state().write_error = true));
+    assert_eq!(backend(&api).inject_text_expansion(expansion(2, "a\nb", None, &[], false)), Ok(0));
+}
+
+/// The Shift keys sent, down and up.
+fn shifts_sent(api: &FakeWindowsAPI) -> (usize, usize) {
+    let sent = api.sent().concat();
+    let count = |pressed| sent.iter().filter(|input| **input == NativeInput::key(pressed, VK_SHIFT)).count();
+    (count(true), count(false))
+}
+
+#[test]
+fn a_click_among_the_arrows_that_select_the_result_leaves_no_shift_down() {
+    for user_holds_shift in [false, true] {
+        let (api, _clock, subject) = remote_backend(None);
+        subject.start(collecting(&collected())).unwrap();
+        let hook = api.hook();
+        if user_holds_shift {
+            assert!(!hook(native(true, VK_LSHIFT, SCAN_CODE_LEFT_SHIFT, false, 1)));
+        }
+        subject.hold_input();
+        let clicking = api.hook();
+        api.state().on_send = Some(Arc::new(move |inputs: &[NativeInput]| {
+            if inputs == [NativeInput::key(true, VK_SHIFT)] {
+                // KeySwitch's own Shift comes by the hook as any key does, and then the user clicks.
+                assert!(!clicking(native(true, VK_LSHIFT, SCAN_CODE_LEFT_SHIFT, true, 9)));
+                assert!(!clicking(native(true, 0, 0, false, 10)));
+            }
+        }));
+        assert!(subject.replace_selection(&selected_by(SOURCE_UIA, "ghbdtn"), "пр", None).is_err());
+        // One the user holds as well goes up when they let it go.
+        assert_eq!(shifts_sent(&api), (1, usize::from(!user_holds_shift)));
+        api.state().on_send = None;
+        subject.release_input().unwrap();
+        subject.stop();
+    }
+    // Stopped before Shift went down: there is nothing to let go of.
+    let (api, _clock, subject) = remote_backend(None);
+    subject.hold_input();
+    api.state().foreground = WINDOWS_FAKE_HWND + 5;
+    assert!(subject.inject_text_expansion(expansion(0, "аб", None, &[], false)).is_err());
+    assert_eq!(shifts_sent(&api), (0, 0));
+}
+
+/// An engine over the real backend of Windows: a hook that could not be set keeps it from starting once, not for good.
+#[test]
+fn an_engine_starts_once_the_hook_can_be_set() {
+    use ks_config::{config::SettingsStore, history::HistoryStore, learning::LearningStore};
+    let folder = std::env::temp_dir().join(format!("ks-win-engine-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let api = FakeWindowsAPI::new(false);
+    let clock = Instant::now();
+    let engine = ks_engine::KeySwitchEngine::new(
+        Arc::new(SettingsStore::new(Some(folder.join("config.json")))),
+        Arc::new(HistoryStore::new(Some(folder.join("history.jsonl")), 10)),
+        Arc::new(backend(&api)),
+        Some(Arc::new(LearningStore::new(Some(folder.join("learning.json")), None).unwrap())),
+        "Windows",
+        None,
+        None,
+        &ks_lang::Resources::new(&folder),
+        Arc::new(move || clock.elapsed().as_secs_f64()),
+    )
+    .unwrap();
+    api.state().hook_error = Some("no hook".to_owned());
+    assert!(engine.start().is_err() && engine.start().is_err());
+    {
+        let mut state = api.state();
+        state.hook_error = None;
+        state.stopped = false;
+    }
+    engine.start().unwrap();
+    assert!(engine.select_alternate_group());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while api.requests().is_empty() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(2));
+    }
+    engine.stop();
+    assert_eq!(api.requests(), [RUSSIAN_HKL]);
+    let _ = std::fs::remove_dir_all(&folder);
 }

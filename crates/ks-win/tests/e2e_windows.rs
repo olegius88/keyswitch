@@ -28,17 +28,20 @@ mod scenario {
     use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONTEXT_AWARE, DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
     use ks_config::history::HistoryStore;
     use ks_config::learning::LearningStore;
+    use ks_config::snippets::SnippetStore;
     use ks_ui::constants::{HINT_TYPING_SETTLE_SECONDS, WINDOW_SCALE_PERCENTS};
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::SETTINGS_LABEL;
-    use ks_win::constants::{BAR_CLASS, BASE_DPI, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
+    use ks_win::constants::{BAR_CLASS, BASE_DPI, CF_UNICODETEXT, CLIPBOARD_SNAPSHOT_MAX_BYTES, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::pointer_win;
     use ks_ui::pointer_aside::Area as ScreenArea;
-    use ks_win::win32_controls::{scaled, text_scale_factor, work_area_at};
-    use ks_win::windows_backend::{NativeInput, NativeKeyEvent, WindowsAPI, WindowsSelectionAPI};
+    use ks_win::win32_controls::{scaled, set_clipboard_text, text_scale_factor, work_area_at};
+    use ks_win::windows_backend::{
+        ClipboardContents, ClipboardVersion, ClipboardWrite, NativeInput, NativeKeyEvent, WindowsAPI, WindowsBackendError, WindowsSelectionAPI,
+    };
     use ks_win::windows_app::VERSION;
     use ks_win::windows_native::NativeWindowsAPI;
     use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, RESET_BUTTON_LABEL, autocorrection_settings, window_scaled_dpi, windows_accent_setting, windows_backdrop_setting};
@@ -51,7 +54,7 @@ mod scenario {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetKeyboardLayout, INPUT, INPUT_0, INPUT_MOUSE, LoadKeyboardLayoutW, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput,
+        GetKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_MOUSE, LoadKeyboardLayoutW, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, SendInput,
         SetFocus,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -65,8 +68,8 @@ mod scenario {
         WM_GETTEXT, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONUP,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GetClientRect, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsZoomed, MSG, MoveWindow, PM_REMOVE,
-        PeekMessageW, RegisterClassW, SB_BOTTOM, SB_LINEUP, SB_PAGEUP, SB_TOP, SC_CLOSE, SC_MAXIMIZE, SW_MAXIMIZE, SW_SHOW, SetWindowTextW, ShowWindow, TranslateMessage, WM_MOUSEWHEEL, WM_SIZE, WM_SYSCOMMAND, WM_VSCROLL, WNDCLASSW, WS_BORDER, WS_CHILD,
+        CreateCaret, CreateWindowExW, DefWindowProcW, DestroyCaret, DestroyWindow, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GetClientRect, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsZoomed, MSG, MoveWindow, PM_REMOVE,
+        PeekMessageW, RegisterClassW, SB_BOTTOM, SB_LINEUP, SB_PAGEUP, SB_TOP, SC_CLOSE, SC_MAXIMIZE, SW_HIDE, SW_MAXIMIZE, SW_SHOW, SetWindowTextW, ShowWindow, TranslateMessage, WM_CHAR, WM_KILLFOCUS, WM_MOUSEWHEEL, WM_SETFOCUS, WM_SIZE, WM_SYSCOMMAND, WM_VSCROLL, WNDCLASSW, WS_BORDER, WS_CHILD,
         WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
@@ -127,6 +130,8 @@ mod scenario {
     const CARD_NEAR_ICON_PIXELS: i32 = 200;
     /// A line of text in the test's reads of a child window.
     const CHILD_TEXT_CHARACTERS: usize = 512;
+    /// More than any text this test puts on the clipboard.
+    const CLIPBOARD_CHECK_CHARACTERS: usize = 256;
 
     /// The group of a keyboard layout by its language: 0 English, 1 Russian, -1 another.
     fn group_of_layout(layout: i64) -> i32 {
@@ -1794,6 +1799,216 @@ mod scenario {
         outcome.map_err(|error| format!("{name}: {error}"))
     }
 
+    /// What `ask` answers once no other program holds the clipboard.
+    fn with_clipboard<T>(mut ask: impl FnMut() -> Result<Option<T>, WindowsBackendError>) -> Result<T, String> {
+        let deadline = Instant::now() + Duration::from_millis(STANDARD);
+        loop {
+            match ask() {
+                Ok(Some(answer)) => return Ok(answer),
+                Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+                Ok(None) => return Err("another program holds the clipboard".to_owned()),
+                Err(error) => return Err(format!("{error:?}")),
+            }
+        }
+    }
+
+    fn clipboard_text(api: &NativeWindowsAPI) -> Result<(String, ClipboardVersion), String> {
+        with_clipboard(|| Ok(api.clipboard_text(CLIPBOARD_CHECK_CHARACTERS)))
+    }
+
+    /// The text of the clipboard as the calls of the program put it there, in place of `over`: its version, or None when the
+    /// clipboard holds something else by then.
+    fn put_text(api: &NativeWindowsAPI, text: &str, over: ClipboardVersion) -> Result<Option<ClipboardVersion>, String> {
+        let bytes = wide(text).into_iter().flat_map(u16::to_le_bytes).collect();
+        let contents = ClipboardContents { formats: vec![(CF_UNICODETEXT, bytes)], complete: true };
+        with_clipboard(|| api.write_clipboard(&contents, over, None)).map(|write| match write {
+            ClipboardWrite::Written(version) => Some(version),
+            ClipboardWrite::Changed => None,
+        })
+    }
+
+    /// The clipboard of Windows under the calls the program borrows it with: what is put there keeps its number, a copy made
+    /// by a window since is left alone, and what was there before goes back whole.
+    fn clipboard_calls(editor: &Editor) -> Result<(), String> {
+        let api = &editor.api;
+        let (before, version) = with_clipboard(|| Ok(api.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)))?;
+        if !before.complete {
+            println!("the clipboard holds what cannot be kept as bytes: its phase is skipped");
+            return Ok(());
+        }
+        let ours = put_text(api, "первое", version)?.ok_or("the clipboard changed while nobody copied")?;
+        // Long enough for the clipboard history and any other listener to have read it.
+        editor.pump(PHASE_SETTLE);
+        let found = clipboard_text(api)?;
+        if (found.0.as_str(), found.1.sequence) != ("первое", ours.sequence) || api.clipboard_version().sequence != ours.sequence {
+            return Err(format!("our own text under {ours:?} is found as {found:?}"));
+        }
+        // A copy of a window, as the user makes it.
+        if !set_clipboard_text(editor.edit, "второе") {
+            return Err("the window could not copy".to_owned());
+        }
+        let copied = clipboard_text(api)?;
+        if copied.0 != "второе" || copied.1.owner != editor.edit.to::<isize>().to::<i64>() {
+            return Err(format!("the copy of the window is found as {copied:?}"));
+        }
+        if let Some(version) = put_text(api, "третье", ours)? {
+            return Err(format!("a text went over the copy of the window: {version:?}"));
+        }
+        let kept = clipboard_text(api)?;
+        if kept != copied {
+            return Err(format!("the copy of the window became {kept:?}"));
+        }
+        let last = put_text(api, "третье", copied.1)?.ok_or("the copy of the window was not replaced")?;
+        match with_clipboard(|| api.write_clipboard(&before, last, None))? {
+            ClipboardWrite::Written(_) => {}
+            ClipboardWrite::Changed => return Err("the clipboard was not given back".to_owned()),
+        }
+        let (after, _) = with_clipboard(|| Ok(api.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)))?;
+        if before.formats.iter().any(|format| !after.formats.contains(format)) {
+            return Err(format!("of {} formats the clipboard has {} back", before.formats.len(), after.formats.len()));
+        }
+        Ok(())
+    }
+
+    /// A field with a caret that shows its text to nobody, as in programs that draw their own: its text, all of it selected or
+    /// none. Ctrl+Insert copies it.
+    static OWN_FIELD: Mutex<(String, bool)> = Mutex::new((String::new(), false));
+
+    extern "system" fn own_field_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        let mut field = OWN_FIELD.lock().expect("the field");
+        match message {
+            // SAFETY: the caret is of this window, which has the keyboard now.
+            WM_SETFOCUS => unsafe {
+                CreateCaret(window, std::ptr::null_mut(), 2, 16);
+            },
+            // SAFETY: as above: the caret goes with the keyboard.
+            WM_KILLFOCUS => unsafe {
+                DestroyCaret();
+            },
+            // SAFETY: takes a key by value.
+            WM_KEYDOWN if wparam == VK_INSERT.to::<usize>() && unsafe { GetKeyState(VK_CONTROL.to::<i32>()) } < 0 => {
+                if field.1 {
+                    set_clipboard_text(window, &field.0);
+                }
+            }
+            WM_CHAR => {
+                if let Some(character) = char::from_u32(wparam.low::<u32>()).filter(|character| !character.is_control()) {
+                    if field.1 {
+                        field.0.clear();
+                    }
+                    field.1 = false;
+                    field.0.push(character);
+                }
+            }
+            _ => {
+                // The default handling may send a message back to this procedure.
+                drop(field);
+                // SAFETY: the arguments are the ones this window procedure was given.
+                return unsafe { DefWindowProcW(window, message, wparam, lparam) };
+            }
+        }
+        0
+    }
+
+    /// The field of `own_field_procedure` over the edit of the editor, with the keyboard and `text` in it, all selected.
+    fn own_field(editor: &Editor, text: &str) -> Result<HWND, String> {
+        let class = wide("KeySwitchE2EField");
+        *OWN_FIELD.lock().expect("the field") = (text.to_owned(), true);
+        // SAFETY: every pointer stays alive for its call; the window is of this thread, and the handle returned is checked.
+        unsafe {
+            let instance = GetModuleHandleW(std::ptr::null());
+            let mut description: WNDCLASSW = std::mem::zeroed();
+            description.lpfnWndProc = Some(own_field_procedure);
+            description.hInstance = instance;
+            description.lpszClassName = class.as_ptr();
+            RegisterClassW(&raw const description);
+            let field = CreateWindowExW(0, class.as_ptr(), std::ptr::null(), WS_CHILD | WS_VISIBLE, 0, 0, 620, 200, editor.window, std::ptr::null_mut(), instance, std::ptr::null());
+            if field.is_null() {
+                return Err("the field was not created".to_owned());
+            }
+            ShowWindow(editor.edit, SW_HIDE);
+            SetFocus(field);
+            Ok(field)
+        }
+    }
+
+    /// The program borrows the clipboard twice: for the text of an abbreviation it pastes, and for a selection only a copy can
+    /// read. Each time the user's own text is on it again afterwards.
+    fn clipboard_borrowed(editor: &Editor, binary: &Path) -> Result<(), String> {
+        const THEIRS: &str = "скопировано раньше";
+        let api = &editor.api;
+        let (before, version) = with_clipboard(|| Ok(api.read_clipboard(CLIPBOARD_SNAPSHOT_MAX_BYTES)))?;
+        if !before.complete {
+            println!("the clipboard holds what cannot be kept as bytes: its phase is skipped");
+            return Ok(());
+        }
+        let root = std::env::temp_dir().join(format!("keyswitch-e2e-clipboard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        editor.empty();
+        std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
+        configure(&root, &[])?;
+        SettingsStore::new(Some(root.join("config/config.json"))).write(HOTKEYS_SELECTION_LAYOUT, "Pause".to_owned(), true).map_err(|error| format!("{error:?}"))?;
+        SnippetStore::open(root.join("data/snippets.json")).save(None, "lhd", "первая строка\nвторая ✓").map_err(|error| error.to_string())?;
+        put_text(api, THEIRS, version)?.ok_or("the clipboard changed while nobody copied")?;
+        let given_back = |what: &str| {
+            if editor.pump_until(STANDARD, |_| clipboard_text(api).is_ok_and(|(text, _)| text == THEIRS)) { Ok(()) } else { Err(format!("{what}: the clipboard holds {:?}", clipboard_text(api))) }
+        };
+        let mut child = start(binary, &root)?;
+        let outcome = (|| -> Result<(), String> {
+            if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
+                return Err("the program never brought its engine up".to_owned());
+            }
+            editor.pump(WINDOW_OPENS);
+            // The first word after a start waits for the hook, as in `first_correction`.
+            let mut attempt = 0;
+            loop {
+                attempt += 1;
+                editor.prepare(0)?;
+                editor.scans(&[SCAN_L, SCAN_H, SCAN_D, SCAN_SPACE])?;
+                match editor.expect("первая строка\r\nвторая ✓ ", 0, LONG) {
+                    Ok(()) => break,
+                    Err(error) if attempt >= START_ATTEMPTS => return Err(format!("the abbreviation: {error}")),
+                    Err(_) => {
+                        // Two lines, which `prepare` does not clear.
+                        editor.empty();
+                        editor.pump(TAPS_APART);
+                    }
+                }
+            }
+            given_back("after the abbreviation")?;
+            println!("WINDOWS_ABBREVIATION_PASTED_E2E_OK");
+            editor.empty();
+            editor.prepare(0)?;
+            let field = own_field(editor, "ghbdtn")?;
+            editor.pump(TAPS_APART);
+            editor.virtual_key(VK_PAUSE)?;
+            let converted = editor.pump_until(LONG, |editor| OWN_FIELD.lock().expect("the field").0 == "привет" && editor.group() == 1);
+            let shown = OWN_FIELD.lock().expect("the field").clone();
+            // SAFETY: both windows are of this thread.
+            unsafe {
+                DestroyWindow(field);
+                ShowWindow(editor.edit, SW_SHOW);
+            }
+            if !converted {
+                return Err(format!("the selection only a copy can read: the field holds {shown:?} with the layout {}", editor.group()));
+            }
+            given_back("after the selection")
+        })();
+        let _ = child.kill();
+        let _ = child.wait();
+        if outcome.is_err()
+            && let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log"))
+        {
+            println!("{}", log.lines().rev().take(30).collect::<Vec<&str>>().join("\n"));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        // What was there before the test.
+        let (_, version) = clipboard_text(api)?;
+        with_clipboard(|| api.write_clipboard(&before, version, None))?;
+        editor.activate();
+        outcome
+    }
+
     /// Pause in a program started for it: the word just typed is converted, and the line selected with no word typed is
     /// converted in its place. With `shared` the selection's layout has Pause too, and the selection is converted as that
     /// command converts it; without, Pause converts the selection UI Automation reports.
@@ -1886,6 +2101,8 @@ mod scenario {
         let editor = Editor::new(api)?;
         editor.pump(PHASE_SETTLE);
         editor.probe()?;
+        clipboard_calls(&editor)?;
+        println!("WINDOWS_CLIPBOARD_E2E_OK");
         let mut child = start(binary, &root)?;
         let outcome = (|| -> Result<(), String> {
             corrections(&editor, &root)?;
@@ -1947,7 +2164,7 @@ mod scenario {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
+        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).inspect(|()| println!("WINDOWS_CLIPBOARD_GIVEN_BACK_E2E_OK")).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {

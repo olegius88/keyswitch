@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::shared::{Command, CorrectionCallback, SelectionNoticeCallback, LearningPromptCallback, Next, QueueItem, RuleRequestCallback, SnapshotCallback};
 use super::*;
-use crate::constants::{ENGINE_LOOP_MAX_WAKE_SECONDS, ENGINE_LOOP_MIN_WAKE_SECONDS, ENGINE_WORKER_JOIN_TIMEOUT_SECONDS, FIELD_CATCH_UP_RETRY_SECONDS};
+use crate::constants::{ENGINE_LOOP_MAX_WAKE_SECONDS, ENGINE_LOOP_MIN_WAKE_SECONDS, ENGINE_WORKER_JOIN_TIMEOUT_SECONDS, FIELD_CATCH_UP_RETRY_SECONDS, USER_FILES_RETRY_MAX_SECONDS, USER_FILES_RETRY_SECONDS};
 use ks_backend::{BackendError, FieldReader};
 use ks_config::indicator::alternate_layout_group;
 use ks_config::learning::{LearnedRule, LearningError};
@@ -245,18 +245,21 @@ impl KeySwitchEngine {
         technical_event!(self.shared, "personal_words_cleared");
     }
 
+    /// Start to follow the typing. An engine that was stopped starts again, and so does one whose start failed.
     pub fn start(&self) -> Result<(), BackendError> {
         if self.shared.running.load(Ordering::Relaxed) {
             return Ok(());
         }
-        let Some(mut core) = self.core.lock().ok().and_then(|mut core| core.take()) else {
-            return Err(BackendError::Failed("Движок раскладки уже остановлен".to_owned()));
+        self.take_core_back();
+        let Some(mut core) = self.core().take() else {
+            return Err(BackendError::Failed("Движок раскладки ещё останавливается".to_owned()));
         };
         // The layout read below is of the window in front, which may be KeySwitch's own.
         core.start_layout_unconfirmed = true;
+        self.shared.forget_events();
         self.shared.running.store(true, Ordering::Relaxed);
         let worker = std::thread::Builder::new().name("keyswitch-engine".to_owned()).spawn(move || run(core));
-        let worker = worker.map_err(|error| BackendError::Failed(error.to_string()))?;
+        let worker = worker.inspect_err(|_| self.shared.running.store(false, Ordering::Relaxed)).map_err(|error| BackendError::Failed(error.to_string()))?;
         *self.worker.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(worker);
         // The hook asks this before letting a key through to the window.
         self.shared.backend.set_key_filter(Some(self.shared.key_filter()));
@@ -277,8 +280,8 @@ impl KeySwitchEngine {
                 Ok(())
             }
             Err(error) => {
-                self.shared.running.store(false, Ordering::Relaxed);
-                self.shared.put_nowait(QueueItem::Stop);
+                // The hook may be in place, with only the layout not read.
+                self.end_session();
                 self.shared.update(Update {
                     running: Some(false),
                     backend: Some("недоступен".to_owned()),
@@ -292,32 +295,15 @@ impl KeySwitchEngine {
 
     pub fn stop(&self) {
         self.shared.dismiss_learning_prompt(None, "dismissed");
-        self.shared.backend.set_key_filter(None);
         if !self.shared.running.load(Ordering::Relaxed) {
-            if let Some(core) = self.core.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+            self.shared.backend.set_key_filter(None);
+            if let Some(core) = self.core().as_mut() {
                 core.context_policy.stream.clear();
             }
             self.shared.backend.close();
             return;
         }
-        self.shared.running.store(false, Ordering::Relaxed);
-        self.shared.backend.stop();
-        self.shared.put_nowait(QueueItem::Stop);
-        let worker = self.worker.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-        if let Some(worker) = worker
-            && worker.thread().id() != std::thread::current().id()
-        {
-            let deadline = Instant::now() + Duration::from_secs_f64(ENGINE_WORKER_JOIN_TIMEOUT_SECONDS);
-            while !worker.is_finished() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            if worker.is_finished()
-                && let Ok(mut core) = worker.join()
-            {
-                core.context_policy.stream.clear();
-                *self.core.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(core);
-            }
-        }
+        self.end_session();
         self.personal.settle();
         self.shared.backend.close();
         self.shared.update(Update {
@@ -326,6 +312,34 @@ impl KeySwitchEngine {
             current_word: Some(String::new()),
             ..Update::default()
         });
+    }
+
+    /// Let the keys go to the windows without the engine, and end its worker.
+    fn end_session(&self) {
+        self.shared.backend.set_key_filter(None);
+        self.shared.running.store(false, Ordering::Relaxed);
+        self.shared.backend.stop();
+        self.shared.put_nowait(QueueItem::Stop);
+        self.take_core_back();
+    }
+
+    /// Wait for the worker to end and take the core back from it. One still busy after the wait keeps the core, and the
+    /// next call waits for it again: two workers never follow the same keys.
+    fn take_core_back(&self) {
+        let mut slot = self.worker.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(worker) = slot.take() else { return };
+        // The worker itself has nobody to wait for.
+        if worker.thread().id() != std::thread::current().id() {
+            let deadline = Instant::now() + Duration::from_secs_f64(ENGINE_WORKER_JOIN_TIMEOUT_SECONDS);
+            while !worker.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        if worker.is_finished() {
+            *self.core() = worker.join().ok().map(EngineCore::after_session);
+        } else {
+            *slot = Some(worker);
+        }
     }
 
     /// `enqueue`, for a listener the application builds itself.
@@ -362,11 +376,30 @@ fn joined<T>(reading: std::thread::ScopedJoinHandle<'_, T>) -> T {
     reading.join().unwrap_or_else(|failure| std::panic::resume_unwind(failure))
 }
 
+/// What could not be read from the user's files or written to them is tried again by the worker: the settings window may
+/// never be opened, and a program whose settings another one held at the start would stay off. The wait doubles after each
+/// failure, up to `USER_FILES_RETRY_MAX_SECONDS`.
+struct FileWatch {
+    due: Instant,
+    wait: f64,
+}
+
+impl FileWatch {
+    fn look(&mut self, core: &EngineCore) {
+        if Instant::now() < self.due {
+            return;
+        }
+        self.wait = if core.user_files_settled() { USER_FILES_RETRY_SECONDS } else { (self.wait * 2.0).min(USER_FILES_RETRY_MAX_SECONDS) };
+        self.due = Instant::now() + Duration::from_secs_f64(self.wait);
+    }
+}
+
 /// `run`: the worker's loop. It owns the core and hands it back when it ends.
 fn run(mut core: EngineCore) -> EngineCore {
     let shared = core.shared.clone();
+    let mut files = FileWatch { due: Instant::now(), wait: USER_FILES_RETRY_SECONDS };
     while shared.running.load(Ordering::Relaxed) {
-        if !turn_surviving(&mut core) {
+        if !turn_surviving(&mut core, &mut files) {
             break;
         }
     }
@@ -378,9 +411,13 @@ fn run(mut core: EngineCore) -> EngineCore {
 
 /// One turn of the worker. A failure nobody foresaw forgets the word and the worker goes on, as with any other error:
 /// typing must not lose its corrections for the rest of the session over one word.
-fn turn_surviving(core: &mut EngineCore) -> bool {
+fn turn_surviving(core: &mut EngineCore, files: &mut FileWatch) -> bool {
     let timeout = core.loop_timeout();
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| core.turn(timeout))) {
+    let turn = std::panic::AssertUnwindSafe(|| {
+        files.look(core);
+        core.turn(timeout)
+    });
+    match std::panic::catch_unwind(turn) {
         Ok(goes_on) => goes_on,
         Err(payload) => {
             let message = payload.downcast_ref::<&str>().map(|text| (*text).to_owned()).or_else(|| payload.downcast_ref::<String>().cloned());
@@ -391,6 +428,31 @@ fn turn_surviving(core: &mut EngineCore) -> bool {
 }
 
 impl EngineCore {
+    /// The core once its worker has ended, for a next one: nothing of the typing it followed is left, since the keys held,
+    /// the word and the commands on their way were of another moment and another window.
+    fn after_session(mut self) -> EngineCore {
+        self.forget_taps();
+        self.pressed.clear();
+        self.pressed_since.clear();
+        self.modifier_keycodes.clear();
+        self.selection_pending = None;
+        self.deferred_action = None;
+        self.behind_late_until = None;
+        self.late_letters_owed = 0;
+        self.snippet_reset(false);
+        self.clear_word(None, "engine_stopped");
+        self.forget_caret_right();
+        // The window in front at the next start is a first one again, and its layout is nobody's choice (`track_focus_for`).
+        self.shared.forget_focus_window();
+        self.manual_layout_group = None;
+        self
+    }
+
+    /// Whether every file of the user is read and holds what is in force, after another try with each that is not.
+    fn user_files_settled(&self) -> bool {
+        [self.settings.recover(), self.learning.recover(), self.snippets.recover(), self.personal.recover()].iter().all(Result::is_ok)
+    }
+
     /// One turn of the worker's loop: the next thing in the queue, or the timers when `timeout` passes with nothing
     /// there. False when the worker is told to stop.
     pub fn turn(&mut self, timeout: f64) -> bool {

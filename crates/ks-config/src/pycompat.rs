@@ -42,19 +42,6 @@ pub fn decode_text(bytes: &[u8], skip_bom: bool) -> Option<String> {
     Some(out)
 }
 
-/// Why a text file could not be read: an operating system error (`OSError`) or a decoding error (`ValueError`).
-#[derive(Debug)]
-pub enum ReadError {
-    Os(io::Error),
-    Decode,
-}
-
-/// `path.read_text(encoding="utf-8")` (`skip_bom` false) or `encoding="utf-8-sig"` (`skip_bom` true).
-pub fn read_text(path: &Path, skip_bom: bool) -> Result<String, ReadError> {
-    let bytes = std::fs::read(path).map_err(ReadError::Os)?;
-    decode_text(&bytes, skip_bom).ok_or(ReadError::Decode)
-}
-
 /// Creates the folder of a file; a path without one has nothing to create.
 pub fn create_parent(path: &Path) -> io::Result<()> {
     path.parent().map_or(Ok(()), std::fs::create_dir_all)

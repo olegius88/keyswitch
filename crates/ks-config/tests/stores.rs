@@ -150,9 +150,10 @@ fn a_file_neither_read_nor_moved_aside_is_never_saved_over() {
     assert!(snippets.save(None, "addr", "address").is_err());
     stays("abbreviations");
 
-    // The program that held the file let it go: the next save goes through.
+    // The program that held the file let it go: the next change goes through.
     std::fs::remove_file(&path).expect("the file goes");
-    settings.save().expect("saved");
+    settings.recover().expect("nothing left to wait for");
+    settings.write(DETECTION_EARLY_SWITCH, false, true).expect("saved");
     assert_eq!(SettingsStore::new(Some(path)).read(DETECTION_EARLY_SWITCH), Some(false));
 }
 

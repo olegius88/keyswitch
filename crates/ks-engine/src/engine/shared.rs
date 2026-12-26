@@ -409,6 +409,11 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         (window != NO_WINDOW).then_some(window)
     }
 
+    /// No window has been noted yet.
+    pub(super) fn forget_focus_window(&self) {
+        self.focus_window.store(NO_WINDOW, Ordering::Relaxed);
+    }
+
     pub fn set_focus_window(&self, window: i64) {
         self.focus_window.store(window, Ordering::Relaxed);
     }
@@ -625,6 +630,15 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         drop(inbox);
         self.wake.notify_one();
         true
+    }
+
+    /// Drop what was queued for a session that is over: its keys went to other windows, and the `Stop` that a worker busy
+    /// at the time never took out would end the next one. The settings changed since are still to be told of.
+    pub(super) fn forget_events(&self) {
+        let mut inbox = locked(&self.inbox);
+        inbox.events.clear();
+        inbox.parked = None;
+        self.input_overflow.store(false, Ordering::Relaxed);
     }
 
     /// The next thing for the worker, waiting up to `timeout` seconds.

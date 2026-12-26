@@ -139,6 +139,10 @@ pub const ENGINE_LOOP_MAX_WAKE_SECONDS: f64 = 0.5;
 pub const ENGINE_LOOP_MIN_WAKE_SECONDS: f64 = 0.01;
 pub const ENGINE_SWITCH_GRACE_SECONDS: f64 = 1.5;
 pub const ENGINE_WORKER_JOIN_TIMEOUT_SECONDS: f64 = 2.0;
+/// How soon the engine's worker looks again at a file of the user that could not be read or written, and the longest it
+/// waits after many tries that failed.
+pub const USER_FILES_RETRY_SECONDS: f64 = 0.25;
+pub const USER_FILES_RETRY_MAX_SECONDS: f64 = 8.0;
 pub const FIELD_CATCH_UP_RETRY_SECONDS: f64 = 0.025;
 pub const HOOK_SILENCE_MS: i64 = 10000;
 pub const INPUT_DELAY_REPORT_INTERVAL_SECONDS: f64 = 60.0;
