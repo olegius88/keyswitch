@@ -31,6 +31,8 @@ use serde_json::{Value, json};
 
 use crate::atspi_bus;
 use crate::atspi_caret::focused_caret_anchor;
+use crate::pointer_x11::X11Pointer;
+use ks_ui::pointer_aside::PointerAside;
 use crate::constants::APP_ID;
 use crate::desktop_backend::{DesktopBackend, new_desktop_backend};
 use crate::gtk_hint::{HintCalls, HintClicked, HintDriver, HintScreen};
@@ -88,6 +90,8 @@ pub struct App {
     /// The switch of the autostart row being put back after a failed change.
     pub reverting_autostart: Cell<bool>,
     pub hints: Rc<HintDriver>,
+    /// Looks after the mouse pointer, where this session lets a program move it (X11).
+    pointer: Option<Arc<PointerAside>>,
     sound: SoundPlayer,
     choose_sound_file: fn(&adw::ApplicationWindow, fn(&Path)),
 }
@@ -380,6 +384,12 @@ fn startup(application: &adw::Application, hidden: bool, no_engine: bool) {
     };
     let snippets = Arc::new(ks_config::snippets::SnippetStore::open(ks_config::snippets::SnippetStore::default_path()));
     let desktop = new_desktop_backend();
+    // Before the engine starts the backend: a watcher given later would not be told of the keys.
+    let pointer = desktop.watch_keys.as_ref().map(|watch_keys| {
+        let pointer = PointerAside::start(settings.clone(), X11Pointer::maker(desktop.process_for_window.clone()));
+        watch_keys(pointer.watcher());
+        pointer
+    });
     let hints = HintDriver::new(hints, hints_origin, hint_screen(application, &desktop));
     let models: SharedModelInfo = Arc::new(Mutex::new(ModelInfo::default()));
     let build: Build = {
@@ -438,6 +448,7 @@ fn startup(application: &adw::Application, hidden: bool, no_engine: bool) {
         last_update_notification: RefCell::new(String::new()),
         reverting_autostart: Cell::new(false),
         hints,
+        pointer,
         sound: SoundPlayer::new(sound.output, ks_config::history::data_dir(), SoundTiming::default(), Box::new(|message| post(move || toast(&message)))),
         choose_sound_file: sound.choose_file,
     });
@@ -517,6 +528,9 @@ fn shutdown() {
         (app.close_updates)();
         app.services.engine.stop();
         app.hints.close();
+        if let Some(pointer) = &app.pointer {
+            pointer.close();
+        }
         if let Some(tray) = app.tray.borrow_mut().take() {
             tray.close();
         }
@@ -642,7 +656,11 @@ impl App {
         let desktop = self.desktop.clone();
         let anchor_desktop = self.desktop.clone();
         let wants_anchor = self.hints.caret_anchor_wanted();
+        let pointer = self.pointer.clone();
         self.services.engine.when_built(Box::new(move |engine: &KeySwitchEngine| {
+            if let Some(pointer) = &pointer {
+                pointer.engine_built(engine.shared.clone());
+            }
             engine.subscribe(Arc::new(|snapshot: &EngineSnapshot| {
                 let snapshot = snapshot.clone();
                 post_app(move |app| app.apply_engine_snapshot(&snapshot));

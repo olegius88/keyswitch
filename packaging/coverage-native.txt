@@ -6,6 +6,7 @@ crates/ks-linux/src/cinnamon_native.rs
 crates/ks-linux/src/gnome_x11_native.rs
 crates/ks-linux/src/lock_screen_native.rs
 crates/ks-linux/src/platform.rs
+crates/ks-linux/src/pointer_x11.rs
 crates/ks-linux/src/system_keys_native.rs
 crates/ks-linux/src/wayland_access.rs
 crates/ks-linux/src/wayland_native.rs
@@ -16,10 +17,12 @@ crates/ks-mac/src/hint_panel.rs
 crates/ks-mac/src/macos_native.rs
 crates/ks-mac/src/macos_objc.rs
 crates/ks-mac/src/macos_tray_native.rs
+crates/ks-mac/src/pointer_mac.rs
 crates/ks-mac/src/settings_window.rs
 crates/ks-win/src/desktop_app.rs
 crates/ks-win/src/hint_card.rs
 crates/ks-win/src/learning_prompt.rs
+crates/ks-win/src/pointer_win.rs
 crates/ks-win/src/rule_editor_dialog.rs
 crates/ks-win/src/settings_window.rs
 crates/ks-win/src/tray.rs

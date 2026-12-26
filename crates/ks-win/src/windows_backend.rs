@@ -68,6 +68,7 @@ use crate::constants::{
     WITHHELD_ACTION_MAX_MS, WORK_WINDOW_RETURN_TIMEOUT_SECONDS,
 };
 use crate::log;
+use ks_ui::pointer_aside::{KeyWatcher, watched};
 
 const LOGGER: &str = "keyswitch.windows_backend";
 
@@ -759,6 +760,8 @@ struct Inner {
     layouts: OnceLock<(i64, i64)>,
     listener: Slot<KeyListener>,
     key_filter: Slot<KeyFilter>,
+    /// Told of every key before the engine (`WindowsBackend::watch_keys`).
+    key_watcher: Slot<KeyWatcher>,
     /// The settings window waits for a hotkey: the next keys are its (`give_to_picker`).
     hotkey_picker: Slot<HotkeyPicker>,
     thread: Mutex<Option<HookThread>>,
@@ -844,6 +847,7 @@ impl WindowsBackend {
                 layouts: OnceLock::new(),
                 listener: Slot::new(),
                 key_filter: Slot::new(),
+                key_watcher: Slot::new(),
             hotkey_picker: Slot::new(),
                 thread: Mutex::new(None),
                 running: AtomicBool::new(false),
@@ -875,6 +879,11 @@ impl WindowsBackend {
     /// None is given here.
     pub fn pick_hotkey(&self, picker: Option<HotkeyPicker>) {
         self.inner.hotkey_picker.set(picker);
+    }
+
+    /// Tells `watcher` of every key the engine is told of, from the next start on. It is called on the hook's thread.
+    pub fn watch_keys(&self, watcher: KeyWatcher) {
+        self.inner.key_watcher.set(Some(watcher));
     }
 
     /// The settings the backend reads as it types (`applications.remote_key_interval_ms`); until they are given, it types
@@ -1100,7 +1109,7 @@ impl Inner {
             return Ok(());
         }
         self.layouts()?;
-        self.listener.set(Some(listener));
+        self.listener.set(Some(watched(listener, self.key_watcher.get())));
         self.caps_lock.store(self.api.caps_lock_enabled(), Ordering::Relaxed);
         *lock(&self.start_error) = None;
         let (ready_sender, ready) = mpsc::channel::<()>();

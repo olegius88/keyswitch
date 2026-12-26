@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
     APPEARANCE_ACCENT, APPEARANCE_ACCENT_KEYSWITCH, APPEARANCE_ACCENT_WINDOWS, APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, APPEARANCE_WINDOW_SCALE, DETECTION_BOTH_SHIFTS_TOGGLE,
-    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_REMEMBER_RETYPED, DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
+    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_REMEMBER_RETYPED, DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_POINTER_ASIDE, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_SNIPPET, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
@@ -121,6 +121,11 @@ pub const HOTKEY_SETTINGS_PREFIX: &str = "hotkeys.";
 pub const HINTS_SETTING_TITLE: &str = "Показывать подсказки о возможностях";
 pub const HINTS_SETTING_DESCRIPTION: &str =
     "Короткие пояснения у курсора и у значка: что умеет программа и что нового в выпуске. Каждое показывается один раз";
+/// What every settings window says of `general.pointer_aside`; on Wayland the GTK window says that it is not to be had.
+pub const POINTER_ASIDE_TITLE: &str = "Убирать указатель мыши со строки набора";
+pub const POINTER_ASIDE_DESCRIPTION: &str =
+    "Когда текст доходит до указателя мыши, указатель поднимается над строкой и не закрывает буквы";
+pub const POINTER_ASIDE_WAYLAND_DESCRIPTION: &str = "Недоступно в сеансе Wayland: он не сообщает программам, где стоит указатель мыши";
 /// What every settings window says of `detection.double_tap_converts` and `detection.both_shifts_toggle`, on the hotkeys
 /// page right after the layout switch key.
 pub const DOUBLE_TAP_CONVERTS_TITLE: &str = "Двойное нажатие переводит слово";
@@ -525,6 +530,7 @@ pub fn system_settings() -> Vec<SettingSpec> {
         spec("general.notifications", "Уведомления об исправлениях", "Показывать исходное и исправленное слово.", Bool),
         spec("general.sound", "Звук исправления", "Воспроизводить звуковой сигнал после замены.", Bool),
         spec(GENERAL_SOUND_FILE.path(), "Звуковой файл", &sound_file_description(false), Text),
+        spec(GENERAL_POINTER_ASIDE.path(), POINTER_ASIDE_TITLE, &format!("{POINTER_ASIDE_DESCRIPTION}."), Bool),
         spec(HINTS_SETTING, HINTS_SETTING_TITLE, &format!("{HINTS_SETTING_DESCRIPTION}."), Bool),
         spec("general.keep_history", "Сохранять историю", "Записывать локально только пары исправленных слов.", Bool),
         number(
@@ -2111,7 +2117,7 @@ mod tests {
                 count += 1;
             }
         }
-        assert_eq!(count, 19 + 1 + 6 + 13 + 12 + 2 + 1 + 3 + 1 + 1 + 3);
+        assert_eq!(count, 19 + 1 + 6 + 13 + 13 + 2 + 1 + 3 + 1 + 1 + 3);
     }
 
     #[test]

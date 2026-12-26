@@ -128,3 +128,37 @@ pub const NAVIGATION_HOVER_OPACITY: u8 = 72;
 /// The sizes of its windows KeySwitch offers on Windows (`appearance.window_scale`), in per cent of the size the scale of
 /// the screen and the text size of Windows give them; the first is that size itself.
 pub const WINDOW_SCALE_PERCENTS: [u32; 6] = [100, 110, 125, 150, 175, 200];
+
+// ---- the mouse pointer kept off the line typed on (`pointer_aside`)
+/// How long after a key the text is looked at: by then most programs have drawn the letter and moved the caret.
+pub const POINTER_KEY_SETTLE_SECONDS: f64 = 0.05;
+/// The pointer is moved only when the hand has let it stand for this long: whoever moves the mouse has it.
+pub const POINTER_STILL_SECONDS: f64 = 0.5;
+/// How often a field is asked where its caret is while keys are typed: with the pointer near the line, and with it further
+/// off than the text comes meanwhile.
+pub const POINTER_ASK_NEAR_SECONDS: f64 = 0.2;
+pub const POINTER_ASK_FAR_SECONDS: f64 = 1.0;
+/// A field that does not say where its caret is, is asked again no sooner than this; no field is left alone for longer.
+pub const POINTER_ASK_UNKNOWN_SECONDS: f64 = 1.0;
+/// A field slow to answer is left alone for this many times as long as its answer took: a fifth of the time at most goes on
+/// asking. The first answer of a program can take a second, and the text goes on under the pointer meanwhile: the rest is
+/// no longer than that of a field that does not answer.
+pub const POINTER_ASK_REST_FACTOR: f64 = 4.0;
+/// The last letters typed are looked at once more within this long: a program that draws late has them by then.
+pub const POINTER_LAST_LOOK_SECONDS: f64 = 0.5;
+/// What of the line has to be seen, in heights of the line: the last letters typed, and the room of the next ones.
+pub const POINTER_SEEN_BEHIND_LINES: f64 = 3.0;
+pub const POINTER_SEEN_AHEAD_LINES: f64 = 3.0;
+/// Further from the line than this, in heights of the line, the pointer counts as far (`POINTER_ASK_FAR_SECONDS`).
+pub const POINTER_FAR_DOWN_LINES: f64 = 3.0;
+pub const POINTER_FAR_ACROSS_LINES: f64 = 10.0;
+/// Two answers are of one line where their tops are no further apart than this, as a part of its height.
+pub const POINTER_SAME_LINE_PART: f64 = 0.5;
+/// The room left between the pointer moved and the line, as a part of the height of the line.
+pub const POINTER_GAP_LINES: f64 = 0.2;
+/// How much taller an arrow may be than the bar shown over text: 19 pixels to 16 on Windows, 23 points to 18 on a Mac. Off
+/// the text the one becomes the other.
+pub const POINTER_ARROW_TO_BAR: f64 = 1.3;
+/// The tallest caret believed, as a part of the height of the screen: a field that gives its own rectangle for the caret's
+/// says nothing of where the text is.
+pub const POINTER_CARET_MAX_SCREEN_PART: f64 = 0.25;

@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyFilter, KeyListener};
 
+use ks_ui::pointer_aside::KeyWatcher;
+
 use crate::linux_app::new_backend;
 use crate::wayland_desktop::wayland_session_active;
 use crate::x11_backend::ProcessForWindow;
@@ -16,17 +18,20 @@ pub struct DesktopBackend {
     /// Puts a window of this program at a screen position: X11 goes by its native id, the Wayland desktops by its title.
     pub position_window: Arc<dyn Fn(&str, i64, i32, i32) -> bool + Send + Sync>,
     pub wayland: bool,
+    /// Tells the watcher given of every key typed, where this program can move the mouse pointer: on X11 alone.
+    pub watch_keys: Option<Arc<dyn Fn(KeyWatcher) + Send + Sync>>,
 }
 
 fn x11_backend() -> DesktopBackend {
     let backend = new_backend();
     let process_for_window = backend.process_for_window();
-    let placer = backend.clone();
+    let (placer, keys) = (backend.clone(), backend.clone());
     DesktopBackend {
         input: backend,
         process_for_window,
         position_window: Arc::new(move |_title, window, x, y| placer.position_window(window, x, y)),
         wayland: false,
+        watch_keys: Some(Arc::new(move |watcher| keys.watch_keys(watcher))),
     }
 }
 
@@ -45,6 +50,7 @@ pub fn desktop_of_wayland(backend: Arc<crate::wayland_backend::WaylandBackend>) 
         process_for_window,
         position_window: Arc::new(move |title, window, x, y| placer.position_window(title, window, i64::from(x), i64::from(y))),
         wayland: true,
+        watch_keys: None,
     }
 }
 
@@ -64,6 +70,7 @@ fn desktop_or_reason(built: Result<DesktopBackend, String>) -> DesktopBackend {
         process_for_window: Arc::new(|_| 0),
         position_window: Arc::new(|_, _, _, _| false),
         wayland: true,
+        watch_keys: None,
     })
 }
 
@@ -126,7 +133,7 @@ mod tests {
     #[test]
     fn a_session_without_its_backend_gets_one_that_says_why() {
         let desktop = desktop_or_reason(Err("why not".to_owned()));
-        assert!(desktop.wayland);
+        assert!(desktop.wayland && desktop.watch_keys.is_none());
         assert_eq!((desktop.process_for_window)(5), 0);
         assert!(!(desktop.position_window)("окно", 5, 1, 2));
         assert_eq!(desktop.input.probe().error, "why not");

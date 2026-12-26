@@ -2403,6 +2403,22 @@ fn pointer_events_are_observed_without_being_suppressed() {
 }
 
 #[test]
+fn a_watcher_is_told_of_each_key_before_the_engine() {
+    let api = FakeWindowsAPI::plain();
+    let subject = backend(&api);
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let (first, second) = (order.clone(), order.clone());
+    subject.watch_keys(Arc::new(move |event| first.lock().unwrap().push(("watcher", event.pressed))));
+    subject.start(Arc::new(move |event: KeyEvent| second.lock().unwrap().push(("engine", event.pressed)))).unwrap();
+    assert!(!api.hook()(native(true, VK_D, HELD_KEY_SCAN_CODE, false, 10)));
+    assert_eq!(*order.lock().unwrap(), [("watcher", true), ("engine", true)]);
+    // KeySwitch's own keys are nobody's typing.
+    assert!(!api.hook()(native(true, VK_D, HELD_KEY_SCAN_CODE, true, 11)));
+    assert_eq!(order.lock().unwrap().len(), 2);
+    subject.stop();
+}
+
+#[test]
 fn a_turned_wheel_is_reported_as_a_turn_and_moves_no_pointer_epoch() {
     let subject = backend(&FakeWindowsAPI::plain());
     let events = collected();

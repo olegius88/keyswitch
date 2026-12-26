@@ -28,4 +28,6 @@ pub mod macos_native;
 #[cfg(target_os = "macos")]
 pub mod macos_objc;
 #[cfg(target_os = "macos")]
+pub mod pointer_mac;
+#[cfg(target_os = "macos")]
 pub mod settings_window;

@@ -27,6 +27,8 @@ use ks_linux::gtk_hint::{HintCalls, HintClicked, HintDriver, HintScreen};
 use ks_linux::gtk_model::prompt_position;
 use ks_linux::gtk_prompt::{LearningPromptWindow, PromptAnchor, PromptCallbacks, RuleCallbacks, RuleEditorWindow};
 use ks_linux::linux_app::{engine_builder, new_backend};
+use ks_linux::pointer_x11::X11Pointer;
+use ks_ui::pointer_aside::PointerDesktop as _;
 use ks_ui::hints::{Click, EngineInput, HINT_UNDO_REMEMBERED_LABEL, Hints, Moment, REMEMBERED_HINT_ID, RUNNING_PLATFORM, subscribe};
 use serde_json::json;
 use support::{Case, IDLE_PAUSE, POLL, SETTLE, CONTEXT_RESOLUTION, Typer, entry_window, pump, pump_until, start_window_manager, WINDOW_MANAGER, STARTUP, judge, GRACE, INTER_CASE, PAUSE_KEYSYM, RETURN_KEYSYM, ESCAPE_KEYSYM, BACKSPACE_KEYSYM, LEARNING_CONFIRMATION, MENU_LAYOUT, EARLY_SETUP, SLOW_CHARACTER, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM, CONTROL_R_KEYSYM, TAB_KEYSYM, dbus_call};
@@ -551,6 +553,7 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
                 Arc::new(move |_, window, x, y| placer.position_window(window, x, y))
             },
             wayland: false,
+            watch_keys: None,
         };
         let wants_anchor = Arc::new(AtomicBool::new(true));
         let inputs = hint_inputs.clone();
@@ -565,6 +568,8 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
         println!("HINT_KEEPS_THE_KEYBOARD_E2E_OK");
         remembered_word_at_the_caret(&stand, &driver, &settle)?;
         println!("REMEMBERED_WORD_E2E_OK");
+        pointer_moved_in_a_word(&stand, &settle)?;
+        println!("POINTER_MOVED_IN_A_WORD_E2E_OK");
         let mut manager = start_window_manager(&typer)?;
         let under_manager = window_manager_cases(&stand, &window, &driver, &settle);
         let _ = manager.kill();
@@ -750,6 +755,40 @@ fn hint_over_the_field(stand: &HintStand<'_>, name: &str, driver_slot: &RefCell<
     driver.close();
     *driver_slot.borrow_mut() = None;
     outcome
+}
+
+/// The mouse pointer moved off the line (`pointer_x11`) in the middle of a word: it is seen where it stands and in the window
+/// typed in, it goes where it is sent, and the word typed on is corrected as if nothing had moved.
+fn pointer_moved_in_a_word(stand: &HintStand<'_>, settle: &dyn Fn(u64)) -> Result<(), String> {
+    let desktop = X11Pointer::open(stand.backend.process_for_window()).ok_or("no answers about the pointer")?;
+    stand.typer.clear_field()?;
+    stand.backend.switch_group(0).map_err(|error| format!("{error:?}"))?;
+    // The layout chosen by hand protects the next word, and the one after it is corrected.
+    stand.typer.type_keys("table ")?;
+    settle(SETTLE);
+    stand.typer.clear_field()?;
+    stand.typer.type_keys("ghb")?;
+    let window = desktop.window().ok_or("no window with the keyboard")?;
+    let place = (window.left + 1.0, window.top + 2.0);
+    desktop.move_pointer(place.0, place.1);
+    stand.typer.type_keys("dtn ")?;
+    settle(SETTLE);
+    let at = stand.backend.input_anchor().map(|anchor| (f64::from(anchor.x), f64::from(anchor.y)));
+    if at != Some(place) || stand.entry.text() != "привет " || (stand.group)() != 1 {
+        return Err(format!("the pointer moved to {place:?} is at {at:?}: text={:?} group={}", stand.entry.text().as_str(), (stand.group)()));
+    }
+    // GTK hides the pointer over its field while the user types: a pointer that shows is told where it stands.
+    if let Some(pointer) = desktop.pointer()
+        && ((pointer.x, pointer.y) != place || !pointer.shape.moved(pointer.x, pointer.y).meets(&window))
+    {
+        return Err(format!("the pointer at {place:?} is told as {pointer:?}"));
+    }
+    if let Some(line) = desktop.line()
+        && !(line.caret.top >= window.top && line.caret.bottom <= window.bottom && line.room.meets(&window))
+    {
+        return Err(format!("the line {line:?} is not in the window {window:?}"));
+    }
+    Ok(())
 }
 
 /// A word KeySwitch converted by itself, erased with Backspace and typed again as first typed: the word stays, a rule keeps it
