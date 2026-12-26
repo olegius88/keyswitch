@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- The settings window on Windows is stretched without flicker. While its edge was pulled, the lists, their texts and their arrows came up one after another, each in a new place beside its old one (`Вык Выключено`). A page laid out anew is drawn whole and shown in one piece, twice as fast as before.
+- The description of a setting keeps to a column of its own and wraps there, and no text runs on under the field or the list beside it. In a narrow column the field stands under the text.
 ## 0.92.0 — 2026-12-26
 
 - Typed fast, words come out as well as typed slowly. A correction waits until the keys are up, and the next sign or the end of the next word used to drop it: `map()`, both brackets under one Shift, stayed `ьфз()`, `console.log(),` `сщтыщдуюдщп(),`, and of two words typed without a gap the first could stay in the wrong letters. What is typed meanwhile now waits with the correction and goes with it. Of 2400 messages with words of both scripts typed by a person who never switches the layout 2082 come out right with three keys in five overlapping, 1857 before, and 2085 with none, 2000 before.

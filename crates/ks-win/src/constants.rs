@@ -587,6 +587,8 @@ pub const TEST_ENTRY_FONT_SIZE_POINTS: i32 = 14;
 pub const BASE_FONT_SIZE_POINTS: i32 = 10;
 pub const SETTING_ROW_PADDING_PIXELS: i32 = 5;
 pub const SETTING_CONTROL_PADDING_LEFT_PIXELS: i32 = 16;
+/// The narrowest column the title and the description of a setting keep to beside its control.
+pub const TEXT_COLUMN_LEAST_WIDTH_PIXELS: i32 = 180;
 pub const CHOICE_CONTROL_WIDTH_PIXELS: i32 = 170;
 pub const NUMBER_CONTROL_WIDTH_PIXELS: i32 = 90;
 pub const TEXT_CONTROL_WIDTH_PIXELS: i32 = 190;

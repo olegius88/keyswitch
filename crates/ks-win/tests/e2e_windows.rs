@@ -42,7 +42,10 @@ mod scenario {
     use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, RESET_BUTTON_LABEL, autocorrection_settings, window_scaled_dpi, windows_accent_setting, windows_backdrop_setting};
     use serde_json::{Value, json};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
-    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+    use windows_sys::Win32::Graphics::Gdi::{
+        BITMAPINFO, BITMAPINFOHEADER, BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, PatBlt, RDW_ALLCHILDREN,
+        RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow, ReleaseDC, SRCCOPY, SelectObject, WHITENESS,
+    };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -50,7 +53,7 @@ mod scenario {
         SetFocus,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
     };
     use windows_sys::Win32::UI::Shell::{NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -1364,6 +1367,82 @@ mod scenario {
         }
     }
 
+    /// The picture the page keeps of itself, dot by dot.
+    fn picture_of(page: HWND) -> Vec<u8> {
+        let mut size = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: fills the rectangle; the device contexts and the bitmap are made, used and given back here, and the buffer holds all its rows.
+        unsafe {
+            GetClientRect(page, &raw mut size);
+            let mut dots = vec![0u8; (size.right * size.bottom * 4).to::<usize>()];
+            let (hdc, memory) = (GetDC(page), CreateCompatibleDC(std::ptr::null_mut()));
+            let bitmap = CreateCompatibleBitmap(hdc, size.right, size.bottom);
+            let before = SelectObject(memory, bitmap);
+            BitBlt(memory, 0, 0, size.right, size.bottom, hdc, 0, 0, SRCCOPY);
+            SelectObject(memory, before);
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>().low::<u32>(), biWidth: size.right, biHeight: -size.bottom, biPlanes: 1, biBitCount: 32, ..info.bmiHeader };
+            GetDIBits(memory, bitmap, 0, size.bottom.bits::<u32>(), dots.as_mut_ptr().cast(), &raw mut info, DIB_RGB_COLORS);
+            DeleteObject(bitmap);
+            DeleteDC(memory);
+            ReleaseDC(page, hdc);
+            dots
+        }
+    }
+
+    /// Where the controls of this class stand on the page.
+    fn controls_of(page: HWND, class: &str) -> Vec<RECT> {
+        let (class, mut found, mut control) = (wide(class), Vec::new(), std::ptr::null_mut());
+        loop {
+            // SAFETY: the class name is NUL-terminated and lives through the call.
+            control = unsafe { FindWindowExW(page, control, class.as_ptr(), std::ptr::null()) };
+            if control.is_null() {
+                return found;
+            }
+            found.push(window_rect(control));
+        }
+    }
+
+    /// The window made wider and narrower by its edge (#59): the page is painted as it would be anew, to the dot, and no description
+    /// stands under the control of its setting.
+    fn settings_stretched(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
+        let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        for (name, title) in [PAGE_NAMES[3], PAGE_NAMES[1]] {
+            if !editor.pump_until(LONG, |_| !children_saying(window, title).is_empty()) {
+                return Err("the settings window did not open".to_owned());
+            }
+            press_button(children_saying(window, title)[0]);
+            let frame = window_rect(window);
+            // SAFETY: a plain query.
+            let least = scaled(MAIN_WINDOW_MIN_WIDTH_PIXELS, (unsafe { GetDpiForWindow(window) }).bits::<i32>());
+            for width in [least + 160, least + 60, least + 120, least + 20] {
+                // SAFETY: plain calls by value; the drawing goes into a device context that is given back.
+                let stretched = unsafe {
+                    SetWindowPos(window, std::ptr::null_mut(), frame.left, frame.top, width, frame.bottom - frame.top, SWP_NOACTIVATE | SWP_NOZORDER);
+                    let page = open_page(window);
+                    let stretched = picture_of(page);
+                    // What stands there is blotted out, and the page is told to paint itself anew.
+                    let hdc = GetDC(page);
+                    PatBlt(hdc, 0, 0, width, frame.bottom, WHITENESS);
+                    ReleaseDC(page, hdc);
+                    RedrawWindow(page, std::ptr::null(), std::ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+                    stretched
+                };
+                if !editor.pump_until(LONG, |_| picture_of(open_page(window)) == stretched) {
+                    let anew = picture_of(open_page(window));
+                    let differ = stretched.iter().zip(&anew).filter(|(one, other)| one != other).count();
+                    return Err(format!("{name} stretched to {width} is not the page painted anew: {differ} of {} bytes differ", anew.len()));
+                }
+                let (lists, texts) = (controls_of(open_page(window), "ComboBox"), controls_of(open_page(window), "Static"));
+                for control in lists {
+                    if let Some(text) = texts.iter().find(|text| (control.top..=control.bottom).contains(&text.top) && text.right > control.left) {
+                        return Err(format!("{name} at {width}: a text at {}..{} runs under the list at {}", text.left, text.right, control.left));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// A page of the settings window taller than the window goes to its end and back as a whole (#59): by the wheel, one
     /// turn as far as the other, and by the commands of the scroll bar. It stops at both ends.
     fn settings_scrolled(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
@@ -1607,6 +1686,8 @@ mod scenario {
         println!("WINDOWS_SETTINGS_REOPENED_MAXIMIZED_E2E_OK");
         with_program(editor, binary, "resized", false, None, &[], settings_resized)?;
         println!("WINDOWS_SETTINGS_RESIZED_E2E_OK");
+        with_program(editor, binary, "stretched", false, None, &[], settings_stretched)?;
+        println!("WINDOWS_SETTINGS_STRETCHED_E2E_OK");
         with_program(editor, binary, "scrolled", false, None, &[], settings_scrolled)?;
         println!("WINDOWS_SETTINGS_SCROLLED_E2E_OK");
         with_program(editor, binary, "clicked", false, None, &[], settings_clicked)?;
