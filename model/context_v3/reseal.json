@@ -1,0 +1,67 @@
+{
+ "schema_version": 1,
+ "scope": "The pair of the receipt beside this record, with the changed sources named here in the place of the ones its sealed test was typed by. The test was not read again and says nothing of these sources itself: the program of the receipt and the program of this tree typed the same development sequences, development messages and recorded typing, and every line came out the same; both models were fitted again from this tree byte for byte.",
+ "receipt_sha256": "dbfd98f5156a9b63aea5434cf87128ba3306762514c2270f29123547dc010639",
+ "context_sha256": "591a4339d8a192c44f9a90de8eb8be2237ad97ca7720520cb20f9eb672a8b09e",
+ "prefix_sha256": "46f294aeef02385fbb23566cc932b0f8f84078b0defd6d26b3b1369a5ca03f85",
+ "changed": {
+  "crates/ks-config/src/config.rs": {
+   "was": "53c8d67747edc9ec20ef6792a259e46480cb18de3d5da3804aac3c36f8d79fa4",
+   "now": "d67768cd80a83109ec68d35f0824ab958d09e133be0a8524d60e64ca2267cefb"
+  },
+  "crates/ks-config/src/learning.rs": {
+   "was": "92dd0d24f954b267e7ac63801e33f8e52d498664c575d17b3d84f9d8d36150ec",
+   "now": "55a80cc3778fd03c6d7e3d076b078d27a9b2c9bdfe3bb62615038e4825ac4c68"
+  },
+  "crates/ks-config/src/personal_words.rs": {
+   "was": "eae2142cf696b2655ce6f08a4810f06f4b7b9bc26a053c0b17f2ebedfa2ceeb4",
+   "now": "7075362c38c16e07796a4bfab5e7374da54ae19cf9be38db0389e9e5a43c1cd5"
+  },
+  "crates/ks-config/src/pycompat.rs": {
+   "was": "1d38cbc069bacaae2d86f720876e785a45ad3bd3634a38529f8e46557c996ddc",
+   "now": "aa9e66efa896c28468075dd4139b17a799e0618212414e2b52c74963bb13524b"
+  },
+  "crates/ks-config/src/settings_file.rs": {
+   "was": "7fc25b12a91edeb5cd1eb98c77ad3ecd93950d2ab873e53328bb97730e3b88b6",
+   "now": "109f07b97cddbb4a9eb6fcde6b5526d7660e17a91deec3233f7246ff86c44504"
+  },
+  "crates/ks-config/src/snippets.rs": {
+   "was": "b3466274c203f3ffcc286feed3ad5b85a92cf8a21a4dff2ce84c5befdfc6e435",
+   "now": "befbc012d5eb8b7bf34010504a99bb27499e48dc726a3c0871cd2b2a0029769b"
+  },
+  "crates/ks-engine/src/constants.rs": {
+   "was": "7cb68d4e84bc3ff8e5666fe035e01ccfea0f48ee2cc97b2c73219d2de5fb2af0",
+   "now": "4e235a68fa653eab907b3f70316b6f5584b09ff88f56528f586e8359a15d8e98"
+  },
+  "crates/ks-engine/src/engine/handle.rs": {
+   "was": "324971cfc93469eae6f774b43f40a1e7ed068053f89d9ef6bb07ddcbccc8cc34",
+   "now": "f1d116307fce4ddd3cc6264a2c360d015387c7026acdf945b9ebdabed176694a"
+  },
+  "crates/ks-engine/src/engine/input.rs": {
+   "was": "6b3d73c7a9bd19781988ae41a75814146f9c632c25b920540e817f3a13aefafa",
+   "now": "ceef8791fb1973fa1fe501d2fd44e79c187ef4b07f12d6a922ba33d6abc4cdeb"
+  },
+  "crates/ks-engine/src/engine/shared.rs": {
+   "was": "aa97b4f6ecf508e7d98315ff1b0d9f5763f20d818789ef35f5bb9dad0b47bae2",
+   "now": "8358e943eacf9da6673bdf9f003d3cb6186c150f1093b3a17ccab190f007a45e"
+  },
+  "crates/ks-engine/src/engine_loader.rs": {
+   "was": "f2ed8e473a2a8d2705f8dbfd6ba2bdcc75c0f1e1340d77054160e26bba68b4f2",
+   "now": "df8807ad5516e54434d96cf92f2bf5844f8df454636abb6f0bc08db3564ffdd6"
+  },
+  "crates/ks-replay/src/bin/trace/entries.rs": {
+   "was": "2d22e248e763325a846e061390cd73dbffff748d978ae26ca35a49bf560fee3a",
+   "now": "d76d09b6c1144aa847416a4de04b6a7ba5291f058ba981be3be9d54c3a4333de"
+  },
+  "crates/ks-replay/src/harness.rs": {
+   "was": "ae793d6f64cba22bb774e0b874de98f3c117d3029fdc7a5e38722f787398e6d8",
+   "now": "7a9475e3488d89f51ae02a8127c5e3ea654a9d8790eb953aba0d6466dc88d9dd"
+  }
+ },
+ "typed_alike": {
+  "sequences": 1117,
+  "messages": 76060,
+  "field_words": 150563,
+  "field_words_with_hunspell": 150563
+ }
+}
