@@ -241,6 +241,10 @@ pub const DEFAULT_BOTH_SHIFTS_TOGGLE: bool = false;
 /// `general.hints`: the one-time hints about what the program can do (`ks_ui::hints`). A settings file written before
 /// it existed gains it from the defaults, as the selection hotkeys do.
 pub const HINTS_SETTING: &str = "general.hints";
+/// `general.pointer_aside`: while the user types, the mouse pointer that covers the line typed on is moved off it, up where
+/// the screen has room (`ks_ui::pointer_aside`). On by default: it acts only where the text typed would stand under the
+/// pointer, never against the hand that moves the mouse, and never on the text itself.
+pub const DEFAULT_POINTER_ASIDE: bool = true;
 /// What a new installation of KeySwitch sets over the shipped defaults, on its first start
 /// (`installation::give_new_installation_keys`): a lone tap of either Shift switches the layout, two taps convert the
 /// word, both Shifts pause. The defaults themselves stay as they were, so that an update, with or without a settings
@@ -274,9 +278,9 @@ pub const DEFAULT_WINDOW_SCALE_PERCENT: &str = "100";
 /// typed, which none of them does; `applications.remote_key_interval_ms` is read by the Windows backend alone, and
 /// `general.sound_file` by the desktop programs that play the correction sound and by their settings windows, never by
 /// the engine; the engine never reads `appearance.backdrop`, `appearance.accent` and `appearance.window_scale`, the look of
-/// the windows), so those traces hold none of these keys and name the defaults without them
+/// the windows, nor `general.pointer_aside`, which the desktop programs act on), so those traces hold none of these keys and name the defaults without them
 /// (`settings_diagnostics::defaults_sha256`).
-pub const SETTINGS_SINCE_PYTHON: [&str; 18] = [
+pub const SETTINGS_SINCE_PYTHON: [&str; 19] = [
     DETECTION_LAYOUT_SWITCH_KEY.path(),
     DETECTION_CONVERT_LAST_KEY.path(),
     DETECTION_ENGLISH_KEY.path(),
@@ -295,6 +299,7 @@ pub const SETTINGS_SINCE_PYTHON: [&str; 18] = [
     DETECTION_RESTORE_YO.path(),
     APPEARANCE_WINDOW_SCALE.path(),
     APPEARANCE_ACCENT.path(),
+    GENERAL_POINTER_ASIDE.path(),
 ];
 /// Their defaults are the ones Punto Switcher has for the same commands, so a user coming from it finds them where
 /// the hands expect; none of them is taken by another hotkey here.
@@ -333,6 +338,7 @@ macro_rules! for_each_setting {
             GENERAL_SOUND_FILE, GeneralSoundFile, String, "general.sound_file";
             GENERAL_KEEP_HISTORY, GeneralKeepHistory, bool, "general.keep_history";
             GENERAL_HINTS, GeneralHints, bool, "general.hints";
+            GENERAL_POINTER_ASIDE, GeneralPointerAside, bool, "general.pointer_aside";
             GENERAL_SNIPPETS, GeneralSnippets, bool, "general.snippets";
             GENERAL_SNIPPETS_INSTANT, GeneralSnippetsInstant, bool, "general.snippets_instant";
             GENERAL_SNIPPETS_GHOST, GeneralSnippetsGhost, bool, "general.snippets_ghost";
@@ -404,7 +410,7 @@ mod shipped {
 use super::{
     APPEARANCE_ACCENT_KEYSWITCH,
     DEFAULT_BOTH_SHIFTS_TOGGLE, DEFAULT_DOUBLE_TAP_CONVERTS, DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_CONVERT_LAST_HOTKEY, DEFAULT_CONVERT_LAST_KEY, DEFAULT_EARLY_SWITCH_MIN_LENGTH, DEFAULT_FIELD_CATCH_UP, DEFAULT_HISTORY_LIMIT,
-    DEFAULT_ENGLISH_KEY, DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_REMOTE_KEY_INTERVAL_MS, DEFAULT_RUSSIAN_KEY,
+    DEFAULT_ENGLISH_KEY, DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS, DEFAULT_POINTER_ASIDE, DEFAULT_REMOTE_KEY_INTERVAL_MS, DEFAULT_RUSSIAN_KEY,
     DEFAULT_SELECTION_CASE_HOTKEY,
     DEFAULT_SELECTION_LAYOUT_HOTKEY, DEFAULT_SELECTION_SNIPPET_HOTKEY, DEFAULT_SELECTION_TRANSLITERATE_HOTKEY, DEFAULT_SNIPPETS_GHOST, DEFAULT_SNIPPETS_INSTANT,
     DEFAULT_WINDOW_SCALE_PERCENT, EARLY_SWITCH_MIN_LENGTH_DEFAULT_SCHEMA_VERSION, HOTKEY_CONVERT_LAST, HOTKEY_SELECTION_CASE, HOTKEY_SELECTION_LAYOUT, HOTKEY_SELECTION_SNIPPET,
@@ -428,6 +434,8 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
             "keep_history": true,
             // The one-time hints at the caret, the tray icon and in the settings window (HINTS_SETTING).
             "hints": true,
+            // The mouse pointer moved off the line typed on (DEFAULT_POINTER_ASIDE).
+            "pointer_aside": DEFAULT_POINTER_ASIDE,
             // Text expander: configured abbreviations expand into single- or multi-line templates.
             "snippets": true,
             // An abbreviation replaced as soon as it is typed whole, without a space after it (DEFAULT_SNIPPETS_INSTANT).
