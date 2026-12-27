@@ -311,6 +311,14 @@ mod scenario {
             self.send(&inputs)
         }
 
+        /// A word and the space after it, as a person types them: the space comes once the letters stand in the field. Sent in
+        /// one piece with them, it has the engine read a slow field in the middle of the word, and the word waits.
+        fn word(&self, codes: &[u32]) -> Result<(), String> {
+            self.scans(codes)?;
+            self.pump_until(STANDARD, |editor| editor.text().chars().count() >= codes.len());
+            self.scans(&[SCAN_SPACE])
+        }
+
         fn virtual_key(&self, key: u32) -> Result<(), String> {
             self.send(&[NativeInput { virtual_key: key, ..user(true) }, NativeInput { virtual_key: key, ..user(false) }])
         }
@@ -514,8 +522,7 @@ mod scenario {
         loop {
             attempt += 1;
             editor.prepare(1)?;
-            editor.scans(&HELLO)?;
-            editor.scans(&[SCAN_SPACE])?;
+            editor.word(&HELLO)?;
             match editor.expect("hello ", 0, LONG) {
                 Ok(()) => break,
                 Err(error) if attempt >= START_ATTEMPTS => return Err(error),
@@ -1236,8 +1243,7 @@ mod scenario {
         loop {
             attempt += 1;
             editor.prepare(1)?;
-            editor.scans(&HELLO)?;
-            editor.scans(&[SCAN_SPACE])?;
+            editor.word(&HELLO)?;
             match editor.expect("hello ", 0, LONG) {
                 Ok(()) => break,
                 Err(error) if attempt >= START_ATTEMPTS => return Err(error),
@@ -1253,8 +1259,7 @@ mod scenario {
         if !editor.api.request_layout(editor.layouts.1) || !editor.pump_until(STANDARD, |editor| editor.group() == 1) {
             return Err(format!("the Russian layout was not picked: {}", editor.group()));
         }
-        editor.scans(&HELLO)?;
-        editor.scans(&[SCAN_SPACE])?;
+        editor.word(&HELLO)?;
         editor.expect("руддщ ", 1, LONG)?;
         if !editor.pump_until(STANDARD, |_| remembered()) {
             return Err(format!("the word typed again was not remembered: {:?}", store.rules()));
@@ -2164,8 +2169,7 @@ mod scenario {
             corrections(&editor, &root)?;
             learning(&editor, &root)?;
             editor.prepare(0)?;
-            editor.scans(&HELLO)?;
-            editor.scans(&[SCAN_SPACE])?;
+            editor.word(&HELLO)?;
             editor.expect("руддщ ", 1, LONG)?;
             let wanted = pairs(&[("ghbdtn", "привет"), ("руддщ", "hello"), ("hello", "руддщ")]);
             if !editor.pump_until(STANDARD, |_| tail(history_of(&root), 3) == wanted) {

@@ -170,6 +170,8 @@ impl EngineCore {
     fn plan_after_right_read(&mut self, waiting: &WaitingContextWord, result: &ContextResult) -> PlanRef {
         let revisit = waiting.baseline.clone().filter(|_| !self.is_ortho_inline_term(waiting.plan.source_group));
         let plan = waiting.plan.replaced_with(|plan| {
+            // The plan it waited with is the one Pause would convert it by.
+            plan.automatic = true;
             plan.confidence = result.decision.confidence;
             plan.context_field = self.context_field_id();
             plan.revisit = revisit.map(|baseline| Arc::new((baseline, result.field.clone())));
