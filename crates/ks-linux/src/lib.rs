@@ -18,6 +18,7 @@ pub mod lock_screen_native;
 pub mod xkb_keymap;
 pub mod atspi_bus;
 pub mod atspi_context;
+pub mod terminal_password;
 pub mod atspi_caret;
 pub use ks_hunspell as spellcheck;
 pub mod system;

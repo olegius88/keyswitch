@@ -575,7 +575,10 @@ observer alone does not know field semantics. Optional accessibility reading
 excludes recognized protected fields but is not a universal password detector.
 Other
 sensitive applications should be added by `.exe` name on Windows or by
-`WM_CLASS` on Linux using the Exclusions settings page.
+`WM_CLASS` on Linux using the Exclusions settings page. On Linux KeySwitch also
+knows a password typed in a terminal: while `sudo`, `su`, `ssh` or `passwd` waits
+for one, nothing typed in that window is changed. It does not know a prompt on
+another computer (`sudo` inside `ssh`) or one inside `tmux`.
 
 Detailed technical logging can be enabled on the Maintenance page on Windows
 or the About page on Linux. It records the decision reason, scores for both

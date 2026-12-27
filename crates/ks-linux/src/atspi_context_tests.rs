@@ -251,6 +251,20 @@ fn a_negative_caret_reads_nothing_and_a_moved_caret_reads_an_empty_field() {
     assert!(moved.before.is_empty() && moved.after.is_empty() && moved.role == FieldRole::Unknown);
 }
 
+/// The terminal is a text like any other to AT-SPI, which is not asked then.
+#[test]
+fn a_terminal_that_waits_for_a_password_is_a_password_field() {
+    let fake = Fake::new();
+    let mut reader = fake.reader(Some(Arc::new(|window| if window == 7 { 41 } else { 42 })));
+    reader.password_asked = Box::new(|process| process == 41);
+    let field = ManagedFieldReader::read(&reader, "XTerm", 7).unwrap().expect("a field");
+    assert!(field.sensitive && field.role == FieldRole::Password && field.before.is_empty());
+    assert!(fake.with(|tree| tree.calls.is_empty() && tree.texts_asked.is_empty()));
+    assert_eq!(ManagedFieldReader::sensitive(&reader, "XTerm", 7).unwrap(), Some(true));
+    // Another window of the desktop is read as ever.
+    assert!(!ManagedFieldReader::read(&reader, "editor", 8).unwrap().is_some_and(|field| field.sensitive));
+}
+
 #[test]
 fn a_masked_entry_is_a_password_and_a_selection_made_during_the_read_is_a_selection() {
     let fake = Fake::new();

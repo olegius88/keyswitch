@@ -20,6 +20,7 @@ use crate::constants::{
     ATSPI_FIELD_READ_DEADLINE_SECONDS, ATSPI_MAX_TRAVERSED_CHILDREN, ATSPI_MAX_VISITED_NODES, ATSPI_ROLE_PASSWORD_TEXT,
     ATSPI_STATE_EDITABLE, ATSPI_STATE_FOCUSED, FIELD_AFTER_CARET_MAX_CHARACTERS, PASSWORD_MASKS,
 };
+use crate::terminal_password::password_asked_in;
 use crate::x11_backend::{ProcessForWindow, SelectionSource};
 
 pub const INTERFACE_TEXT: &str = "org.a11y.atspi.Text";
@@ -98,6 +99,9 @@ pub struct AtspiFieldReader {
     read: RefCell<Option<ReadSelection>>,
     /// Reads `/proc/<pid>/comm`; a test replaces it.
     process_name: Box<dyn Fn(u32) -> String + Send + Sync>,
+    /// Whether a program in the window of this process waits for a password on its terminal (`password_asked_in`); a test
+    /// replaces it.
+    password_asked: Box<dyn Fn(u32) -> bool + Send + Sync>,
 }
 
 fn has_state(states: u64, state: u32) -> bool {
@@ -128,7 +132,7 @@ fn call_failed(error: AtspiError) -> SelectionError {
 
 impl AtspiFieldReader {
     pub fn new(api: Box<dyn AtspiApi>, process_for_window: Option<ProcessForWindow>) -> AtspiFieldReader {
-        AtspiFieldReader { api, process_for_window, read: RefCell::new(None), process_name: Box::new(read_process_name) }
+        AtspiFieldReader { api, process_for_window, read: RefCell::new(None), process_name: Box::new(read_process_name), password_asked: Box::new(password_asked_in) }
     }
 
     fn matches(&self, application: &str, node: &NodeRef) -> AtspiResult<bool> {
@@ -317,6 +321,10 @@ impl AtspiFieldReader {
 
 impl ManagedFieldReader for AtspiFieldReader {
     fn read(&self, application: &str, window: i64) -> Result<Option<FieldContext>, ReaderFailure> {
+        // A terminal is a plain text to AT-SPI, or no field at all, whatever is typed in it.
+        if self.process_for_window.as_ref().is_some_and(|process| (self.password_asked)(process(window))) {
+            return Ok(Some(Self::password_field(application, format!("{window}:terminal"))));
+        }
         self.read_field(application, window).map_err(|error| error.failure())
     }
 

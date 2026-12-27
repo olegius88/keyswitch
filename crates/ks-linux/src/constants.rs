@@ -16,6 +16,9 @@ pub const XKB_GROUP_STATE_SHIFT: u32 = 13;
 pub const XKB_GROUP_STATE_MASK: u16 = 0x3;
 pub const MAX_TRACKED_FOCUS_WINDOWS: usize = 256;
 pub const MAX_WINDOW_ANCESTOR_DEPTH: usize = 16;
+/// Where the terminals of the user are, and how far a program is looked back to the window it was started in.
+pub const TERMINALS_FOLDER: &str = "/dev/pts";
+pub const MAX_PROCESS_ANCESTOR_DEPTH: usize = 32;
 pub const BACKSPACE_KEYSYM: u32 = 0xFF08;
 pub const BACKSPACE_KEY_NAME: &str = "BackSpace";
 pub const SHIFT_L_KEYSYM: u32 = 0xFFE1;
