@@ -141,10 +141,11 @@ user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("termsofuse.bypassNotification", true);
 "#;
-    /// A field whose lines are paragraphs, the caret after `z`. Firefox says nothing of a field that had the focus before the
-    /// first question came, so the page takes the focus out of it and back.
+    /// A field whose lines are paragraphs, the caret after `z`: of a caret at the end of its line Firefox does not say what
+    /// follows. Nor does it speak of a field that had the focus before the first question came, so the page takes the focus
+    /// out of it and back.
     const FIREFOX_PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>KeySwitch lines</title>
-<div id="field" contenteditable="true"><p>первая</p><p>вторая docker</p><p>z</p><p>ниже</p></div><input id="other">
+<div id="field" contenteditable="true"><p>первая</p><p>вторая docker</p><p>z конец</p><p>ниже</p></div><input id="other">
 <script>
 const field = document.getElementById("field"), other = document.getElementById("other");
 setInterval(() => {
@@ -155,7 +156,7 @@ setInterval(() => {
 "#;
 
     /// What stands before and after the caret there.
-    const FIREFOX_LINES: (&str, &str) = ("первая\nвторая docker\nz", "\nниже");
+    const FIREFOX_LINES: (&str, &str) = ("первая\nвторая docker\nz", " конец\nниже");
 
     /// The group of a keyboard layout by its language: 0 English, 1 Russian, -1 another.
     fn group_of_layout(layout: i64) -> i32 {
