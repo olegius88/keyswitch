@@ -278,6 +278,13 @@ fn begins_an_address(token: &str) -> bool {
     token.rsplit_once(':').is_some_and(|(_, port)| port.chars().all(|character| character.is_ascii_digit()))
 }
 
+/// Whether a token is two names with a slash between them (`async/await`, `gnu/linux`), and no path or site. At the end of a message a full
+/// stop follows such a pair 440 times in the messages of developers counted, and a slash of its own 15; before a small letter, where a
+/// folder is named, it is the other way about.
+fn two_names(token: &str) -> bool {
+    token.split_once('/').is_some_and(|(one, other)| [one, other].iter().all(|name| name.starts_with(char::is_alphanumeric) && !name.contains(['/', '.', ':'])))
+}
+
 /// A token of the English layout and what ended it.
 struct Ended<'a> {
     /// The token without the signs after it; empty where they stand alone.
@@ -291,7 +298,7 @@ struct Ended<'a> {
 impl Ended<'_> {
     /// Whether the sign at a place of the run `signs` is one the Russian layout (`target`) means otherwise: a question mark, a colon or a
     /// semicolon after a word, the quote that closes a quotation, a full stop after anything but a path or an address (`C:/`, `https://`,
-    /// `localhost:8080/`), three full stops in a row, a question mark alone at the end of the message, and a colon or a semicolon that
+    /// `localhost:8080/`; `two_names` at the end of the message are none), three full stops in a row, a question mark alone at the end of the message, and a colon or a semicolon that
     /// begins a smile, the colon by itself too. A dollar after a number is a
     /// price, and a per cent sign is one. The comma is one of these signs in the Russian layout of macOS, on the key of `^`; elsewhere it
     /// comes as a question mark, which only the word after it tells from one.
@@ -309,7 +316,7 @@ impl Ended<'_> {
             RUSSIAN_FULL_STOP => {
                 let stop = |sign: &&Stroke| sign.character_for(target.to::<i32>()) == RUSSIAN_FULL_STOP;
                 let in_a_row = signs[place..].iter().take_while(stop).count() + signs[..place].iter().rev().take_while(stop).count();
-                !begins_an_address(self.token) && (in_a_row >= ELLIPSIS_LENGTH || (in_a_row == 1 && characters > 0 && !self.token.contains('/')))
+                !begins_an_address(self.token) && (in_a_row >= ELLIPSIS_LENGTH || (in_a_row == 1 && characters > 0 && (!self.token.contains('/') || (self.action && two_names(self.token)))))
             }
             "\"" => self.opened,
             ":" if face => true,

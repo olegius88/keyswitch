@@ -32,9 +32,9 @@ const PAIRS: [(&str, [f64; 4]); 17] = [
 ];
 
 /// The same for the starts of more keys, those in capitals and those of a name led by a sign.
-const STARTS: [(&str, [f64; 4]); 9] = [
+const STARTS: [(&str, [f64; 4]); 11] = [
     ("pair:1:зрз", SWITCHES), ("pair:1:реез", SWITCHES), ("pair:1:дфи", SWITCHES), ("pair:1:цфо", SWITCHES), ("pair:0:tuj", SWITCHES), ("pair:1:ЗРЗ", SWITCHES), ("pair:1:ФЗ", SWITCHES),
-    ("pair:1:юпш", SWITCHES), ("pair:1:этщ", SWITCHES),
+    ("pair:1:юпш", SWITCHES), ("pair:1:этщ", SWITCHES), ("pair:1:ине", SWITCHES), ("pair:1:цуи", SWITCHES),
 ];
 
 /// The weights of an artifact, by the names of its features.
@@ -73,12 +73,13 @@ fn with_starts() -> Bundle {
     bundle
 }
 
-/// The key that types `letter` in either layout, or the key of this name.
+/// The key that types `letter` in either layout, the comma in the Russian one, or the key of this name.
 fn event(session: &Session, letter: &str, pressed: bool) -> KeyEvent {
     let group = session.backend.group();
     let layout = usize::try_from(group).expect("a layout of the two");
     let typing = |shift: bool| KEYS.iter().find(|key| key.shift == shift && key.characters.iter().any(|character| character.to_string() == letter));
-    let Some(key) = typing(false).or_else(|| typing(true)) else {
+    let comma = || KEYS.iter().find(|key| letter == "," && key.characters[1] == ',');
+    let Some(key) = comma().or_else(|| typing(false)).or_else(|| typing(true)) else {
         return KeyEvent { pressed, key_name: letter.to_owned(), characters: vec![String::new(), String::new()], group, ..KeyEvent::default() };
     };
     let strings = key.strings();
@@ -371,5 +372,22 @@ fn a_name_led_by_a_sign_is_switched_with_the_sign() {
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["э", "т", "щ"]), shown("вот 'no", ENGLISH));
     // The double quote is left to the end of the word, which closes it.
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["Э", "т", "щ"]), shown("вот Этщ", RUSSIAN));
+    bundle.clean();
+}
+
+/// The comma of the Russian layout is a question mark where a start put the English one on, and comes back with the next word: after a
+/// bracket too, whose key is a Russian letter and which is split off the word it closes, and after a last part asked by itself.
+#[test]
+fn a_comma_after_a_bracket_or_a_part_comes_back_with_the_next_word() {
+    let mut bundle = with_starts();
+    for (keys, text) in [("инеу[], потом ", "верни byte[], потом "), ("цуи/client, потом ", "верни web/client, потом ")] {
+        let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+        for key in format!("верни {keys}").chars() {
+            play(&mut session, &[key.to_string().as_str()]);
+        }
+        session.idle(1.0);
+        assert_eq!(play(&mut session, &[]).0, text);
+        bundle.give_back(session);
+    }
     bundle.clean();
 }

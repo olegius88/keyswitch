@@ -733,12 +733,14 @@ impl EngineCore {
             && !caret_unknown
             && only_signs
             && self.context_waiting.is_none()
-            && head == 0
-            && trailing.is_empty()
-            && signs.is_empty()
             && !self.insertion.as_ref().is_some_and(InsertionPoint::inside_word)
         {
-            self.record_boundary_sign(&strokes, boundary, source_group, &application);
+            if head == 0 && trailing.is_empty() && signs.is_empty() {
+                self.record_boundary_sign(&strokes, boundary, source_group, &application);
+            } else {
+                // A bracket whose key is a Russian letter was split off the word (`byte[],`), or its last part was asked alone.
+                self.remember_comma_after_sign(boundary, &application);
+            }
         }
         if self.pending_boundary_sign.is_none()
             && self.pending.is_none()

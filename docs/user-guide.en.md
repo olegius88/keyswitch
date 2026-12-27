@@ -19,8 +19,10 @@ short overview are in the [README](../README.en.md).
   [Boundary model evidence](../model/boundary_v2/README.md);
 - early layout switching before the end of a word (`ghbd` → `прив`): a separate
   model of how words begin decides in `assist`. At the second letter it switches
-  where words do not begin so (`щк` is `or`, `gj` is `по`), and from the third to
-  the twelfth it reads the text around too; when uncertain it waits. Minimum
+  where words do not begin so (`щк` is `or`, `gj` is `по`), and at the third and the
+  fourth alike (`агт` is `fun`, `rfr` is `как`), in words in capitals (`ЗРЗ` is `PHP`)
+  and in names led by a sign (`юпш` is `.gi`). From the third to the twelfth letter it
+  reads the text around too; when uncertain it waits. Minimum
   length is configurable (2 by default); early switching is on by default and can
   be turned off in the settings. `off`,
   `shadow`, or disabling context uses the legacy lexical prefix algorithm.

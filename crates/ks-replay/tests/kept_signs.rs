@@ -344,6 +344,31 @@ fn a_word_in_brackets_and_an_argument_come_out_as_meant() {
     bundle.clean();
 }
 
+/// The slash after two names at the end of a message is the full stop of the Russian layout; a folder, a site and a path keep theirs, and
+/// so do two names before a space, which a small letter may follow.
+#[test]
+fn two_names_with_a_slash_end_with_a_full_stop() {
+    let mut bundle = Bundle::load(None);
+    for (keys, expected) in [
+        ("docker/nginx/", "это docker/nginx."), ("docker/nginx/ ", "это docker/nginx/ "), ("/usr/lib/", "это /usr/lib/"), ("src/main/java/", "это src/main/java/"),
+        ("site.com/blog/", "это site.com/blog/"),
+    ] {
+        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        type_keys(&mut session, "это ");
+        for character in keys.chars() {
+            let pressed = key(&session, character, ENGLISH);
+            session.tap(pressed);
+        }
+        if !keys.ends_with(' ') {
+            enter(&mut session);
+        }
+        session.idle(1.0);
+        assert_eq!(shown(&session).trim_end_matches('\r'), expected);
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
 /// Where no Russian letter stands on the line yet, a colon, a semicolon and a closing quote are those of the Russian layout too; the comma and
 /// the full stop are not taken for them, which an English line holds as often.
 #[test]
