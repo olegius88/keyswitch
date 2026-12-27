@@ -61,6 +61,10 @@ fn a_word_no_lexicon_holds_goes_with_the_word_after_it() {
     // Inside a line too, after an English name typed as meant, with the layout never switched back.
     let line = [Type("тут "), Pick(ENGLISH), Type("docker тешим себя ")];
     assert_eq!(typed(&mut bundle, RUSSIAN, &line), "тут docker тешим себя ");
+    // `httkcf[`, whose last key may be a letter or a sign: its keys alone read as Russian, also where Russian was picked by hand
+    // for the word after it.
+    let picked = [Type("реелсах "), Pick(RUSSIAN), Type("не то ")];
+    assert_eq!(typed(&mut bundle, ENGLISH, &picked), "реелсах не то ");
     bundle.clean();
 }
 
