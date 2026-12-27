@@ -311,8 +311,10 @@ impl EngineCore {
                     if key.synthetic {
                         kept.push(item.clone());
                     } else if is_modifier_key(&key.key_name) {
-                        if refusal.is_empty() && !self.queued_conversion_tap(&queued, key) {
-                            refusal = if SHIFT_KEYS.contains(&key.key_name.as_str()) { SHIFT_REFUSAL } else { "modifier" };
+                        // A Shift alone begins a capital; with another modifier it is a chord, the system's own for the layout often.
+                        let shift = SHIFT_KEYS.contains(&key.key_name.as_str());
+                        if (refusal.is_empty() || (refusal == SHIFT_REFUSAL && !shift)) && !self.queued_conversion_tap(&queued, key) {
+                            refusal = if shift { SHIFT_REFUSAL } else { "modifier" };
                         }
                         kept.push(item.clone());
                     } else if !key.pressed || self.matches_hotkey("convert_last", key) {

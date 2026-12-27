@@ -582,3 +582,27 @@ fn the_shift_of_the_next_capital_does_not_cancel_a_correction() {
     }
     bundle.clean();
 }
+
+/// With Alt after it the Shift is half of the system's own layout chord, not the start of a capital: the correction is given up, and the
+/// layout picked with the chord stands.
+#[test]
+fn a_layout_picked_before_a_correction_is_typed_stands() {
+    let mut bundle = Bundle::load(None);
+    let mut field = session(&mut bundle);
+    field.core.settings.set("detection.correct_typos", true.into(), false).expect("in memory");
+    field.select_layout(1);
+    type_keys(&mut field, "jy ghbdnt");
+    let space = |pressed: bool| KeyEvent { group: 1, ..letter_event(&field, ' ', pressed) };
+    let held = |name: &str| KeyEvent { group: 1, ..modifier(&field, name, true) };
+    queue(&field, &[space(true), space(false), held("Shift_L"), held("Alt_L")]);
+    drain(&mut field);
+    field.select_layout(0);
+    for name in ["Alt_L", "Shift_L"] {
+        up(&mut field, name);
+    }
+    field.idle(0.05);
+    type_keys(&mut field, "ok");
+    assert_eq!((text(&field), field.backend.group()), ("он привте ok".to_owned(), 0));
+    bundle.give_back(field);
+    bundle.clean();
+}
