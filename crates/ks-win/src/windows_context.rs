@@ -44,11 +44,11 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 use windows_sys::core::{BSTR, GUID, HRESULT};
 
 use crate::constants::{
-    CLSCTX_SERVER, ENDPOINT_END, ENDPOINT_START, FIELD_AFTER_CARET_MAX_CHARACTERS, MILLISECONDS_PER_SECOND,
+    CLSCTX_SERVER, ENDPOINT_END, ENDPOINT_START, FIELD_AFTER_CARET_MAX_CHARACTERS, FIELD_BREAKS_BEFORE_CARET, MILLISECONDS_PER_SECOND,
     SELECTION_COMMAND_MAX_CHARACTERS, UIA_AUTOMATION_ID_PROPERTY_ID, UIA_CONNECTION_TIMEOUT_MS, UIA_EDIT_CONTROL_TYPE_ID, UIA_EMBEDDED_OBJECT_CHARACTER,
     UIA_E_ELEMENT_NOT_AVAILABLE, UIA_FOCUS_TRUSTED_FRAMEWORKS, UIA_FRAMEWORK_ID_PROPERTY_ID, UIA_HAS_KEYBOARD_FOCUS_PROPERTY_ID,
-    UIA_IS_PASSWORD_PROPERTY_ID, UIA_IS_READ_ONLY_ATTRIBUTE_ID, UIA_NATIVE_WINDOW_HANDLE_PROPERTY_ID, UIA_PROCESS_ID_PROPERTY_ID,
-    UIA_TEXT_PATTERN_ID, UIA_TRANSACTION_TIMEOUT_MS, UNIT_CHARACTER,
+    UIA_IS_PASSWORD_PROPERTY_ID, UIA_IS_READ_ONLY_ATTRIBUTE_ID, UIA_JOINED_BLOCKS_FRAMEWORK, UIA_NATIVE_WINDOW_HANDLE_PROPERTY_ID,
+    UIA_PROCESS_ID_PROPERTY_ID, UIA_TEXT_PATTERN_ID, UIA_TRANSACTION_TIMEOUT_MS, UNIT_CHARACTER, UNIT_PARAGRAPH,
 };
 use crate::windows_backend::SelectionReader;
 
@@ -82,6 +82,7 @@ const ELEMENT_CURRENT_PROCESS_ID: usize = 20;
 const ELEMENT_CURRENT_CONTROL_TYPE: usize = 21;
 const ELEMENT_CURRENT_AUTOMATION_ID: usize = 29;
 const ELEMENT_CURRENT_IS_PASSWORD: usize = 35;
+const ELEMENT_CURRENT_FRAMEWORK_ID: usize = 40;
 const ELEMENT_CACHED_PROCESS_ID: usize = 52;
 const ELEMENT_CACHED_HAS_KEYBOARD_FOCUS: usize = 58;
 const ELEMENT_CACHED_AUTOMATION_ID: usize = 61;
@@ -97,6 +98,7 @@ const RANGES_GET_ELEMENT: usize = 4;
 // IUIAutomationTextRange : IUnknown
 const RANGE_CLONE: usize = 3;
 const RANGE_COMPARE_ENDPOINTS: usize = 5;
+const RANGE_EXPAND_TO_ENCLOSING_UNIT: usize = 6;
 const RANGE_GET_ATTRIBUTE_VALUE: usize = 9;
 const RANGE_GET_BOUNDING_RECTANGLES: usize = 10;
 const RANGE_GET_TEXT: usize = 12;
@@ -435,13 +437,26 @@ fn compare_endpoints(range: &ComPtr, endpoint: i32, other: &ComPtr, other_endpoi
     Ok(order)
 }
 
-fn move_endpoint_by_unit(range: &ComPtr, endpoint: i32, count: i32) -> Result<(), ReaderFailure> {
+/// Moves an end of the range by `count` units and says by how many it moved.
+fn move_endpoint_by_unit(range: &ComPtr, endpoint: i32, unit: i32, count: i32) -> Result<i32, ReaderFailure> {
     type MoveEndpointByUnit = unsafe extern "system" fn(*mut c_void, i32, i32, i32, *mut i32) -> HRESULT;
     let mut moved = 0;
     // SAFETY: the slot has this signature, and `moved` is a valid place.
     check(unsafe {
-        method::<MoveEndpointByUnit>(range.raw(), RANGE_MOVE_ENDPOINT_BY_UNIT)(range.raw(), endpoint, UNIT_CHARACTER, count, &raw mut moved)
-    })
+        method::<MoveEndpointByUnit>(range.raw(), RANGE_MOVE_ENDPOINT_BY_UNIT)(range.raw(), endpoint, unit, count, &raw mut moved)
+    })?;
+    Ok(moved)
+}
+
+/// The paragraph one end of `range` stands in.
+fn paragraph_of(range: &ComPtr, endpoint: i32) -> Result<ComPtr, ReaderFailure> {
+    type ExpandToEnclosingUnit = unsafe extern "system" fn(*mut c_void, i32) -> HRESULT;
+    let paragraph = range.get_used(RANGE_CLONE)?;
+    let other = if endpoint == ENDPOINT_START { ENDPOINT_END } else { ENDPOINT_START };
+    move_endpoint_by_range(&paragraph, other, range, endpoint)?;
+    // SAFETY: the slot has this signature.
+    check(unsafe { method::<ExpandToEnclosingUnit>(paragraph.raw(), RANGE_EXPAND_TO_ENCLOSING_UNIT)(paragraph.raw(), UNIT_PARAGRAPH) })?;
+    Ok(paragraph)
 }
 
 fn move_endpoint_by_range(range: &ComPtr, endpoint: i32, other: &ComPtr, other_endpoint: i32) -> Result<(), ReaderFailure> {
@@ -465,6 +480,52 @@ fn get_text(range: &ComPtr, maximum: i32) -> Result<Option<String>, ReaderFailur
 fn text_without_placeholder(range: &ComPtr, maximum: i32) -> Result<String, ReaderFailure> {
     let text = get_text(range, maximum)?.ok_or_else(attribute_error)?;
     Ok(text.replace(UIA_EMBEDDED_OBJECT_CHARACTER, "").replace("\r\n", "\n").replace('\r', "\n"))
+}
+
+/// The text before the caret, from a program that joins its paragraphs (`UIA_JOINED_BLOCKS_FRAMEWORK`), with a line break
+/// where each of the last ones begins. Without it a word typed on a new line read as typed on into the last word of the line
+/// above: the first `z` of a line under `docker` was left as it was, and a Russian `я` there was made `z`.
+fn lines_before(before: &ComPtr) -> Result<String, ReaderFailure> {
+    let rest = before.get_used(RANGE_CLONE)?;
+    let line = paragraph_of(before, ENDPOINT_END)?;
+    let mut lines = Vec::new();
+    while lines.len() < FIELD_BREAKS_BEFORE_CARET && compare_endpoints(&line, ENDPOINT_START, &rest, ENDPOINT_START)? > 0 {
+        let piece = rest.get_used(RANGE_CLONE)?;
+        move_endpoint_by_range(&piece, ENDPOINT_START, &line, ENDPOINT_START)?;
+        lines.push(text_without_placeholder(&piece, CONTEXT_LIMIT)?);
+        move_endpoint_by_range(&rest, ENDPOINT_END, &line, ENDPOINT_START)?;
+        if move_endpoint_by_unit(&line, ENDPOINT_START, UNIT_PARAGRAPH, -1)? == 0 {
+            break;
+        }
+    }
+    let mut text = text_without_placeholder(&rest, CONTEXT_LIMIT)?;
+    for line in lines.iter().rev() {
+        next_line(&mut text, line);
+    }
+    Ok(text)
+}
+
+/// The text after the caret in such a program: the rest of the caret's line, a break, and what follows. Without the break
+/// the first word of the next paragraph read as the end of the word typed.
+fn lines_after(after: &ComPtr) -> Result<String, ReaderFailure> {
+    let line = paragraph_of(after, ENDPOINT_START)?;
+    if compare_endpoints(&line, ENDPOINT_END, after, ENDPOINT_END)? >= 0 {
+        return text_without_placeholder(after, FIELD_AFTER_CARET_MAX_CHARACTERS);
+    }
+    let rest = after.get_used(RANGE_CLONE)?;
+    move_endpoint_by_range(&rest, ENDPOINT_START, &line, ENDPOINT_END)?;
+    move_endpoint_by_range(&line, ENDPOINT_START, after, ENDPOINT_START)?;
+    let mut text = text_without_placeholder(&line, FIELD_AFTER_CARET_MAX_CHARACTERS)?;
+    next_line(&mut text, &text_without_placeholder(&rest, FIELD_AFTER_CARET_MAX_CHARACTERS)?);
+    Ok(text)
+}
+
+/// `line` put after `text` on a line of its own; a paragraph that ends with a `<br>` has its break already.
+fn next_line(text: &mut String, line: &str) {
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(line);
 }
 
 /// Whether the selection says it is read-only: `VT_BOOL` comes back as a bool. A selection partly read-only answers with the
@@ -661,8 +722,8 @@ impl WindowsFieldReader {
         // The caret's own range is needed no more: it becomes the range after the caret, one copy fewer.
         let before = caret.get_used(RANGE_CLONE)?;
         let after = caret;
-        move_endpoint_by_unit(&before, ENDPOINT_START, -CONTEXT_LIMIT)?;
-        move_endpoint_by_unit(&after, ENDPOINT_END, FIELD_AFTER_CARET_MAX_CHARACTERS)?;
+        move_endpoint_by_unit(&before, ENDPOINT_START, UNIT_CHARACTER, -CONTEXT_LIMIT)?;
+        move_endpoint_by_unit(&after, ENDPOINT_END, UNIT_CHARACTER, FIELD_AFTER_CARET_MAX_CHARACTERS)?;
         // A browser's text ranges run through the whole page: Chromium moves an endpoint past the edge of the focused input
         // into the text around it. An empty input in Edge read 512 characters of the paragraph above it and the fields below,
         // and an empty chat box in VS Code read the conversation above it: every read in VS Code held 450 or more characters
@@ -675,8 +736,12 @@ impl WindowsFieldReader {
         if compare_endpoints(&after, ENDPOINT_END, &field, ENDPOINT_END)? > 0 {
             move_endpoint_by_range(&after, ENDPOINT_END, &field, ENDPOINT_END)?;
         }
-        let prefix = text_without_placeholder(&before, CONTEXT_LIMIT)?;
-        let suffix = text_without_placeholder(&after, FIELD_AFTER_CARET_MAX_CHARACTERS)?;
+        let framework = focused.string(ELEMENT_CACHED_FRAMEWORK_ID, ELEMENT_CURRENT_FRAMEWORK_ID).ok().flatten();
+        let (prefix, suffix) = if framework.as_deref() == Some(UIA_JOINED_BLOCKS_FRAMEWORK) {
+            (lines_before(&before)?, lines_after(&after)?)
+        } else {
+            (text_without_placeholder(&before, CONTEXT_LIMIT)?, text_without_placeholder(&after, FIELD_AFTER_CARET_MAX_CHARACTERS)?)
+        };
         // Whether the focus stayed in the field read, and whether it is a password field now: a trusted element says it
         // itself, any other is told by a lookup of the focus that finds the same element.
         let (stayed, password) = if focused.trusted && self.focus_request.is_some() {
@@ -820,7 +885,7 @@ impl WindowsFieldReader {
         }
         let caret = ranges.get_indexed(RANGES_GET_ELEMENT, 0)?.ok_or_else(value_error)?;
         move_endpoint_by_range(&caret, ENDPOINT_START, &caret, ENDPOINT_END)?;
-        move_endpoint_by_unit(&caret, ENDPOINT_START, -1)?;
+        move_endpoint_by_unit(&caret, ENDPOINT_START, UNIT_CHARACTER, -1)?;
         Ok(bounding_rectangles(&caret)?.rchunks_exact(4).next().and_then(|last| last.try_into().ok()))
     }
 

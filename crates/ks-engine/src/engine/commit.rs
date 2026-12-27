@@ -87,7 +87,7 @@ impl EngineCore {
         }
         // The word typed where a change of layout was erased, if it is the word as first typed, is the user's rule from
         // now on: made before the word is decided, it keeps this word too.
-        self.settle_erased_layout(&typed[..typed.len() - trailing.len()], &application);
+        let typed_again_inside = self.settle_erased_layout(&typed[..typed.len() - trailing.len()], &application);
         let mut signs: Strokes = Vec::new();
         if trailing.is_empty() && segmentation_certain && !self.insertion.as_ref().is_some_and(InsertionPoint::inside_word) {
             let count = self.replayed_signs(&strokes, source_group);
@@ -169,6 +169,10 @@ impl EngineCore {
         if should_analyze && !excluded {
             let inside = if protected_part.is_some() || !trailing.is_empty() || head != 0 || !signs.is_empty() {
                 None
+            } else if let Some(point) = self.insertion.clone().filter(|_| typed_again_inside) {
+                // As in `decide_inside_word`: the answer about the word before this one is none about a piece kept unasked.
+                self.context_result = None;
+                Some(self.kept_inside_word(&original, source_group, "typed_again", &point))
             } else {
                 self.decide_inside_word(&strokes, source_group, &alternatives, &application, trigger, Some(boundary))?
             };

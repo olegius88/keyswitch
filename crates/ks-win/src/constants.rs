@@ -280,10 +280,18 @@ pub const UIA_E_ELEMENT_NOT_AVAILABLE: u32 = 0x8004_0201;
 /// the focus moved into DevTools, the field left behind still said it had the focus (21.11.2026), so it is looked up
 /// every time, as is any element drawn inside a window, whatever its framework says.
 pub const UIA_FOCUS_TRUSTED_FRAMEWORKS: [&str; 2] = ["Win32", "WinForm"];
-/// `TextPatternRangeEndpoint_Start` and _End, and `TextUnit_Character` (UIAutomationClient.h).
+/// The framework whose `GetText` joins the blocks of a page (Firefox): the text of two paragraphs comes without a break
+/// between them, and only a `<br>` gives one (`UiaTextRange::GetText` appends the text of the leaves one to another). It
+/// does tell where a paragraph begins (`TextUnit_Paragraph`).
+pub const UIA_JOINED_BLOCKS_FRAMEWORK: &str = "Gecko";
+/// How many line breaks before the caret are put back in such a field: the engine reads the line typed on and the one
+/// above it.
+pub const FIELD_BREAKS_BEFORE_CARET: usize = 4;
+/// `TextPatternRangeEndpoint_Start` and _End, `TextUnit_Character` and `TextUnit_Paragraph` (UIAutomationClient.h).
 pub const ENDPOINT_START: i32 = 0;
 pub const ENDPOINT_END: i32 = 1;
 pub const UNIT_CHARACTER: i32 = 0;
+pub const UNIT_PARAGRAPH: i32 = 4;
 /// `CoCreateInstance`'s context in comtypes: an in-process or a local server.
 pub const CLSCTX_SERVER: u32 = 5;
 /// What a browser's text range reports in place of an embedded object, and as the whole text of an empty input (Edge):

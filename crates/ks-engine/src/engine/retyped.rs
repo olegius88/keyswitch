@@ -116,13 +116,16 @@ impl EngineCore {
     /// was typed in, and after no letter (a hyphen or a quote may stand before it, as before a part of a joined word),
     /// the word becomes a "keep" rule for that layout, and the windows are told. A rule that already decides about the
     /// word is left as it is. Called before the word is decided, so that the word itself stays as typed.
-    pub fn settle_erased_layout(&mut self, token: &[Stroke], application: &str) {
+    ///
+    /// Letters typed on into a word of the field are no word of their own, and no rule about them would keep them: the
+    /// word asked about is the whole one. They stay as typed at this place alone, which is what `true` says.
+    pub fn settle_erased_layout(&mut self, token: &[Stroke], application: &str) -> bool {
         let Some(word) = self.layout_erased.take() else {
-            return;
+            return false;
         };
         let group = word.source_group;
         let Some(start) = token.len().checked_sub(word.keys.len()) else {
-            return;
+            return false;
         };
         let first = text_for_group(&word.keys, group);
         let typed = &token[start..];
@@ -132,7 +135,7 @@ impl EngineCore {
             || pystr::casefold(&text_for_group(typed, group)) != pystr::casefold(&first)
             || !self.remembers_retyped()
         {
-            return;
+            return false;
         }
         let excluded = self.application_excluded(application);
         let not_remembered = |shared: &Shared, reason: &str| {
@@ -144,11 +147,15 @@ impl EngineCore {
         };
         if word.unseen {
             not_remembered(&self.shared, "erased_before_seen");
-            return;
+            return false;
+        }
+        if self.insertion.as_ref().is_some_and(InsertionPoint::inside_word) {
+            not_remembered(&self.shared, "inside_word");
+            return true;
         }
         if self.learning.r#match(group, &first).is_some() {
             not_remembered(&self.shared, "rule_exists");
-            return;
+            return false;
         }
         let rule = LearnedRule { action: RuleAction::Keep, ..LearnedRule::new(&first, group, word.target_group) };
         let stored = match self.learning.add_rule(rule) {
@@ -158,7 +165,7 @@ impl EngineCore {
                     self.shared, "retyped_word_not_remembered", "reason": "not_stored", "error": error.to_string(), "mode": word.mode,
                     "letters": pystr::len(&first), "source_group": group, "application": application, "application_excluded": excluded,
                 );
-                return;
+                return false;
             }
         };
         technical_event!(
@@ -176,5 +183,6 @@ impl EngineCore {
         for callback in self.shared.remembered_callbacks() {
             callback(&remembered);
         }
+        false
     }
 }

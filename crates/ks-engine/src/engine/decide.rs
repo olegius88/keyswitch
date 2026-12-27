@@ -226,7 +226,7 @@ impl EngineCore {
         model.predict(&candidates).is_some_and(|prediction| prediction.suffix_length == Some(0))
     }
 
-    fn kept_inside_word(&self, fragment: &str, source_group: i64, reason: &str, point: &InsertionPoint) -> DetectionDecision {
+    pub fn kept_inside_word(&self, fragment: &str, source_group: i64, reason: &str, point: &InsertionPoint) -> DetectionDecision {
         technical_event!(
             self.shared, "inside_word_decision", "surroundings": reason,
             "head_letters": pystr::len(&point.head), "tail_letters": pystr::len(&point.tail), "converted": false,

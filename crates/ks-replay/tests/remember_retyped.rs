@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
-use ks_config::constants::{DETECTION_EARLY_SWITCH, DETECTION_LEARNING, DETECTION_REMEMBER_RETYPED, DETECTION_RESPECT_MANUAL_LAYOUT};
+use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_LEARNING, DETECTION_REMEMBER_RETYPED, DETECTION_RESPECT_MANUAL_LAYOUT};
 use ks_config::learning::{LearnedRule, RuleAction};
 use ks_engine::RememberedWord;
 use ks_replay::harness::{Bundle, KEYS, Session};
@@ -118,6 +118,37 @@ fn a_word_converted_erased_and_typed_again_as_first_typed_is_remembered_and_kept
     session.idle(1.0);
     assert_eq!(shown(&session), "руддщ руддщ ", "the rule keeps the word typed later");
     assert_eq!(words.lock().expect("the list").len(), 1, "told once");
+    done(&mut bundle, session);
+    bundle.clean();
+}
+
+/// Letters typed on into a word of the field are no word of their own: erased and typed again they stay as typed, and no
+/// rule is made of them. The rule was made and did not help, the word asked about being the whole one: a Russian `я` after
+/// `docker` was made `z` each time it was typed. Nobody picks a layout here: the word typed after it brings the Russian one.
+#[test]
+fn letters_typed_on_into_a_word_stay_as_typed_again_and_make_no_rule() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("firefox", 1, "docker".chars().collect());
+    session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+    session.core.settings.set("diagnostics.technical_logging", true.into(), false).expect("in memory");
+    let words = told(&session);
+    let type_russian_keys = |session: &mut Session, text: &str| {
+        for character in text.chars() {
+            let key = KEYS.iter().find(|key| key.characters[1] == character).expect("a key of the Russian layout");
+            let group = usize::try_from(session.backend.group()).expect("two layouts");
+            press_as_laid_out(session, key.characters[group]);
+            session.idle(0.12);
+        }
+    };
+    type_russian_keys(&mut session, "я прав");
+    session.idle(1.0);
+    assert_eq!(shown(&session), "dockerz прав", "a letter typed on into a Latin word");
+    erase(&mut session, "z прав".chars().count());
+    type_russian_keys(&mut session, "я прав");
+    session.idle(1.0);
+    assert_eq!(shown(&session), "dockerя прав", "typed again as first typed, it stays");
+    assert!(!keeps(&session, 1, "я"), "a letter of a word is no word to remember");
+    assert!(words.lock().expect("the list").is_empty(), "nobody is told");
     done(&mut bundle, session);
     bundle.clean();
 }
