@@ -444,6 +444,7 @@ impl EngineCore {
         self.snippet_reset(false);
         self.clear_word(None, "engine_stopped");
         self.forget_caret_right();
+        self.sync_enter_kept();
         // The window in front at the next start is a first one again, and its layout is nobody's choice (`track_focus_for`).
         self.shared.forget_focus_window();
         self.manual_layout_group = None;
@@ -504,6 +505,7 @@ impl EngineCore {
         self.report_input_delay();
         self.report_unseen_input()?;
         self.sync_paste_kept();
+        self.sync_enter_kept();
         Ok(())
     }
 

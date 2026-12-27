@@ -59,9 +59,18 @@ impl EngineCore {
         let withheld = event.deferred && event.pressed;
         let completed = self.actions_completed;
         self.withheld_in_hand = withheld.then_some(completed);
-        let result = self.handle_key(event).and_then(|()| self.read_left_behind());
+        self.sync_enter_kept_ahead(&event);
+        let result = self.handle_key(event.clone()).and_then(|()| self.read_left_behind()).and_then(|()| {
+            // X11: the keyboards wait with this Enter, and no key comes up for the engine before it is answered.
+            if withheld && self.enter_waits_for_no_key() { self.maybe_execute_pending(&event) } else { Ok(()) }
+        });
         self.withheld_in_hand = None;
         self.sync_paste_kept();
+        if withheld && is_enter_key(&event.key_name) {
+            // The backend that takes an Enter when asked (`InputBackend::want_enter`) has taken the one it was asked for.
+            self.enter_kept = false;
+        }
+        self.sync_enter_kept();
         if withheld && self.deferred_action.is_none() && self.actions_completed == completed {
             self.actions_completed += 1;
             technical_event!(self.shared, "action_unclaimed", "text_verified": false);

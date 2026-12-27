@@ -195,7 +195,8 @@ pub trait InputBackend: Send + Sync {
     fn start(&self, listener: KeyListener) -> Result<(), BackendError>;
     fn set_key_filter(&self, predicate: Option<KeyFilter>);
     /// Whether the key filter decides what reaches the window. False where the backend only watches the keys (X11): there
-    /// every key has reached the window by the time the engine hears of it, an Enter the filter would have kept too.
+    /// every key has reached the window by the time the engine hears of it, but for those it asks for beforehand
+    /// (`want_tab`, `want_paste`, `want_enter`), which come marked `deferred`.
     fn filters_keys(&self) -> bool {
         true
     }
@@ -284,6 +285,13 @@ pub trait InputBackend: Send + Sync {
     /// backend that keeps keys back by the key filter needs nothing more (`kept_paste_chords`); one that only watches the
     /// keys (X11) takes the chords from the window for that while, and marks their press `deferred`.
     fn want_paste(&self, _wanted: bool) {}
+
+    /// Whether an Enter is wanted back from the window: true while there is something an Enter could correct. A backend that
+    /// keeps keys back by the key filter needs nothing more; one that only watches the keys (X11) takes the next Enter from
+    /// the window, with everything typed behind it, marks its press `deferred`, and takes no other until it is asked again.
+    /// The keys let go of behind the Enter are among those it keeps, so the engine answers at once (`complete_action`) and
+    /// not when they are up: a correction before that Enter is typed whatever keys are still down.
+    fn want_enter(&self, _wanted: bool) {}
 
     /// The input the hook did not see since the last call, on backends that can tell.
     fn take_unseen_input(&self) -> Result<Option<i64>, BackendError> {

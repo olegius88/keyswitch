@@ -553,6 +553,15 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         KeyDisposition::Defer
     }
 
+    /// Whether an Enter may be kept back from the window in front as `consumes_key` keeps it, for a backend that takes one
+    /// only while the engine asks for it (`InputBackend::want_enter`).
+    pub fn keeps_enter(&self) -> bool {
+        self.action_keys.load(Ordering::Relaxed) & ACTION_RETURN != 0
+            && !self.input_suspended()
+            && self.sensitive_context_window().is_none()
+            && !self.front_excluded()
+    }
+
     /// `enqueue`: on the hook's thread, behind the inbox's short lock, which nothing holds while it blocks.
     pub fn enqueue(&self, event: KeyEvent) {
         if event.synthetic {

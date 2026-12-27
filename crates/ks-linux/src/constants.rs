@@ -58,6 +58,8 @@ pub const XTEST_DEVICE_NAME_MARK: &str = "XTEST";
 /// The XInput version the hold asks for: XI2 grabs a slave keyboard.
 pub const XINPUT_MAJOR_VERSION: u16 = 2;
 pub const XINPUT_MINOR_VERSION: u16 = 2;
+/// `XIAnyModifier`: a passive grab is given up with every modifier it was made with.
+pub const XINPUT_ANY_MODIFIER: u32 = 1 << 31;
 
 pub const KEYBOARD_LISTENER_START_TIMEOUT_SECONDS: f64 = 5.0;
 pub const KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS: f64 = 2.0;
@@ -81,12 +83,24 @@ pub const DESKTOP_ENGINE_SETTLE_MS: u64 = 150;
 /// again, came through whole in 4 of 30 runs with no gap between the events, 27 with 1 ms, 29 with 2 ms, 30 with 3 and 5 ms.
 /// Each key the backend sends waits until this long has passed since the one before.
 pub const INPUT_METHOD_KEY_GAP_MS: u64 = 4;
+/// The keys typed behind an Enter that was kept back wait this long after it. With an input method the window gets an Enter
+/// back from it and the text of a letter from it, one by each way, and a letter sent right behind the Enter could come first:
+/// `ок`, Enter and `да` sent `окда` (IBus in a GNOME 46 session on a loaded machine).
+pub const INPUT_METHOD_ENTER_SETTLE_MS: u64 = 50;
 /// The variables that name the input method of a session: the toolkits' modules by name, and `XMODIFIERS` as `@im=<name>`.
 pub const INPUT_METHOD_MODULE_VARIABLES: [&str; 2] = ["GTK_IM_MODULE", "QT_IM_MODULE"];
 pub const XMODIFIERS_VARIABLE: &str = "XMODIFIERS";
 pub const XMODIFIERS_INPUT_METHOD_PREFIX: &str = "@im=";
 /// The input methods that take keys after the server: IBus (measured above) and Fcitx.
 pub const PACED_INPUT_METHODS: [&str; 3] = ["ibus", "fcitx", "fcitx5"];
+/// The keys taken from the window with the word before them still to be corrected (`X11Backend::want_enter`): Enter and the
+/// one of the keypad, with the core modifiers they are taken with. Any other modifier leaves the chord to the window.
+pub const RETURN_KEYSYM: u32 = 0xFF0D;
+pub const KP_ENTER_KEYSYM: u32 = 0xFF8D;
+pub const X11_ENTER_MODIFIERS: [u16; 4] = [0, X11_SHIFT_MODIFIER, X11_CONTROL_MODIFIER, X11_SHIFT_MODIFIER | X11_CONTROL_MODIFIER];
+/// The same keys by their names, and the modifiers that make another chord of one: with one of them down it is the window's.
+pub const ENTER_KEY_NAMES: [&str; 2] = ["Return", "KP_Enter"];
+pub const ENTER_CHORD_BREAKERS: [&str; 7] = ["Alt_L", "Alt_R", "Meta_L", "Meta_R", "Super_L", "Super_R", "ISO_Level3_Shift"];
 /// The RECORD stream is waited for this long to bring back a marker, so that the keys the server handled before it have reached
 /// the engine: within a few milliseconds on Linux Mint 22.3.
 pub const RECORD_MARKER_WAIT_MS: u64 = 250;

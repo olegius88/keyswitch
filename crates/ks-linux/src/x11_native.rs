@@ -2,14 +2,16 @@
 //!
 //! Two connections are opened, as the Python opens two displays: the control connection sends requests, and the data
 //! connection only receives the RECORD stream (a blocked read on it must not hold the control one). A third one, opened on
-//! the first hold, grabs the physical keyboards and receives their keys meanwhile. Every call that can fail returns the
-//! failure as a value; nothing here panics on a server's answer.
+//! the first hold, grabs the physical keyboards and receives their keys meanwhile; a fourth, opened with the first Enter
+//! wanted, grabs that key and the keyboards behind it, so that a thread may wait for its events alone. Every call that can
+//! fail returns the failure as a value; nothing here panics on a server's answer.
 
 use ks_cast::To as _;
 use std::io::IoSlice;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use x11rb::connection::{Connection, RequestConnection as _};
+use x11rb::errors::ReplyError;
 use x11rb::protocol::Event;
 use x11rb::protocol::record::{self, ConnectionExt as _};
 use x11rb::protocol::xinput::{self, ConnectionExt as _};
@@ -19,8 +21,9 @@ use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
 
 use crate::constants::{
-    BITS_PER_BYTE, X11_BUTTON_PRESS, X11_KEY_PRESS, X11_KEY_RELEASE, X11_MARKER_BYTES, X11_NO_OPERATION_OPCODE, X11_REQUEST_HEADER_BYTES,
-    X11_REQUEST_UNIT_BYTES, XINPUT_MAJOR_VERSION, XINPUT_MINOR_VERSION, XKB_USE_CORE_KBD, XRECORD_ALL_CLIENTS, XTEST_DEVICE_NAME_MARK,
+    BITS_PER_BYTE, X11_BUTTON_PRESS, X11_KEY_PRESS, X11_KEY_RELEASE, X11_LOCK_MODIFIER, X11_MARKER_BYTES,
+    X11_NO_OPERATION_OPCODE, X11_NUM_LOCK_MODIFIER, X11_REQUEST_HEADER_BYTES, X11_REQUEST_UNIT_BYTES, XINPUT_MAJOR_VERSION,
+    XINPUT_ANY_MODIFIER, XINPUT_MINOR_VERSION, XKB_USE_CORE_KBD, XRECORD_ALL_CLIENTS, XTEST_DEVICE_NAME_MARK,
 };
 use crate::x11_backend::{HeldKey, RecordChunk, X11Api, X11Error, XkbState};
 use crate::xkb_keymap::{KeyMap, KeySyms, KeyType, TypeEntry};
@@ -65,6 +68,7 @@ pub fn connect() -> Result<Arc<dyn X11Api>, X11Error> {
         keymap: Mutex::new(None),
         pid_atom: Mutex::new(None),
         grab: Mutex::new(None),
+        enter: Mutex::new(None),
         key_grab: Mutex::new(None),
     }))
 }
@@ -73,7 +77,16 @@ pub fn connect() -> Result<Arc<dyn X11Api>, X11Error> {
 struct Grab {
     connection: RustConnection,
     root: u32,
-    devices: Vec<u16>,
+    devices: Mutex<Vec<u16>>,
+}
+
+/// The connection that grabs Enter (`grab_enter`), and the keyboards from an Enter to its answer.
+struct EnterGrab {
+    grab: Grab,
+    /// The keycodes grabbed and the keyboards they are grabbed on.
+    keys: Mutex<(Vec<u8>, Vec<u16>)>,
+    /// A window of its own, never shown, for the message that ends the wait (`end_enter_wait`).
+    window: u32,
 }
 
 impl Grab {
@@ -89,7 +102,7 @@ impl Grab {
             return Err(format!("XInput {}.{} без XI2", version.major_version, version.minor_version));
         }
         let root = connection.setup().roots.get(screen).map_or(0, |screen| screen.root);
-        Ok(Grab { connection, root, devices: Vec::new() })
+        Ok(Grab { connection, root, devices: Mutex::new(Vec::new()) })
     }
 
     /// A round trip: every event the server sent before it is in the connection's queue after it. False on a connection
@@ -111,12 +124,17 @@ impl Grab {
             .collect())
     }
 
-    /// Grabs every physical keyboard. Every request goes before the first answer is read: one round trip for all of them. An
-    /// error is one of the connection: the caller closes it, and the server lets go of whatever it had taken.
-    fn take(&mut self) -> Result<usize, String> {
-        let mask = [u32::from(xinput::XIEventMask::KEY_PRESS | xinput::XIEventMask::KEY_RELEASE)];
+    /// Grabs every physical keyboard. An error is one of the connection: the caller closes it, and the server lets go of
+    /// whatever it had taken.
+    fn take(&self) -> Result<usize, String> {
+        self.take_devices(self.keyboards()?)
+    }
+
+    /// Grabs these keyboards. Every request goes before the first answer is read: one round trip for all of them.
+    fn take_devices(&self, devices: Vec<u16>) -> Result<usize, String> {
+        let mask = key_events();
         let mut cookies = Vec::new();
-        for device in self.keyboards()? {
+        for device in devices {
             let cookie = self.connection.xinput_xi_grab_device(
                 self.root,
                 x11rb::CURRENT_TIME,
@@ -129,20 +147,46 @@ impl Grab {
             );
             cookies.push((device, cookie.map_err(|error| error.to_string())?));
         }
+        let mut taken = locked(&self.devices);
         for (device, cookie) in cookies {
             // A keyboard another client holds (`AlreadyGrabbed`) is left with it.
             if cookie.reply().map_err(|error| error.to_string())?.status == xproto::GrabStatus::SUCCESS {
-                self.devices.push(device);
+                taken.push(device);
             }
         }
-        Ok(self.devices.len())
+        Ok(taken.len())
+    }
+
+    /// The keys the keyboards taken sent so far, in order, after a round trip; None on a connection that failed.
+    fn keys(&self) -> Option<Vec<HeldKey>> {
+        if !self.sync() {
+            return None;
+        }
+        let mut keys = Vec::new();
+        while let Ok(Some(event)) = self.connection.poll_for_event() {
+            if let Event::XinputKeyPress(event) = event {
+                keys.push(held_key(true, &event));
+            } else if let Event::XinputKeyRelease(event) = event {
+                keys.push(held_key(false, &event));
+            }
+        }
+        Some(keys)
+    }
+
+    /// Lets go of the keyboards taken; false on a connection that failed.
+    fn let_go(&self) -> bool {
+        for device in std::mem::take(&mut *locked(&self.devices)) {
+            let _ = self.connection.xinput_xi_ungrab_device(x11rb::CURRENT_TIME, device);
+        }
+        self.sync()
     }
 
     /// The keys the physical keyboards have down, by `QueryDeviceState` of XInput 1.
-    fn physical_keys(&self) -> Option<Vec<u8>> {
+    fn physical_keys(&self, taken_by_enter: Vec<u16>) -> Option<Vec<u8>> {
         let mut cookies = Vec::new();
-        // The keyboards this connection has grabbed float meanwhile, and are no slave keyboards to `keyboards`.
-        let devices = self.keyboards().ok()?.into_iter().chain(self.devices.iter().copied());
+        // The keyboards KeySwitch has grabbed float meanwhile, and are no slave keyboards to `keyboards`.
+        let taken = locked(&self.devices).clone();
+        let devices = self.keyboards().ok()?.into_iter().chain(taken).chain(taken_by_enter);
         // XInput 1 names a device by a byte; a keyboard past it cannot be asked.
         for device in devices.filter_map(|device| u8::try_from(device).ok()) {
             cookies.push(self.connection.xinput_query_device_state(device).ok()?);
@@ -162,6 +206,81 @@ impl Grab {
         Some(down)
     }
 }
+
+impl EnterGrab {
+    fn open(display: &str, screen: usize) -> Result<EnterGrab, String> {
+        let grab = Grab::open(display, screen)?;
+        let window = grab.connection.generate_id().map_err(|error| error.to_string())?;
+        let (depth, border, visual) = (0, 0, x11rb::COPY_FROM_PARENT);
+        let aux = xproto::CreateWindowAux::new();
+        grab.connection
+            .create_window(depth, window, grab.root, 0, 0, 1, 1, border, xproto::WindowClass::INPUT_ONLY, visual, &aux)
+            .map_err(|error| error.to_string())?;
+        Ok(EnterGrab { grab, keys: Mutex::new((Vec::new(), Vec::new())), window })
+    }
+
+    /// Asks for `keycodes` on every physical keyboard, with each of the core `modifiers`, whatever Caps Lock and Num Lock are:
+    /// they are modifiers of the state too, and a grab names each way they may stand.
+    fn ask(&self, keycodes: &[u8], modifiers: &[u16]) -> Result<usize, String> {
+        let locks = [0, X11_LOCK_MODIFIER, X11_NUM_LOCK_MODIFIER, X11_LOCK_MODIFIER | X11_NUM_LOCK_MODIFIER];
+        let states: Vec<u32> = modifiers.iter().flat_map(|held| locks.map(|lock| u32::from(held | lock))).collect();
+        let keyboards = self.grab.keyboards()?;
+        let mut cookies = Vec::new();
+        for device in &keyboards {
+            for keycode in keycodes {
+                let cookie = self.grab.connection.xinput_xi_passive_grab_device(
+                    x11rb::CURRENT_TIME,
+                    self.grab.root,
+                    x11rb::NONE,
+                    u32::from(*keycode),
+                    *device,
+                    xinput::GrabType::KEYCODE,
+                    xinput::GrabMode22::ASYNC,
+                    xproto::GrabMode::ASYNC,
+                    xinput::GrabOwner::NO_OWNER,
+                    &key_events(),
+                    &states,
+                );
+                cookies.push(cookie.map_err(|error| error.to_string())?);
+            }
+        }
+        for cookie in cookies {
+            // A chord another client has grabbed on the keyboard, or a keyboard unplugged meanwhile, goes where it went before.
+            if let Err(ReplyError::ConnectionError(error)) = cookie.reply() {
+                return Err(error.to_string());
+            }
+        }
+        let asked = keyboards.len();
+        *locked(&self.keys) = (keycodes.to_vec(), keyboards);
+        Ok(asked)
+    }
+
+    fn ask_no_more(&self) {
+        let (keycodes, keyboards) = std::mem::take(&mut *locked(&self.keys));
+        for device in keyboards {
+            for keycode in &keycodes {
+                let _ = self.grab.connection.xinput_xi_passive_ungrab_device(self.grab.root, u32::from(*keycode), device, xinput::GrabType::KEYCODE, &[XINPUT_ANY_MODIFIER]);
+            }
+        }
+        let _ = self.grab.connection.flush();
+    }
+
+    /// The next Enter, with the keyboards taken: its own first, which the grab of the key gives only until the key comes up.
+    fn next(&self) -> Result<Option<xinput::KeyPressEvent>, String> {
+        loop {
+            let event = self.grab.connection.wait_for_event().map_err(|error| error.to_string())?;
+            if let Event::XinputKeyPress(event) = event {
+                self.grab.take_devices(vec![event.deviceid])?;
+                self.grab.take()?;
+                return Ok(Some(event));
+            }
+            if matches!(event, Event::ClientMessage(_)) {
+                return Ok(None);
+            }
+        }
+    }
+}
+
 pub struct XcbApi {
     control: RustConnection,
     record: RustConnection,
@@ -171,8 +290,20 @@ pub struct XcbApi {
     keymap: Mutex<Option<Arc<KeyMap>>>,
     pid_atom: Mutex<Option<u32>>,
     grab: Mutex<Option<Grab>>,
+    /// The connection that grabs Enter, opened the first time it is wanted.
+    enter: Mutex<Option<Arc<EnterGrab>>>,
     /// The connection that grabs Tab while the text of an abbreviation is shown (`grab_key`), opened the first time.
     key_grab: Mutex<Option<RustConnection>>,
+}
+
+/// A key of a grabbed keyboard; the keycodes of the server fit a byte.
+fn held_key(pressed: bool, event: &xinput::KeyPressEvent) -> HeldKey {
+    HeldKey { pressed, keycode: event.detail.low::<u8>(), repeat: event.flags.contains(xinput::KeyEventFlags::KEY_REPEAT), time: event.time }
+}
+
+/// The events of a grabbed keyboard, as XInput 2 masks them.
+fn key_events() -> [u32; 1] {
+    [u32::from(xinput::XIEventMask::KEY_PRESS | xinput::XIEventMask::KEY_RELEASE)]
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -239,6 +370,16 @@ impl XcbApi {
             .map(|map| KeySyms { kt_index: map.kt_index, group_info: map.group_info, width: map.width, syms: map.syms })
             .collect();
         Some(KeyMap { min_keycode: min, max_keycode: max, types, keys })
+    }
+
+    /// The connection of the Enter, where it is opened and `asked` for.
+    fn enter_grab(&self, asked: bool) -> Option<Arc<EnterGrab>> {
+        locked(&self.enter).clone().filter(|_| asked)
+    }
+
+    /// The connection of the Enter failed: the server lets go of what it took, and the next Enter wanted opens another.
+    fn forget_enter(&self, failed: &Arc<EnterGrab>) {
+        locked(&self.enter).take_if(|enter| Arc::ptr_eq(enter, failed));
     }
 
     fn pid_atom(&self) -> u32 {
@@ -326,7 +467,8 @@ impl X11Api for XcbApi {
 
     fn xkb_state(&self) -> Option<XkbState> {
         let reply = self.control.xkb_get_state(XKB_USE_CORE_KBD).ok()?.reply().ok()?;
-        Some(XkbState { group: u8::from(reply.group), locked_mods: u16::from(reply.locked_mods).low::<u8>() })
+        let [mods, locked_mods] = [reply.mods, reply.locked_mods].map(|mods| u16::from(mods).low::<u8>());
+        Some(XkbState { group: u8::from(reply.group), mods, locked_mods })
     }
 
     fn lock_group(&self, group: u8) -> bool {
@@ -401,7 +543,7 @@ impl X11Api for XcbApi {
         if grab.is_none() {
             *grab = Some(Grab::open(&self.display, self.screen)?);
         }
-        let taken = grab.as_mut().expect("just opened").take();
+        let taken = grab.as_ref().expect("just opened").take();
         if taken.is_err() {
             // Closed, the connection lets go of what it took, and the next hold opens another.
             *grab = None;
@@ -409,36 +551,57 @@ impl X11Api for XcbApi {
         taken
     }
 
-    fn held_keys(&self) -> Vec<HeldKey> {
+    fn held_keys(&self, with_enter: bool) -> Vec<HeldKey> {
         let mut guard = locked(&self.grab);
-        let Some(grab) = guard.as_ref() else { return Vec::new() };
-        if !grab.sync() {
+        let held = guard.as_ref().map(Grab::keys);
+        if matches!(held, Some(None)) {
             *guard = None;
-            return Vec::new();
         }
-        let mut keys = Vec::new();
-        while let Ok(Some(event)) = grab.connection.poll_for_event() {
-            let (pressed, event) = if let Event::XinputKeyPress(event) = event {
-                (true, event)
-            } else if let Event::XinputKeyRelease(event) = event {
-                (false, event)
-            } else {
-                continue;
-            };
-            let Ok(keycode) = u8::try_from(event.detail) else { continue };
-            keys.push(HeldKey { pressed, keycode, repeat: event.flags.contains(xinput::KeyEventFlags::KEY_REPEAT) });
-        }
+        // A keyboard is held by one connection alone, a correction's or the Enter's, and so are its keys.
+        let mut keys = held.flatten().unwrap_or_default();
+        keys.extend(self.enter_grab(with_enter).and_then(|enter| enter.grab.keys()).unwrap_or_default());
         keys
     }
 
-    fn ungrab_keyboards(&self) {
+    fn ungrab_keyboards(&self, with_enter: bool) {
         let mut guard = locked(&self.grab);
-        let Some(grab) = guard.as_mut() else { return };
-        for device in std::mem::take(&mut grab.devices) {
-            let _ = grab.connection.xinput_xi_ungrab_device(x11rb::CURRENT_TIME, device);
-        }
-        if !grab.sync() {
+        if guard.as_ref().is_some_and(|grab| !grab.let_go()) {
             *guard = None;
+        }
+        if let Some(enter) = self.enter_grab(with_enter) {
+            enter.grab.let_go();
+        }
+    }
+
+    fn grab_enter(&self, keycodes: &[u8], modifiers: &[u16]) -> Result<usize, String> {
+        let enter = {
+            let mut enter = locked(&self.enter);
+            match enter.as_ref() {
+                Some(open) => open.clone(),
+                None => enter.insert(Arc::new(EnterGrab::open(&self.display, self.screen)?)).clone(),
+            }
+        };
+        enter.ask(keycodes, modifiers).inspect_err(|_| self.forget_enter(&enter))
+    }
+
+    fn ungrab_enter(&self) {
+        if let Some(enter) = self.enter_grab(true) {
+            enter.ask_no_more();
+        }
+    }
+
+    fn wait_enter(&self) -> Option<HeldKey> {
+        let enter = self.enter_grab(true)?;
+        let event = enter.next().inspect_err(|_| self.forget_enter(&enter)).ok()??;
+        Some(held_key(true, &event))
+    }
+
+    fn end_enter_wait(&self) {
+        if let Some(enter) = self.enter_grab(true) {
+            let message = xproto::ClientMessageEvent::new(32, enter.window, AtomEnum::ANY, [0; 5]);
+            // With no mask the event goes to the client that made the window.
+            let _ = self.control.send_event(false, enter.window, xproto::EventMask::NO_EVENT, message);
+            let _ = self.control.flush();
         }
     }
 
@@ -447,7 +610,8 @@ impl X11Api for XcbApi {
         if guard.is_none() {
             *guard = Grab::open(&self.display, self.screen).ok();
         }
-        guard.as_ref()?.physical_keys()
+        let taken_by_enter = self.enter_grab(true).map_or_else(Vec::new, |enter| locked(&enter.grab.devices).clone());
+        guard.as_ref()?.physical_keys(taken_by_enter)
     }
 
     fn send_marker(&self, marker: u32) {

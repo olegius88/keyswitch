@@ -9,7 +9,8 @@
 //! The hook of the model answers a key as the Windows one does (`ks-win`, `answer_native` and `release_input`): what it
 //! keeps back while a correction is typed or an Enter waits, which key-ups pass at once, and where a second Enter among
 //! the keys typed again stops them. With `holds` off it is the hook of X11, which only watches: every key has reached the
-//! window by the time the engine hears of it.
+//! window by the time the engine hears of it, but for an Enter the engine has asked for (`want_enter`). That one takes the
+//! keyboards with it: the window and the engine hear of no key behind it, a release neither, until it is answered.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -18,6 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use ks_backend::constants::{ALT_MASK, CONTROL_MASK, PASTE_CHORDS, SHIFT_MASK};
 use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::TextExpansion;
+use ks_config::selection_commands::{PendingSelection, SelectionCommand};
 use ks_config::snippets::SnippetStore;
 use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, Injection, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
 use ks_engine::engine::{CorrectionPlan, EngineCore, QueueItem, Strokes};
@@ -145,9 +147,14 @@ struct DeskState {
     wide: bool,
     /// Where the selection was begun; the caret is its other end.
     anchor: Option<usize>,
-    /// The engine asked the X11 hook to keep the next Tab, or the next paste, from the window.
+    /// The engine asked the X11 hook to keep the next Tab, the next paste, or the next Enter, from the window.
     tab_wanted: bool,
     paste_wanted: bool,
+    enter_wanted: bool,
+    /// The server gives the X11 hook no keyboard: every Enter is the window's at once.
+    enter_refused: bool,
+    /// Whether the next Enter was asked for as the engine first read the field.
+    enter_wanted_at_read: Option<bool>,
     /// Shift, Ctrl and Alt as they were when the key now kept back was pressed.
     deferred_with: (bool, bool, bool),
     /// The hook keeps KeySwitch's own hotkeys from the window, as the one of macOS does.
@@ -450,6 +457,12 @@ impl DeskState {
     /// The keyboard hook, as the Windows one answers a key: a key of the person's, or one held back before and typed
     /// again now.
     fn hook(&mut self, raw: Raw, replayed: bool) {
+        if !self.holds && self.holding && !replayed {
+            // X11: the keyboards wait with the Enter, and everything they send with them.
+            self.held.push_back(raw);
+            self.held_keys += 1;
+            return;
+        }
         if self.holds && !replayed {
             let prior_release = !raw.pressed && self.action_prior.contains(&raw.keycode);
             let action_key = self.deferred.is_some() && self.consumed.contains(&raw.keycode);
@@ -500,13 +513,18 @@ impl DeskState {
         } else {
             disposition
         };
+        // And an Enter while there is something to correct before it, with every keyboard: alone or with Shift and Ctrl, asked for
+        // anew each time. One pressed while a correction is typed, or behind another Enter, waits for its own answer as well.
+        let enter = !self.holds && raw.pressed && raw.name == "Return" && !self.alt && self.deferred.is_none() && (self.enter_wanted || (replayed && !self.enter_refused));
+        let disposition = if enter { KeyDisposition::Defer } else { disposition };
+        self.enter_wanted &= !enter;
         self.deferred_with = if disposition == KeyDisposition::Defer { (self.shift, self.control, self.alt) } else { self.deferred_with };
         self.track_modifiers(raw);
         match disposition {
             KeyDisposition::Pass => self.type_into(raw, typed),
             KeyDisposition::Consume => {}
             KeyDisposition::Defer => {
-                self.holding = self.holds;
+                self.holding = self.holds || enter;
                 self.deferred = Some(raw);
                 self.action_prior = self.down.clone();
                 self.deferred_actions += 1;
@@ -541,7 +559,10 @@ impl DeskState {
         }
         let mut count = 0;
         loop {
-            let item = if self.deferred.is_some() {
+            let item = if self.deferred.is_some() && !self.holds {
+                // X11: everything behind an Enter waits with it.
+                break;
+            } else if self.deferred.is_some() {
                 let Some(index) = self.held.iter().position(|item| !item.pressed && self.action_prior.contains(&item.keycode)) else {
                     break;
                 };
@@ -594,11 +615,12 @@ impl DeskState {
     }
 
     /// The person goes on typing while a correction is typed: the next keys of the walk are pressed now, and the hook
-    /// keeps them back.
+    /// keeps them back. X11 holds the keyboards themselves meanwhile.
     fn rush(&mut self) {
-        if !self.holds || !self.dice.one_in(3) {
+        if !self.dice.one_in(3) {
             return;
         }
+        self.holding = true;
         for _ in 0..1 + self.dice.below(5) {
             let Some(Act::Key(raw)) = self.acts.front().copied() else {
                 return;
@@ -631,6 +653,9 @@ impl Desk {
                 anchor: None,
                 tab_wanted: false,
                 paste_wanted: false,
+                enter_wanted: false,
+                enter_refused: false,
+                enter_wanted_at_read: None,
                 deferred_with: (false, false, false),
                 swallows: false,
                 reports_selection: false,
@@ -829,6 +854,11 @@ impl InputBackend for Desk {
 
     fn want_paste(&self, wanted: bool) {
         self.lock().paste_wanted = wanted;
+    }
+
+    fn want_enter(&self, wanted: bool) {
+        let mut state = self.lock();
+        state.enter_wanted = wanted && !state.enter_refused;
     }
 
     fn swallows_hotkeys(&self) -> bool {
@@ -1141,7 +1171,9 @@ struct DeskReader {
 
 impl FieldReader for DeskReader {
     fn read(&self, application: &str, _window: i64) -> Option<FieldContext> {
-        let state = self.desk.lock();
+        let mut state = self.desk.lock();
+        let wanted = state.enter_wanted;
+        state.enter_wanted_at_read.get_or_insert(wanted);
         if state.reader_silent {
             return None;
         }
@@ -2128,14 +2160,145 @@ impl Scene {
     }
 }
 
-/// X11 cannot keep the Enter that answers the rule prompt from the window: the window has had it, and the word before it
+const RETURN_DOWN: Raw = Raw { pressed: true, keycode: RETURN_KEYCODE, name: "Return" };
+
+/// The Enter after the last word of a message was in the window of X11 before the engine heard of it: `jr` was sent for `ок`,
+/// and `php/` for `php.`. The engine asks for that Enter while there is something to correct, and answers it as soon as it
+/// comes: its key and those still down come up for the engine only after the answer.
+#[test]
+fn an_enter_after_a_word_waits_for_its_correction_where_the_hook_only_watches() {
+    let mut bundle = Bundle::load(None);
+    for (words, sent, uncorrected) in [
+        (&[("ок", 1)][..], "ок", "jr"),
+        (&[("я люблю ", 1), ("php", 0), (".", 1)], "я люблю php.", "я люблю php/"),
+    ] {
+        // As it was, and as it is where the server gives no keyboard.
+        for (refused, submitted) in [(true, uncorrected), (false, sent)] {
+            let mut scene = Scene::new(&mut bundle, false, false);
+            scene.desk.lock().enter_refused = refused;
+            for (text, layout) in words {
+                scene.text(text, *layout);
+            }
+            scene.raw(RETURN_DOWN);
+            assert_eq!(scene.desk.lock().submitted, [submitted], "with the key still down");
+            scene.raw(RETURN_UP);
+            // The next line is the engine's as any other.
+            scene.text("да", 1);
+            scene.idle(2.0);
+            assert_eq!(scene.shown(), "да|");
+            scene.ends_clean(&mut bundle);
+        }
+    }
+    // Typed faster than the engine takes the keys: the last letter still down as Enter goes down, a letter of the next line
+    // down before Enter comes up.
+    let [r, l, f] = [('к', 1), ('д', 1), ('а', 1)].map(|(letter, layout)| key_for(letter, layout).expect("a key").keycode);
+    let mut scene = Scene::new(&mut bundle, false, false);
+    scene.text("о", 1);
+    for (pressed, keycode, name) in [(true, r, ""), (true, RETURN_KEYCODE, "Return"), (false, r, ""), (true, l, ""), (false, RETURN_KEYCODE, "Return"), (false, l, ""), (true, f, ""), (false, f, "")] {
+        scene.clock.advance(0.03);
+        scene.desk.key(Raw { pressed, keycode, name });
+        if name.is_empty() && pressed && keycode == r {
+            drain(&mut scene.core);
+        }
+    }
+    drain(&mut scene.core);
+    scene.idle(2.0);
+    assert_eq!(scene.desk.lock().submitted, ["ок"]);
+    assert_eq!(scene.shown(), "да|");
+    scene.ends_clean(&mut bundle);
+    // With Shift, which breaks a line in many programs, the word is corrected as well, while Shift is still down.
+    let mut scene = Scene::new(&mut bundle, false, false);
+    scene.text("ок", 1);
+    scene.raw(Raw { pressed: true, keycode: SHIFT_KEYCODE, name: "Shift_L" });
+    scene.raw(RETURN_DOWN);
+    assert_eq!(scene.desk.lock().submitted, ["ок"]);
+    scene.raw(RETURN_UP);
+    scene.raw(Raw { pressed: false, keycode: SHIFT_KEYCODE, name: "Shift_L" });
+    scene.ends_clean(&mut bundle);
+    // A field that shows its text a moment late: the Enter waits for it with the correction, and for no key. It is asked for
+    // before the field is read, which may take longer than two letters and an Enter.
+    let mut scene = Scene::new(&mut bundle, false, true);
+    scene.desk.lock().reader_lag = 2;
+    scene.text("так ", 1);
+    scene.raw(RETURN_DOWN);
+    assert!(scene.core.field_wait.is_some() && scene.desk.lock().submitted.is_empty());
+    scene.desk.lock().reader_lag = 0;
+    scene.idle(0.5);
+    assert_eq!(scene.desk.lock().submitted, ["так "]);
+    assert_eq!(scene.desk.lock().enter_wanted_at_read, Some(true));
+    scene.raw(RETURN_UP);
+    scene.ends_clean(&mut bundle);
+}
+
+/// The Enter is asked for only while something may be corrected before it: one in a list, in a game or on an empty line is
+/// the window's at once, and repeats as it is held.
+#[test]
+fn an_enter_with_nothing_to_correct_before_it_is_not_asked_for() {
+    let mut bundle = Bundle::load(None);
+    let mut scene = Scene::new(&mut bundle, false, false);
+    let wanted = |scene: &Scene| scene.desk.lock().enter_wanted;
+    scene.tap(LEFT_KEYCODE, "Left");
+    assert!(!wanted(&scene));
+    scene.text("привет", 1);
+    assert!(wanted(&scene), "a word");
+    scene.text(" ", 1);
+    assert!(!wanted(&scene), "its space has decided it");
+    scene.text("php", 0);
+    scene.text(" ", 0);
+    scene.text(")", 0);
+    assert!(wanted(&scene), "a sign");
+    scene.raw(RETURN_DOWN);
+    assert!(!wanted(&scene), "the line is over");
+    scene.raw(RETURN_UP);
+    scene.text("да", 1);
+    scene.click();
+    assert!(!wanted(&scene), "the caret is somewhere else");
+    // Another action waits for its keys: a Tab that takes the text of an abbreviation, or a selection to convert.
+    scene.text("да", 1);
+    assert!(wanted(&scene));
+    scene.core.deferred_action = Some(Arc::new(KeyEvent { key_name: "Tab".to_owned(), ..KeyEvent::default() }));
+    scene.core.sync_enter_kept();
+    assert!(!wanted(&scene));
+    scene.core.deferred_action = None;
+    scene.core.sync_enter_kept();
+    assert!(wanted(&scene));
+    scene.core.selection_pending = Some(PendingSelection { command: SelectionCommand::Layout, deadline: f64::MAX, or_switch: None, reported: false });
+    scene.core.sync_enter_kept();
+    assert!(!wanted(&scene));
+    scene.core.selection_pending = None;
+    // What the user has turned off, or a program they left out.
+    scene.core.settings.set("detection.correct_on_enter", false.into(), false).expect("in memory");
+    scene.core.apply_commands();
+    scene.text("д", 1);
+    assert!(!wanted(&scene));
+    scene.core.settings.set("detection.correct_on_enter", true.into(), false).expect("in memory");
+    scene.core.apply_commands();
+    scene.text("а", 1);
+    assert!(wanted(&scene));
+    scene.desk.lock().application = EXCLUDED_PROGRAM;
+    scene.text("да", 1);
+    assert!(!wanted(&scene));
+    scene.desk.lock().application = "editor";
+    scene.text("да", 1);
+    assert!(wanted(&scene));
+    scene.core.shared.set_rule_editor_open(true);
+    scene.idle(0.1);
+    assert!(!wanted(&scene), "the rule window has the keyboard");
+    scene.ends_clean(&mut bundle);
+}
+
+/// Where X11 gives no keyboard, the Enter that answers the rule prompt is in the window all the same, and the word before it
 /// is over. `Djn`, Pause twice, Enter and a word of six letters: Pause converted nine keys on a line of six.
 #[test]
 fn an_enter_the_watching_hook_could_not_keep_ends_the_word_under_the_prompt() {
     let mut bundle = Bundle::load(None);
-    // A backend says so only if it cannot keep a key back: the model editor of the replays is not asked to.
-    assert!(ks_replay::harness::Backend::new("editor", 0, Vec::new()).filters_keys());
+    // A backend says so only if it cannot keep a key back: the model editor of the replays is not asked to, and an Enter
+    // asked of it changes nothing.
+    let editor = ks_replay::harness::Backend::new("editor", 0, Vec::new());
+    editor.want_enter(true);
+    assert!(editor.filters_keys());
     let mut scene = Scene::new(&mut bundle, false, false);
+    scene.desk.lock().enter_refused = true;
     scene.text("Вот", 1);
     scene.tap(PAUSE_KEYCODE, "Pause");
     assert_eq!(scene.shown(), "Вот|");
@@ -2147,6 +2310,22 @@ fn an_enter_the_watching_hook_could_not_keep_ends_the_word_under_the_prompt() {
     assert_eq!(scene.shown(), "строка|");
     scene.tap(PAUSE_KEYCODE, "Pause");
     assert_eq!(scene.shown(), "cnhjrf|");
+    scene.ends_clean(&mut bundle);
+    // Kept back, it answers the prompt and goes no further, as on every other system: the word goes on. So it is once the
+    // word is over, with nothing to correct.
+    let mut scene = Scene::new(&mut bundle, false, false);
+    scene.text("Вот", 1);
+    scene.tap(PAUSE_KEYCODE, "Pause");
+    scene.tap(PAUSE_KEYCODE, "Pause");
+    scene.tap(RETURN_KEYCODE, "Return");
+    assert!(scene.core.shared.learning_prompt().is_none(), "Enter answers the prompt");
+    assert_eq!(scene.shown(), "Вот|");
+    scene.text(" ", 1);
+    scene.tap(PAUSE_KEYCODE, "Pause");
+    scene.tap(PAUSE_KEYCODE, "Pause");
+    assert!(scene.core.shared.learning_prompt().is_some());
+    scene.tap(RETURN_KEYCODE, "Return");
+    assert_eq!(scene.shown(), "Вот |");
     scene.ends_clean(&mut bundle);
     // Escape closes the prompt and types nothing: the word goes on.
     let mut scene = Scene::new(&mut bundle, false, false);

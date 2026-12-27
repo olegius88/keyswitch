@@ -134,9 +134,9 @@ short overview are in the [README](../README.en.md).
   stays as typed. A terminal gets no text of several lines, which would run as
   commands: there, and where the clipboard cannot be read, the abbreviation
   stays as typed too, and the status line says «Сокращение не раскрыто» and
-  why. The undo hotkey (`Ctrl+Alt+Z`) leaves an expansion alone. On X11 `Enter`
-  and `Tab` reach the window before KeySwitch sees them, so an abbreviation
-  there is replaced at a space or a sign only; in a Wayland session the
+  why. The undo hotkey (`Ctrl+Alt+Z`) leaves an expansion alone. On X11 `Tab`
+  reaches the window before KeySwitch sees it, so an abbreviation there is
+  replaced at a space, a sign or `Enter` only; in a Wayland session the
   clipboard is out of KeySwitch's reach, and texts that have to be pasted are
   not put in;
 - global pause with `Ctrl+Alt+P`;

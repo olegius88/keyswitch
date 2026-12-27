@@ -46,7 +46,7 @@ impl EngineCore {
         "other_key"
     }
 
-    fn late_text_key(event: &KeyEvent) -> bool {
+    pub(super) fn late_text_key(event: &KeyEvent) -> bool {
         event.pressed
             && !event.character.is_empty()
             && pystr::isprintable(&event.character)
@@ -233,7 +233,8 @@ impl EngineCore {
         };
         let early_wait = matches!(waiting.plan.mode, "early");
         let letters_allowed = early_wait && self.backend.allows_pressed_letters_during_early_switch();
-        if !self.modifier_keycodes.is_empty() || (!self.pressed.is_empty() && !letters_allowed) {
+        let keys_down = !self.modifier_keycodes.is_empty() || (!self.pressed.is_empty() && !letters_allowed);
+        if keys_down && !self.enter_waits_for_no_key() {
             return Ok(());
         }
         let given_up = if self.pending.is_some() {
@@ -426,10 +427,11 @@ impl EngineCore {
             self.advance_selection_command();
             return Ok(());
         }
-        let goes = self
-            .deferred_action
-            .as_ref()
-            .is_some_and(|action| self.pressed.is_empty() && self.modifier_keycodes.is_empty() || self.goes_under_its_modifiers(action.state));
+        let goes = self.enter_waits_for_no_key()
+            || self
+                .deferred_action
+                .as_ref()
+                .is_some_and(|action| self.pressed.is_empty() && self.modifier_keycodes.is_empty() || self.goes_under_its_modifiers(action.state));
         if goes {
             if self.pending.is_none() && self.field_wait.is_some() {
                 // The Enter waits with its correction for the field (below): a key coming up meanwhile changes nothing.

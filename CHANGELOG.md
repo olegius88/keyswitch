@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Linux, X11: the last word of a message and the sign after it are corrected before Enter sends it, as on Windows, macOS and Wayland. `jr` and Enter sent `jr` where `ок` was meant, and the full stop after `php` stayed the slash of its key: the Enter was in the window before KeySwitch heard of it. Now KeySwitch takes the Enter from the keyboard itself while there is something to correct before it, alone or with Shift or Ctrl, types the correction and then the Enter, and what is typed behind it follows. An Enter with nothing to correct before it goes to the window at once, as before; so does one that another program types (remote control, `xdotool`). «Enter» in the settings of the triggers can be switched on and off on X11 too, and an abbreviation is replaced at Enter there.
+- For developers: `InputBackend::want_enter` asks a backend that only watches the keys for the next Enter; `X11Api::grab_enter` is a passive XInput 2 grab of the key on every physical keyboard.
+
 ## 0.93.1 — 2026-12-27
 
 - A settings file that another program holds for a moment when KeySwitch starts (an antivirus, a backup, a cloud folder) is no longer taken for a broken one. The first change of a setting after that moved it aside and saved the defaults in its place: exclusions and hotkeys were gone, and a program turned off was on again. Such a file is read as soon as it can be, within a quarter of a second as a rule, and nothing is written over it until then; the automatic switching stays off meanwhile. The rules, the personal words and the abbreviations are kept the same way.
