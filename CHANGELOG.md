@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Linux, X11, a desktop that keeps the layout itself (GNOME, Cinnamon): a letter typed while the layout changes no longer repeats. The change takes up to half a second there, and a key KeySwitch had typed again for the user stayed down for all of it, so the server repeated it: `на` could come out `нннна`. The key is let go as the user lets go of it.
+
 ## 0.95.0 — 2026-12-28
 
 - After an English word in a Russian phrase the Russian layout comes back by itself. The program turned the English layout on for `docker` in `поставь docker на сервер` and left it on, so the next word began as `yf` and was put right a moment later. Now the layout goes back at the space, and `на` is Russian from its first letter; the signs after the word come out as meant too. The English layout stays after words that another English one often follows (`Visual Studio`, `Google Chrome`), at the start of a line, and wherever it was picked by hand. A second English word after others begins in Russian letters more often than it did, and is put right while it is typed. «Возвращать русскую раскладку после английского слова» in the settings turns this off.

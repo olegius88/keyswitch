@@ -1083,9 +1083,14 @@ impl DesktopLayouts for Desktop {
 
 fn with_desktop(fake: &Arc<Fake>, takes: bool, shows: bool) -> (X11Backend, Arc<Desktop>) {
     let backend = opened(fake);
+    let desktop = keeping_layouts(fake, &backend, takes, shows);
+    (backend, desktop)
+}
+
+fn keeping_layouts(fake: &Arc<Fake>, backend: &X11Backend, takes: bool, shows: bool) -> Arc<Desktop> {
     let desktop = Arc::new(Desktop { fake: fake.clone(), takes: AtomicBool::new(takes), shows, asked: Mutex::new(Vec::new()), while_asked: Mutex::new(None) });
     backend.use_desktop_layouts(desktop.clone());
-    (backend, desktop)
+    desktop
 }
 
 #[test]
@@ -2566,6 +2571,44 @@ fn a_key_let_go_after_the_hold_does_not_stay_down() {
     until(|| lock(&backend.shared.hold).xtest_down.is_empty());
     until(|| fake.with(|state| state.xtest.is_empty()));
     fake.with(|state| assert!(state.xtest.is_empty() && state.unsent.is_empty(), "{:?} {:?}", state.xtest, state.unsent));
+}
+
+/// A desktop that keeps the layout takes half a second for a switch, and the server repeats a key down on the XTEST device that
+/// long: a key typed again after one correction and let go within the next one is let go there at once, not after the switch.
+#[test]
+fn a_key_let_go_while_the_desktop_switches_the_layout_does_not_repeat() {
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    let desktop = keeping_layouts(&fake, &backend, true, true);
+    let let_go = || {
+        let fake = fake.clone();
+        *lock(&desktop.while_asked) = Some(Box::new(move || fake.with(|state| state.user(false, COMMA, false))));
+    };
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, COMMA, false));
+    assert_eq!(backend.shared.release_hold(), Ok(1));
+    assert_eq!(window(&fake), [(true, COMMA)]);
+    let_go();
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    let strokes = [stroke(false)];
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert_eq!(window(&fake), [(false, COMMA), (true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A)]);
+    assert_eq!(backend.release_input(), Ok(0));
+    fake.with(|state| assert!(state.sent_and_let_go()));
+    // A key typed after the word and held on is pressed again only behind a sign of the other layout: up on the core keyboard
+    // while the layout goes there and back, it is not forgotten, and is let go with the user.
+    fake.with(|state| state.user(true, A, false));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    let (late, wide) = ([stroke(false)], KeyEvent { character: ",,".to_owned(), ..comma(0, 0) });
+    *lock(&desktop.while_asked) = None;
+    lock(&desktop.asked).clear();
+    assert_eq!(backend.inject_correction(Injection { source_group: Some(0), late: &late, ..injection(&strokes, 1, Some(&wide)) }), Ok(0));
+    assert_eq!(*lock(&desktop.asked), [0, 1]);
+    assert_eq!(lock(&backend.shared.hold).xtest_down, [A]);
+    assert_eq!(backend.release_input(), Ok(0));
+    fake.with(|state| state.user(false, A, false));
+    until(|| fake.with(|state| state.sent_and_let_go()));
+    fake.with(|state| assert!(state.sent_and_let_go()));
 }
 
 #[test]
