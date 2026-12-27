@@ -5,6 +5,7 @@ All notable changes to KeySwitch are documented in this file.
 ## Unreleased
 
 - After an English word in a Russian phrase the Russian layout comes back by itself. The program turned the English layout on for `docker` in `поставь docker на сервер` and left it on, so the next word began as `yf` and was put right a moment later. Now the layout goes back at the space, and `на` is Russian from its first letter; the signs after the word come out as meant too. The English layout stays after words that another English one often follows (`Visual Studio`, `Google Chrome`), at the start of a line, and wherever it was picked by hand. A second English word after others begins in Russian letters more often than it did, and is put right while it is typed. «Возвращать русскую раскладку после английского слова» in the settings turns this off.
+- A rare Russian word whose first letters turned it into English goes back at its end where its last letter is on the key of a sign: `аукштайтских` came out `ferinfqncrb[`. And `движ` came out `ldb;`, its last letter taken for a semicolon: a word Russian text writes keeps it where nothing writes the rest.
 - For developers: `EngineCore::give_layout_back` plans the return, `detection.layout_back` is its setting, and the list of parts (`resources/hyphen-parts.txt`, `ks-train hyphen-parts`) tells the words the English layout stays after (`Part::EnglishNext`).
 
 ## 0.94.1 — 2026-12-27

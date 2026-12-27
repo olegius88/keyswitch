@@ -7,6 +7,7 @@ use crate::constants::{FIELD_CONTRADICTION_SHOWN_CHARACTERS, ORTHO_DECISION_SOUR
 use ks_context::constants::{PREFIX_PAIR_CHARACTERS, PREFIX_START_MAX_CHARACTERS};
 use ks_context::context_model::ContextAction;
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
+use ks_lang::constants::LANGUAGE_MODEL_KNOWN_WORD_NATURALNESS_FLOOR;
 use ks_lang::detector::DecideOptions as DetectorOptions;
 use ks_lang::intent_model::CorrectionTrigger;
 use ks_lang::short_words::{SINGLE_LETTER_CONFIDENCE, TRUSTED_SINGLE_LETTER_WORDS};
@@ -482,6 +483,15 @@ impl EngineCore {
         let judged = std::mem::replace(&mut self.context_result, result);
         let detected = std::mem::replace(&mut self.last_baseline, baseline).expect("every decision leaves what the detector had");
         Ok((verdict, judged, detected))
+    }
+
+    /// Whether the keys of a word turned early may be a word of the layout it was begun in, `origin`: they read as one there
+    /// (`аукштайтских`, not `реьчю`, the keys of `htmx.`), and the layout shown knows no word before the signs at its end (`sql,`).
+    pub(super) fn reads_as_begun(&self, strokes: &[Stroke], origin: i64, shown_group: i64) -> bool {
+        let signs = strokes.iter().rev().take_while(|stroke| !pystr::isalpha(&stroke.character)).count();
+        let word = text_for_group(&strokes[..strokes.len() - signs], shown_group);
+        self.model(origin).score(&text_for_group(strokes, origin)).ngram_score >= LANGUAGE_MODEL_KNOWN_WORD_NATURALNESS_FLOOR
+            && !self.known_word_or_term(self.model(shown_group).score(&word).known || self.detector.is_protected_token(&word), &word)
     }
 
     fn known_word_or_term(&self, known: bool, text: &str) -> bool {

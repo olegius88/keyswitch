@@ -84,6 +84,11 @@ impl EngineCore {
         } else if head == 0 && self.letter_and_sign(&mut strokes, &mut trailing, source_group, &application, Self::trigger_for_boundary(boundary), &boundary.character)? {
             segmentation_certain = true;
             abstained = false;
+        } else if abstained && self.early_switch_origin.is_some_and(|origin| origin != source_group && self.reads_as_begun(&strokes, origin, source_group)) {
+            // The first letters alone turned the word, and its last key may be a letter or a sign: `аукштайтских` stood as `ferinfqncrb[`,
+            // never asked about. The whole of it is asked about, as every word turned early is.
+            segmentation_certain = true;
+            abstained = false;
         }
         // The word typed where a change of layout was erased, if it is the word as first typed, is the user's rule from
         // now on: made before the word is decided, it keeps this word too.

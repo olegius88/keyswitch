@@ -683,6 +683,7 @@ impl EngineCore {
                 .any(|stroke| !(pystr::isalpha(&stroke.character) || pystr::isalpha(stroke.character_for(target)) || Self::joins_parts(stroke)))
             || self.model(source_group).score(&text_for_group(strokes, source_group)).known
             || self.short_token_counted(&text_for_group(strokes, source_group))
+            || self.written_with_its_last_letter(strokes, count, [source_group, i64::from(target)])
             || self.abbreviation_whole(&text_for_group(strokes, source_group), strokes.last().map_or("", |last| last.character_for(target)))
         {
             // A token with digits or other signs inside (`з+1ю` for `p+1.`) is judged whole, as before,
@@ -691,10 +692,16 @@ impl EngineCore {
             // same in both layouts joins its parts (joins_parts): `mongo-cthdbcf/` is `mongo-сервиса.`.
             // A short token Russian text writes whole is as much a word as one the lexicon holds: `вшэ` (the
             // `э` is the key of `'`) was asked about as `вш` and came out `di'`. So is an abbreviation in capitals: `АЧХ`
-            // was asked about as `АЧ` and came out `FX{`.
+            // was asked about as `АЧ` and came out `FX{`. And one text writes, where nothing writes the rest: `движ` came out `ldb;`.
             return 0;
         }
         count
+    }
+
+    /// Whether text writes a token with the last `signs` letters, signs of the other layout, and nothing writes the rest of it there.
+    fn written_with_its_last_letter(&self, strokes: &[Stroke], signs: usize, [source_group, target]: [i64; 2]) -> bool {
+        let rest = pystr::casefold(&text_for_group(&strokes[..strokes.len() - signs], target));
+        self.written(&pystr::casefold(&text_for_group(strokes, source_group)), source_group) && !self.written(&rest, target)
     }
 
     /// Whether the short-token table counts `token` as Russian text writes it, at least in the bucket that makes a token a

@@ -1,6 +1,7 @@
 //! Keys off a word's end that are signs in the other layout are split off it, and the model is asked about the word
 //! without them (`replayed_signs`): `руддщб` is `hello,`. A short token Russian text writes whole is a word as it is:
-//! `вшэ` ends with the key of `'`, and asked about as `вш` it came out `di'`; so is an abbreviation in capitals.
+//! `вшэ` ends with the key of `'`, and asked about as `вш` it came out `di'`; so is an abbreviation in capitals. A word its
+//! first letters turned is asked about whole where nothing tells whether its last key is a sign.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use std::sync::{Arc, Mutex};
@@ -64,6 +65,66 @@ fn a_short_token_russian_text_writes_whole_is_asked_about_whole() {
     // A token no table counts still loses the signs off its end: `руддщб` is asked about as `руддщ` (`hello`).
     let split = asked(&mut bundle, RUSSIAN, "руддщб ");
     assert!(split.contains(&"руддщ".to_owned()), "{split:?}");
+    bundle.clean();
+}
+
+/// What stands in the field after the keys of `text` in the Russian layout, that layout on at first, with the installed pair.
+fn comes_out(bundle: &mut Bundle, text: &str) -> String {
+    let mut session = bundle.session("app", 1, Vec::new());
+    for character in text.chars() {
+        let key = KEYS.iter().find(|key| key.characters[RUSSIAN] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
+        let group = session.backend.group();
+        let strings = key.strings();
+        session.tap(KeyEvent {
+            pressed: true,
+            keycode: key.keycode,
+            key_name: key.characters[0].to_string(),
+            character: strings[usize::try_from(group).expect("a layout")].clone(),
+            characters: strings,
+            group,
+            state: if key.shift { SHIFT_MASK } else { 0 },
+            ..KeyEvent::default()
+        });
+        session.idle(0.1);
+    }
+    session.idle(1.0);
+    let shown = session.backend.text().iter().collect();
+    bundle.give_back(session);
+    shown
+}
+
+/// `движ` is short for a movement: no lexicon holds it, Russian text writes it, and nothing writes `ldb`, so its last letter is
+/// no semicolon. It came out `ldb;`.
+#[test]
+fn a_word_text_writes_is_not_cut_where_nothing_writes_the_rest() {
+    let mut bundle = Bundle::load(None);
+    let whole = asked(&mut bundle, RUSSIAN, "движ ");
+    assert!(whole.contains(&"движ".to_owned()) && !whole.contains(&"дви".to_owned()), "{whole:?}");
+    // Russian text writes no `сымж`: it is `csv;`.
+    let split = asked(&mut bundle, RUSSIAN, "сымж ");
+    assert!(split.contains(&"сым".to_owned()), "{split:?}");
+    // It writes `исх` now and then, and `bc` as well: the sign is in doubt, and the word is asked about without it first.
+    let doubt = asked(&mut bundle, RUSSIAN, "исх ");
+    assert!(doubt.contains(&"ис".to_owned()), "{doubt:?}");
+    bundle.clean();
+}
+
+/// The first letters of a rare word may turn it (`аукш` begins no known word), and the last key of it be a letter or a sign: the
+/// whole is asked about, and goes back. It stood as `ferinfqncrb[`. The keys of a name with a sign after it stay turned: the
+/// name is known (`sql;`), or they read as no Russian word (`htmx.`).
+#[test]
+fn a_word_turned_by_its_start_is_asked_about_whole_where_its_last_key_is_in_doubt() {
+    let mut bundle = Bundle::load(None);
+    for (typed, meant) in [
+        ("говоры аукштайтских деревень ", "говоры аукштайтских деревень "),
+        ("аукштайтскую ", "аукштайтскую "),
+        ("ыйдж ", "sql; "),
+        ("тзьб ", "npm, "),
+        ("реьчю ", "htmx. "),
+        ("лныуднх ", "kysely[ "),
+    ] {
+        assert_eq!(comes_out(&mut bundle, typed), meant);
+    }
     bundle.clean();
 }
 
