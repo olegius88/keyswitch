@@ -10,6 +10,7 @@ use ks_context::context_action_features::{digit_dot_question, in_code_brackets};
 use ks_context::context_model::{ContextAction, bucket_of};
 use ks_context::context_policy::ends_with_typed;
 use ks_lang::boundary_model::MAX_SUFFIX;
+use ks_lang::constants::LANGUAGE_MODEL_KNOWN_WORD_NATURALNESS_FLOOR;
 use ks_lang::detector::DecideOptions as DetectorOptions;
 use ks_lang::intent_model::CorrectionTrigger;
 use ks_lang::short_words::is_short_word_override;
@@ -994,6 +995,15 @@ impl EngineCore {
     pub fn known_reading(&self, group: i64, text: &str) -> bool {
         let model = self.model(group);
         model.score(text).known || model.score(&text.replace('ё', "е").replace('Ё', "Е")).known
+    }
+
+    /// Whether the other reading of a word no lexicon holds sounds like one: `Lfie`, `Atl.` and `Vbn.` are names (`Дашу`, `Федю`, `Митю`),
+    /// and `рещз`, the other reading of `htop`, sounds like none. Three letters say nothing of it, unless texts write the three.
+    pub(super) fn sounds_like_the_other(&self, plan: &PlanRef) -> bool {
+        pystr::isalpha(&plan.replacement)
+            && (self.short_token_counted(&plan.replacement)
+                || pystr::len(&plan.replacement) >= NATURAL_SOURCE_BOUNDARY_MIN_CHARACTERS
+                    && self.model(plan.target_group).score(&plan.replacement).ngram_score >= LANGUAGE_MODEL_KNOWN_WORD_NATURALNESS_FLOOR)
     }
 
     /// Whether the text is a word of the group's language: the lexicon holds it (`known_reading`), or prose of that

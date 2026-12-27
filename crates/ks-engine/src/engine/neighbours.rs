@@ -970,6 +970,13 @@ impl EngineCore {
         self.ortho_score(plan, before).is_some_and(|score| score.supported && score.total > *ortho.thresholds.get(script))
     }
 
+    /// Whether the line of `before` holds a word written in the letters of a layout: a name between Russian words (`тут docker`) leaves
+    /// the line a Russian one.
+    fn line_holds_words_of(before: &str, group: i64) -> bool {
+        let line = before.rsplit('\n').next().unwrap_or(before);
+        line.chars().any(|character| character.is_alphabetic() && character.is_ascii() == (group != RUSSIAN_LAYOUT_GROUP))
+    }
+
     /// Whether the orthotactic model reads a token's keys, signs at its end included, as the language of its other
     /// layout more than as its own (a score above zero; keys_of_target_language asks for the policy's licence). A
     /// token shorter than the licence's minimum is read too, as the model supports it: `T\`` (`Её`) scores +37, the
@@ -1056,8 +1063,13 @@ impl EngineCore {
                 Some(field) => field.clone(),
                 None => self.context_policy.stream.snapshot(&asked),
             };
-            if !passed && !self.word_of_its_language(previous.target_group, &previous.replacement)? {
-                // Only a word whose other reading is a word is asked: a term typed as intended before
+            let known = passed || self.word_of_its_language(previous.target_group, &previous.replacement)?;
+            // Nothing knows the word as it was typed. A layout picked by hand for the next word says nothing against its own.
+            let unheard = !passed && start.picked_tail == 0 && !self.written_as_typed(previous.source_group, &previous.original)?;
+            let sounds = !known && unheard && self.sounds_like_the_other(&previous);
+            if !known && !sounds {
+                // Only a word whose other reading is a word, or sounds like one where nothing knows the typed one (`Lfie` is
+                // `Дашу`, a name no lexicon holds), is asked: a term typed as intended before
                 // a Russian word typed in the English layout (`htop gjrfpsdftn`) is no `рещз`, yet
                 // asked with `показывает` after it the model converts it. A token whose segmentation
                 // is open is asked as well when the orthotactic model reads its keys as the other
@@ -1106,7 +1118,8 @@ impl EngineCore {
                 // the whole token: its keys read as the other layout's language (`T\`` is `Её`, `dc.` is `всю`) and
                 // not as the typed one's (`it.`, `ok.`). Unconfirmed, `Её платье` and `всю неделю` typed in the English
                 // layout kept their first word (the development sentences of the Tatoeba dump, 22.10.2026).
-                let suggested = word.segmentation_open && action == Some("suggest") && self.keys_lean_to_target_language(&previous, &field.before);
+                // So is one for a word nothing knows as typed, beside the converted word after it (`ГТ has` is `UN has`).
+                let suggested = (word.segmentation_open || unheard) && action == Some("suggest") && self.keys_lean_to_target_language(&previous, &field.before);
                 if !suggested
                     && (!again.decision.should_convert
                         || (word.segmentation_open && !(again.decision_source == "short_word_override" || action == Some("convert"))))
@@ -1114,6 +1127,10 @@ impl EngineCore {
                     break;
                 }
                 taken.push(word.clone());
+                // Between a word of the other language and the converted one stands a word of that language, wherever on the line.
+                if unheard && Self::line_holds_words_of(&field.before, previous.target_group) {
+                    resumed.push(word.clone());
+                }
                 if let Some(model) = &self.context_policy.model
                     && action == Some("convert")
                     && ((model.answers_resume && model.asks_resume(&previous.original, &previous.replacement, &field.before, &next_replacement, origin))
