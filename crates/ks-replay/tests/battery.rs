@@ -89,8 +89,8 @@
 //! its English key (`xnj.` is `чтою`: the layout is the Russian one by then, where that key is a letter). The rest change the reading a
 //! word was typed in.
 //! Written again on 27.12.2026, in cycle v118, when the Russian layout came to go back after an English word in a Russian line
-//! (`layout_back.rs`): 1 352 rows differ without Hunspell and 1 345 with it, in nearly half of them only the layout the word was typed
-//! in. 100 and 92 are right that were wrong (`npm&` is `npm?`, `PJH?` after an English word `ЗОР,`), 106 and 99 wrong that were right:
+//! (`layout_back.rs`): 1 096 rows differ without Hunspell and 1 091 with it, four in five of them in the layout the word was typed in
+//! alone. 79 and 72 are right that were wrong (`npm&` is `npm?`, `PJH?` after an English word `ЗОР,`), 81 and 76 wrong that were right:
 //! most are a sign typed by its key of the English layout, which was on there before and is not now (`навигатор,` is `навигаторб`),
 //! or a word of a random stream whose keys were left in English letters on purpose.
 #![cfg(any(not(debug_assertions), coverage))]

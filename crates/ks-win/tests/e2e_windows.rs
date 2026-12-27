@@ -2289,7 +2289,7 @@ setInterval(() => {
             editor.prepare(0)?;
             editor.word(&HELLO)?;
             editor.expect("руддщ ", 1, LONG)?;
-            let wanted = pairs(&[("ghbdtn", "привет"), ("руддщ", "hello"), ("hello", "руддщ")]);
+            let wanted = pairs(&[("руддщ", "hello"), ("вщслук", "docker"), ("hello", "руддщ")]);
             if !editor.pump_until(STANDARD, |_| tail(history_of(&root), 3) == wanted) {
                 return Err(format!("unexpected learned history: {:?}", tail(history_of(&root), 3)));
             }

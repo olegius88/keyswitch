@@ -9,7 +9,7 @@ use ks_lang::hyphen_parts::Part;
 use super::logging::technical_event;
 use super::russian_signs::literal;
 use super::*;
-use crate::constants::{BOUNDARY_PLAN_MODE, HEAD_LAYOUT_NAMES, KEPT_SIGNS_PLAN_MODE, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_LAYOUT_GROUP, UNSCORED_CORRECTION_CONFIDENCE};
+use crate::constants::{BOUNDARY_PLAN_MODE, HEAD_LAYOUT_NAMES, KEPT_SIGNS_PLAN_MODE, LATIN_WORDS_A_RUSSIAN_ONE_HOLDS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_LAYOUT_GROUP, UNSCORED_CORRECTION_CONFIDENCE};
 
 /// The last key of a plan's word, no longer of the word.
 fn last_key_off(plan: &mut CorrectionPlan) -> Option<Stroke> {
@@ -47,11 +47,13 @@ impl EngineCore {
         }
     }
 
-    /// Whether `before` ends in Russian words: in letters of no Latin word, and one of the words after the last Latin one is in the lexicon.
-    /// An English word nobody knew stays in Russian letters in an English sentence (`I always catch сщдвы in the winter`).
+    /// Whether `before` ends in Russian words: one of those after its last Latin word is in the lexicon, and the line is no English sentence
+    /// with a word or two left in Russian letters (`I always catch сщдвы in the winter`, `He left his КМ in the woods`).
     fn russian_words_end(&self, before: &str) -> bool {
-        let words = before.split(|sign: char| !sign.is_alphabetic()).filter(|word| !word.is_empty()).rev();
-        words.take_while(|word| !word.chars().any(|letter| letter.is_ascii_alphabetic())).any(|word| self.known_reading(RUSSIAN_LAYOUT_GROUP, word))
+        let words = || before.split(|sign: char| !sign.is_alphabetic()).filter(|word| !word.is_empty());
+        let latin = |word: &&str| word.chars().any(|letter| letter.is_ascii_alphabetic());
+        let known = |word: &&str| !latin(word) && self.known_reading(RUSSIAN_LAYOUT_GROUP, word);
+        words().rev().take_while(|word| !latin(word)).any(|word| known(&word)) && LATIN_WORDS_A_RUSSIAN_ONE_HOLDS * words().filter(known).count() >= words().filter(latin).count()
     }
 
     /// The last correction, a word with nothing after it but its signs and the space just typed: all of them its `trailing`.
@@ -86,7 +88,8 @@ impl EngineCore {
         }
         let is_english = |group: i64| self.layout_name(group) == HEAD_LAYOUT_NAMES[1];
         if let Some(plan) = self.pending.clone().filter(|plan| plan.source_group != plan.target_group) {
-            let ended = plan.mode == BOUNDARY_PLAN_MODE && is_english(plan.target_group) && plan.kept_tail == 0;
+            // Two words that went into English together are an English phrase.
+            let ended = plan.mode == BOUNDARY_PLAN_MODE && is_english(plan.target_group) && plan.kept_tail == 0 && !plan.replacement.contains(' ');
             if ended && !self.listed(&plan.replacement, Part::EnglishNext) {
                 self.pending = Some(plan.replaced_with(|plan| {
                     plan.layout_returns = true;

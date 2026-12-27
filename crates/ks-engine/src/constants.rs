@@ -150,6 +150,9 @@ pub const INPUT_DELAY_REPORT_INTERVAL_SECONDS: f64 = 60.0;
 pub const EARLY_PLAN_MODE: &str = "early";
 /// The mode of the correction of a word at the space or the sign that ended it.
 pub const BOUNDARY_PLAN_MODE: &str = "boundary";
+/// A line is Russian to the return of its layout (`give_layout_back`) while it holds so many Latin words at most to every Russian one:
+/// `ставлю docker, nginx и redis на server` is, `He left his КМ in` is not.
+pub const LATIN_WORDS_A_RUSSIAN_ONE_HOLDS: usize = 2;
 /// The mode of a boundary/action plan that rewrites unconverted late strokes left after an early switch.
 pub const LATE_STROKE_COMMIT_MODE: &str = "late_stroke_commit";
 /// Why a correction found keys it cannot take along (`EngineCore::late_refusal`): the Shift of the next capital, which it waits for.
