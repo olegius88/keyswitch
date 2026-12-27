@@ -515,7 +515,7 @@ impl DeskState {
         };
         // And an Enter while there is something to correct before it, with every keyboard: alone or with Shift and Ctrl, asked for
         // anew each time. One pressed while a correction is typed, or behind another Enter, waits for its own answer as well.
-        let enter = !self.holds && raw.pressed && raw.name == "Return" && !self.alt && self.deferred.is_none() && (self.enter_wanted || (replayed && !self.enter_refused));
+        let enter = !self.holds && raw.pressed && raw.name == RETURN_DOWN.name && !self.alt && self.deferred.is_none() && (self.enter_wanted || (replayed && !self.enter_refused));
         let disposition = if enter { KeyDisposition::Defer } else { disposition };
         self.enter_wanted &= !enter;
         self.deferred_with = if disposition == KeyDisposition::Defer { (self.shift, self.control, self.alt) } else { self.deferred_with };

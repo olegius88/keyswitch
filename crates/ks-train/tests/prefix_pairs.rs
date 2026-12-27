@@ -45,7 +45,7 @@ fn starts(words: u64, pairs: &[(&str, u64)]) -> Starts {
 #[test]
 fn words_are_counted_by_their_first_letters_as_they_are_typed() {
     let folder = scratch("count");
-    let first = messages(&folder.join("first.jsonl.gz"), &["Поставь qr-код и QRCode, поставь_x x_qr", "mp3 3mp ёлка qrкод Ёж а I 'qr' HTTP ФНС end.zip"]);
+    let first = messages(&folder.join("first.jsonl.gz"), &["Поставь qr-код и QRCode, поставь_x x_qr", "mp3 3mp ёлка qrкод Ёж а I 'qr' \"awk\" HTTP ФНС end.zip"]);
     let held = messages(&folder.join("held.jsonl.gz"), &["Order кода"]);
     let list = folder.join("list.txt");
     std::fs::write(&list, "просто 700\nйкъмсяэ 23\nпока 50\nthe 900\n— 900\nда 60\n").expect("a list");
@@ -55,12 +55,12 @@ fn words_are_counted_by_their_first_letters_as_they_are_typed() {
         "CC0", "--output", output.to_str().expect("a path"),
     ]);
     assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
-    assert!(String::from_utf8_lossy(&said.stdout).contains("messages: 6 Latin words, 5 Russian ones"), "{}", String::from_utf8_lossy(&said.stdout));
+    assert!(String::from_utf8_lossy(&said.stdout).contains("messages: 7 Latin words, 5 Russian ones"), "{}", String::from_utf8_lossy(&said.stdout));
     let counts: PairCounts = ks_text::json::loads(std::fs::read(&output).expect("the counts")).expect("the counts");
     // Counted: `qr` of `qr-код`, `qrкод` and `'qr'`, and `mp` of `mp3`; not a word with capitals inside it (`QRCode`), one after a
     // letter of the other layout, a digit or an underscore (`код` of `qrкод`, `3mp`, `x_qr`), nor a letter by itself.
-    // The quote that leads `'qr'` begins the keys of a name, and no word of its own; the full stop inside `end.zip` leads none.
-    assert_eq!(counts.messages.latin, starts(6, &[("mp", 1), ("qr", 3), ("'q", 1), ("'qr", 1), ("en", 1), ("end", 1), ("zi", 1), ("zip", 1)]));
+    // The quote that leads `'qr'` begins the keys of a name, and no word of its own; a double quote, which the end of its word closes, and the full stop inside `end.zip` lead none.
+    assert_eq!(counts.messages.latin, starts(7, &[("mp", 1), ("qr", 3), ("aw", 1), ("awk", 1), ("'q", 1), ("'qr", 1), ("en", 1), ("end", 1), ("zi", 1), ("zip", 1)]));
     assert_eq!(counts.messages.russian, starts(5, &[("по", 2), ("пос", 2), ("пост", 2), ("ко", 1), ("код", 1), ("ёл", 1), ("ёлк", 1), ("ёлка", 1), ("ёж", 1)]));
     assert_eq!((counts.messages.latin_capitals, counts.messages.russian_capitals), (starts(1, &[("ht", 1), ("htt", 1), ("http", 1)]), starts(1, &[("фн", 1), ("фнс", 1)])));
     assert_eq!((counts.held_out.latin, counts.held_out.russian), (starts(1, &[("or", 1), ("ord", 1), ("orde", 1)]), starts(1, &[("ко", 1), ("код", 1), ("кода", 1)])));

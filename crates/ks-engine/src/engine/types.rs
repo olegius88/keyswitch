@@ -22,6 +22,8 @@ pub const MODIFIER_KEYS: [&str; 12] = [
 pub const NAVIGATION_KEYS: [&str; 12] =
     ["Left", "Right", "Up", "Down", "Home", "End", "Page_Up", "Page_Down", "Escape", "Delete", "Insert", "Pointer"];
 pub const PUNCTUATION: &str = ".,!?;:()[]{}—–-…\"«»";
+/// The Enter of the letters and that of the keypad.
+pub const ENTER_KEYS: [&str; 2] = ["Return", "KP_Enter"];
 // Keys that answer the learning prompt: while it is shown they belong to
 // KeySwitch, not to the text being typed.
 pub const PROMPT_KEYS: [&str; 3] = ["Return", "KP_Enter", "Escape"];
@@ -41,7 +43,7 @@ pub(crate) fn is_navigation_key(name: &str) -> bool {
 
 #[inline]
 pub(crate) fn is_enter_key(name: &str) -> bool {
-    name == "Return" || name == "KP_Enter"
+    ENTER_KEYS.contains(&name)
 }
 
 #[inline]

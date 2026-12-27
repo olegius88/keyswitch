@@ -35,14 +35,14 @@ const fn hides_a_line(modes: libc::tcflag_t) -> bool {
 
 /// The terminals of this user where a password is asked for now. Opening one neither waits nor makes it this process's own.
 fn prompts() -> Vec<u64> {
-    let Ok(entries) = std::fs::read_dir(TERMINALS_FOLDER) else { return Vec::new() };
     let asks = |path: &Path| {
         let terminal = OpenOptions::new().read(true).custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK).open(path).ok()?;
         local_modes(&terminal).filter(|modes| hides_a_line(*modes))?;
         terminal.metadata().ok().map(|about| about.rdev())
     };
     // `ptmx` beside them makes a new terminal when it is opened.
-    entries.flatten().filter(|entry| entry.file_name().to_string_lossy().parse::<u32>().is_ok()).filter_map(|entry| asks(&entry.path())).collect()
+    let entries = std::fs::read_dir(TERMINALS_FOLDER).into_iter().flatten().flatten();
+    entries.filter(|entry| entry.file_name().to_string_lossy().parse::<u32>().is_ok()).filter_map(|entry| asks(&entry.path())).collect()
 }
 
 /// Whether a program run in the window of `process` waits for a password: one on a terminal that asks for it, started by that
@@ -53,8 +53,8 @@ pub fn password_asked_in(process: u32) -> bool {
     if process == 0 || prompts.is_empty() {
         return false;
     }
-    let Ok(entries) = std::fs::read_dir("/proc") else { return false };
-    entries.flatten().filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok()).any(|program| {
+    let programs = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    programs.filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok()).any(|program| {
         parent_and_terminal(program).is_some_and(|(_, terminal)| prompts.contains(&terminal))
             && std::iter::successors(Some(program), |program| parent_and_terminal(*program).map(|(parent, _)| parent)).take(MAX_PROCESS_ANCESTOR_DEPTH).any(|ancestor| ancestor == process)
     })
@@ -64,13 +64,12 @@ pub fn password_asked_in(process: u32) -> bool {
 mod tests {
     use super::*;
     use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
 
     #[test]
     fn a_prompt_reads_a_line_and_shows_nothing_of_it() {
-        assert!(hides_a_line(libc::ICANON) && hides_a_line(libc::ECHONL));
+        assert_eq!([libc::ICANON, libc::ECHONL].map(hides_a_line), [true; 2]);
         // An ordinary line, a shell or an editor, and one that shows what it reads key by key.
-        assert!(!hides_a_line(libc::ICANON | libc::ECHO) && !hides_a_line(0) && !hides_a_line(libc::ECHO | libc::ECHONL));
+        assert_eq!([libc::ICANON | libc::ECHO, 0, libc::ECHO | libc::ECHONL].map(hides_a_line), [false; 3]);
     }
 
     /// `script` runs its command on a terminal of its own, as a terminal window does.
@@ -81,10 +80,6 @@ mod tests {
             let mut window = Command::new("script").args(["-qec", &command, "/dev/null"]).stdin(Stdio::null()).stdout(Stdio::piped()).spawn().expect("script");
             let mut line = [0; 5];
             std::io::Read::read_exact(window.stdout.as_mut().expect("piped"), &mut line).expect("the prompt stands");
-            let deadline = Instant::now() + Duration::from_secs(5);
-            while asked && !password_asked_in(window.id()) && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(20));
-            }
             assert_eq!(password_asked_in(window.id()), asked, "{modes}");
             // Whose window is not known, or another program's.
             assert!(!password_asked_in(0));

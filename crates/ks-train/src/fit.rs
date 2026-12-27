@@ -1293,10 +1293,11 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     let payload = json!({"actions": actions, "feature_version": CONTEXT_ACTION_FEATURE_VERSION, "weights": weights_value, "weights_sha256": weight_hash, "version": version, "conversion_threshold": threshold});
     write_all(&output.join(ARTIFACT), &crate::artifact::artifact_bytes(&payload))?;
     let written = ContextModel::load_artifact(&output.join(ARTIFACT), &models_dir).map_err(|error| format!("the artifact written does not load: {}", error.name))?;
+    let mut answered_net = BTreeMap::new();
     for profile in &profiles {
         let frames = calibration_frames.get(profile).ok_or("every profile has its calibration frames")?;
         let ask = |index: usize| frame_question(&inputs, profile, CALIBRATION, &frames[index]).into_owned();
-        calibration_report["by_profile"][profile]["answered_net"] = crate::compare::answered_net(&written, features.part(profile, CALIBRATION), &features.names, &ask).into();
+        answered_net.insert(profile, crate::compare::answered_net(&written, features.part(profile, CALIBRATION), &features.names, &ask));
     }
     inputs_unchanged(root, request.recipe, corpus, &before_provenance, &corpus_hash)?;
     // The heads fitted as the mean of several fits, by their prefix without the bar.
@@ -1337,6 +1338,7 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
         "recipe": options,
         "gate_policy": gates,
         "calibration": calibration_report,
+        "calibration_answered_net": answered_net,
         "development": development_record,
         "frozen_base": Value::Null,
         "warm_base": Value::Null,
