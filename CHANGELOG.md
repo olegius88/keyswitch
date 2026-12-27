@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.94.1 — 2026-12-27
+
 - Firefox on Windows: the first word of a new line is a word of its own. In a field that keeps each line as a paragraph, as the fields of chats and editors on the web do, Firefox gives the text of the lines without a break between them, and a word typed after Enter passed for the end of the last word above: `z` typed for `я` under a line ending with `docker` stayed `z`, and a Russian `я`, `и` or `в` typed right there was made `z`, `b` or `d`. KeySwitch asks Firefox where the paragraphs begin and puts the breaks back, before the caret and after it: a word typed at the end of a line no longer goes on into the first word of the next one either.
 - Letters typed on into a word and put right by the program stay as typed when they are erased and typed again. The program noticed it and made a rule of the letters, which did not help, for it is the whole word that it asks about: `я` after `docker` became `z` each time. Now they stay at that place, and no rule is made of a piece of a word.
 
