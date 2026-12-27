@@ -320,6 +320,8 @@ mod tests {
         for (text, times) in [("ставлю visual studio", 2), ("через docker на сервер", 40), ("ставлю git clone и через git пишу код, но git потом", 20), ("visual studio стоит", 40), ("ставлю visual, studio", 40), ("ставлю visual 2022 тут", 40)] {
             assert_eq!(following(&[(text, times)]), Vec::<String>::new(), "{text}");
         }
+        let long = "a".repeat(LONGEST + 1);
+        assert_eq!(following(&[(&format!("ставлю {long} studio"), 40)]), Vec::<String>::new());
         assert_eq!((written_in("Studio,"), written_in("«вот»"), written_in("2022"), written_in("php-код")), (Some(ENGLISH), Some(RUSSIAN), None, None));
     }
 

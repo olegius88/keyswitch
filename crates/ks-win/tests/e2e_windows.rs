@@ -86,6 +86,11 @@ mod scenario {
     const SCAN_O: u32 = 0x18;
     const SCAN_SPACE: u32 = 0x39;
     const SCAN_C: u32 = 0x2E;
+    const SCAN_J: u32 = 0x24;
+    const SCAN_F: u32 = 0x21;
+    const SCAN_M: u32 = 0x32;
+    const SCAN_K: u32 = 0x25;
+    const SCAN_R: u32 = 0x13;
     /// F9, the pause hotkey of this test: the function keys follow F1 one by one.
     const VK_F9: u32 = VK_F1 + 8;
     const SCAN_ENTER: u32 = 0x1C;
@@ -93,6 +98,9 @@ mod scenario {
     const SCAN_RIGHT_SHIFT: u32 = 0x36;
     const PRIVET: [u32; 6] = [SCAN_G, SCAN_H, SCAN_B, SCAN_D, SCAN_T, SCAN_N];
     const HELLO: [u32; 5] = [SCAN_H, SCAN_E, SCAN_L, SCAN_L, SCAN_O];
+    /// `поставь` and `docker`.
+    const POSTAV: [u32; 7] = [SCAN_G, SCAN_J, SCAN_C, SCAN_N, SCAN_F, SCAN_D, SCAN_M];
+    const DOCKER: [u32; 6] = [SCAN_D, SCAN_O, SCAN_C, SCAN_K, SCAN_E, SCAN_R];
     const ENGLISH: u32 = 0x409;
     const RUSSIAN: u32 = 0x419;
     const STANDARD: u64 = 5_000;
@@ -558,6 +566,19 @@ setInterval(() => {
         let wanted = pairs(&[("ghbdtn", "привет"), ("руддщ", "hello")]);
         if !editor.pump_until(STANDARD, |_| tail(history_of(root), 2) == wanted) {
             return Err(format!("unexpected correction history: {:?}", tail(history_of(root), 2)));
+        }
+        // An English word in a Russian phrase: the English layout is on for it alone, and at the space the Russian one is on again.
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            editor.prepare(1)?;
+            editor.word(&POSTAV)?;
+            editor.word(&DOCKER)?;
+            match editor.expect("поставь docker ", 1, LONG) {
+                Ok(()) => break,
+                Err(error) if attempt >= START_ATTEMPTS => return Err(error),
+                Err(_) => editor.pump(PHASE_SETTLE),
+            }
         }
         println!("WINDOWS_RU_TO_EN_E2E_OK");
         editor.pump(PHASE_SETTLE);

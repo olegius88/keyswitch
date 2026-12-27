@@ -33,7 +33,7 @@ use ks_ui::hints::{Click, EngineInput, HINT_UNDO_REMEMBERED_LABEL, Hints, Moment
 use serde_json::json;
 use support::{Case, IDLE_PAUSE, POLL, SETTLE, CONTEXT_RESOLUTION, Typer, entry_window, pump, pump_until, start_window_manager, WINDOW_MANAGER, STARTUP, judge, GRACE, INTER_CASE, PAUSE_KEYSYM, RETURN_KEYSYM, ESCAPE_KEYSYM, BACKSPACE_KEYSYM, LEARNING_CONFIRMATION, MENU_LAYOUT, EARLY_SETUP, SLOW_CHARACTER, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM, CONTROL_R_KEYSYM, TAB_KEYSYM, dbus_call};
 
-const CASES: [Case; 15] = [
+const CASES: [Case; 16] = [
     Case("EN pause correction", 0, "ghbdtn", "привет", 1, IDLE_PAUSE),
     Case("RU keys to English", 1, "hello ", "hello ", 0, SETTLE),
     Case("punctuation key is a Russian letter", 0, ",fpf ", "база ", 1, SETTLE),
@@ -50,8 +50,10 @@ const CASES: [Case; 15] = [
     Case("learned boundaries keep the internal comma key", 0, "ghj,ktvf ", "проблема ", 1, SETTLE),
     Case("return to EN before isolated punctuation", 1, "hello ", "hello ", 0, SETTLE),
     Case("isolated dot stays literal after idle", 0, ".", ".", 0, IDLE_PAUSE),
+    // The English layout was on for that word alone: at the space the Russian one is on again.
+    Case("the Russian layout after an English word", 1, "gjcnfdm docker ", "поставь docker ", 1, SETTLE),
 ];
-const EXPECTED_HISTORY: [(&str, &str); 13] = [
+const EXPECTED_HISTORY: [(&str, &str); 14] = [
     ("ghbdtn", "привет"),
     ("руддщ", "hello"),
     (",fpf", "база"),
@@ -65,6 +67,7 @@ const EXPECTED_HISTORY: [(&str, &str); 13] = [
     ("руддщ", "hello"),
     ("ghj,ktvf", "проблема"),
     ("руддщ", "hello"),
+    ("вщслук", "docker"),
     ("hello", "руддщ"),
 ];
 

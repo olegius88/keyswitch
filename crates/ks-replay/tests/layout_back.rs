@@ -137,6 +137,9 @@ fn the_russian_layout_is_on_again_after_the_space() {
     assert_eq!(after(&mut bundle, true, at_no_space, &[Type("поставь docker ")]), ("поставь docker ".to_owned(), ENGLISH));
     let excluded = |session: &mut Session| session.core.settings.write(EXCLUSIONS_APPLICATIONS, vec!["firefox".to_owned()], false).expect("in memory");
     assert_eq!(after(&mut bundle, true, excluded, &[Type("поставь docker ")]), ("поставь вщслук ".to_owned(), RUSSIAN));
+    // It stays after a word of Russian letters that is no Russian word: an English one nobody knew stands so in an English line.
+    comes_out(&mut bundle, &[Type("docker "), Pick(RUSSIAN), Type("зщклы nginx ")], "docker зщклы nginx ", ENGLISH);
+    comes_out(&mut bundle, &[Type("docker "), Pick(RUSSIAN), Type("на nginx ")], "docker на nginx ", RUSSIAN);
     // A layout picked by hand is the person's, and stays.
     comes_out(&mut bundle, &[Type("поставь "), Pick(ENGLISH), Type("docker ")], "поставь docker ", ENGLISH);
     bundle.clean();
@@ -160,6 +163,20 @@ fn what_the_person_does_right_after_goes_on_from_there() {
     comes_out(&mut bundle, &[Type("поставь docker "), Backspace(7), Type("docker на ")], "поставь docker на ", RUSSIAN);
     // The English layout picked by hand stays the person's, Backspace or not.
     comes_out(&mut bundle, &[Type("поставь docker "), Pick(ENGLISH), Backspace(1), Type(" ")], "поставь docker ", ENGLISH);
+    // A layout that comes later than it was asked for is still the program's: the next word is corrected as any other.
+    for early in [true, false] {
+        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, early, false).expect("in memory");
+        type_keys(&mut session, "поставь docker ", RUSSIAN);
+        session.backend.set_unconfirmed(true);
+        session.tap_named("BackSpace");
+        session.backend.set_unconfirmed(false);
+        assert!(session.core.manual_layout_group.is_none(), "early={early}: no layout picked by hand");
+        bundle.give_back(session);
+    }
+    // Put right at a pause, before its end, and with its capitals.
+    comes_out(&mut bundle, &[Type("поставь docker"), Rest, Type(" "), Undo, Type("на ")], "поставь вщслук на ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("поставь DOcker ")], "поставь Docker ", RUSSIAN);
     // The signs after the word stay with it, whichever layout they were typed for.
     comes_out(&mut bundle, &[Type("поставь docker, на "), Undo], "поставь вщслук, на ", RUSSIAN);
     assert_eq!(after(&mut bundle, true, |_| {}, &[Type("это docker"), EnglishSigns(", "), Type("на "), Undo]), ("это вщслук, на ".to_owned(), RUSSIAN));
@@ -202,6 +219,7 @@ fn signs_typed_for_the_english_layout_after_the_word() {
     comes_out(&mut bundle, &[EnglishSigns("ставлю docker 5.5"), Rest, EnglishSigns(".1 и ")], "ставлю docker 5.5.1 и ", RUSSIAN);
     comes_out(&mut bundle, &[EnglishSigns("ставлю docker 5.5"), Rest, Backspace(1), Type("6, но ")], "ставлю docker 5.6, но ", RUSSIAN);
     comes_out(&mut bundle, &[EnglishSigns("ставлю docker б"), Rest], "ставлю docker б", RUSSIAN);
+    comes_out(&mut bundle, &[EnglishSigns("вышла версия 5.5"), Rest], "вышла версия 5ю5", RUSSIAN);
     // After a Russian word the letters of those keys stay, and those that Russian text writes alone stay after an English one.
     for text in ["в доме 24б и ", "переходим на plan Б сразу ", "это docker ХХ века "] {
         comes_out(&mut bundle, &[Type(text)], text, RUSSIAN);

@@ -9,12 +9,7 @@ use ks_lang::hyphen_parts::Part;
 use super::logging::technical_event;
 use super::russian_signs::literal;
 use super::*;
-use crate::constants::{BOUNDARY_PLAN_MODE, HEAD_LAYOUT_NAMES, KEPT_SIGNS_PLAN_MODE, PATH_SIGNS, RUSSIAN_FULL_STOP, UNSCORED_CORRECTION_CONFIDENCE};
-
-/// Whether the last word of `before` is a Russian one: it holds letters, and none of them Latin.
-fn russian_word_ends(before: &str) -> bool {
-    before.split_whitespace().rev().find(|token| token.chars().any(char::is_alphabetic)).is_some_and(|token| !token.chars().any(|letter| letter.is_ascii_alphabetic()))
-}
+use crate::constants::{BOUNDARY_PLAN_MODE, HEAD_LAYOUT_NAMES, KEPT_SIGNS_PLAN_MODE, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_LAYOUT_GROUP, UNSCORED_CORRECTION_CONFIDENCE};
 
 /// The last key of a plan's word, no longer of the word.
 fn last_key_off(plan: &mut CorrectionPlan) -> Option<Stroke> {
@@ -52,14 +47,23 @@ impl EngineCore {
         }
     }
 
+    /// Whether `before` ends in Russian words: in letters of no Latin word, and one of the words after the last Latin one is in the lexicon.
+    /// An English word nobody knew stays in Russian letters in an English sentence (`I always catch сщдвы in the winter`).
+    fn russian_words_end(&self, before: &str) -> bool {
+        let words = before.split(|sign: char| !sign.is_alphabetic()).filter(|word| !word.is_empty()).rev();
+        words.take_while(|word| !word.chars().any(|letter| letter.is_ascii_alphabetic())).any(|word| self.known_reading(RUSSIAN_LAYOUT_GROUP, word))
+    }
+
     /// The last correction, a word with nothing after it but its signs and the space just typed: all of them its `trailing`.
     fn corrected_just_before(&self) -> Option<PlanRef> {
         let last = self.last_correction.as_ref().filter(|last| last.automatic && last.source_group != last.target_group)?;
         let after = self.typed_after_correction.as_deref()?;
         match (&last.boundary, after) {
-            (Some(space), []) if space.character == " " => Some(last.clone()),
-            (Some(sign), [space]) if space.character == " " && sign.character != " " => Some(last.replaced_with(|last| last.trailing.push(sign.clone()))),
-            (None, [space]) if space.character == " " && last.sign_replayed => Some(last.replaced_with(sign_after_word)),
+            // The space ended the word itself.
+            (Some(_), []) => Some(last.clone()),
+            // It stands after the sign that did, or after a word put right before its end.
+            (Some(sign), [_]) => Some(last.replaced_with(|last| last.trailing.push(sign.clone()))),
+            (None, [_]) => Some(last.replaced_with(sign_after_word)),
             _ => None,
         }
     }
@@ -77,12 +81,12 @@ impl EngineCore {
         }
         let line = self.line_typed();
         let Some((before, token)) = line.strip_suffix(' ').and_then(|line| line.rsplit_once(char::is_whitespace)) else { return };
-        if !russian_word_ends(before) {
+        if !self.russian_words_end(before) {
             return;
         }
         let is_english = |group: i64| self.layout_name(group) == HEAD_LAYOUT_NAMES[1];
         if let Some(plan) = self.pending.clone().filter(|plan| plan.source_group != plan.target_group) {
-            let ended = plan.automatic && plan.mode == BOUNDARY_PLAN_MODE && is_english(plan.target_group) && plan.boundary.is_some() && plan.kept_tail == 0;
+            let ended = plan.mode == BOUNDARY_PLAN_MODE && is_english(plan.target_group) && plan.kept_tail == 0;
             if ended && !self.listed(&plan.replacement, Part::EnglishNext) {
                 self.pending = Some(plan.replaced_with(|plan| {
                     plan.layout_returns = true;
@@ -98,19 +102,18 @@ impl EngineCore {
             return;
         }
         let english = i64::from(space.group);
-        let Some(&russian) = self.other_groups(english).first().filter(|_| self.program_left_english(english)) else { return };
+        // Where the word itself waits to be typed again, a slip in it put right, the layout stays for this once.
+        let signs_alone = |plan: &PlanRef| matches!(plan.mode, KEPT_SIGNS_PLAN_MODE | "sign");
+        let left = self.other_groups(english).first().copied().filter(|_| self.program_left_english(english));
+        let Some(russian) = left.filter(|_| self.pending.as_ref().is_none_or(signs_alone)) else { return };
         if !token.chars().any(|letter| letter.is_ascii_alphabetic()) || token.chars().any(|letter| letter.is_alphabetic() && !letter.is_ascii()) || self.listed(token, Part::EnglishNext) {
             return;
         }
         // The signs that do not stand as they are meant, and what they are meant as.
-        let comma = self.pending_boundary_sign.as_ref().filter(|sign| sign.space.is_some() && sign.source_group == english).map(|sign| sign.sign.clone());
+        let comma = self.pending_boundary_sign.as_ref().filter(|sign| sign.space.is_some()).map(|sign| sign.sign.clone());
         let (mut signs, mut meant, mut corrected) = (Vec::new(), String::new(), self.corrected_just_before());
         if let Some(plan) = self.pending.as_ref() {
             let typed = if plan.replaced_strokes.is_empty() { &plan.strokes } else { &plan.replaced_strokes };
-            let whole = typed.len() == plan.original.chars().count() && typed.len() == plan.replacement.chars().count();
-            if !matches!(plan.mode, KEPT_SIGNS_PLAN_MODE | "sign") || plan.boundary.is_none() || !plan.trailing.is_empty() || !whole || !line.ends_with(&format!("{} ", plan.original)) {
-                return;
-            }
             let same = plan.original.chars().zip(plan.replacement.chars()).take_while(|(shown, meant)| shown == meant).count();
             signs.extend(typed[same..].iter().cloned());
             meant.extend(plan.replacement.chars().skip(same));
@@ -118,9 +121,7 @@ impl EngineCore {
         }
         if let Some(comma) = comma {
             // The comma after the word waits to go with a Russian word after it, and goes now.
-            if signs.pop().is_some_and(|last: Stroke| last.character != comma.character) {
-                return;
-            }
+            signs.pop();
             meant.pop();
             meant.push_str(comma.character_for(russian.to::<i32>()));
             signs.push(comma);

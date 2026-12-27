@@ -93,7 +93,7 @@ const DOCUMENT_PORTAL: &str = "org.freedesktop.portal.Documents";
 /// The longest a hint takes to appear after a correction, and to have the keyboard given back.
 const HINT_APPEARS: Duration = Duration::from_secs(4);
 const HINT_GIVES_KEYBOARD_BACK: Duration = Duration::from_secs(2);
-const CASES: [support::Case; 15] = [
+const CASES: [support::Case; 16] = [
     support::Case("EN pause correction", 0, "ghbdtn", "привет", 1, IDLE_PAUSE),
     support::Case("RU keys to English", 1, "hello ", "hello ", 0, NATIVE_CASE_SETTLE),
     support::Case("punctuation key is a Russian letter", 0, ",fpf ", "база ", 1, NATIVE_CASE_SETTLE),
@@ -109,6 +109,8 @@ const CASES: [support::Case; 15] = [
     support::Case("learned boundaries keep the internal comma key", 0, "ghj,ktvf ", "проблема ", 1, NATIVE_CASE_SETTLE),
     support::Case("return to EN before isolated punctuation", 1, "hello ", "hello ", 0, NATIVE_CASE_SETTLE),
     support::Case("isolated dot stays literal after idle", 0, ".", ".", 0, IDLE_PAUSE),
+    // The English layout was on for that word alone: at the space the Russian one is on again.
+    support::Case("the Russian layout after an English word", 1, "gjcnfdm docker ", "поставь docker ", 1, NATIVE_CASE_SETTLE),
 ];
 
 fn wait_until(limit: Duration, mut condition: impl FnMut() -> bool) -> bool {

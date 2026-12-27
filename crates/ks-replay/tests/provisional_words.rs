@@ -77,6 +77,31 @@ fn a_converted_word_goes_back_with_a_neighbour_whose_sign_split_off() {
     bundle.clean();
 }
 
+/// The second English word of a name, typed in the Russian layout that came back after the first, stays before a Russian word though the
+/// model asked again would keep its keys: they are no Russian word. Keys that are one (`руки` is `herb`) go back as the model says.
+#[test]
+fn a_second_english_word_goes_back_only_where_its_keys_are_a_russian_word() {
+    let mut bundle = Bundle::load(None);
+    for (second, expected) in [("bot", "ставлю docker bot и "), ("herb", "ставлю docker руки и ")] {
+        let mut session = bundle.session("app", 1, Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+        let model = session.core.context_policy.model.as_mut().expect("a model");
+        model.answer = Some(Arc::new(|item| {
+            let alone = item.field.after.is_empty() && !matches!(item.original.as_str(), "ставлю" | "и");
+            prediction(if alone { ContextAction::Convert } else { ContextAction::Keep })
+        }));
+        type_keys(&mut session, "ставлю ", RUSSIAN);
+        type_keys(&mut session, "docker ", ENGLISH);
+        type_keys(&mut session, &format!("{second} "), ENGLISH);
+        assert_eq!(shown(&session), format!("ставлю docker {second} "));
+        type_keys(&mut session, "и ", RUSSIAN);
+        assert_eq!(shown(&session), expected);
+        session.core.context_policy.model.as_mut().expect("a model").answer = None;
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
 /// A pair taken back together is one correction holding the keys of both words and the space between them. A Backspace
 /// over the space after it puts the caret right after the second word, and letters typed then continue that word alone:
 /// reopened whole, the pair cut back to its first word and a space was judged with the next letter as one word, and the

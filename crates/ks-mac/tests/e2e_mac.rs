@@ -862,6 +862,14 @@ mod scenario {
             std::thread::sleep(SETTLED);
             driver.check("a sign after an English word", driver.value() == text, &format!("{text:?} is {:?}", driver.value()));
         }
+        // The English layout was on for that word alone: at the space the Russian one is on again, with nobody's hand on it.
+        driver.put_text("")?;
+        driver.select(1)?;
+        driver.type_keys("поставь ", true)?;
+        driver.type_keys("docker ", false)?;
+        std::thread::sleep(SETTLED);
+        let group = driver.group();
+        driver.check("the Russian layout after an English word", group == 1 && driver.value() == "поставь docker ", &format!("{:?}, layout {group}", driver.value()));
         // Both brackets under one Shift, the second down before the first is up.
         driver.put_text("")?;
         driver.select(1)?;
