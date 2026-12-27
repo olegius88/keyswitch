@@ -42,6 +42,7 @@ mod scenario {
     use ks_win::windows_backend::{
         ClipboardContents, ClipboardVersion, ClipboardWrite, NativeInput, NativeKeyEvent, WindowsAPI, WindowsBackendError, WindowsSelectionAPI,
     };
+    use ks_win::windows_context::WindowsFieldReader;
     use ks_win::windows_app::VERSION;
     use ks_win::windows_native::NativeWindowsAPI;
     use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, RESET_BUTTON_LABEL, autocorrection_settings, window_scaled_dpi, windows_accent_setting, windows_backdrop_setting};
@@ -132,6 +133,26 @@ mod scenario {
     const CHILD_TEXT_CHARACTERS: usize = 512;
     /// More than any text this test puts on the clipboard.
     const CLIPBOARD_CHECK_CHARACTERS: usize = 256;
+
+    /// How long Firefox may take to start and to give the text of its field.
+    const FIREFOX_ANSWERS: u64 = 90_000;
+    const FIREFOX_SETTINGS: &str = r#"user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("termsofuse.bypassNotification", true);
+"#;
+    /// A field whose lines are paragraphs, the caret after `z`. Firefox says nothing of a field that had the focus before the
+    /// first question came, so the page takes the focus out of it and back.
+    const FIREFOX_PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>KeySwitch lines</title>
+<div id="field" contenteditable="true"><p>первая</p><p>вторая docker</p><p>z</p><p>ниже</p></div><input id="other">
+<script>
+const field = document.getElementById("field"), other = document.getElementById("other");
+setInterval(() => {
+  other.focus();
+  setTimeout(() => { field.focus(); getSelection().collapse(field.children[2].firstChild, 1); }, 300);
+}, 2500);
+</script>
+"#;
 
     /// The group of a keyboard layout by its language: 0 English, 1 Russian, -1 another.
     fn group_of_layout(layout: i64) -> i32 {
@@ -2127,6 +2148,77 @@ mod scenario {
         outcome.map_err(|error| format!("{}: {error}", if shared { "one combination for both" } else { "Pause on a selection" }))
     }
 
+    /// The window of the page Firefox shows (`FIREFOX_PAGE`), null while there is none.
+    fn firefox_window() -> HWND {
+        let class = wide("MozillaWindowClass");
+        let mut window: HWND = std::ptr::null_mut();
+        loop {
+            // SAFETY: the class name is NUL-terminated and lives through the call; a null parent means top-level windows.
+            window = unsafe { FindWindowExW(std::ptr::null_mut(), window, class.as_ptr(), std::ptr::null()) };
+            let mut title = [0_u16; CHILD_TEXT_CHARACTERS];
+            // SAFETY: the buffer has room for the characters asked for; a window that has gone gives no text.
+            let written = if window.is_null() { 0 } else { unsafe { GetWindowTextW(window, title.as_mut_ptr(), CHILD_TEXT_CHARACTERS.low::<i32>()) } };
+            if window.is_null() || String::from_utf16_lossy(&title[..written.max(0).to::<usize>()]).starts_with("KeySwitch lines") {
+                return window;
+            }
+        }
+    }
+
+    /// The lines of a field of a web page in Firefox, read as the engine reads them. Firefox joins the paragraphs of a page
+    /// in the text it gives, and the first word of a line passed for the end of the last word above. Nothing is typed; a
+    /// computer without Firefox has nothing to read.
+    fn lines_in_firefox(editor: &Editor) -> Result<(), String> {
+        // A 32-bit test finds the 64-bit folder under the first name.
+        let folders = ["ProgramW6432", "ProgramFiles"].into_iter().filter_map(std::env::var_os);
+        let Some(firefox) = folders.map(|folder| Path::new(&folder).join("Mozilla Firefox").join("firefox.exe")).find(|file| file.is_file()) else {
+            println!("no Firefox here: the lines of its fields are not read");
+            return Ok(());
+        };
+        let root = std::env::temp_dir().join(format!("keyswitch-e2e-firefox-{}", std::process::id()));
+        let profile = root.join("profile");
+        std::fs::create_dir_all(&profile).map_err(|error| error.to_string())?;
+        std::fs::write(profile.join("user.js"), FIREFOX_SETTINGS).map_err(|error| error.to_string())?;
+        std::fs::write(root.join("page.html"), FIREFOX_PAGE).map_err(|error| error.to_string())?;
+        let page = format!("file:///{}", root.join("page.html").display()).replace('\\', "/");
+        let mut child = Command::new(firefox).args(["-no-remote", "-profile"]).arg(&profile).args(["-new-window", &page]).spawn().map_err(|error| error.to_string())?;
+        let reader = WindowsFieldReader::new().map_err(|failure| failure.failure_name.to_owned())?;
+        let mut last = "no window".to_owned();
+        let read = editor.pump_until(FIREFOX_ANSWERS, |editor| {
+            std::thread::sleep(Duration::from_millis(PHASE_START));
+            let window = firefox_window().to::<isize>().to::<i64>();
+            if window == 0 {
+                return false;
+            }
+            editor.api.activate_window(window);
+            match reader.read("firefox", window) {
+                Ok(Some(field)) => {
+                    last = format!("{:?} and {:?}", field.before, field.after);
+                    field.before == "первая\nвторая docker\nz" && field.after == "\nниже"
+                }
+                Ok(None) => false,
+                Err(failure) => {
+                    failure.failure_name.clone_into(&mut last);
+                    false
+                }
+            }
+        });
+        // The window is of another process than the one started, which only launches it.
+        let mut owner = 0_u32;
+        // SAFETY: `owner` is a valid place for the id; a null window gives none.
+        unsafe { GetWindowThreadProcessId(firefox_window(), &raw mut owner) };
+        if owner != 0 {
+            let _ = Command::new("taskkill").args(["/PID", &owner.to_string(), "/T", "/F"]).output();
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&root);
+        if !read {
+            return Err(format!("the lines in Firefox: {last}"));
+        }
+        println!("WINDOWS_FIREFOX_LINES_E2E_OK");
+        Ok(())
+    }
+
     /// Every place a hint shows on Windows, and that the card never takes the front or a key.
     fn hints(editor: &Editor, binary: &Path) -> Result<(), String> {
         for (name, link) in [("ok", Click::Ok), ("never", Click::Never), ("text", Click::Text)] {
@@ -2164,6 +2256,7 @@ mod scenario {
         editor.pump(PHASE_SETTLE);
         editor.probe()?;
         clipboard_calls(&editor)?;
+        lines_in_firefox(&editor)?;
         let mut child = start(binary, &root)?;
         let outcome = (|| -> Result<(), String> {
             corrections(&editor, &root)?;
