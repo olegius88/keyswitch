@@ -1,0 +1,27 @@
+{
+ "schema_version": 1,
+ "scope": "The pair of the receipt beside this record, with the changed sources named here in the place of the ones its sealed test was typed by. The test was not read again and says nothing of these sources itself: the program of the receipt and the program of this tree typed the same development sequences, development messages and recorded typing, and every line came out the same; both models were fitted again from this tree byte for byte.",
+ "receipt_sha256": "c93519f4fa639efa8fb109e0b6fffb02d7a3c94d3545557416a7c578eb5f7ee6",
+ "context_sha256": "591a4339d8a192c44f9a90de8eb8be2237ad97ca7720520cb20f9eb672a8b09e",
+ "prefix_sha256": "e858b6160a4aac1acb2edbfcbee912a9d16033493353c15106e8f316d04079ed",
+ "changed": {
+  "crates/ks-engine/src/engine/commit.rs": {
+   "was": "b4df34f7e2a5d28bfd83902ac1963d2f82c21f5dcae157487554281653c68bc8",
+   "now": "fdb0b466ba5c14577dfa53c1a7812c5be0ccc26bec3dcbc721e4dec60ddc40c7"
+  },
+  "crates/ks-engine/src/engine/decide.rs": {
+   "was": "73064efb7665868346e17f30a61b409174324079c4d72d6833c0d31f82efa260",
+   "now": "11b0a31c21e010f630f5bbd27f5a85c5b5f75e41f8227c3787de36117ce97e16"
+  },
+  "crates/ks-engine/src/engine/retyped.rs": {
+   "was": "449ce21859ec4c12c019486302305f598f9ae2af44b200cfc8cd70f9509c6f26",
+   "now": "3c1e58cfb44d1fa7b35d66067364a8668db518765279d4158aa0903f8695af95"
+  }
+ },
+ "typed_alike": {
+  "sequences": 1114,
+  "messages": 76060,
+  "field_words": 155301,
+  "field_words_with_hunspell": 155301
+ }
+}

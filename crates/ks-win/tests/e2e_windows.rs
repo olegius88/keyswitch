@@ -154,6 +154,9 @@ setInterval(() => {
 </script>
 "#;
 
+    /// What stands before and after the caret there.
+    const FIREFOX_LINES: (&str, &str) = ("первая\nвторая docker\nz", "\nниже");
+
     /// The group of a keyboard layout by its language: 0 English, 1 Russian, -1 another.
     fn group_of_layout(layout: i64) -> i32 {
         match layout.bits::<u64>().low::<u32>() & 0xffff {
@@ -2193,7 +2196,7 @@ setInterval(() => {
             match reader.read("firefox", window) {
                 Ok(Some(field)) => {
                     last = format!("{:?} and {:?}", field.before, field.after);
-                    field.before == "первая\nвторая docker\nz" && field.after == "\nниже"
+                    (field.before.as_str(), field.after.as_str()) == FIREFOX_LINES
                 }
                 Ok(None) => false,
                 Err(failure) => {
