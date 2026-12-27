@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.94.0 — 2026-12-27
+
 - A word typed in the wrong layout is put right from its third letter. The first two letters of a word already said how words begin (`щк` is `or`, `gj` is `по`), but from the third on the program waited for a fourth with every word: `агтсешщт` stood as `агт` and `вщслук` as `вщс`, and a word of three letters (`сыы`, `фзш`, `rfr`) until the space after it. Now the first three and four letters are looked up the same way, by how many words of either language begin with them: `агт` is `fun`, `фзш` `api`, `rfr` `как`, `dfc` `вас`. In 3600 messages of developers typed without ever switching the layout the screen shows wrong letters for 18 % fewer keys of the English words, and a word of three letters is right with its last letter in 65 % of the cases, 27 % before; a Russian word of three letters that begins a message in 63 %, 12 % before. Of 113 507 rare words, names and terms typed in either layout none comes out worse, and of the 27 372 Russian ones typed right none is touched.
 - Words in capitals are put right while they are typed too: `ЗРЗ` is `PHP` and `ФЗШ` `API` at the third letter, not at the space. So are names with one capital inside (`jQuery`, `iOS`) and names led by a sign (`.net`, `[code]`, `{project`).
 - Shift pressed for the capital of the next word no longer cancels the correction of the word before it: `VS Code` typed fast stayed `МЫ Code`.
