@@ -1296,7 +1296,7 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     for profile in &profiles {
         let frames = calibration_frames.get(profile).ok_or("every profile has its calibration frames")?;
         let ask = |index: usize| frame_question(&inputs, profile, CALIBRATION, &frames[index]).into_owned();
-        calibration_report["by_profile"][profile]["answered_net"] = json!(crate::compare::answered_net(&written, features.part(profile, CALIBRATION), &features.names, &ask));
+        calibration_report["by_profile"][profile]["answered_net"] = crate::compare::answered_net(&written, features.part(profile, CALIBRATION), &features.names, &ask).into();
     }
     inputs_unchanged(root, request.recipe, corpus, &before_provenance, &corpus_hash)?;
     // The heads fitted as the mean of several fits, by their prefix without the bar.

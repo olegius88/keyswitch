@@ -350,7 +350,7 @@ fn a_word_in_brackets_and_an_argument_come_out_as_meant() {
 fn the_signs_of_the_layout_a_word_was_begun_in_come_back() {
     let mut bundle = Bundle::load(None);
     for (keys, expected) in [
-        ("ghbdtn, ", "привет, "), ("ghbdtn; ", "привет; "), ("ghbdtn... ", "привет... "), ("levf. ", "думаю "), ("cltkf[ ", "сделах "), ("nhfkfkf, ", "тралалаб "), ("ghbdtn,", "привет,"),
+        ("ghbdtn, ", "привет, "), ("ghbdtn; ", "привет; "), ("ghbdtn... ", "привет... "), ("levf. ", "думаю "), ("rfybajkm. ", "канифолью "), ("cltkf[ ", "сделах "), ("nhfkfkf, ", "тралалаб "), ("ghbdtn,", "привет,"),
     ] {
         let mut session = bundle.session("firefox", ENGLISH, Vec::new());
         for character in keys.chars() {

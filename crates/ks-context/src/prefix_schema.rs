@@ -528,11 +528,13 @@ impl VersionedPrefixModel {
 
     /// The conversion the first keys of a word answer by themselves, at the threshold of their length: `агт` begins no Russian word,
     /// and `fun` many English ones. None where the artifact has no row for them, as for keys texts leave in doubt, and for more keys
-    /// than rows are counted for.
+    /// than rows are counted for; nor for two capitals before small letters, Shift held too long (`ЦЩк` of `World`), whose case the
+    /// end of the word fixes.
     #[must_use]
     pub fn start_prediction(&self, keys: &str, source_group: i64) -> Option<ContextPrediction> {
         let length = pystr::len(keys);
-        if self.feature_version != PAIR_PREFIX_FEATURE_VERSION.to::<i64>() || !(PREFIX_PAIR_CHARACTERS..=PREFIX_START_MAX_CHARACTERS).contains(&length) {
+        let shift_held = keys.chars().take(PREFIX_PAIR_CHARACTERS).all(ucd::isupper) && !keys.chars().all(ucd::isupper);
+        if self.feature_version != PAIR_PREFIX_FEATURE_VERSION.to::<i64>() || !(PREFIX_PAIR_CHARACTERS..=PREFIX_START_MAX_CHARACTERS).contains(&length) || shift_held {
             return None;
         }
         let feature = start_feature(keys, source_group);
@@ -779,11 +781,12 @@ mod tests {
             ("pair:1:йк", likely), ("pair:1:агт", sure), ("pair:1:зыч", likely), ("pair:1:рееза", sure), ("pair:1:ЗРЗ", sure), ("pair:1:дол", [9.0, 0.0, 0.0, 0.0]),
         ]);
         let begins = |model: &VersionedPrefixModel, keys: &str| model.start_prediction(keys, 1).map(|answer| answer.action);
-        for keys in ["йк", "Йк", "агт", "Агт", "ЗРЗ"] {
+        for keys in ["йк", "Йк", "агт", "Агт", "аГт", "ЗРЗ"] {
             assert_eq!(begins(&model, keys), Some(ContextAction::Convert), "{keys}");
         }
         // No row, one in doubt at three letters, one that keeps, one of more keys than rows are read for, and capitals beside small letters.
-        for keys in ["й", "вот", "зыч", "дол", "рееза", "зрз", "АГТ"] {
+        // Two capitals before a small letter are Shift held too long, and one inside is a name's (`оЙ` of `jQuery`).
+        for keys in ["й", "вот", "зыч", "дол", "рееза", "зрз", "АГТ", "АГт"] {
             assert_eq!(begins(&model, keys), None, "{keys}");
         }
         assert_eq!((model.pair_converts("йк", 1), model.pair_converts("ок", 1), model.pair_converts("агт", 1)), (Some(true), Some(false), None));

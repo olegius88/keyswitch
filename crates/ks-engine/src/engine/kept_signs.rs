@@ -140,7 +140,8 @@ impl EngineCore {
 
     /// The signs that end `strokes`, a Russian word begun in the English layout (`origin`) whose early switch left before them: their keys type
     /// letters since (`rfr,` came out as `какб`). Where no text writes the word with those letters and the word before them is one, they are
-    /// typed again as the signs they were pressed for; any other word ends with the letter it shows (`levf.` is `думаю`).
+    /// typed again as the signs they were pressed for; any other word ends with the letter it shows. The key of the full stop types `ю`, with
+    /// which too many forms end that no lexicon holds (`канифолью`): it is a sign in an ellipsis alone.
     pub(super) fn signs_of_the_layout_left(&mut self, strokes: &[Stroke], origin: i64, boundary: &Stroke, application: &str) -> EngineResult<()> {
         let group = self.source_group;
         let letters = strokes.iter().rposition(|stroke| pystr::isalpha(stroke.character_for(origin.to::<i32>()))).map_or(0, |last| last + 1);
@@ -148,9 +149,10 @@ impl EngineCore {
         if self.pending.is_some() || self.layout_name(origin) != "us" || letters < RUSSIAN_SIGNS_MIN_WORD_CHARACTERS || letters == strokes.len() || !pystr::isalpha(&whole) {
             return Ok(());
         }
-        if self.word_of_its_language(group, &word)? && !self.written_as_typed(group, &whole)? {
-            let meant = word + &text_for_group(&strokes[letters..], origin);
-            self.plan_kept_signs(strokes.to_vec(), whole, meant, group, boundary, application);
+        let signs = text_for_group(&strokes[letters..], origin);
+        let ellipsis = signs.len() >= ELLIPSIS_LENGTH && signs.chars().all(|sign| sign == '.');
+        if (ellipsis || signs.chars().all(|sign| matches!(sign, ',' | ';' | ':'))) && self.word_of_its_language(group, &word)? && !self.written_as_typed(group, &whole)? {
+            self.plan_kept_signs(strokes.to_vec(), whole, word + &signs, group, boundary, application);
         }
         Ok(())
     }

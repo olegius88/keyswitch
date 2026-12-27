@@ -555,11 +555,11 @@ fn a_correction_that_leaves_signs_after_the_word_or_types_other_keys_leaves_noth
     assert!(session.core.execute_correction(Arc::new(typo), None));
     assert!(session.core.snippet_keys.is_empty(), "a typo correction");
     bundle.give_back(session);
-    // A word converted at a pause with a sign typed after it (`rfr,`): the sign stays after the word, typed again.
+    // A word converted at a pause with a sign typed after it (`djn,`): the sign stays after the word, typed again.
     let mut paused = field(&mut bundle, &snippets, 0);
-    strike(&mut paused, "rfr,");
+    strike(&mut paused, "djn,");
     paused.idle(3.0);
-    assert_eq!(shown(&paused), "как,");
+    assert_eq!(shown(&paused), "вот,");
     assert_eq!(paused.core.last_correction.as_ref().map(|plan| (plan.trailing.len(), plan.boundary.is_none())), Some((1, true)));
     assert!(paused.core.snippet_keys.is_empty(), "signs after the word");
     bundle.give_back(paused);
