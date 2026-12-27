@@ -8,7 +8,7 @@
 use ks_cast::To as _;
 use crate::constants::{
     CURRENT_PREFIX_FEATURE_VERSION, DEFAULT_PREFIX_MIN_CHARACTERS, EARLY_PREFIX_FEATURE_VERSION, MAX_PREFIX_CHARACTER_NGRAM_ORDER, MAX_PREFIX_MODEL_BYTES,
-    PAIR_PREFIX_FEATURE_VERSION, PREFIX_PAIR_CHARACTERS, PREFIX_PAIR_FEATURE,
+    PAIR_PREFIX_FEATURE_VERSION, PREFIX_PAIR_CHARACTERS, PREFIX_START_MAX_CHARACTERS, PREFIX_PAIR_FEATURE,
     MIN_EARLY_PREFIX_LENGTH_THRESHOLD, MIN_PREFIX_CONVERSION_THRESHOLD, ORTHO_PREFIX_FEATURE_VERSION, PREFIX_CHARACTER_FEATURE_WEIGHT_CAP, PREFIX_HEAD_MAX_LENGTH_BUCKET,
     PREFIX_HEAD_MIN_CHARACTERS,
     PREFIX_LENGTH_THRESHOLD_BUCKETS, PREFIX_MAX_CHARACTERS, PREFIX_MIN_SUPPORTED_CHARACTERS, PREFIX_ORTHO_ABSOLUTE_MAX_STEPS, PREFIX_ORTHO_ABSOLUTE_STEP_NATS,
@@ -27,7 +27,7 @@ use crate::prefix_model::{actions_match, fill_features_with_evidence, finish_loa
 use crate::prefix_terms::{PrefixTerms, TermEvidence, TermMatch};
 use ks_lang::LoadError;
 use ks_lang::ortho_model::{BOS, Channel, OrthoModel};
-use ks_text::pystr;
+use ks_text::{pystr, ucd};
 use serde_json::Value;
 use std::path::Path;
 
@@ -146,6 +146,13 @@ fn fill_features_with_readers_and_evidence(
 #[must_use]
 pub fn pair_feature(keys: &str, source_group: i64) -> String {
     format!("{PREFIX_PAIR_FEATURE}{source_group}:{}", pystr::casefold_cow(keys))
+}
+
+/// The row of the first keys of a word (`VersionedPrefixModel::start_prediction`). Keys all in capitals have one of their own:
+/// abbreviations begin as no word does, in both languages (`ЦФО`, `ЗРЗ` for `PHP`).
+#[must_use]
+pub fn start_feature(keys: &str, source_group: i64) -> String {
+    if keys.chars().all(ucd::isupper) { format!("{PREFIX_PAIR_FEATURE}{source_group}:{keys}") } else { pair_feature(keys, source_group) }
 }
 
 /// log P(key | the keys before it) of every key, a word's start before them and no end after them: a prefix is not
@@ -516,13 +523,23 @@ impl VersionedPrefixModel {
     /// that reads the field and the lexicons beside them.
     #[must_use]
     pub fn pair_converts(&self, keys: &str, source_group: i64) -> Option<bool> {
-        (self.feature_version == PAIR_PREFIX_FEATURE_VERSION.to::<i64>() && pystr::len(keys) == PREFIX_PAIR_CHARACTERS).then(|| {
-            self.model.weights.get(&pair_feature(keys, source_group)).is_some_and(|scores| {
-                let probabilities = crate::context_model::softmax(&scores);
-                let best = first_greatest(&probabilities);
-                ACTIONS[best] == ContextAction::Convert && probabilities[best] >= self.threshold_for_length(source_group, PREFIX_PAIR_CHARACTERS)
-            })
-        })
+        (self.feature_version == PAIR_PREFIX_FEATURE_VERSION.to::<i64>() && pystr::len(keys) == PREFIX_PAIR_CHARACTERS).then(|| self.start_prediction(keys, source_group).is_some())
+    }
+
+    /// The conversion the first keys of a word answer by themselves, at the threshold of their length: `агт` begins no Russian word,
+    /// and `fun` many English ones. None where the artifact has no row for them, as for keys texts leave in doubt, and for more keys
+    /// than rows are counted for.
+    #[must_use]
+    pub fn start_prediction(&self, keys: &str, source_group: i64) -> Option<ContextPrediction> {
+        let length = pystr::len(keys);
+        if self.feature_version != PAIR_PREFIX_FEATURE_VERSION.to::<i64>() || !(PREFIX_PAIR_CHARACTERS..=PREFIX_START_MAX_CHARACTERS).contains(&length) {
+            return None;
+        }
+        let feature = start_feature(keys, source_group);
+        self.model.weights.get(&feature)?;
+        let answer = self.model.predict_features(&indexmap::IndexMap::from([(feature, 1.0)]));
+        let converts = ACTIONS[first_greatest(&answer.probabilities)] == ContextAction::Convert && answer.probability >= self.threshold_for_length(source_group, length);
+        converts.then_some(ContextPrediction { action: ContextAction::Convert, ..answer })
     }
 
     /// The thresholds of the two directions; a model with one threshold has it in both.
@@ -751,5 +768,26 @@ mod tests {
         let mut v3 = loaded(&real()).unwrap();
         v3.feature_version = ORTHO_PREFIX_FEATURE_VERSION.to::<i64>();
         assert!(v3.needs_ortho() && !v3.needs_terms());
+    }
+
+    #[test]
+    fn the_first_keys_answer_at_the_threshold_of_their_length_and_capitals_by_rows_of_their_own() {
+        let mut model = loaded(&real()).unwrap();
+        // 0.997 of the odds, over the threshold of two letters of the Russian layout and under that of three.
+        let (sure, likely) = ([-20.0, 9.0, 0.0, -20.0], [-20.0, 5.8, 0.0, -20.0]);
+        model.model.weights = crate::flat_table::WeightTable::from_entries([
+            ("pair:1:йк", likely), ("pair:1:агт", sure), ("pair:1:зыч", likely), ("pair:1:рееза", sure), ("pair:1:ЗРЗ", sure), ("pair:1:дол", [9.0, 0.0, 0.0, 0.0]),
+        ]);
+        let begins = |model: &VersionedPrefixModel, keys: &str| model.start_prediction(keys, 1).map(|answer| answer.action);
+        for keys in ["йк", "Йк", "агт", "Агт", "ЗРЗ"] {
+            assert_eq!(begins(&model, keys), Some(ContextAction::Convert), "{keys}");
+        }
+        // No row, one in doubt at three letters, one that keeps, one of more keys than rows are read for, and capitals beside small letters.
+        for keys in ["й", "вот", "зыч", "дол", "рееза", "зрз", "АГТ"] {
+            assert_eq!(begins(&model, keys), None, "{keys}");
+        }
+        assert_eq!((model.pair_converts("йк", 1), model.pair_converts("ок", 1), model.pair_converts("агт", 1)), (Some(true), Some(false), None));
+        model.feature_version = EARLY_PREFIX_FEATURE_VERSION.to::<i64>();
+        assert_eq!((begins(&model, "агт"), model.pair_converts("йк", 1)), (None, None));
     }
 }

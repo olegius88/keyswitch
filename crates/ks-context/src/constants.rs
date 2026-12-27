@@ -973,10 +973,12 @@ pub const TERMS_PREFIX_FEATURE_VERSION: usize = 4;
 pub const EARLY_PREFIX_FEATURE_VERSION: usize = 5;
 
 // Schema six: schema five from the third letter of a word on, and at the second the two keys by themselves (`PREFIX_PAIR_FEATURE`),
-// weighed by how much oftener words of the other layout begin with them than words of the typed one.
+// weighed by how much oftener words of the other layout begin with them than words of the typed one. Its artifact may have such rows
+// for the first `PREFIX_START_MAX_CHARACTERS` keys too, each of them an answer by itself (`VersionedPrefixModel::start_converts`).
 pub const PAIR_PREFIX_FEATURE_VERSION: usize = 6;
 pub const PREFIX_PAIR_FEATURE: &str = "pair:";
 pub const PREFIX_PAIR_CHARACTERS: usize = 2;
+pub const PREFIX_START_MAX_CHARACTERS: usize = 4;
 
 // Lowest prefix length an artifact without `minimum_prefix_characters` handles (schemas one through four).
 pub const DEFAULT_PREFIX_MIN_CHARACTERS: usize = 4;
@@ -1043,7 +1045,7 @@ pub const MIN_PREFIX_CONVERSION_THRESHOLD: f64 = 0.985;
 // still verified against the full-word context model at Space/Enter (`settle_early_switch`).
 pub const MIN_EARLY_PREFIX_LENGTH_THRESHOLD: f64 = 0.85;
 
-pub const MAX_PREFIX_WEIGHTS: usize = 10000;
+pub const MAX_PREFIX_WEIGHTS: usize = 20_000;
 
 pub const MAX_PREFIX_FEATURE_NAME_CHARACTERS: usize = 160;
 

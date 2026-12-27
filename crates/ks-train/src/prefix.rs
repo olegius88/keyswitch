@@ -2092,7 +2092,8 @@ pub fn fit(request: &PrefixRequest<'_>) -> Result<Value, String> {
     let (raw, version, pairs) = match &options.pairs {
         None => (raw, version, None),
         Some(pairs) => {
-            let (rows, seal) = crate::prefix_pairs::rows(request.root, pairs)?;
+            let lengths = calibrated_length.ok_or("the starts of words are added to a model with thresholds by length")?;
+            let (rows, seal) = crate::prefix_pairs::rows(request.root, pairs, lengths)?;
             let (raw, version) = crate::prefix_pairs::added(&raw, rows, pairs.thresholds)?;
             (raw, version, Some(PairFields { pairs: seal }))
         }

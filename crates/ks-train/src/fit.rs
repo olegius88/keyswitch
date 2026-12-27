@@ -558,6 +558,30 @@ pub trait Stages {
 pub struct NoStages;
 impl Stages for NoStages {}
 
+/// The frames of calibration kept by profile as they are built, for the count of what the program answers to them
+/// (`compare::answered_net`); every stage goes on to `stages`.
+struct CalibrationFrames<'a> {
+    stages: &'a mut dyn Stages,
+    frames: BTreeMap<String, Vec<Frame>>,
+}
+
+impl Stages for CalibrationFrames<'_> {
+    fn rows(&mut self, name: &str, rows: &[ActionRow]) {
+        self.stages.rows(name, rows);
+    }
+
+    fn frames(&mut self, name: &str, frames: &[Frame]) {
+        if let Some((profile, CALIBRATION)) = name.strip_prefix("entries-").and_then(|rest| rest.rsplit_once('-')) {
+            self.frames.insert(profile.to_owned(), frames.to_vec());
+        }
+        self.stages.frames(name, frames);
+    }
+
+    fn features(&mut self, name: &str, columns: &Columns, names: &[String]) {
+        self.stages.features(name, columns, names);
+    }
+}
+
 fn captured_all(inputs: &FitInputs, sources: &[CapturedSource], options: &Value) -> Result<Vec<Curriculum>, String> {
     let next = AtomicUsize::new(0);
     let done: Mutex<Vec<Option<Result<Curriculum, String>>>> = Mutex::new((0..sources.len()).map(|_| None).collect());
@@ -1041,7 +1065,9 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     }
     std::fs::create_dir_all(output).map_err(|error| error.to_string())?;
     write_all(&output.join("recipe.json"), &crate::artifact::canonical(&options))?;
-    let features = build_features(&inputs, request.jobs, stages)?;
+    let mut kept_frames = CalibrationFrames { stages, frames: BTreeMap::new() };
+    let features = build_features(&inputs, request.jobs, &mut kept_frames)?;
+    let calibration_frames = kept_frames.frames;
     let keep_importance = options.float("keep_importance");
     let tools = &inputs.tools;
     let profiles = inputs.profiles.clone();
@@ -1266,7 +1292,12 @@ pub fn fit(request: &FitRequest<'_>, stages: &mut dyn Stages) -> Result<Value, S
     let actions: Vec<&str> = ACTION_NAMES.iter().map(|action| action.as_str()).collect();
     let payload = json!({"actions": actions, "feature_version": CONTEXT_ACTION_FEATURE_VERSION, "weights": weights_value, "weights_sha256": weight_hash, "version": version, "conversion_threshold": threshold});
     write_all(&output.join(ARTIFACT), &crate::artifact::artifact_bytes(&payload))?;
-    ContextModel::load_artifact(&output.join(ARTIFACT), &models_dir).map_err(|error| format!("the artifact written does not load: {}", error.name))?;
+    let written = ContextModel::load_artifact(&output.join(ARTIFACT), &models_dir).map_err(|error| format!("the artifact written does not load: {}", error.name))?;
+    for profile in &profiles {
+        let frames = calibration_frames.get(profile).ok_or("every profile has its calibration frames")?;
+        let ask = |index: usize| frame_question(&inputs, profile, CALIBRATION, &frames[index]).into_owned();
+        calibration_report["by_profile"][profile]["answered_net"] = json!(crate::compare::answered_net(&written, features.part(profile, CALIBRATION), &features.names, &ask));
+    }
     inputs_unchanged(root, request.recipe, corpus, &before_provenance, &corpus_hash)?;
     // The heads fitted as the mean of several fits, by their prefix without the bar.
     let mean_records: BTreeMap<&str, crate::mean_head::MeanRecord> = means.iter().map(|(prefix, mean)| (prefix.trim_end_matches('|'), mean.record())).collect();

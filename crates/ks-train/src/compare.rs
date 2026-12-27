@@ -185,26 +185,40 @@ struct ChangedFrame {
     p_first: f64,
 }
 
+/// What a model answers to the frame of `features`: a conversion or none, and its probability. A question whose head answers together with
+/// the rest of the model (`SHARED_ANSWER_CLASSES`) is asked of it as the engine asks it (`question`).
+fn answer(model: &ContextModel, features: &FeatureMap, question: Option<&ContextEvidence>) -> (bool, f64) {
+    match question {
+        Some(item) => {
+            let answer = model.predict(item);
+            (answer.action == ContextAction::Convert, answer.probabilities[CONVERT])
+        }
+        None => converts(model, features),
+    }
+}
+
+/// What a model nets on the frames of a split as the program answers them: the conversions that were meant, less those that were not. The
+/// fit chooses its threshold by the head of a frame alone, where the engine answers with the rest of the model too.
+pub fn answered_net(model: &ContextModel, part: &Columns, names: &[String], ask: &dyn Fn(usize) -> ContextEvidence) -> i64 {
+    part.feature_rows(names)
+        .enumerate()
+        .map(|(index, (features, label, _))| {
+            let question = SHARED_ANSWER_CLASSES.contains(&head_class(&features)).then(|| ask(index));
+            match (answer(model, &features, question.as_ref()).0, usize::from(label) == CONVERT) {
+                (true, true) => 1,
+                (true, false) => -1,
+                (false, _) => 0,
+            }
+        })
+        .sum()
+}
+
 fn score_split(models: &[(String, ContextModel)], part: &Columns, names: &[String], texts: &[FrameText], ask: &dyn Fn(usize) -> ContextEvidence) -> Value {
     let rows: Vec<(FeatureMap, u8)> = part.feature_rows(names).map(|(features, label, _)| (features, label)).collect();
     let classes: Vec<&'static str> = rows.iter().map(|(features, _)| head_class(features)).collect();
-    // A question whose head answers together with the rest of the model is asked of each model as the engine asks it.
     let questions: Vec<Option<ContextEvidence>> = classes.iter().enumerate().map(|(index, class)| SHARED_ANSWER_CLASSES.contains(class).then(|| ask(index))).collect();
-    let decisions: Vec<Vec<(bool, f64)>> = models
-        .iter()
-        .map(|(_, model)| {
-            rows.iter()
-                .zip(&questions)
-                .map(|((features, _), question)| match question {
-                    Some(item) => {
-                        let answer = model.predict(item);
-                        (answer.action == ContextAction::Convert, answer.probabilities[CONVERT])
-                    }
-                    None => converts(model, features),
-                })
-                .collect()
-        })
-        .collect();
+    let decisions: Vec<Vec<(bool, f64)>> =
+        models.iter().map(|(_, model)| rows.iter().zip(&questions).map(|((features, _), question)| answer(model, features, question.as_ref())).collect()).collect();
     let mut report = Map::new();
     for (position, (name, model)) in models.iter().enumerate() {
         let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
@@ -304,6 +318,10 @@ mod tests {
         let report = score_split(&models, &part, &names, &[text_of(&item)], &|_| item.clone());
         let right: Vec<i64> = models.iter().map(|(name, _)| report[name]["by_class"]["signkey"]["right"].as_i64().expect("a count")).collect();
         assert_eq!(right, [1, 1, 0, 1]);
+        // So is what a pair nets, a conversion that was not meant taken off.
+        let nets = |part: &Columns| models.iter().map(|(_, model)| answered_net(model, part, &names, &|_| item.clone())).collect::<Vec<_>>();
+        assert_eq!(nets(&part), [1, 1, 0, 1]);
+        assert_eq!(nets(&Columns { labels: vec![0], ..part }), [-1, -1, 0, -1]);
         // A frame of no such class is scored on its features.
         let plain = Columns { ids: vec![0, 1, 2], values: vec![1.0; 3], counts: vec![3], labels: vec![1], importance: vec![1.0], weights: vec![1.0] };
         let names = ["bias", "source:char:0:2:im", "target:char:0:2:шь"].map(str::to_owned);

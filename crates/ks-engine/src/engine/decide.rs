@@ -4,9 +4,10 @@ use super::logging::technical_event;
 use super::*;
 use super::russian_signs::sign_in_both;
 use crate::constants::{FIELD_CONTRADICTION_SHOWN_CHARACTERS, ORTHO_DECISION_SOURCE, RUSSIAN_LAYOUT_GROUP};
-use ks_context::constants::PREFIX_PAIR_CHARACTERS;
+use ks_context::constants::{PREFIX_PAIR_CHARACTERS, PREFIX_START_MAX_CHARACTERS};
+use ks_context::context_action_features::latin_far_commoner;
 use ks_context::context_model::ContextAction;
-use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
+use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
 use ks_lang::detector::DecideOptions as DetectorOptions;
 use ks_lang::intent_model::CorrectionTrigger;
 use ks_lang::short_words::{SINGLE_LETTER_CONFIDENCE, TRUSTED_SINGLE_LETTER_WORDS};
@@ -384,8 +385,8 @@ impl EngineCore {
     /// about a term typed in the other layout that the context model, asked about the unknown
     /// typed reading alone, kept (an English word typed in the Russian layout after Russian prose).
     ///
-    /// A pair of keys says how often words begin with it, and nothing of the word. So one switched by its pair alone
-    /// (`switched_by_its_pair`) is asked about once it has ended (`doubted`), a word of the lexicon too, and comes out as it would
+    /// The first keys say how often words begin with them, and nothing of the word. So one switched by its start alone
+    /// (`switched_by_its_start`) is asked about once it has ended (`doubted`), a word of the lexicon too, and comes out as it would
     /// without the switch. What reads as no word goes back in any doubt (`цфо` came out `waj`), and so does what texts write as
     /// typed (`зги`, the keys of `pub`). Any other word stands till the next one, which may take it back: one the model converts
     /// as it takes back a word converted at its end (`open yt and`), and one it doubts as it would have had the word that waited
@@ -396,20 +397,25 @@ impl EngineCore {
         &mut self, shown: DetectionDecision, strokes: &[Stroke], [shown_group, origin]: [i64; 2], application: &str, trigger: CorrectionTrigger,
         boundary: Option<&Stroke>, doubted: bool,
     ) -> EngineResult<DetectionDecision> {
-        if origin == shown_group || !self.in_models(origin) || shown.should_convert {
+        if origin == shown_group || !self.in_models(origin) {
             return Ok(shown);
         }
         // Known or not is asked of the word without the signs after it: `mysql/` is `mysql` and the full stop of the Russian layout.
         let signs = strokes.iter().rev().take_while(|stroke| sign_in_both(stroke, [origin, shown_group])).count();
         let (word, signs) = strokes.split_at(strokes.len() - signs);
         let (typed, read) = (text_for_group(word, origin), text_for_group(word, shown_group));
+        if shown.should_convert {
+            // With the sign of the Russian layout after it, `php/` is read as `зрз.` typed in the wrong layout; `php` alone is a word.
+            let stands = origin == RUSSIAN_LAYOUT_GROUP && !signs.is_empty() && latin_far_commoner(&typed, &read, self.term_frequency()?.as_ref()).map_err(PolicyError::from)?;
+            return Ok(DetectionDecision { should_convert: !stands, ..shown });
+        }
         let Some(field) = self.context_result.as_ref().filter(|result| result.prediction.is_some()).map(|result| result.field.clone()) else {
             return Ok(shown);
         };
         let pair = word.len() == PREFIX_PAIR_CHARACTERS;
         let known = !pair && self.known_word_or_term(self.model(shown_group).score(&read).known, &read);
-        let by_pair = doubted && self.switched_by_its_pair(word, origin, shown_group, field.as_ref())?;
-        if known && !by_pair {
+        let by_start = doubted && self.switched_by_its_start(word, origin, shown_group, field.as_ref())?;
+        if known && !by_start {
             return Ok(shown);
         }
         let (verdict, asked, baseline) = self.asked_as_typed(word, signs, [origin, shown_group], application, trigger, boundary)?;
@@ -426,9 +432,9 @@ impl EngineCore {
             && if pair {
                 kept && written
             } else {
-                by_pair && (written || !known && pystr::isalpha(&read)) || !known && (kept || verdict.source_score.value > shown.source_score.value)
+                by_start && (written || !known && pystr::isalpha(&read)) || !known && (kept || verdict.source_score.value > shown.source_score.value)
             };
-        if by_pair && !back && !inline_term {
+        if by_start && !back && !inline_term {
             self.paused_conversion = Some(ProvisionalWord {
                 plan: Arc::new(CorrectionPlan {
                     revisit: Some(Arc::new((baseline, field))),
@@ -490,25 +496,26 @@ impl EngineCore {
         Ok(term || self.known_word_or_term(self.word_of_its_language(group, text)?, text))
     }
 
-    /// Whether the two keys `word` begins with switched its layout alone: the prefix model, which reads more of a word from its third
-    /// letter on, would have switched it at none of them.
-    fn switched_by_its_pair(&self, word: &[Stroke], origin: i64, shown_group: i64, field: Option<&FieldContext>) -> EngineResult<bool> {
-        let pair = text_for_group(&word[..word.len().min(PREFIX_PAIR_CHARACTERS)], origin);
-        if self.prefix_model.as_ref().and_then(|model| model.pair_converts(&pair, origin)) != Some(true) {
+    /// Whether the keys `word` begins with switched its layout alone (`start_prediction`): the prefix model, which reads more of a word
+    /// from its third letter on, would have switched it at none of them.
+    fn switched_by_its_start(&self, word: &[Stroke], origin: i64, shown_group: i64, field: Option<&FieldContext>) -> EngineResult<bool> {
+        let Some(model) = self.prefix_model.as_ref() else { return Ok(false) };
+        let counted = PREFIX_PAIR_CHARACTERS..=word.len().min(PREFIX_START_MAX_CHARACTERS);
+        if !counted.into_iter().any(|length| model.start_prediction(&text_for_group(&word[..length], origin), origin).is_some()) {
             return Ok(false);
         }
         for length in PREFIX_PAIR_CHARACTERS + 1..=word.len() {
-            if self.predict_prefix(&text_for_group(&word[..length], origin), &text_for_group(&word[..length], shown_group), [origin, shown_group], [None, None], field)?.is_some_and(|found| found.action == ContextAction::Convert) {
+            if self.predict_prefix(&text_for_group(&word[..length], origin), &text_for_group(&word[..length], shown_group), [origin, shown_group], [None, None], field, false)?.is_some_and(|found| found.action == ContextAction::Convert) {
                 return Ok(false);
             }
         }
         Ok(true)
     }
 
-    /// The word of two letters whose switch, planned at its second key (`planned`), waited for that key when the word ended: the
-    /// space of a quick typist comes sooner than the key is up. The word goes as the switch would have taken it, unless texts
+    /// The word whose switch, planned at the last of the keys that answer by themselves (`planned`), waited for that key when the word
+    /// ended: the space of a quick typist comes sooner than the key is up. The word goes as the switch would have taken it, unless texts
     /// write it as typed (`settle_early_switch`): then it is as the model decided.
-    pub(super) fn settle_planned_pair(&self, decided: DetectionDecision, planned: Option<&PlanRef>, strokes: &[Stroke]) -> EngineResult<DetectionDecision> {
+    pub(super) fn settle_planned_start(&self, decided: DetectionDecision, planned: Option<&PlanRef>, strokes: &[Stroke]) -> EngineResult<DetectionDecision> {
         let Some(plan) = planned.filter(|plan| !decided.should_convert && plan.strokes[..] == *strokes) else {
             return Ok(decided);
         };

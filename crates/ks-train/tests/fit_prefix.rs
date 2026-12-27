@@ -1027,8 +1027,8 @@ mod words {
         // The same with the counts of pairs: an artifact of schema six, the counts pinned and what the pairs do sealed.
         let text = |latin: &str, russian: &str| format!(r#"{{"origin": "", "license": "", "files": {{}}, "latin": {{"words": 1000, "starts": {latin}}}, "russian": {{"words": 1000000, "starts": {russian}}}}}"#);
         let (words, none) = (text(r#"{"qr": 500}"#, r#"{"пр": 500000}"#), text("{}", "{}"));
-        std::fs::write(small.join("model/words-fit/pairs.json"), format!(r#"{{"schema_version": 1, "kind": "prefix-pairs", "messages": {words}, "subtitles": {none}, "held_out": {words}}}"#)).expect("the counts");
-        let pairs = r#"{"counts": "model/words-fit/pairs.json", "wrong_layout_share": 0.05, "unseen_words": 0.2, "slips": {"neighbour": 0.0, "missed": 0.0, "swapped": 0.0, "doubled": 0.0}, "thresholds": [0.99, 0.99], "most_turned_per_million": 100.0}"#;
+        std::fs::write(small.join("model/words-fit/pairs.json"), format!(r#"{{"schema_version": 2, "kind": "prefix-pairs", "messages": {words}, "subtitles": {none}, "held_out": {words}}}"#)).expect("the counts");
+        let pairs = r#"{"counts": "model/words-fit/pairs.json", "wrong_layout_share": 0.05, "unseen_words": 0.2, "slips": {"neighbour": 0.0, "missed": 0.0, "swapped": 0.0, "doubled": 0.0}, "thresholds": [0.99, 0.99], "most_turned_per_million": 100.0, "starts_turned_per_million": [300.0, 10.0]}"#;
         let v6_changes: Vec<(&str, &str)> = v5_changes.iter().copied().chain([("pairs", pairs)]).collect();
         let v6_out = scratch("words-fit-v6-out").join("out");
         let v6_answer = fit(&key_recipe(&small, "words-fit", &v6_changes), &v6_out);

@@ -4,7 +4,6 @@ use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
 use super::*;
 use crate::constants::{CONTEXT_PHRASE_PLAN_MODE, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE};
-use ks_context::constants::PREFIX_PAIR_CHARACTERS;
 use ks_lang::short_words::ISOLATED_SHORT_WORD_REASON;
 
 fn strokes_of(parts: &[&[Stroke]]) -> Strokes {
@@ -46,7 +45,9 @@ impl EngineCore {
             return Ok(());
         }
         let quote = self.quote_waits();
-        let planned_pair = self.pending.clone().filter(|plan| plan.mode == EARLY_PLAN_MODE && plan.strokes.len() == PREFIX_PAIR_CHARACTERS);
+        let planned_start = self.pending.clone().filter(|plan| {
+            plan.mode == EARLY_PLAN_MODE && self.prefix_model.as_ref().is_some_and(|model| model.start_prediction(&plan.original, plan.source_group).is_some())
+        });
         if self.pending.as_ref().is_some_and(|pending| pending.mode != "early") {
             self.log_pending_dropped("next_word_committed");
             let dropped = self.pending.take().expect("checked above");
@@ -221,7 +222,7 @@ impl EngineCore {
             // A word its early switch left in doubt is open for the next word, as one converted at a pause is.
             paused = self.paused_conversion.take().or(paused);
             if protected_part.is_none() && inside.is_none() && head == 0 && signs.is_empty() && trailing.is_empty() {
-                decided = self.settle_planned_pair(decided, planned_pair.as_ref(), &strokes)?;
+                decided = self.settle_planned_start(decided, planned_start.as_ref(), &strokes)?;
             }
             if protected_part.is_none() && inside.is_none() && head == 0 && signs.is_empty() {
                 decided = self.settle_part_after(decided, &strokes, source_group, &application, trigger, Some(boundary))?;
