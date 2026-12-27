@@ -9,7 +9,7 @@ use ks_lang::hyphen_parts::Part;
 use super::logging::technical_event;
 use super::russian_signs::literal;
 use super::*;
-use crate::constants::{BOUNDARY_PLAN_MODE, HEAD_LAYOUT_NAMES, KEPT_SIGNS_PLAN_MODE, LATIN_WORDS_A_RUSSIAN_ONE_HOLDS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_LAYOUT_GROUP, UNSCORED_CORRECTION_CONFIDENCE};
+use crate::constants::{BOUNDARY_PLAN_MODE, HEAD_LAYOUT_NAMES, KEPT_SIGNS_PLAN_MODE, OTHER_WORDS_TO_A_RUSSIAN_ONE, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_LAYOUT_GROUP, UNSCORED_CORRECTION_CONFIDENCE};
 
 /// The last key of a plan's word, no longer of the word.
 fn last_key_off(plan: &mut CorrectionPlan) -> Option<Stroke> {
@@ -53,7 +53,8 @@ impl EngineCore {
         let words = || before.split(|sign: char| !sign.is_alphabetic()).filter(|word| !word.is_empty());
         let latin = |word: &&str| word.chars().any(|letter| letter.is_ascii_alphabetic());
         let known = |word: &&str| !latin(word) && self.known_reading(RUSSIAN_LAYOUT_GROUP, word);
-        words().rev().take_while(|word| !latin(word)).any(|word| known(&word)) && LATIN_WORDS_A_RUSSIAN_ONE_HOLDS * words().filter(known).count() >= words().filter(latin).count()
+        let russian = words().filter(known).count();
+        words().rev().take_while(|word| !latin(word)).any(|word| known(&word)) && OTHER_WORDS_TO_A_RUSSIAN_ONE * russian > words().count() - russian
     }
 
     /// The last correction, a word with nothing after it but its signs and the space just typed: all of them its `trailing`.
