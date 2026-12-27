@@ -92,6 +92,52 @@ impl EngineCore {
         }
     }
 
+    /// Whether the action kept back is an Enter the backend took the keyboards with (`InputBackend::want_enter`): nothing
+    /// that waits for it has a key to wait for, as the keys let go of since wait for its answer themselves.
+    pub fn enter_waits_for_no_key(&self) -> bool {
+        !self.backend.filters_keys() && self.deferred_action.as_ref().is_some_and(|action| is_enter_key(&action.key_name))
+    }
+
+    /// Whether an Enter pressed now could find something to correct before it: a word in progress, one that waits for its
+    /// next word, for its keys to come up or for the field, the signs just typed after a word, an abbreviation.
+    fn enter_corrects(&self) -> bool {
+        !self.strokes.is_empty()
+            || self.pending.is_some()
+            || self.field_wait.is_some()
+            || self.context_waiting.as_ref().is_some_and(|waiting| !waiting.converted)
+            || self.sign_run.last().is_some_and(|sign| sign.character == self.last_key_character)
+            || !self.snippet_keys.is_empty()
+    }
+
+    /// A backend that only watches the keys is told whether to take the next Enter from the window
+    /// (`InputBackend::want_enter`): only while there is something to correct before it, or an Enter in a list or in a game
+    /// would go by way of KeySwitch for nothing, and while the learning prompt is shown, which it answers. Not while another
+    /// action or a selection command waits for its keys to come up: the keyboards taken with an Enter would keep them down.
+    pub fn sync_enter_kept(&mut self) {
+        if !self.backend.filters_keys() {
+            self.keep_next_enter(self.enter_corrects() || self.shared.learning_prompt().is_some());
+        }
+    }
+
+    /// `sync_enter_kept` for a key of text not looked at yet: the field read at the first letter of a word may take longer than
+    /// the user takes to type two letters and Enter, and that Enter was gone by then.
+    pub fn sync_enter_kept_ahead(&mut self, event: &KeyEvent) {
+        if !self.backend.filters_keys() && Self::late_text_key(event) {
+            self.keep_next_enter(true);
+        }
+    }
+
+    fn keep_next_enter(&mut self, corrects: bool) {
+        let wanted = corrects
+            && self.deferred_action.is_none()
+            && self.selection_pending.is_none()
+            && self.shared.keeps_enter();
+        if wanted != self.enter_kept {
+            self.enter_kept = wanted;
+            self.backend.want_enter(wanted);
+        }
+    }
+
     /// Enter waited for every key to come up. Decide what a key that never did means.
     ///
     /// A press whose release was lost holds the action hostage: the engine forgets such

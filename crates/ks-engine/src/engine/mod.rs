@@ -181,6 +181,8 @@ pub struct EngineCore {
     /// What the hook and the backend were told last of `mention_shown`: a paste is kept back while it stands
     /// (`sync_paste_kept`).
     pub paste_kept: bool,
+    /// What the backend was told last of an Enter: whether the next one is wanted back from the window (`sync_enter_kept`).
+    pub enter_kept: bool,
     /// The last character of the text a paste kept back puts in (`paste_after_mention`): once the window has it, it is
     /// the character before the next key (`clear_word`), as a typed key's is.
     pub paste_tail: Option<String>,
@@ -454,6 +456,7 @@ impl EngineCore {
             symbol_strokes: Vec::new(),
             mention_shown: None,
             paste_kept: false,
+            enter_kept: false,
             paste_tail: None,
             mention_erased: false,
             key_after_erased_mention: false,

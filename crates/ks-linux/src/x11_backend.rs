@@ -16,6 +16,14 @@
 //! when the program dies. A correction takes tenths of a second where an input method paces its keys or the desktop switches
 //! the layout, and a few milliseconds elsewhere; a key that reached the window within them went for a letter of the word.
 //!
+//! An Enter after a word is kept back in the same way (`want_enter`). While there is something to correct, the server gives
+//! Return to this client on each physical keyboard (`XIPassiveGrabDevice`), and a press of it takes the keyboards: a thread
+//! that waits for it (`enter_loop`) hands the Enter to the listener as `deferred`, and everything typed behind it waits. The
+//! Enter goes to the window as the keyboards are let go (`let_go`), whoever lets them go: the engine that answered it
+//! (`complete_action`), the watchdog, the end of the program. Neither RECORD nor the window hears of the keyboard meanwhile,
+//! and the window keeps its focus: a core grab of the key (`XGrabKey`) gave GTK and Firefox a loss of focus at each Enter
+//! (GNOME 46 on Xorg, 27.12.2026).
+//!
 //! What the grab cannot keep (a key another program types through XTest, a keyboard another client holds, a server without
 //! XInput 2) is looked for right before the first Backspace: input that came since the hold began stops the correction with
 //! nothing typed (`BackendError::Overtaken`), and the engine takes it along and asks again under the same hold. The layout may
@@ -32,7 +40,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use ks_ui::pointer_aside::{KeyWatcher, watched};
-use ks_backend::constants::{LAYOUT_GROUP_COUNT, LOCK_MASK, PASTE_CHORDS, POINTER_KEY_NAME, SHIFT_MASK};
+use ks_backend::constants::{CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, PASTE_CHORDS, POINTER_KEY_NAME, SHIFT_MASK};
 use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::{BackendError, BackendProbe, FocusInfo, InputBackend, Injection, KeyEvent, KeyFilter, KeyListener, ScreenAnchor, TextExpansion};
 use ks_config::logsetup;
@@ -44,12 +52,12 @@ use ks_text::russian_text::{SECONDS, quantity};
 use crate::constants::{
     BACKSPACE_KEY_NAME, BACKSPACE_KEYSYM, CINNAMON_DESKTOP_NAMES, CINNAMON_LAYOUTS_PER_KEYMAP, CINNAMON_XKB_SOURCE,
     CLIPBOARD_ANSWER_TIMEOUT_SECONDS, CONTROL_L_KEYSYM, DESKTOP_ENGINE_SETTLE_MS, DESKTOP_GROUP_POLL_MS, DESKTOP_GROUP_WAIT_MS,
-    DESKTOP_SWITCH_SETTLE_MS, GNOME_DESKTOP_NAME, GNOME_FLASHBACK_DESKTOP_NAME, GNOME_LAYOUTS_PER_KEYMAP, HOLD_RELEASE_ROUNDS,
+    DESKTOP_SWITCH_SETTLE_MS, ENTER_CHORD_BREAKERS, ENTER_KEY_NAMES, GNOME_DESKTOP_NAME, GNOME_FLASHBACK_DESKTOP_NAME, GNOME_LAYOUTS_PER_KEYMAP, HOLD_RELEASE_ROUNDS,
     HOLD_SETTLE_POLL_MS, HOLD_SETTLE_WATCH_MS, HOLD_WATCHDOG_IDLE_MS, HOLD_WATCHDOG_RETRY_MS, HOLD_WATCHDOG_STUCK_MS,
     INJECTION_SECONDS_PER_EVENT, TAB_KEYSYM, TAB_KEY_NAME, X11_LOCK_MODIFIER, X11_MODIFIER_BITS, X11_NUM_LOCK_MODIFIER,
-    X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, X11_SHIFT_MODIFIER, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
-    KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
-    MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES,
+    X11_ENTER_MODIFIERS, X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, X11_SHIFT_MODIFIER, INPUT_METHOD_ENTER_SETTLE_MS, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
+    KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, KP_ENTER_KEYSYM, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
+    MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, RETURN_KEYSYM, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES,
     TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
     X11_KEY_PRESS, X11_KEY_RELEASE, X11_KEYS_TYPED_MEANWHILE, X11_MAX_KEYCODE, X11_MIN_KEYCODE, X11_NO_OPERATION_OPCODE,
     X11_REQUEST_HEADER_BYTES, X11_REQUEST_UNIT_BYTES, X11_WHEEL_BUTTONS, XKB_GROUP_STATE_MASK, XKB_GROUP_STATE_SHIFT,
@@ -111,11 +119,13 @@ fn try_lock<T>(mutex: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
     }
 }
 
-/// `XkbStateRec`, the two fields the backend reads.
+/// `XkbStateRec`, the fields the backend reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct XkbState {
     /// The effective group.
     pub group: u8,
+    /// The effective modifiers, as a core event carries them.
+    pub mods: u8,
     pub locked_mods: u8,
 }
 
@@ -136,6 +146,8 @@ pub struct HeldKey {
     pub keycode: u8,
     /// An auto-repeat of a key held down.
     pub repeat: bool,
+    /// On the server's clock.
+    pub time: u32,
 }
 
 /// What the backend asks of an X server: one control connection and one data connection, with the extensions it needs.
@@ -188,10 +200,23 @@ pub trait X11Api: Send + Sync {
     /// come to this client, and XTest keys still reach the focused window. Says how many keyboards it took.
     fn grab_keyboards(&self) -> Result<usize, String>;
     /// The keys the grabbed keyboards sent so far, in order, after a round trip: a key the server took before the call is
-    /// among them.
-    fn held_keys(&self) -> Vec<HeldKey>;
-    /// `XIUngrabDevice` of the keyboards taken, and a round trip: a key after it goes to the windows again.
-    fn ungrab_keyboards(&self);
+    /// among them; those of the keyboards taken with an Enter too (`with_enter`), which are the caller's to read from
+    /// `wait_enter` on to the next call of it.
+    fn held_keys(&self, with_enter: bool) -> Vec<HeldKey>;
+    /// `XIUngrabDevice` of the keyboards taken, those taken with an Enter too (`with_enter`), and a round trip: a key after it
+    /// goes to the windows again.
+    fn ungrab_keyboards(&self, with_enter: bool);
+    /// `XIPassiveGrabDevice` of the keys `keycodes` on every physical keyboard, on a connection of its own, with each of the
+    /// core `modifiers` and whatever Caps Lock and Num Lock are: a press of one comes to `wait_enter` and not to the window,
+    /// and RECORD does not tell of it. Says how many keyboards it asked.
+    fn grab_enter(&self, keycodes: &[u8], modifiers: &[u16]) -> Result<usize, String>;
+    /// `XIPassiveUngrabDevice` of those keys: the next press goes to the window again.
+    fn ungrab_enter(&self);
+    /// Blocks until a key of `grab_enter` is pressed, and takes the physical keyboards for this client with it, as
+    /// `grab_keyboards` does: the grab of the key alone ends as the key comes up. None once `end_enter_wait` is called or the
+    /// connection is gone.
+    fn wait_enter(&self) -> Option<HeldKey>;
+    fn end_enter_wait(&self);
     /// `NoOperation` on the control connection with `marker` after its header. The RECORD context reports it back after every
     /// key the server handled before it.
     fn send_marker(&self, marker: u32);
@@ -362,6 +387,60 @@ struct Hold {
     lingering: i32,
     /// The layout as a correction switched it, until that correction changes the text: `end_hold` puts it back.
     layout_before: Option<i32>,
+    /// The Enter the keyboards were taken with, until it is answered: the hold goes on for it (`end_hold`).
+    enter: Option<KeptEnter>,
+    /// The Shift and Ctrl keys it was pressed with, let go of for a correction typed before it (`lift_keys`): they go down
+    /// again ahead of it.
+    lifted: Vec<u8>,
+    /// The keyboards were taken with an Enter and not let go yet: what they send is read by `held_keys` alone, and the
+    /// thread that waits for the next Enter reads nothing meanwhile.
+    taken_by_enter: bool,
+}
+
+impl Hold {
+    /// A hold begins, with no keyboard taken yet.
+    fn begin(&mut self) {
+        self.guarded = true;
+        self.grabbed = false;
+        self.broken = false;
+        self.lingering = 0;
+        self.layout_before = None;
+        self.lifted.clear();
+        self.progress = Some(Instant::now());
+        self.generation += 1;
+    }
+
+    /// The hold goes on for the Enter `pressed`, with what came `behind` it. Behind another Enter that still waits for its
+    /// answer (one on each of two keyboards) it waits as any key does: false then, and the listener is not told of it yet.
+    fn keep(&mut self, press: &KeyEvent, pressed: HeldKey, behind: Vec<HeldKey>) -> bool {
+        if let Some(first) = self.enter.as_mut() {
+            first.behind.push(pressed);
+            first.behind.extend(behind);
+            return false;
+        }
+        self.guarded = true;
+        self.progress = Some(Instant::now());
+        self.enter = Some(KeptEnter { press: press.clone(), behind });
+        true
+    }
+}
+
+/// An Enter kept back from its window (`Shared::enter_pressed`).
+#[derive(Debug)]
+struct KeptEnter {
+    /// The press as the listener was told of it.
+    press: KeyEvent,
+    /// What the keyboards had sent behind it already, where it was pressed while a correction was typed.
+    behind: Vec<HeldKey>,
+}
+
+/// What becomes of the keys the keyboards sent into a hold, as they are let go (`Shared::let_go`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Released {
+    /// Every key goes to the window: nobody would answer for an Enter among them.
+    All,
+    /// An Enter among them is kept back in its turn, with the keys behind it.
+    ToTheNextEnter,
 }
 
 /// What the watchdog found: the hold ended, or the correction stalled outside the backend (the lock that keeps the others
@@ -453,6 +532,10 @@ struct Shared {
     paste_owed: Mutex<Option<(u8, u16)>>,
     /// The keycode of that paste, whose release comes marked `deferred` too; 0 for none.
     paste_up_owed: AtomicU8,
+    /// Enter is grabbed on the keyboards (`want_enter`): there is something to correct before it.
+    enter_grabbed: Mutex<bool>,
+    /// Set as the thread that waits for a grabbed Enter ends; None until the first Enter is wanted.
+    enter_thread: Mutex<Option<Arc<Event>>>,
 }
 
 /// Observe all core keyboard events and inject deterministic corrections.
@@ -507,6 +590,8 @@ impl X11Backend {
                 paste_grabbed: AtomicBool::new(false),
                 paste_owed: Mutex::new(None),
                 paste_up_owed: AtomicU8::new(0),
+                enter_grabbed: Mutex::new(false),
+                enter_thread: Mutex::new(None),
             }),
         }
     }
@@ -564,6 +649,10 @@ impl X11Backend {
     /// no correction is typed.
     pub fn screen_locked(&self, locked: bool) {
         self.shared.screen_locked.store(locked, Ordering::SeqCst);
+        if locked {
+            // The Enter after the password is the lock screen's.
+            self.shared.leave_enter();
+        }
     }
 
     #[must_use]
@@ -779,6 +868,36 @@ impl Shared {
             state = (state & !(XKB_GROUP_STATE_MASK << XKB_GROUP_STATE_SHIFT)) | (u16::from(current.group) << XKB_GROUP_STATE_SHIFT);
         }
         let pressed = event_type == X11_KEY_PRESS;
+        let event = self.key_event(api, pressed, keycode, state, time);
+        let key_name = event.key_name.as_str();
+        let synthetic = self.consume_expected(pressed, keycode);
+        // RECORD brings the keys typed into the lock screen too, and the window before it still has the focus: a password was
+        // converted as a word of that window, and stood in the history and the log. The engine is told of a click there and
+        // nothing of the key; of the modifiers and the releases it hears as before, or a key down as the screen locks would
+        // stay down for it.
+        if pressed && !synthetic && !MODIFIER_KEYS.contains(&key_name) && self.screen_locked.load(Ordering::SeqCst) {
+            return Some(Self::click(timestamp));
+        }
+        // A Tab the grab took never reached the window: no key typed there, and the engine answers for it.
+        let deferred = !synthetic
+            && if key_name == TAB_KEY_NAME { self.tab_taken(api, pressed, state) } else { self.paste_taken(api, keycode, pressed, state) };
+        if pressed && !synthetic && !deferred && !MODIFIER_KEYS.contains(&key_name) {
+            *lock(&self.last_typed) = Some(time);
+        }
+        if pressed && !synthetic && !deferred && Self::edits(&event.character, key_name) {
+            self.user_input.fetch_add(1, Ordering::SeqCst);
+        }
+        // The window that has the keyboard as this key is read. The server gave the key to its window before it told of
+        // it here, so the engine takes the key for one of this window, or leaves its word alone when another has come
+        // to the front since. Asked for a key the user pressed: a release types nothing, and KeySwitch's own keys are not
+        // the engine's to place.
+        let window = if pressed && !synthetic { self.window_in_front(api).map_or(0, |focus| focus.window) } else { 0 };
+        Some(KeyEvent { synthetic, window, deferred, ..event })
+    }
+
+    /// A key as the listener is told of one: what it types in each layout group with the modifiers of the core `state`, and
+    /// in the group of it.
+    fn key_event(&self, api: &dyn X11Api, pressed: bool, keycode: u8, state: u16, time: u32) -> KeyEvent {
         let group = (state >> XKB_GROUP_STATE_SHIFT) & XKB_GROUP_STATE_MASK;
         let characters: Vec<String> =
             (0..self.group_count).map(|candidate| self.character_for_keycode(api, keycode, candidate, state)).collect();
@@ -789,29 +908,7 @@ impl Shared {
         } else if key_name == "Tab" || key_name == "ISO_Left_Tab" {
             "\t".clone_into(&mut character);
         }
-        let synthetic = self.consume_expected(pressed, keycode);
-        // RECORD brings the keys typed into the lock screen too, and the window before it still has the focus: a password was
-        // converted as a word of that window, and stood in the history and the log. The engine is told of a click there and
-        // nothing of the key; of the modifiers and the releases it hears as before, or a key down as the screen locks would
-        // stay down for it.
-        if pressed && !synthetic && !MODIFIER_KEYS.contains(&key_name.as_str()) && self.screen_locked.load(Ordering::SeqCst) {
-            return Some(Self::click(timestamp));
-        }
-        // A Tab the grab took never reached the window: no key typed there, and the engine answers for it.
-        let deferred = !synthetic
-            && if key_name == TAB_KEY_NAME { self.tab_taken(api, pressed, state) } else { self.paste_taken(api, keycode, pressed, state) };
-        if pressed && !synthetic && !deferred && !MODIFIER_KEYS.contains(&key_name.as_str()) {
-            *lock(&self.last_typed) = Some(time);
-        }
-        if pressed && !synthetic && !deferred && Self::edits(&character, &key_name) {
-            self.user_input.fetch_add(1, Ordering::SeqCst);
-        }
-        // The window that has the keyboard as this key is read. The server gave the key to its window before it told of
-        // it here, so the engine takes the key for one of this window, or leaves its word alone when another has come
-        // to the front since. Asked for a key the user pressed: a release types nothing, and KeySwitch's own keys are not
-        // the engine's to place.
-        let window = if pressed && !synthetic { self.window_in_front(api).map_or(0, |focus| focus.window) } else { 0 };
-        Some(KeyEvent {
+        KeyEvent {
             pressed,
             keycode: u32::from(keycode),
             key_name,
@@ -819,12 +916,9 @@ impl Shared {
             characters,
             group: i32::from(group),
             state: u32::from(state),
-            timestamp,
-            synthetic,
-            window,
-            deferred,
+            timestamp: i64::from(time),
             ..KeyEvent::default()
-        })
+        }
     }
 
     /// Whether this Tab is one the grab took from the window (`want_tab`): pressed with no modifier but Caps Lock and Num
@@ -899,6 +993,210 @@ impl Shared {
             }
         }
         self.paste_grabbed.store(grabbed, Ordering::SeqCst);
+    }
+
+    /// `want_enter`: Enter grabbed on the physical keyboards while there is something to correct before it, let go once there
+    /// is not. Not while the screen is locked, nor once the capture has ended; a server that gives no keyboard leaves the
+    /// Enter to the window, as it was.
+    fn want_enter(self: &Arc<Self>, wanted: bool) {
+        if !wanted || !self.running.load(Ordering::SeqCst) || self.screen_locked.load(Ordering::SeqCst) {
+            self.leave_enter();
+            return;
+        }
+        let mut grabbed = lock(&self.enter_grabbed);
+        let Some(api) = self.api().filter(|_| !*grabbed) else { return };
+        // A keyboard without one of the keys has no such Enter; a grab of key 0 would be every key.
+        let keycodes: Vec<u8> = [RETURN_KEYSYM, KP_ENTER_KEYSYM].iter().map(|keysym| api.keycode_for_keysym(*keysym)).filter(|keycode| *keycode != 0).collect();
+        let taken = api.grab_enter(&keycodes, &X11_ENTER_MODIFIERS).is_ok_and(|keyboards| keyboards != 0);
+        // Without the thread that waits for it an Enter taken from the window would be lost.
+        *grabbed = taken && self.wait_for_enters(&api).inspect_err(|_| api.ungrab_enter()).is_ok();
+    }
+
+    /// The next Enter is the window's.
+    fn leave_enter(&self) {
+        let mut grabbed = lock(&self.enter_grabbed);
+        if std::mem::take(&mut *grabbed)
+            && let Some(api) = self.api()
+        {
+            api.ungrab_enter();
+        }
+    }
+
+    /// The thread that waits for a grabbed Enter runs from now on, if it does not yet; the caller holds `enter_grabbed`.
+    fn wait_for_enters(self: &Arc<Self>, api: &Arc<dyn X11Api>) -> io::Result<()> {
+        let mut waiting = lock(&self.enter_thread);
+        if waiting.as_ref().is_some_and(|ended| !ended.is_set()) {
+            return Ok(());
+        }
+        let ended = Arc::new(Event::default());
+        let (shared, api, done) = (self.clone(), api.clone(), ended.clone());
+        thread::Builder::new().name("keyswitch-enter".to_owned()).spawn(move || shared.enter_loop(&*api, &done))?;
+        *waiting = Some(ended);
+        Ok(())
+    }
+
+    /// Hands every Enter the server gives to this client to the listener, one after the other: the keyboards taken with one
+    /// are let go before the next is waited for. Ends with the connection, or as it is told (`end_enter_wait`): an Enter
+    /// grabbed by then, on another connection opened since too, would have nobody to wait for it.
+    fn enter_loop(self: &Arc<Self>, api: &dyn X11Api, ended: &Event) {
+        while let Some(press) = api.wait_enter() {
+            self.enter_pressed(api, press);
+            let hold = lock(&self.hold);
+            drop(self.hold_changed.wait_while(hold, |hold| hold.taken_by_enter).unwrap_or_else(PoisonError::into_inner));
+        }
+        let mut grabbed = lock(&self.enter_grabbed);
+        api.ungrab_enter();
+        *grabbed = false;
+        ended.set();
+    }
+
+    /// An Enter was pressed with the word before it still to be decided, and the keyboards were taken with it. The keys typed
+    /// before it reach the listener first; the Enter follows them marked `deferred`, and waits with all that is typed behind
+    /// it until the engine answers it (`complete_enter`), or the watchdog does. A correction under way goes on under the same
+    /// hold.
+    fn enter_pressed(self: &Arc<Self>, api: &dyn X11Api, pressed: HeldKey) {
+        let press = self.enter_event(api, pressed);
+        let kept = {
+            // At once: a correction that ends its hold meanwhile either finds the Enter in it and leaves it on (`end_hold`), or
+            // finds another hold begun and leaves that alone (`let_go`).
+            let mut hold = lock(&self.hold);
+            if !hold.guarded || hold.broken {
+                hold.begin();
+            }
+            hold.taken_by_enter = true;
+            hold.keep(&press, pressed, Vec::new())
+        };
+        if !kept {
+            return;
+        }
+        let watched = self.keyboards_taken(api).inspect_err(|error| logsetup::warning(LOGGER, &error.to_string()));
+        // An Enter nobody watches over has gone to its window already.
+        self.tell_of_enter(api, KeyEvent { deferred: watched.is_ok(), ..press });
+    }
+
+    /// An Enter taken from the window, as the listener is to be told of it.
+    fn enter_event(&self, api: &dyn X11Api, pressed: HeldKey) -> KeyEvent {
+        let window = self.window_in_front(api).map_or(0, |focus| focus.window);
+        let state = api.xkb_state().map_or(0, |state| u16::from(state.mods) | u16::from(state.group) << XKB_GROUP_STATE_SHIFT);
+        KeyEvent { deferred: true, window, ..self.key_event(api, true, pressed.keycode, state, pressed.time) }
+    }
+
+    /// The listener is told of the Enter once every key before it has reached it. The grab was for one Enter: with it left
+    /// standing, the repeats of one held on would come here too.
+    fn tell_of_enter(&self, api: &dyn X11Api, press: KeyEvent) {
+        self.leave_enter();
+        self.record_barrier(api);
+        self.tell(press);
+    }
+
+    /// Where among the keys the keyboards sent an Enter was pressed that may be kept back: with no modifier down but those of
+    /// `X11_ENTER_MODIFIERS` and the locks.
+    fn enter_among(&self, api: &dyn X11Api, keys: &[HeldKey]) -> Option<usize> {
+        let mut down = api.keys_down()?;
+        keys.iter().position(|key| {
+            let name = self.key_name(api, key.keycode);
+            if key.pressed && !key.repeat && ENTER_KEY_NAMES.contains(&name.as_str()) {
+                return down.iter().all(|keycode| !ENTER_CHORD_BREAKERS.contains(&self.key_name(api, *keycode).as_str()));
+            }
+            down.retain(|keycode| *keycode != key.keycode);
+            if key.pressed {
+                down.push(key.keycode);
+            }
+            false
+        })
+    }
+
+    /// The listener is told of a key RECORD does not bring.
+    fn tell(&self, event: KeyEvent) {
+        let listener = lock(&self.listener).clone();
+        if let Some(listener) = listener {
+            listener(event);
+        }
+    }
+
+    /// Before text is typed ahead of a kept Enter: whatever the user still held as it was pressed goes up on the core
+    /// keyboard, which gets nothing from the keyboards themselves meanwhile. A key of the word typed again would go nowhere
+    /// (`php.` and Enter with the full stop still down), and under the Shift of Shift+Enter the correction came out in
+    /// capitals. The release of a key that types is the user's own for the engine: the one the hold has is left out of the
+    /// replay. Of Shift and Ctrl the engine is told nothing, as they go down again ahead of the Enter (`type_enter`). A lock
+    /// key stays as it is: pressed again, it would turn over.
+    fn lift_keys(&self, api: &dyn X11Api) -> Result<(), X11Error> {
+        if lock(&self.hold).enter.is_none() {
+            return Ok(());
+        }
+        let chord: Vec<u8> = X11_PASTE_MODIFIER_KEYS.iter().flat_map(|(_, keysyms)| keysyms).map(|keysym| api.keycode_for_keysym(*keysym)).collect();
+        let down = Self::core_down(api)?;
+        let releases = |keycodes: &dyn Fn(u8) -> bool| down.iter().filter(|keycode| keycodes(**keycode)).map(|keycode| (false, *keycode)).collect::<Vec<_>>();
+        let typing = releases(&|keycode| !MODIFIER_KEYS.contains(&self.key_name(api, keycode).as_str()));
+        let modifiers = releases(&|keycode| chord.contains(&keycode));
+        self.fake(api, &typing)?;
+        self.expect(&[&modifiers]);
+        if let Err(error) = self.fake(api, &modifiers) {
+            self.forget_expected();
+            return Err(error);
+        }
+        let mut hold = lock(&self.hold);
+        hold.xtest_down.retain(|keycode| !typing.iter().chain(&modifiers).any(|(_, up)| up == keycode));
+        hold.lifted.extend(modifiers.into_iter().map(|(_, keycode)| keycode));
+        Ok(())
+    }
+
+    /// The kept Enter goes to its window, or is dropped (`deliver`): the modifiers let go of for the correction before it go
+    /// down again (`lift_keys`), then the Enter does. Neither is let go of here: the release is the user's own, and either
+    /// the hold has it or the key is still held, and an Enter held on repeats as it does without KeySwitch. A window that
+    /// came to the front meanwhile gets no Enter pressed for another one.
+    fn type_enter(&self, api: &dyn X11Api, enter: &KeptEnter, deliver: bool) -> Result<i32, X11Error> {
+        let window = self.window_in_front(api).map_or(0, |focus| focus.window);
+        let elsewhere = deliver && enter.press.window != window;
+        let mut keys = std::mem::take(&mut lock(&self.hold).lifted);
+        if deliver && !elsewhere {
+            let keycode = enter.press.keycode.low::<u8>();
+            self.make_way(api, keycode, &api.keys_down().unwrap_or_default())?;
+            keys.push(keycode);
+        } else {
+            self.tell(KeyEvent { pressed: false, deferred: false, window: 0, ..enter.press.clone() });
+        }
+        let events: Vec<(bool, u8)> = keys.iter().map(|keycode| (true, *keycode)).collect();
+        {
+            let mut hold = lock(&self.hold);
+            hold.xtest_down.retain(|keycode| !keys.contains(keycode));
+            hold.xtest_down.extend(keys);
+        }
+        self.expect(&[&events]);
+        if let Err(error) = self.fake(api, &events) {
+            self.forget_expected();
+            return Err(error);
+        }
+        // The keys behind the Enter are typed by what the server says is down.
+        Self::keys_taken(api, &events);
+        if !lock(&self.key_gap).is_zero() {
+            thread::sleep(Duration::from_millis(INPUT_METHOD_ENTER_SETTLE_MS));
+        }
+        if elsewhere { Err(failed("Enter не передан: место ввода изменилось")) } else { Ok(events.len().to::<i32>()) }
+    }
+
+    /// Waits until the core keyboard has down the keys just pressed through XTest: at once as a rule. A desktop that switches
+    /// the layout freezes the keyboard for a moment (GNOME Shell's `holdKeyboard`), and what is typed meanwhile waits in the
+    /// server: asked right then, it said that Enter was up, and an Enter held on was let go after one line break.
+    fn keys_taken(api: &dyn X11Api, pressed: &[(bool, u8)]) {
+        let deadline = Instant::now() + Duration::from_millis(DESKTOP_GROUP_WAIT_MS);
+        while api.keys_down().is_some_and(|down| pressed.iter().any(|(_, keycode)| !down.contains(keycode))) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(DESKTOP_GROUP_POLL_MS));
+        }
+    }
+
+    /// `complete_action`: the Enter the keyboards were taken with goes to its window (`deliver`), or is dropped, and the
+    /// keyboards go after it with everything typed behind it. An Enter the watchdog has given to the window already is only
+    /// the end of its hold.
+    fn complete_enter(&self, deliver: bool, released: Released) -> Result<i32, X11Error> {
+        let _inject_inner = lock(&self.inject_lock);
+        let enter = {
+            let mut hold = lock(&self.hold);
+            hold.guarded = false;
+            hold.enter.take()
+        };
+        let (Some(enter), Some(api)) = (enter, self.api()) else { return Ok(0) };
+        self.let_go(&*api, Some((enter, deliver)), released)
     }
 
     /// Lets go of `keycode` on the core keyboard if it is among the keys `down` there: a key the grab took is down for the
@@ -1123,7 +1421,23 @@ impl Shared {
         failed(format!("Не удалось запустить поток XRecord: {error}"))
     }
 
+    /// The end of the capture for an Enter: none is taken any more, and one still kept goes to its window.
+    fn stop_enters(&self) {
+        self.leave_enter();
+        if lock(&self.hold).enter.is_some()
+            && let Err(error) = self.complete_enter(true, Released::All)
+        {
+            logsetup::warning(LOGGER, &format!("Придержанный Enter не набран: {error}"));
+        }
+        let waiting = lock(&self.enter_thread).take();
+        if let (Some(ended), Some(api)) = (waiting, self.api()) {
+            api.end_enter_wait();
+            ended.wait(Duration::from_secs_f64(KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS));
+        }
+    }
+
     fn stop(&self) {
+        self.stop_enters();
         let context = *lock(&self.context);
         if self.running.load(Ordering::SeqCst)
             && context != 0
@@ -1323,6 +1637,7 @@ impl Shared {
     /// Gives the server to the expansion from that look on (`server_grab`).
     fn may_erase<'a>(&self, api: &'a dyn X11Api, around: &AroundText<'_>) -> Result<Option<ServerGrab<'a>>, X11Error> {
         self.settle_xtest(api)?;
+        self.lift_keys(api).map_err(|error| refused(error.to_string()))?;
         self.release_lingering(api, around.typed).map_err(|error| refused(error.to_string()))?;
         let alone = self.server_grab(api);
         self.hold_lost_by_now(api, "Подстановка отменена, текст не тронут")
@@ -1338,7 +1653,14 @@ impl Shared {
     /// it, and only that input is counted anew.
     fn hold(self: &Arc<Self>) -> Result<(), X11Error> {
         let Some(api) = self.api() else { return Ok(()) };
-        let held = lock(&self.hold).guarded;
+        let held = {
+            let mut hold = lock(&self.hold);
+            let held = hold.guarded;
+            if !held {
+                hold.begin();
+            }
+            held
+        };
         if held {
             self.step();
         } else {
@@ -1351,44 +1673,47 @@ impl Shared {
         Ok(())
     }
 
-    /// Begins a hold. Keyboards the server does not give (another client holds them, no XInput 2) stay with the windows:
-    /// then the correction does not erase text once input has come past it (`hold_lost`).
+    /// Takes the keyboards for the hold just begun. Keyboards the server does not give (another client holds them, no
+    /// XInput 2) stay with the windows: then the correction does not erase text once input has come past it (`hold_lost`).
     fn take_keyboards(self: &Arc<Self>, api: &dyn X11Api) -> Result<(), X11Error> {
-        let grabbed = match api.grab_keyboards() {
-            Ok(count) => count > 0,
+        match api.grab_keyboards() {
+            Ok(0) => Ok(()),
+            Ok(_) => self.keyboards_taken(api),
             Err(error) => {
                 // Said once: a server without XInput 2 answers so at every correction.
                 if std::mem::replace(&mut *lock(&self.grab_refusal), error.clone()) != error {
                     logsetup::warning(LOGGER, &format!("Клавиатуры не придержаны на время замены: {error}"));
                 }
-                false
+                Ok(())
             }
-        };
+        }
+    }
+
+    /// The keyboards are held from now on, and a watchdog looks after them: one for a hold, whoever took the keyboards first,
+    /// a correction or an Enter.
+    fn keyboards_taken(self: &Arc<Self>, api: &dyn X11Api) -> Result<(), X11Error> {
         let generation = {
             let mut hold = lock(&self.hold);
-            hold.guarded = true;
-            hold.grabbed = grabbed;
-            hold.broken = false;
-            hold.lingering = 0;
-            hold.layout_before = None;
-            hold.progress = Some(Instant::now());
-            hold.generation += 1;
+            if std::mem::replace(&mut hold.grabbed, true) {
+                return Ok(());
+            }
             hold.generation
         };
-        if grabbed {
-            let shared = self.clone();
-            let watchdog = thread::Builder::new().name("keyswitch-hold".to_owned()).spawn(move || shared.watch_hold(generation));
-            watchdog.map_err(|error| self.unwatched_hold(api, &error))?;
-        }
-        Ok(())
+        let shared = self.clone();
+        let watchdog = thread::Builder::new().name("keyswitch-hold".to_owned()).spawn(move || shared.watch_hold(generation));
+        watchdog.map(drop).map_err(|error| self.unwatched_hold(api, &error))
     }
 
     /// A hold no watchdog thread looks after is not kept: the keyboards go at once, with what they held, and the correction
     /// fails.
     fn unwatched_hold(&self, api: &dyn X11Api, error: &io::Error) -> X11Error {
         let _inject_inner = lock(&self.inject_lock);
-        lock(&self.hold).guarded = false;
-        let lost = self.let_go(api).err().map_or_else(String::new, |replay| format!("; придержанные клавиши не набраны: {replay}"));
+        let enter = {
+            let mut hold = lock(&self.hold);
+            hold.guarded = false;
+            hold.enter.take()
+        };
+        let lost = self.let_go(api, enter.map(|enter| (enter, true)), Released::All).err().map_or_else(String::new, |replay| format!("; придержанные клавиши не набраны: {replay}"));
         failed(format!("Не удалось запустить сторож удержания клавиатур: {error}{lost}"))
     }
 
@@ -1446,8 +1771,10 @@ impl Shared {
     /// The watchdog lets the keyboards go, and says why.
     fn give_up(&self, why: &str) {
         logsetup::warning(LOGGER, &format!("{why}: клавиатуры отпущены сторожем"));
+        // An Enter nobody has answered goes to its window with the word before it as typed.
+        let enter = lock(&self.hold).enter.take();
         if let Some(api) = self.api()
-            && let Err(error) = self.let_go(&*api)
+            && let Err(error) = self.let_go(&*api, enter.map(|enter| (enter, true)), Released::All)
         {
             logsetup::warning(LOGGER, &format!("Придержанные клавиши не набраны: {error}"));
         }
@@ -1521,21 +1848,22 @@ impl Shared {
     }
 
     /// `release_hold` for a caller that holds `inject_lock` already. The layout of a correction given up goes back first: the
-    /// held keys are typed again in the one they were typed in.
+    /// held keys are typed again in the one they were typed in. With an Enter still to be answered the hold goes on: the
+    /// Enter comes after the correction, and what was typed behind it after the Enter.
     fn end_hold(&self) -> Result<i32, X11Error> {
         let (grabbed, lingering, layout) = {
             let mut hold = lock(&self.hold);
             if !hold.guarded {
                 return Ok(0);
             }
-            hold.guarded = false;
+            hold.guarded = hold.enter.is_some();
             // A watchdog that broke the hold lets the keyboards go itself. One that found the correction stuck does it without
             // `inject_lock`, and may still be at it as the correction comes back: let go here too, the held keys would be typed
             // by two threads at once.
-            (hold.grabbed && !hold.broken, hold.lingering, hold.layout_before.take())
+            (hold.grabbed && !hold.broken && !hold.guarded, hold.lingering, hold.layout_before.take())
         };
         let restored = layout.map_or(Ok(()), |group| self.lock_layout(group, "Не удалось вернуть XKB-группу "));
-        let outcome = self.api().filter(|_| grabbed).map_or(Ok(0), |api| self.let_go(&*api));
+        let outcome = self.api().filter(|_| grabbed).map_or(Ok(0), |api| self.let_go(&*api, None, Released::ToTheNextEnter));
         if lock(&self.hold).broken {
             return Err(failed("Клавиатуры отпущены сторожем до конца замены; проверьте текст в приложении"));
         }
@@ -1550,30 +1878,68 @@ impl Shared {
     /// down), and the press typed after it repeated without end. The few keys that came between the last round and the
     /// release are typed last, and a key the keyboard has up by then is let go on the XTEST device. Says how many events
     /// reached the core keyboard, once the RECORD stream has brought them back.
-    fn let_go(&self, api: &dyn X11Api) -> Result<i32, X11Error> {
+    ///
+    /// The Enter the hold went on for comes first, and whether it goes to its window (`type_enter`). An Enter pressed behind
+    /// it, or while a correction was typed, may have a word before it to correct as well: a correction takes a third of a
+    /// second where the desktop switches the layout, and the Enter after the last word of a message was pressed within it.
+    /// It is kept back in its turn (`Released::ToTheNextEnter`), and the hold goes on.
+    fn let_go(&self, api: &dyn X11Api, enter: Option<(KeptEnter, bool)>, released: Released) -> Result<i32, X11Error> {
+        let (generation, by_enter) = {
+            let hold = lock(&self.hold);
+            (hold.generation, hold.taken_by_enter)
+        };
         let mut outcome = self.settle_xtest(api);
+        let mut entered = Ok(0);
+        let mut sent = Vec::new();
+        if let Some((enter, deliver)) = enter {
+            entered = self.type_enter(api, &enter, deliver);
+            sent = enter.behind;
+        }
         for _ in 0..HOLD_RELEASE_ROUNDS {
             if outcome.is_err() {
                 break;
             }
-            let keys = api.held_keys();
+            let mut keys = std::mem::take(&mut sent);
+            keys.extend(api.held_keys(by_enter));
             if keys.is_empty() {
                 break;
             }
+            let next = self.enter_among(api, &keys).filter(|_| released == Released::ToTheNextEnter);
+            let behind = keys.split_off(next.map_or(keys.len(), |place| place + 1));
+            let enter = keys.pop_if(|_| next.is_some());
             outcome = outcome.and_then(|typed| self.replay(api, &keys).map(|count| typed + count));
+            if let Some(enter) = enter {
+                let press = self.enter_event(api, enter);
+                let kept = lock(&self.hold).keep(&press, enter, behind);
+                if kept {
+                    self.tell_of_enter(api, press);
+                }
+                return entered.and_then(|entered| outcome.map(|typed| typed + entered));
+            }
         }
         // The keys typed again wait in the buffer of the connection that types them, and the keyboards go on another: they
         // reach the server first, or the user's next key came to the window ahead of them.
         api.sync();
-        // An injection failure must never leave the keyboards taken.
-        lock(&self.hold).grabbed = false;
-        self.hold_changed.notify_all();
-        api.ungrab_keyboards();
+        // An injection failure must never leave the keyboards taken. An Enter pressed on another keyboard by now, or as these go,
+        // has begun a hold of its own.
+        self.of_hold(generation, &|hold| hold.grabbed = false);
+        api.ungrab_keyboards(by_enter);
         let outcome = outcome
-            .and_then(|typed| self.replay(api, &api.held_keys()).map(|count| typed + count))
+            .and_then(|typed| self.replay(api, &api.held_keys(by_enter)).map(|count| typed + count))
             .and_then(|typed| self.settle_xtest(api).map(|count| typed + count));
+        // Whatever the keyboards sent is read: the next Enter may be waited for.
+        self.of_hold(generation, &|hold| hold.taken_by_enter = false);
         self.record_barrier(api);
-        outcome
+        entered.and_then(|entered| outcome.map(|typed| typed + entered))
+    }
+
+    /// Changes hold `generation` and tells those who wait for it, unless another hold has begun since.
+    fn of_hold(&self, generation: u64, change: &dyn Fn(&mut Hold)) {
+        let mut hold = lock(&self.hold);
+        if hold.generation == generation {
+            change(&mut hold);
+            self.hold_changed.notify_all();
+        }
     }
 
     /// Types held keys again through XTest, in order, and says how many events went. The core keyboard takes a press of a key
@@ -1820,6 +2186,7 @@ impl Shared {
         // After a kept word the boundary follows it in the same layout.
         let kept_boundary_sequence = if kept_tail != 0 { &boundary_sequence } else { &none };
         let _inject_inner = lock(&self.inject_lock);
+        self.lift_keys(&*api)?;
         self.expect(&[&sequence, target_boundary_sequence, source_boundary_sequence, &kept_sequence, kept_boundary_sequence]);
         api.grab_control(true);
         let outcome = (|| -> Result<(), X11Error> {
@@ -2190,7 +2557,8 @@ impl InputBackend for X11Backend {
     /// Accepted for the shared backend contract and deliberately ignored.
     ///
     /// `XRecord` is a passive observer: X11 delivers the key to the focused client no matter what this process decides, so a
-    /// key can never be withheld the way the Windows hook withholds it.
+    /// key can never be withheld the way the Windows hook withholds it. The keys the engine asks for beforehand are grabbed
+    /// (`want_enter`, `want_tab`, `want_paste`).
     fn set_key_filter(&self, _predicate: Option<KeyFilter>) {}
 
     fn filters_keys(&self) -> bool {
@@ -2232,11 +2600,12 @@ impl InputBackend for X11Backend {
         self.shared.release_hold().map(|_| 0)
     }
 
-    /// `XRecord` cannot defer actions, but for a Tab grabbed while the text of an abbreviation is shown (`want_tab`) and a
-    /// paste grabbed while the `@` shown for a quote stands (`want_paste`): the one taken is typed now, or dropped.
+    /// `XRecord` cannot defer actions, but for a Tab grabbed while the text of an abbreviation is shown (`want_tab`), a
+    /// paste grabbed while the `@` shown for a quote stands (`want_paste`) and an Enter taken after a word (`want_enter`):
+    /// the one taken is typed now, or dropped.
     fn complete_action(&self, deliver: bool) -> Result<i32, BackendError> {
-        let tab = self.shared.complete_tab(deliver)?;
-        Ok(tab + self.shared.complete_paste(deliver)?)
+        let typed = self.shared.complete_tab(deliver)? + self.shared.complete_paste(deliver)?;
+        Ok(typed + self.shared.complete_enter(deliver, Released::ToTheNextEnter)?)
     }
 
     /// Tab is grabbed from the windows while the text of an abbreviation is shown at the caret; its press comes marked
@@ -2255,6 +2624,19 @@ impl InputBackend for X11Backend {
     /// caret; a press of one comes marked `deferred`, and `complete_action` types it with its modifiers or drops it.
     fn want_paste(&self, wanted: bool) {
         self.shared.want_paste(wanted);
+    }
+
+    /// Enter is taken from the physical keyboards while there is something to correct before it, alone or with Shift and
+    /// Ctrl (`X11_ENTER_MODIFIERS`), and every key behind it waits; its press comes marked `deferred`, and
+    /// `complete_action` types it with its modifiers or drops it. One another program types through XTest goes to the
+    /// window, as every other key of its does.
+    fn want_enter(&self, wanted: bool) {
+        self.shared.want_enter(wanted);
+    }
+
+    /// The modifiers `want_enter` takes an Enter with (`X11_ENTER_MODIFIERS`).
+    fn kept_enter_modifiers(&self) -> u32 {
+        CONTROL_MASK | SHIFT_MASK
     }
 
     fn stop(&self) {

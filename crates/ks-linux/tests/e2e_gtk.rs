@@ -1444,9 +1444,7 @@ fn child(kind: &str) -> i32 {
                     app.show_window();
                     app.show_page("diagnostics");
                 });
-                if wayland {
-                    action_triggers_follow_the_session();
-                }
+                action_triggers_follow_the_session(wayland);
                 quit_once_loaded();
             });
             gtk_app::run(kind == "hidden", kind != "wayland")
@@ -1460,19 +1458,19 @@ fn child(kind: &str) -> i32 {
 
 /// In a Wayland session the hook keeps Enter and Tab back and the word before them is corrected first, as the user guide
 /// says («В сеансе Wayland действует то же правило, что в Windows»): their switches can be turned off there, and do not say
-/// that a correction there is unsafe, which is so of X11 alone.
-fn action_triggers_follow_the_session() {
+/// that a correction there is unsafe. X11 keeps the Enter back, and only the switch of Tab does nothing and says so.
+fn action_triggers_follow_the_session(wayland: bool) {
     let Some(root) = gtk_app::with_app_window() else {
-        println!("E2E_FAILED: no window in the Wayland session");
+        println!("E2E_FAILED: no window in the session");
         std::process::exit(6);
     };
     let mut found = Vec::new();
     every_widget(&root, &mut found);
-    for title in ["Enter", "Tab"] {
+    for (title, acts) in [("Enter", true), ("Tab", wayland)] {
         let row = found.iter().filter_map(|widget| widget.downcast_ref::<adw::SwitchRow>()).find(|row| row.title() == title);
         let said = row.and_then(ActionRowExt::subtitle).map_or_else(String::new, |text| text.to_string());
-        if !row.is_some_and(WidgetExt::is_sensitive) || said.contains("небезопасна") {
-            println!("E2E_FAILED: the switch of {title} in a Wayland session: sensitive {:?}, says {said:?}", row.map(WidgetExt::is_sensitive));
+        if row.map(WidgetExt::is_sensitive) != Some(acts) || said.contains("небезопасна") == acts {
+            println!("E2E_FAILED: the switch of {title}, Wayland {wayland}: sensitive {:?}, says {said:?}", row.map(WidgetExt::is_sensitive));
             std::process::exit(6);
         }
     }

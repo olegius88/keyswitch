@@ -40,6 +40,11 @@ pub(crate) fn is_navigation_key(name: &str) -> bool {
 }
 
 #[inline]
+pub(crate) fn is_enter_key(name: &str) -> bool {
+    name == "Return" || name == "KP_Enter"
+}
+
+#[inline]
 pub(crate) fn is_action_boundary_key(name: &str) -> bool {
     ACTION_BOUNDARY_KEYS.contains(&name)
 }

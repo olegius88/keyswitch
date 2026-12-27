@@ -1032,13 +1032,13 @@ pub fn snippet_template_hint(pastes: bool) -> String {
     )
 }
 
-/// Shown with the list of abbreviations. `enter_and_tab`: the keyboard hook keeps Enter and Tab back until the
-/// abbreviation before them is replaced; X11 only watches the keys, and there they reach the window first. `pastes` as
+/// Shown with the list of abbreviations. `tab`: a Tab is kept back until the abbreviation before it is replaced, as an
+/// Enter is; X11 keeps the Enter back alone, and a Tab reaches the window first there. `pastes` as
 /// for `snippet_template_hint`. `ghost`: the text of an abbreviation begun can be shown at the caret, which a Wayland
 /// session cannot do without taking the keyboard from the field (`Shared::set_snippet_ghost_drawn`).
 #[must_use]
-pub fn snippet_settings(enter_and_tab: bool, pastes: bool, ghost: bool) -> Vec<SettingSpec> {
-    let keys = if enter_and_tab { "пробела, знака, Enter или Tab" } else { "пробела или знака" };
+pub fn snippet_settings(tab: bool, pastes: bool, ghost: bool) -> Vec<SettingSpec> {
+    let keys = if tab { "пробела, знака, Enter или Tab" } else { "пробела, знака или Enter" };
     let text = if pastes { "в том числе из нескольких строк, с датой и текстом из буфера обмена" } else { "с датой и временем" };
     let mut specs = vec![
         spec(
@@ -2173,7 +2173,7 @@ mod tests {
         assert!(snippet_settings(true, true, true)[0].description.contains("Enter или Tab"));
         // Where the text at the caret cannot be shown, its switch is not offered.
         assert_eq!((snippet_settings(false, false, false).len(), snippet_settings(false, false, true).len()), (2, 3));
-        assert!(!snippet_settings(false, true, true)[0].description.contains("Enter"));
+        assert!(snippet_settings(false, true, true)[0].description.contains("знака или Enter"));
         // Where nothing can be pasted, neither the setting nor the hint promises lines or the clipboard.
         assert!(snippet_settings(true, true, true)[0].description.contains("из нескольких строк"));
         assert!(!snippet_settings(true, false, true)[0].description.contains("из нескольких строк"));

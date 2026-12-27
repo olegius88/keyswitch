@@ -4,6 +4,7 @@ use super::*;
 use crate::x11_clipboard::tests::{self as clipboard_fake, Server};
 use crate::x11_clipboard::{PropertyValue, SelectionEvent};
 use crate::xkb_keymap::{KeyMap, KeySyms, KeyType, TypeEntry};
+use crate::constants::X11_CONTROL_MODIFIER;
 use ks_backend::KeyDisposition;
 use ks_backend::selected_text::SelectionError;
 use std::sync::mpsc;
@@ -17,6 +18,9 @@ const BACKSPACE: u8 = 22;
 const SHIFT_L: u8 = 50;
 const LEFT: u8 = 113;
 const RETURN: u8 = 36;
+/// The Enter of the keypad.
+const KP_ENTER: u8 = 104;
+const ALT_L: u8 = 64;
 const TAB: u8 = 23;
 const BACK_TAB: u8 = 24;
 const EMOJI: u8 = 25;
@@ -61,6 +65,8 @@ fn keymap() -> KeyMap {
     put(SURROGATE, 1, 1, 1, sym(&[0x0100_d800]));
     put(LINE_FEED, 1, 1, 1, sym(&[0xff0a]));
     put(CONTROL_L, 1, 1, 1, sym(&[0xffe3]));
+    put(KP_ENTER, 1, 1, 1, sym(&[0xff8d]));
+    put(ALT_L, 1, 1, 1, sym(&[0xffe9]));
     put(V, 0, 2, 2, sym(&[0x76, 0x56, 0x6cd, 0x6ed]));
     put(INSERT, 1, 1, 1, sym(&[0xff63]));
     put(CONTROL_R, 1, 1, 1, sym(&[0xffe4]));
@@ -83,6 +89,9 @@ enum Call {
     GrabKey(u8, u16),
     UngrabKey(u8),
     EndKeyGrab,
+    /// Enter grabbed on the keyboards while there is something to correct before it, and let go.
+    GrabEnter(Vec<u8>),
+    UngrabEnter,
 }
 
 #[derive(Default)]
@@ -148,6 +157,19 @@ struct FakeState {
     /// Whether another client grabs Tab already, or that one key with those modifiers.
     key_taken: bool,
     refused_grab: Option<(u8, u16)>,
+    /// The keys grabbed on the keyboards themselves with the modifiers they are grabbed with (`grab_enter`), the presses of
+    /// them the thread that waits has not taken yet, whether it was told to wait no more, and whether its connection is gone.
+    /// The keyboards such a press took, and what they sent behind it.
+    enter_grab: Vec<(u8, u16)>,
+    enters: VecDeque<HeldKey>,
+    taken_with_enter: bool,
+    typed_behind_enter: Vec<HeldKey>,
+    enter_ended: bool,
+    enter_lost: bool,
+    /// How many threads wait for an Enter now.
+    enter_waits: usize,
+    /// The desktop has the keyboard frozen for so many more looks at the keys down: what is typed waits in the server.
+    frozen_looks: usize,
 }
 
 impl FakeState {
@@ -166,6 +188,9 @@ impl FakeState {
 
     /// The buffer of the connection that types reaches the server.
     fn sent(&mut self) {
+        if self.frozen_looks != 0 {
+            return;
+        }
         for (pressed, keycode) in std::mem::take(&mut self.unsent) {
             if pressed && keycode == SHIFT_L && self.xtest.contains(&keycode) {
                 continue;
@@ -195,6 +220,17 @@ impl FakeState {
         }
     }
 
+    /// The modifiers the core keyboard has down.
+    fn mods(&self) -> u8 {
+        let held = |keycode: u8, modifier: u16| if self.down.as_ref().is_some_and(|down| down.contains(&keycode)) { modifier.low::<u8>() } else { 0 };
+        held(SHIFT_L, X11_SHIFT_MODIFIER) | held(CONTROL_L, X11_CONTROL_MODIFIER)
+    }
+
+    /// Whether no key is down on the core keyboard or on the XTEST device, with nothing on its way.
+    fn sent_and_let_go(&self) -> bool {
+        self.unsent.is_empty() && self.xtest.is_empty() && self.down.as_ref().is_some_and(Vec::is_empty)
+    }
+
     /// The user presses or lets go of a key on the keyboard itself, or the keyboard repeats it.
     fn user(&mut self, pressed: bool, keycode: u8, repeat: bool) {
         if let Some(physical) = self.physical.as_mut() {
@@ -203,8 +239,14 @@ impl FakeState {
                 physical.push(keycode);
             }
         }
-        if self.grabbed {
-            self.typed_in_grab.push(HeldKey { pressed, keycode, repeat });
+        if self.taken_with_enter {
+            self.typed_behind_enter.push(HeldKey { pressed, keycode, repeat, time: 8 });
+        } else if self.grabbed {
+            self.typed_in_grab.push(HeldKey { pressed, keycode, repeat, time: 8 });
+        } else if pressed && self.enter_grab.contains(&(keycode, u16::from(self.mods()))) {
+            // The keyboards are taken with it, whenever the thread that waits for it comes to it.
+            self.taken_with_enter = true;
+            self.enters.push_back(HeldKey { pressed, keycode, repeat, time: 7 });
         } else {
             self.core(pressed, keycode);
         }
@@ -305,7 +347,7 @@ impl X11Api for Fake {
         }
         self.with(|state| {
             state.sent();
-            Some(XkbState { group: state.group, locked_mods: state.locked_mods })
+            Some(XkbState { group: state.group, mods: state.mods(), locked_mods: state.locked_mods })
         })
     }
     fn lock_group(&self, group: u8) -> bool {
@@ -384,20 +426,28 @@ impl X11Api for Fake {
             state.grab_error.clone().map_or(Ok(state.keyboards), Err)
         })
     }
-    fn held_keys(&self) -> Vec<HeldKey> {
+    fn held_keys(&self, with_enter: bool) -> Vec<HeldKey> {
         self.with(|state| {
             state.asked_elsewhere();
-            state.held.pop_front().unwrap_or_else(|| std::mem::take(&mut state.typed_in_grab))
+            let mut keys = state.held.pop_front().unwrap_or_else(|| std::mem::take(&mut state.typed_in_grab));
+            if with_enter {
+                keys.append(&mut state.typed_behind_enter);
+            }
+            keys
         })
     }
-    fn ungrab_keyboards(&self) {
-        self.with(|state| {
+    fn ungrab_keyboards(&self, with_enter: bool) {
+        let look = self.with(|state| {
             state.asked_elsewhere();
             state.calls.push(Call::LetKeyboardsGo);
             state.grabbed = false;
-            if let Some(look) = state.as_ungrabbed.take() {
-                look();
-            }
+            state.taken_with_enter &= !with_enter;
+            state.as_ungrabbed.take()
+        });
+        if let Some(look) = look {
+            look();
+        }
+        self.with(|state| {
             for (pressed, keycode) in std::mem::take(&mut state.after_ungrab) {
                 state.user(pressed, keycode, false);
             }
@@ -429,6 +479,7 @@ impl X11Api for Fake {
     fn keys_down(&self) -> Option<Vec<u8>> {
         self.with(|state| {
             state.sent();
+            state.frozen_looks = state.frozen_looks.saturating_sub(1);
             state.down.clone()
         })
     }
@@ -449,6 +500,38 @@ impl X11Api for Fake {
     }
     fn end_key_grab(&self) {
         self.with(|state| state.calls.push(Call::EndKeyGrab));
+    }
+    fn grab_enter(&self, keycodes: &[u8], modifiers: &[u16]) -> Result<usize, String> {
+        self.with(|state| {
+            state.calls.push(Call::GrabEnter(keycodes.to_vec()));
+            let keyboards = state.grab_error.clone().map_or(Ok(state.keyboards), Err)?;
+            state.enter_grab = keycodes.iter().flat_map(|keycode| modifiers.iter().map(|held| (*keycode, *held))).collect();
+            Ok(keyboards)
+        })
+    }
+    fn ungrab_enter(&self) {
+        self.with(|state| {
+            state.calls.push(Call::UngrabEnter);
+            state.enter_grab.clear();
+        });
+    }
+    fn wait_enter(&self) -> Option<HeldKey> {
+        self.with(|state| state.enter_waits += 1);
+        let mut state = lock(&self.state);
+        let press = loop {
+            if state.enter_lost || std::mem::take(&mut state.enter_ended) {
+                break None;
+            }
+            if let Some(press) = state.enters.pop_front() {
+                break Some(press);
+            }
+            state = self.wake.wait_timeout(state, Duration::from_millis(2)).unwrap_or_else(PoisonError::into_inner).0;
+        };
+        state.enter_waits -= 1;
+        press
+    }
+    fn end_enter_wait(&self) {
+        self.with(|state| state.enter_ended = true);
     }
 }
 
@@ -1118,8 +1201,8 @@ fn an_injection_needs_an_open_backend_and_the_keys_it_types() {
         fn set_input_focus(&self, window: u32) { self.0.set_input_focus(window) }
         fn move_raise(&self, window: u32, x: i32, y: i32) { self.0.move_raise(window, x, y) }
         fn grab_keyboards(&self) -> Result<usize, String> { self.0.grab_keyboards() }
-        fn held_keys(&self) -> Vec<HeldKey> { self.0.held_keys() }
-        fn ungrab_keyboards(&self) { self.0.ungrab_keyboards() }
+        fn held_keys(&self, with_enter: bool) -> Vec<HeldKey> { self.0.held_keys(with_enter) }
+        fn ungrab_keyboards(&self, with_enter: bool) { self.0.ungrab_keyboards(with_enter) }
         fn send_marker(&self, marker: u32) { self.0.send_marker(marker) }
         fn marker_client(&self) -> u32 { self.0.marker_client() }
         fn keys_down(&self) -> Option<Vec<u8>> { self.0.keys_down() }
@@ -1127,6 +1210,10 @@ fn an_injection_needs_an_open_backend_and_the_keys_it_types() {
         fn grab_key(&self, keycode: u8, modifiers: u16) -> bool { self.0.grab_key(keycode, modifiers) }
         fn ungrab_key(&self, keycode: u8) { self.0.ungrab_key(keycode) }
         fn end_key_grab(&self) { self.0.end_key_grab() }
+        fn grab_enter(&self, keycodes: &[u8], modifiers: &[u16]) -> Result<usize, String> { self.0.grab_enter(keycodes, modifiers) }
+        fn ungrab_enter(&self) { self.0.ungrab_enter() }
+        fn wait_enter(&self) -> Option<HeldKey> { self.0.wait_enter() }
+        fn end_enter_wait(&self) { self.0.end_enter_wait() }
     }
     let api: Arc<dyn X11Api> = Arc::new(NoBackspace(Fake::new()));
     let broken = X11Backend::new(Box::new(move || Ok(api.clone())), None);
@@ -2318,11 +2405,11 @@ fn arrive(fake: &Fake, data: Vec<u8>, seen: &Mutex<Vec<(bool, u32, bool)>>) {
 }
 
 fn press(keycode: u8, repeat: bool) -> HeldKey {
-    HeldKey { pressed: true, keycode, repeat }
+    HeldKey { pressed: true, keycode, repeat, time: 1 }
 }
 
 fn release(keycode: u8) -> HeldKey {
-    HeldKey { pressed: false, keycode, repeat: false }
+    HeldKey { pressed: false, keycode, repeat: false, time: 1 }
 }
 
 /// The calls of the hold: the keyboards taken and let go, the markers, and the keys typed.
@@ -2891,7 +2978,7 @@ fn a_replay_the_server_refuses_still_lets_the_keyboards_go() {
         state.fakes_seen = 0;
         state.held = VecDeque::from([vec![press(COMMA, false)]]);
     });
-    assert!(shared.let_go(&*fake).is_err());
+    assert!(shared.let_go(&*fake, None, Released::All).is_err());
     assert!(!fake.calls().contains(&Call::Fake(true, COMMA)));
 }
 
@@ -3129,6 +3216,505 @@ fn a_correction_stuck_inside_the_backend_has_the_keyboards_let_go_all_the_same()
     });
     assert!(backend.release_input().expect_err("the correction is unsafe").to_string().contains("сторожем"));
     assert!(holding(&fake).is_empty(), "nothing typed, nothing let go: {:?}", fake.calls());
+}
+
+// ----------------------------------------------------------------------------------------------------- a kept Enter
+
+/// A running backend with a window in front, and every event its listener is told of.
+fn listening(fake: &Arc<Fake>) -> (X11Backend, Arc<Mutex<Vec<KeyEvent>>>) {
+    fake.with(|state| {
+        state.block_record = true;
+        state.chunks = vec![chunk(XRECORD_START_OF_DATA, vec![])];
+        state.focus = Some(300);
+        state.pids.insert(300, 1);
+    });
+    let backend = fake.backend();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let sink = heard.clone();
+    backend.start(Arc::new(move |event| lock(&sink).push(event))).expect("starts");
+    (backend, heard)
+}
+
+/// The Enter is asked for and pressed: the press as the engine hears of it.
+fn entered(fake: &Fake, backend: &X11Backend, heard: &Mutex<Vec<KeyEvent>>) -> KeyEvent {
+    lock(heard).clear();
+    backend.want_enter(true);
+    fake.with(|state| state.user(true, RETURN, false));
+    until(|| !lock(heard).is_empty());
+    lock(heard).pop().expect("the engine hears of the Enter")
+}
+
+/// Whether the keyboards are the windows' again, and nothing of an Enter is left.
+fn all_let_go(fake: &Fake, backend: &X11Backend) -> bool {
+    let hold = lock(&backend.shared.hold);
+    !hold.guarded && !hold.grabbed && hold.enter.is_none() && !hold.taken_by_enter && fake.with(|state| !state.grabbed && !state.taken_with_enter)
+}
+
+/// The full stop of `php.` stayed the slash of its key: on X11 the Enter was in the window before the engine heard of it.
+/// While there is something to correct, the keyboards give their Enter to KeySwitch: the correction comes first, then the
+/// Enter, then what was typed behind it. The next Enter is the window's until the engine asks again.
+#[test]
+fn an_enter_after_a_word_waits_for_the_correction_and_the_keys_behind_it_wait_for_the_enter() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    fake.with(|state| {
+        state.group = 1;
+        state.user(true, A, false);
+        state.user(false, A, false);
+    });
+    window(&fake);
+    let enter = entered(&fake, &backend, &heard);
+    assert_eq!((enter.key_name.as_str(), enter.character.as_str(), enter.pressed, enter.deferred), ("Return", "\n", true, true));
+    assert_eq!((enter.group, enter.state, enter.timestamp, enter.window), (1, 1 << 13, 7, 300));
+    fake.with(|state| {
+        state.user(true, V, false);
+        state.user(false, RETURN, false);
+        state.user(false, V, false);
+    });
+    assert!(window(&fake).is_empty(), "nothing reaches the window");
+    // The engine corrects the word under the hold of the Enter, which goes on after it.
+    let strokes = [stroke(false)];
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(window(&fake), [(true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A)]);
+    assert!(!fake.calls().contains(&Call::TakeKeyboards) && !fake.calls().contains(&Call::LetKeyboardsGo), "{:?}", fake.calls());
+    assert_eq!(backend.complete_action(true), Ok(4));
+    assert_eq!(window(&fake), [(true, RETURN), (true, V), (false, RETURN), (false, V)]);
+    until(|| all_let_go(&fake, &backend));
+    assert!(all_let_go(&fake, &backend));
+    fake.with(|state| assert!(state.xtest.is_empty() && state.down.as_ref().is_some_and(Vec::is_empty)));
+    // The Enter typed is the backend's own; its release is the user's, who let the key go.
+    let queue: Vec<(bool, u8)> = lock(&backend.shared.expected).queue.iter().copied().collect();
+    assert_eq!(queue.last(), Some(&(true, RETURN)));
+    // One Enter for one wish: with the grab left standing, the repeats of one held on came to KeySwitch too.
+    assert!(fake.calls().contains(&Call::UngrabEnter));
+    fake.with(|state| {
+        state.user(true, RETURN, false);
+        state.user(false, RETURN, false);
+    });
+    assert_eq!(window(&fake), [(true, RETURN), (false, RETURN)]);
+    assert!(lock(&heard).is_empty());
+    assert!(entered(&fake, &backend, &heard).deferred, "asked again, the thread that waited goes on");
+    assert_eq!(backend.complete_action(true), Ok(1));
+}
+
+/// An Enter with nothing before it to correct is answered while its key is still down: only the press is typed, and the key
+/// goes on as the user holds it, to its repeats and its release.
+#[test]
+fn an_enter_answered_with_its_key_down_stays_down_until_the_user_lets_it_go() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    assert_eq!(backend.complete_action(true), Ok(1));
+    assert_eq!(window(&fake), [(true, RETURN)]);
+    assert_eq!(lock(&backend.shared.hold).xtest_down, [RETURN]);
+    fake.with(|state| state.user(false, RETURN, false));
+    assert_eq!(window(&fake), [(false, RETURN)], "the keyboard's own release");
+    until(|| fake.with(|state| state.sent_and_let_go()));
+    assert!(fake.with(|state| state.sent_and_let_go()));
+    // A repeat of an Enter the window has down already (asked for while it was held on) goes as the server repeats a key.
+    fake.with(|state| state.user(true, RETURN, false));
+    window(&fake);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    assert_eq!(backend.complete_action(true), Ok(1));
+    assert_eq!(window(&fake), [(false, RETURN), (true, RETURN)]);
+}
+
+/// An input method hands an Enter over later than the text of a letter sent right behind it: the letter waits, or it went into
+/// the message the Enter sends.
+#[test]
+fn what_is_typed_behind_a_kept_enter_gives_the_input_method_time_for_it() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+    assert!(entered(&fake, &backend, &heard).deferred);
+    fake.with(|state| state.user(true, V, false));
+    let started = Instant::now();
+    assert_eq!(backend.complete_action(true), Ok(2));
+    assert!(started.elapsed() >= Duration::from_millis(INPUT_METHOD_ENTER_SETTLE_MS));
+    assert_eq!(window(&fake), [(true, RETURN), (true, V)]);
+}
+
+/// A desktop that switches the layout freezes the keyboard for a moment, and the Enter typed then waits in the server: asked
+/// at once what is down, the server had Return up, and an Enter held on was let go after one line break.
+#[test]
+fn an_enter_typed_while_the_desktop_has_the_keyboard_frozen_stays_down() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    fake.with(|state| state.frozen_looks = 5);
+    assert_eq!(backend.complete_action(true), Ok(1));
+    assert_eq!(window(&fake), [(true, RETURN)], "held on");
+    fake.with(|state| state.user(false, RETURN, false));
+    assert_eq!(window(&fake), [(false, RETURN)]);
+    // One that stays frozen is waited for only so long: the keyboards go all the same.
+    assert!(entered(&fake, &backend, &heard).deferred);
+    fake.with(|state| state.frozen_looks = usize::MAX);
+    let started = Instant::now();
+    assert!(backend.complete_action(true).is_ok());
+    assert!(started.elapsed() >= Duration::from_millis(DESKTOP_GROUP_WAIT_MS) && fake.with(|state| !state.taken_with_enter));
+}
+
+/// Shift+Enter breaks a line in many programs, Ctrl+Enter sends it: the correction before one is typed without the
+/// modifier, which goes down again ahead of the Enter. So does a key of the word that was still down as Enter was pressed:
+/// typed again, it went nowhere. The engine hears of the release of that key, which the user's own cannot tell it of any
+/// more, and of nothing done to the modifier.
+#[test]
+fn a_correction_before_a_chord_is_typed_without_its_modifier_and_the_enter_with_it() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    assert_eq!(backend.kept_enter_modifiers(), CONTROL_MASK | SHIFT_MASK);
+    fake.with(|state| {
+        for keycode in [SHIFT_L, A] {
+            state.user(true, keycode, false);
+        }
+    });
+    window(&fake);
+    let enter = entered(&fake, &backend, &heard);
+    assert!(enter.deferred && enter.shift() && !enter.control());
+    let strokes = [stroke(false)];
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert_eq!(window(&fake), [(false, A), (false, SHIFT_L), (true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A)]);
+    let queue = || -> Vec<(bool, u8)> { std::mem::take(&mut lock(&backend.shared.expected).queue).into() };
+    assert_eq!(queue(), [(false, SHIFT_L), (true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A)], "of `a` the engine hears");
+    assert_eq!(backend.release_input(), Ok(0));
+    // Shift is still held as the Enter goes, and the letter let go meanwhile: its release is known already.
+    fake.with(|state| {
+        state.user(false, A, false);
+        state.user(false, RETURN, false);
+    });
+    assert_eq!(backend.complete_action(true), Ok(3));
+    assert_eq!(window(&fake), [(true, SHIFT_L), (true, RETURN), (false, RETURN)]);
+    assert_eq!(queue(), [(true, SHIFT_L), (true, RETURN)]);
+    fake.with(|state| state.user(false, SHIFT_L, false));
+    assert_eq!(window(&fake), [(false, SHIFT_L)]);
+    // With nothing to correct nothing is let go of: the Enter is typed under the Ctrl the window has down.
+    fake.with(|state| state.user(true, CONTROL_L, false));
+    window(&fake);
+    assert!(entered(&fake, &backend, &heard).control());
+    assert_eq!(backend.complete_action(true), Ok(1));
+    assert_eq!(window(&fake), [(true, RETURN)]);
+    // A server that refuses a release has the correction fail with nothing erased; the Enter is still to be answered.
+    for refused in [0, 1] {
+        fake.with(|state| {
+            for keycode in [RETURN, CONTROL_L, A] {
+                state.user(false, keycode, false);
+            }
+            state.user(true, SHIFT_L, false);
+            state.user(true, A, false);
+        });
+        assert!(entered(&fake, &backend, &heard).deferred);
+        assert_eq!(backend.try_hold_input(), Ok(()));
+        queue();
+        fake.with(|state| state.fail_fake = Some(state.fakes_seen + refused));
+        window(&fake);
+        assert!(backend.inject_correction(injection(&strokes, 1, None)).is_err());
+        assert!(!window(&fake).contains(&(true, BACKSPACE)));
+        assert_eq!(expected_len(&backend), 0);
+        assert_eq!(backend.release_input(), Ok(0));
+        assert!(backend.complete_action(true).is_ok());
+    }
+}
+
+/// An abbreviation before the Enter is replaced as a word is corrected: the keys of it still down go up first.
+#[test]
+fn an_abbreviation_before_a_kept_enter_goes_in_before_it() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    fake.with(|state| state.user(true, A, false));
+    assert!(entered(&fake, &backend, &heard).deferred);
+    window(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert_eq!(backend.inject_text_expansion(expansion(1, "a", None, &[], false)), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(backend.complete_action(true), Ok(1));
+    assert_eq!(window(&fake), [(false, A), (true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A), (true, RETURN)]);
+}
+
+/// The engine drops an Enter whose correction failed as it was typed, or one that answered a question of KeySwitch's own: the
+/// window gets the keys behind it alone, and the engine hears of the release that will never come.
+#[test]
+fn an_enter_the_engine_drops_goes_nowhere() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    fake.with(|state| {
+        state.user(false, RETURN, false);
+        state.user(true, A, false);
+        state.user(false, A, false);
+    });
+    assert_eq!(backend.complete_action(false), Ok(2));
+    assert_eq!(window(&fake), [(true, A), (false, A)]);
+    let release = lock(&heard).pop().expect("the release");
+    assert_eq!((release.keycode, release.pressed, release.deferred), (u32::from(RETURN), false, false));
+    assert_eq!(backend.complete_action(true), Ok(0), "answered once");
+}
+
+/// An Enter pressed for one window is not given to another that came to the front before it was answered.
+#[test]
+fn an_enter_is_not_given_to_a_window_it_was_not_pressed_for() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    fake.with(|state| {
+        state.focus = Some(400);
+        state.user(true, A, false);
+    });
+    assert_eq!(backend.complete_action(true), Err(failed("Enter не передан: место ввода изменилось")));
+    assert_eq!(window(&fake), [(true, A)], "the keys behind it are typed as before");
+    assert!(!lock(&heard).pop().expect("the release").pressed);
+    until(|| all_let_go(&fake, &backend));
+    assert!(all_let_go(&fake, &backend));
+}
+
+/// The engine hangs: the watchdog gives the Enter and the keys behind it to the window as typed. A correction that comes
+/// after that types nothing, and the late answer is no second Enter.
+#[test]
+fn an_enter_nobody_answers_goes_to_its_window_as_typed() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    *lock(&backend.shared.hold_watchdog) = Duration::from_millis(40);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    fake.with(|state| {
+        state.user(false, RETURN, false);
+        state.user(true, A, false);
+        state.user(false, A, false);
+    });
+    until(|| fake.with(|state| !state.taken_with_enter));
+    until(|| !lock(&backend.shared.hold).taken_by_enter);
+    assert_eq!(window(&fake), [(true, RETURN), (false, RETURN), (true, A), (false, A)]);
+    let strokes = [stroke(false)];
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    assert!(backend.inject_correction(injection(&strokes, 1, None)).expect_err("too late").to_string().contains("сторожем"));
+    assert!(backend.release_input().is_err());
+    assert_eq!(backend.complete_action(true), Ok(0));
+    assert!(window(&fake).is_empty());
+    // One nobody answers at all ends its hold with the next Enter, which begins another.
+    assert!(entered(&fake, &backend, &heard).deferred);
+    until(|| fake.with(|state| !state.taken_with_enter));
+    until(|| !lock(&backend.shared.hold).taken_by_enter);
+    assert!(lock(&backend.shared.hold).broken);
+    fake.with(|state| state.user(false, RETURN, false));
+    *lock(&backend.shared.hold_watchdog) = Duration::from_secs(60);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    assert!(!lock(&backend.shared.hold).broken);
+    window(&fake);
+    assert_eq!(backend.complete_action(true), Ok(1));
+    assert_eq!(window(&fake), [(true, RETURN)]);
+    // A hold no thread can look after is not kept: the Enter goes with it.
+    fake.with(|state| state.user(false, RETURN, false));
+    assert!(entered(&fake, &backend, &heard).deferred);
+    window(&fake);
+    assert!(backend.shared.unwatched_hold(&*fake, &io::Error::other("no threads")).to_string().contains("no threads"));
+    assert_eq!(window(&fake), [(true, RETURN)]);
+}
+
+/// Enter pressed on another keyboard in the milliseconds in which a correction takes them: the correction is made, and the
+/// hold goes on for the Enter with the watchdog it has.
+#[test]
+fn an_enter_pressed_as_a_correction_begins_waits_for_it() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    backend.want_enter(true);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    let generation = lock(&backend.shared.hold).generation;
+    fake.with(|state| {
+        state.enters.push_back(press(RETURN, false));
+        state.user(true, V, false);
+        state.user(false, V, false);
+    });
+    until(|| !lock(&heard).is_empty());
+    let strokes = [stroke(false)];
+    assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
+    assert_eq!(backend.release_input(), Ok(0));
+    assert!(!fake.calls().contains(&Call::LetKeyboardsGo));
+    window(&fake);
+    assert_eq!(backend.complete_action(true), Ok(4));
+    assert_eq!(window(&fake), [(true, RETURN), (true, V), (false, V), (false, RETURN)], "nobody has Return down: it goes up at the end");
+    assert_eq!(lock(&backend.shared.hold).generation, generation);
+}
+
+/// Where the desktop switches the layout a correction takes a third of a second, and the Enter after the last word of a
+/// message is pressed within it: it waits for its own correction as one pressed later does, and so does the Enter of the
+/// message behind it. The keys between them reach the engine first.
+#[test]
+fn an_enter_pressed_while_a_correction_is_typed_is_kept_back_in_its_turn() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    backend.want_enter(true);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        for (pressed, keycode) in [(true, A), (false, A), (true, RETURN), (false, RETURN), (true, V), (true, KP_ENTER), (false, V), (false, KP_ENTER), (true, A)] {
+            state.user(pressed, keycode, false);
+        }
+    });
+    window(&fake);
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(window(&fake), [(true, A), (false, A)]);
+    let kept = lock(&heard).pop().expect("the first Enter");
+    assert_eq!((kept.key_name.as_str(), kept.pressed, kept.deferred, kept.timestamp, kept.window), ("Return", true, true, 8, 300));
+    assert!(fake.calls().contains(&Call::UngrabEnter) && !fake.calls().contains(&Call::LetKeyboardsGo), "{:?}", fake.calls());
+    assert!(backend.complete_action(true).is_ok());
+    assert_eq!(window(&fake), [(true, RETURN), (false, RETURN), (true, V)]);
+    assert_eq!(lock(&heard).pop().expect("the second").key_name, "KP_Enter");
+    assert!(!fake.calls().contains(&Call::LetKeyboardsGo));
+    // Answered at last, or not at all: then the watchdog lets everything go, a third Enter too.
+    fake.with(|state| {
+        state.user(true, RETURN, false);
+        state.user(false, RETURN, false);
+    });
+    backend.shared.give_up("nobody answers");
+    assert_eq!(window(&fake), [(false, V), (true, KP_ENTER), (false, KP_ENTER), (true, A), (true, RETURN), (false, RETURN)]);
+    assert_eq!(backend.complete_action(true), Ok(0));
+    assert!(lock(&heard).is_empty() && all_let_go(&fake, &backend));
+    // An Enter held on is one Enter; one with Alt is another command, and the window's.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        for keycode in [ALT_L, RETURN] {
+            state.user(true, keycode, false);
+        }
+        state.user(false, ALT_L, false);
+        state.user(true, RETURN, true);
+    });
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(window(&fake)[..2], [(true, ALT_L), (true, RETURN)]);
+    assert!(lock(&heard).is_empty() && all_let_go(&fake, &backend));
+}
+
+/// Enter pressed on two keyboards at once: the second waits for the answer to the first.
+#[test]
+fn an_enter_on_another_keyboard_waits_behind_the_first() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    backend.shared.enter_pressed(&*fake, press(KP_ENTER, false));
+    assert!(lock(&heard).is_empty());
+    window(&fake);
+    assert_eq!(backend.complete_action(true), Ok(1));
+    assert_eq!(window(&fake), [(true, RETURN)]);
+    assert_eq!(lock(&heard).pop().expect("the second").key_name, "KP_Enter");
+    assert!(backend.complete_action(true).is_ok());
+    assert_eq!(window(&fake)[0], (true, KP_ENTER));
+    until(|| all_let_go(&fake, &backend));
+    // The first is found among the keys of a correction, once the other has begun a hold of its own.
+    lock(&heard).clear();
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| {
+        for (pressed, keycode) in [(false, RETURN), (true, RETURN), (false, RETURN)] {
+            state.user(pressed, keycode, false);
+        }
+    });
+    lock(&backend.shared.hold).guarded = false;
+    backend.shared.enter_pressed(&*fake, press(KP_ENTER, false));
+    assert_eq!(lock(&heard).pop().expect("the other").key_name, "KP_Enter");
+    assert!(backend.shared.let_go(&*fake, None, Released::ToTheNextEnter).is_ok());
+    assert!(lock(&heard).is_empty(), "it waits for the answer to the other");
+    assert!(backend.complete_action(true).is_ok());
+    assert_eq!(lock(&heard).pop().expect("the first").key_name, "Return");
+    assert!(backend.complete_action(true).is_ok());
+    assert!(all_let_go(&fake, &backend));
+}
+
+/// Enter pressed right as the keyboards go after a correction begins a hold of its own while the last one is still ending:
+/// the end of that one lets go of nothing the Enter took, and what is typed behind the Enter waits for its answer.
+#[test]
+fn an_enter_pressed_as_a_hold_ends_begins_its_own() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    let (shared, server) = (backend.shared.clone(), fake.clone());
+    fake.with(|state| {
+        state.as_ungrabbed = Some(Box::new(move || {
+            server.with(|state| {
+                state.taken_with_enter = true;
+                state.user(true, V, false);
+            });
+            shared.enter_pressed(&*server, press(RETURN, false));
+        }));
+    });
+    assert_eq!(backend.release_input(), Ok(0));
+    assert!(lock(&heard).pop().expect("the Enter").deferred);
+    {
+        let hold = lock(&backend.shared.hold);
+        assert!(hold.guarded && hold.grabbed && hold.taken_by_enter && hold.enter.is_some());
+    }
+    assert!(window(&fake).is_empty() && fake.with(|state| state.taken_with_enter), "the letter waits behind the Enter");
+    assert!(backend.complete_action(true).is_ok());
+    assert_eq!(window(&fake)[..2], [(true, RETURN), (true, V)]);
+    assert!(all_let_go(&fake, &backend));
+}
+
+/// A server with no keyboard to give, or without XInput 2, a screen that is locked, a capture that is over: the Enter is the
+/// window's, as it was.
+#[test]
+fn an_enter_that_cannot_be_taken_is_the_windows() {
+    let fake = Fake::new();
+    let unopened = fake.backend();
+    *lock(&unopened.shared.enter_grabbed) = true;
+    unopened.want_enter(false);
+    assert!(!*lock(&unopened.shared.enter_grabbed), "the server is gone, and the grab with it");
+    unopened.shared.tell(KeyEvent::default());
+    let backend = opened(&fake);
+    backend.want_enter(true);
+    assert!(fake.calls().is_empty(), "no capture, no Enter");
+    backend.want_enter(false);
+    let (backend, _heard) = listening(&fake);
+    let grabs = |fake: &Fake| fake.calls().into_iter().filter(|call| matches!(call, Call::GrabEnter(_) | Call::UngrabEnter)).collect::<Vec<_>>();
+    for (keyboards, error) in [(0, None), (1, Some("no XInput 2".to_owned()))] {
+        fake.with(|state| (state.keyboards, state.grab_error) = (keyboards, error));
+        backend.want_enter(true);
+        assert!(!*lock(&backend.shared.enter_grabbed));
+        assert!(lock(&backend.shared.enter_thread).is_none(), "nothing to wait for");
+    }
+    fake.with(|state| {
+        (state.keyboards, state.grab_error) = (1, None);
+        state.calls.clear();
+        state.missing_keysyms.push(KP_ENTER_KEYSYM);
+    });
+    backend.want_enter(true);
+    backend.want_enter(true);
+    assert_eq!(grabs(&fake), [Call::GrabEnter(vec![RETURN])], "once, and never key 0: that would be every key");
+    // The Enter after a password belongs to the lock screen, whatever the engine asks for.
+    backend.screen_locked(true);
+    backend.want_enter(true);
+    assert_eq!(grabs(&fake), [Call::GrabEnter(vec![RETURN]), Call::UngrabEnter]);
+    backend.screen_locked(false);
+    fake.with(|state| state.missing_keysyms.clear());
+    backend.want_enter(true);
+    assert_eq!(grabs(&fake)[2..], [Call::GrabEnter(vec![RETURN, KP_ENTER])]);
+    backend.want_enter(false);
+    backend.want_enter(false);
+    assert_eq!(grabs(&fake)[3..], [Call::UngrabEnter]);
+}
+
+/// The thread that waits for an Enter ends with its connection and begins again with the next one asked for; the end of the
+/// capture ends it and gives a kept Enter to its window.
+#[test]
+fn the_end_of_the_capture_gives_a_kept_enter_to_its_window() {
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    backend.want_enter(true);
+    until(|| fake.with(|state| state.enter_waits == 1));
+    fake.with(|state| state.enter_lost = true);
+    until(|| !*lock(&backend.shared.enter_grabbed));
+    assert!(!*lock(&backend.shared.enter_grabbed), "the grab went with the connection");
+    until(|| lock(&backend.shared.enter_thread).as_ref().is_some_and(|ended| ended.is_set()));
+    fake.with(|state| state.enter_lost = false);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    backend.stop();
+    assert_eq!(window(&fake), [(true, RETURN)]);
+    assert!(all_let_go(&fake, &backend));
+    assert!(lock(&backend.shared.enter_thread).is_none() && fake.with(|state| state.enter_waits == 0));
+    // XTest that refuses the key is for the log: the keyboards go all the same, and the thread ends.
+    let fake = Fake::new();
+    let (backend, heard) = listening(&fake);
+    assert!(entered(&fake, &backend, &heard).deferred);
+    fake.with(|state| state.fail_fake = Some(state.fakes_seen));
+    backend.close();
+    assert!(all_let_go(&fake, &backend) && fake.with(|state| state.enter_waits == 0));
+    assert_eq!(expected_len(&backend), 0);
 }
 
 /// A desktop that answers on its `answers`-th question.
