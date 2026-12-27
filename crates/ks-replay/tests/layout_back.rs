@@ -140,6 +140,8 @@ fn the_russian_layout_is_on_again_after_the_space() {
     // It stays after a word of Russian letters that is no Russian word: an English one nobody knew stands so in an English line.
     comes_out(&mut bundle, &[Type("docker "), Pick(RUSSIAN), Type("зщклы nginx ")], "docker зщклы nginx ", ENGLISH);
     comes_out(&mut bundle, &[Type("docker "), Pick(RUSSIAN), Type("на nginx ")], "docker на nginx ", RUSSIAN);
+    // Two words that go into English together are an English phrase.
+    comes_out(&mut bundle, &[Type("вот if hello ")], "вот if hello ", ENGLISH);
     // A Russian word among English ones does not make the line Russian.
     comes_out(&mut bundle, &[Type("he left the "), Pick(RUSSIAN), Type("рук nginx ")], "he left the рук nginx ", ENGLISH);
     // A layout picked by hand is the person's, and stays.

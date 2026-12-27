@@ -81,15 +81,18 @@ impl EngineCore {
         if self.context_waiting.is_some() || self.provisional.as_ref().is_some_and(|word| word.doubted) {
             return;
         }
+        // The line as it stands once the correction that waits is typed: of two words that go into English together the second stands after
+        // an English one.
         let line = self.line_typed();
+        let corrected = self.pending.as_ref().and_then(|plan| Some(format!("{}{} ", line.strip_suffix(&format!("{} ", plan.original))?, plan.replacement)));
+        let line = corrected.unwrap_or(line);
         let Some((before, token)) = line.strip_suffix(' ').and_then(|line| line.rsplit_once(char::is_whitespace)) else { return };
         if !self.russian_words_end(before) {
             return;
         }
         let is_english = |group: i64| self.layout_name(group) == HEAD_LAYOUT_NAMES[1];
         if let Some(plan) = self.pending.clone().filter(|plan| plan.source_group != plan.target_group) {
-            // Two words that went into English together are an English phrase.
-            let ended = plan.mode == BOUNDARY_PLAN_MODE && is_english(plan.target_group) && plan.kept_tail == 0 && !plan.replacement.contains(' ');
+            let ended = plan.mode == BOUNDARY_PLAN_MODE && is_english(plan.target_group) && plan.kept_tail == 0;
             if ended && !self.listed(&plan.replacement, Part::EnglishNext) {
                 self.pending = Some(plan.replaced_with(|plan| {
                     plan.layout_returns = true;
