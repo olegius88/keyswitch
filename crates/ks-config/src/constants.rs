@@ -280,7 +280,7 @@ pub const DEFAULT_WINDOW_SCALE_PERCENT: &str = "100";
 /// the engine; the engine never reads `appearance.backdrop`, `appearance.accent` and `appearance.window_scale`, the look of
 /// the windows, nor `general.pointer_aside`, which the desktop programs act on), so those traces hold none of these keys and name the defaults without them
 /// (`settings_diagnostics::defaults_sha256`).
-pub const SETTINGS_SINCE_PYTHON: [&str; 19] = [
+pub const SETTINGS_SINCE_PYTHON: [&str; 20] = [
     DETECTION_LAYOUT_SWITCH_KEY.path(),
     DETECTION_CONVERT_LAST_KEY.path(),
     DETECTION_ENGLISH_KEY.path(),
@@ -300,6 +300,7 @@ pub const SETTINGS_SINCE_PYTHON: [&str; 19] = [
     APPEARANCE_WINDOW_SCALE.path(),
     APPEARANCE_ACCENT.path(),
     GENERAL_POINTER_ASIDE.path(),
+    DETECTION_LAYOUT_BACK.path(),
 ];
 /// Their defaults are the ones Punto Switcher has for the same commands, so a user coming from it finds them where
 /// the hands expect; none of them is taken by another hotkey here.
@@ -361,6 +362,7 @@ macro_rules! for_each_setting {
             DETECTION_RUSSIAN_KEY, DetectionRussianKey, String, "detection.russian_key";
             DETECTION_DOUBLE_TAP_CONVERTS, DetectionDoubleTapConverts, bool, "detection.double_tap_converts";
             DETECTION_BOTH_SHIFTS_TOGGLE, DetectionBothShiftsToggle, bool, "detection.both_shifts_toggle";
+            DETECTION_LAYOUT_BACK, DetectionLayoutBack, bool, "detection.layout_back";
             DETECTION_FIX_DOUBLE_CAPITALS, DetectionFixDoubleCapitals, bool, "detection.fix_double_capitals";
             DETECTION_AGGRESSIVE, DetectionAggressive, bool, "detection.aggressive";
             DETECTION_CONTEXT_AWARE, DetectionContextAware, bool, "detection.context_aware";
@@ -465,6 +467,9 @@ pub static DEFAULT_SETTINGS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
             "russian_key": DEFAULT_RUSSIAN_KEY,
             "double_tap_converts": DEFAULT_DOUBLE_TAP_CONVERTS,
             "both_shifts_toggle": DEFAULT_BOTH_SHIFTS_TOGGLE,
+            // The Russian layout comes back at the space after an English word the program put right in a Russian line (engine
+            // `give_layout_back`).
+            "layout_back": true,
             // A word kept in its layout and typed with two capitals at its start (`ПРивет`, `HEllo`) gets
             // its second letter lowercase when the lexicon knows the word so written (engine fix_double_capitals).
             "fix_double_capitals": true,

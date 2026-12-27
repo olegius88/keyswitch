@@ -6,7 +6,7 @@
 use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
 use ks_config::config::SettingsStore;
-use ks_config::constants::{DETECTION_CONTEXT_AWARE, DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_LEARNING, EXCLUSIONS_APPLICATIONS, EXCLUSIONS_WORDS};
+use ks_config::constants::{DETECTION_CONTEXT_AWARE, DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_LAYOUT_BACK, DETECTION_LEARNING, EXCLUSIONS_APPLICATIONS, EXCLUSIONS_WORDS};
 use ks_config::learning::{LearnedRule, RuleAction};
 use ks_replay::harness::{Bundle, KEYS, PAUSE_KEYCODE, Session};
 
@@ -69,8 +69,11 @@ fn an_ending_after_an_english_part_is_russian() {
     }
     // After an English word the layout is the program's choice, not the person's.
     assert_eq!(typed(&mut bundle, RUSSIAN, "cnfdbv SQL Server-f nen "), "ставим SQL Server-а тут ");
-    // A name the list does not hold tells nothing there.
-    assert_eq!(typed(&mut bundle, RUSSIAN, "cnfdbv SQL zork-f "), "ставим SQL zork-f ");
+    // The Russian layout is on again after `SQL`, and the ending is Russian whatever the name.
+    assert_eq!(typed(&mut bundle, RUSSIAN, "cnfdbv SQL zork-f "), "ставим SQL zork-а ");
+    // Where the English one stays, a name the list does not hold tells nothing.
+    let left_on = |settings: &SettingsStore| settings.write(DETECTION_LAYOUT_BACK, false, false).expect("in memory");
+    assert_eq!(screens(&mut bundle, RUSSIAN, "cnfdbv SQL zork-f ", left_on).pop().expect("a key"), "ставим SQL zork-f ");
     // Typed on in the English layout the person chose for the part before: two letters no English part is written with. One letter
     // tells nothing there.
     assert_eq!(typed(&mut bundle, ENGLISH, "callback-jd "), "callback-ов ");

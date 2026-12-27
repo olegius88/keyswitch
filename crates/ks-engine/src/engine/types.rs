@@ -1,6 +1,6 @@
 //! The values the engine passes around: plans, snapshots, words waiting for their neighbours.
 
-use crate::constants::{HOTKEY_KEY_ALIASES, HOTKEY_MESSAGE_KEY_PLACE, HOTKEY_MODIFIER_KEYS, HOTKEY_NO_KEY_MESSAGE, HOTKEY_SEVERAL_KEYS_MESSAGE, HOTKEY_UNKNOWN_KEY_MESSAGE, TYPO_PLAN_MODE, YO_PLAN_MODE};
+use crate::constants::{KEPT_SIGNS_PLAN_MODE, HOTKEY_KEY_ALIASES, HOTKEY_MESSAGE_KEY_PLACE, HOTKEY_MODIFIER_KEYS, HOTKEY_NO_KEY_MESSAGE, HOTKEY_SEVERAL_KEYS_MESSAGE, HOTKEY_UNKNOWN_KEY_MESSAGE, TYPO_PLAN_MODE, YO_PLAN_MODE};
 use ks_backend::{FieldContext, KeyEvent};
 use ks_config::learning::RuleAction;
 use ks_lang::detector::DetectionDecision;
@@ -193,6 +193,13 @@ pub struct CorrectionPlan {
 }
 
 impl CorrectionPlan {
+    /// Whether the word of the plan had ended as it was made: at a sign or a space, which goes with it or was typed again in another
+    /// layout (`give_layout_back`).
+    #[must_use]
+    pub fn word_is_over(&self) -> bool {
+        self.boundary.is_some() || self.sign_replayed || (self.mode == KEPT_SIGNS_PLAN_MODE && self.source_group != self.target_group)
+    }
+
     /// The positional fields; `automatic` True and `mode` "boundary" are the defaults of the dataclass.
     #[must_use]
     pub fn new(
@@ -545,6 +552,8 @@ pub struct CorrectedWord {
     pub unseen: bool,
     /// How long after `shown_at` the Backspaces that reached the word began.
     pub erased_after: f64,
+    /// The layout went back to the one it was typed in with the space after it (`give_layout_back`).
+    pub layout_given_back: bool,
 }
 
 /// A plan `execute_correction` carried out, as it was asked to run.

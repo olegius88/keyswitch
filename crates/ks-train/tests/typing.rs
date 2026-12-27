@@ -194,9 +194,11 @@ fn a_capture_of_the_third_schema_marks_the_questions_asked_again() {
     let folder = scratch("capture-revisit");
     let columns = ks_train::captured::captured_columns(3).expect("the third schema");
     let path = folder.join("manifest.json");
-    // The recipe of every other capture here, typed the plain way and by a person who forgets both changes.
+    // The recipe of every other capture here, typed the plain way and by a person who forgets both changes, after words the program leaves
+    // the English layout on after.
+    write_messages("again.jsonl.gz", &["ставлю duplex сегодня вечером", "метод dragon работает быстро", "сервер стоит дома", "сегодня идёт дождь", "завтра будет теплее", "окно открыто настежь"]);
     let written = json!({"schema_version": 3, "columns": columns, "sources": [{"file": "again.jsonl.xz", "weight": 1.0, "recipe": {
-        "seed": "typing-test", "kinds": ["comment"], "count": 25, "russian_share": 0.28, "messages": "messages.jsonl.gz", "modes": ["correct", "believe_ru"],
+        "seed": "typing-test", "kinds": ["comment"], "count": 25, "russian_share": 0.28, "messages": "again.jsonl.gz", "modes": ["correct", "believe_ru"],
         "enter_share": 0.5}}]});
     std::fs::write(&path, written.to_string()).expect("a manifest");
     capture(&bench.resources, &path, &bench.folder, &bench.model, None, false, 2).expect("captured");
@@ -433,9 +435,9 @@ fn a_capture_of_the_letters_holds_them_stops_after_them_and_labels_them_by_their
     has(&paused, "y", "pause", true, "keep");
     assert!(typed.iter().all(|row| !matches!(row.1.as_str(), "pause")), "{typed:?}");
     assert!(typed.iter().chain(&paused).all(|row| matches!(row.3, "keep")), "{typed:?} {paused:?}");
-    // A letter typed with a sign after it is found by the letter alone. Who forgets to change the layout for `int` has it
-    // changed by the program, and types the letters after it right.
-    write_messages("signed-letters.jsonl.gz", &["метод int a, b тут"]);
+    // A letter typed with a sign after it is found by the letter alone. Who forgets to change the layout for `visual` has it
+    // changed by the program, which leaves it so after this word, and types the letters after it right.
+    write_messages("signed-letters.jsonl.gz", &["метод visual a, b тут"]);
     let signed = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
         let rows = captured_with(folder, "signed-letters.jsonl.gz", &[mode], Treatment { questions: Some("letter"), ..Treatment::default() });
         rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
@@ -495,9 +497,9 @@ fn a_capture_of_letters_and_digits_holds_them_in_either_layout() {
 fn a_capture_of_letters_alone_holds_them_in_either_layout() {
     use ks_context::context_model::ACTIONS;
     // A variable no change of layout was made for (`т` for `n`), and an abbreviation after an English word where a person goes on as if
-    // the Russian layout were on: the program left the English one there, and `т.` comes out `n/`. The first word after a layout picked
+    // the Russian layout were on: the program leaves the English one after `visual`, and `т.` comes out `n/`. The first word after a layout picked
     // by hand, a Russian word of one letter typed right, a letter with a digit and longer words are not asked about.
-    write_messages("letters-alone.jsonl.gz", &["нужно найти n элементов", "ставим docker т. е. сервер", "и вот уже v2 тут", "дом и сад у реки"]);
+    write_messages("letters-alone.jsonl.gz", &["нужно найти n элементов", "ставим visual т. е. сервер", "и вот уже v2 тут", "дом и сад у реки"]);
     let asked = |folder: &str, mode: &str, hold_share: f64| -> BTreeSet<(String, &'static str)> {
         let rows = captured_with(folder, "letters-alone.jsonl.gz", &[mode], Treatment { questions: Some("lonekeys"), hold_share, ..Treatment::default() });
         rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()

@@ -13,6 +13,10 @@
     3
   ],
   "enough_following": 2,
+  "next_english_before_met": 3,
+  "next_russian_before_met": 9,
+  "keys_at_english": 3,
+  "keys_at_russian": 2,
   "messages": {
     "file": "ru_stackoverflow.jsonl.zst",
     "sha256": "e3f6eda2b3df7de1d3cc4a45ce2e69bb1e439b7736cd8d81e911129bd512dab9",
@@ -39,6 +43,6 @@
       "license": "CC BY (the Leipzig Corpora Collection's terms for downloaded corpora)"
     }
   ],
-  "parts": 5609,
-  "sha256": "1efcadf6f0dc321649d4796cd9f8a5103c5c9cf05ea112dd3fd711ab9264ca40"
+  "parts": 6667,
+  "sha256": "6153269353e3c43780758c9bfa2330f5adadbab2b98af18eeb51c83ea9e07963"
 }

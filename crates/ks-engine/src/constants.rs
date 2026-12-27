@@ -148,6 +148,8 @@ pub const HOOK_SILENCE_MS: i64 = 10000;
 pub const INPUT_DELAY_REPORT_INTERVAL_SECONDS: f64 = 60.0;
 /// The mode of a plan made on the first letters of a word, before the word is over.
 pub const EARLY_PLAN_MODE: &str = "early";
+/// The mode of the correction of a word at the space or the sign that ended it.
+pub const BOUNDARY_PLAN_MODE: &str = "boundary";
 /// The mode of a boundary/action plan that rewrites unconverted late strokes left after an early switch.
 pub const LATE_STROKE_COMMIT_MODE: &str = "late_stroke_commit";
 /// Why a correction found keys it cannot take along (`EngineCore::late_refusal`): the Shift of the next capital, which it waits for.
@@ -246,6 +248,10 @@ pub const DOLLAR_KEYS: [(&str, &str); 2] = [(";", "$"), ("%", "$")];
 /// Arrows, comparisons and brackets whose keys spell no Russian word: `-Ю` stands once in 8.5 million Russian messages and sentences, `=Ю`,
 /// `Ю=`, `ХЪ` and `хъ` not at all, and `->`, `=>`, `>=`, `{}` and `[]` 15 thousand times. `{{` is not here: `ХХ` is the twentieth century.
 pub const CODE_SIGNS: [&str; 14] = ["->", "=>", "<-", "-->", ">=", "<=", ">>", "<<", "<>", "{}", "[]", "}}", "{%", "%}"];
+/// The same after an English token, where the layout was given back with its space: `> 5` and `{ x }` stand after one 601 and 720 times in
+/// the messages counted, a colon by itself 540 times, `Ю`, `Х`, `Ъ` and `Ж` by themselves never. `<` and `{{` are not here: `Б` is a
+/// mark and a variant, `ХХ` a century.
+pub const CODE_SIGNS_AFTER_A_NAME: [&str; 5] = [">", ">>>", "{", "}", ":"];
 /// So many full stops, and more, are an ellipsis.
 pub const ELLIPSIS_LENGTH: usize = 3;
 /// The mode of the plan of a typo correction (`typo_plan`), which Pause, the undo and the count of what follows ask about

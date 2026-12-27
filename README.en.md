@@ -30,6 +30,8 @@ of the release in [RELEASE_NOTES.md](RELEASE_NOTES.md).
   `Ghbdtn` → `Привет`.
 - **Early switching.** When the first letters already show that a word is being typed in the wrong layout, KeySwitch
   corrects it without waiting for the end: `ghbd` → `прив`.
+- **An English word in a Russian phrase.** The English layout is on for that word alone: after `docker` in
+  `поставь docker на сервер` the Russian one is back. It can be turned off in the settings.
 - **Trained models decide.** Small models run on your computer, look at the word, the phrase around it and the
   application, and leave the word alone when in doubt. Links, paths, code and abbreviations stay as typed.
 - **Manual conversion.** `Pause` converts the last word or takes back a correction, and with no word, the selected

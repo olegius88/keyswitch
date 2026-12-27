@@ -281,7 +281,12 @@ impl EngineCore {
                 self.typo_erased = Some(text_for_group(&previous.replaced_strokes, previous.target_group));
                 technical_event!(self.shared, "typo_correction_erased", "letters": letters);
             }
-            Some(after) => self.after_correction = Some(after - 1),
+            Some(after) => {
+                self.after_correction = Some(after - 1);
+                if after == 1 {
+                    self.word_layout_again();
+                }
+            }
             None => {}
         }
     }

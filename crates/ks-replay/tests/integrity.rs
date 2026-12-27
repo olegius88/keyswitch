@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use ks_backend::constants::{ALT_MASK, CONTROL_MASK, PASTE_CHORDS, SHIFT_MASK};
 use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::TextExpansion;
+use ks_config::constants::DETECTION_LAYOUT_BACK;
 use ks_config::selection_commands::{PendingSelection, SelectionCommand};
 use ks_config::snippets::SnippetStore;
 use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, Injection, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
@@ -2945,6 +2946,8 @@ fn a_key_let_go_after_its_correction_leaves_the_text_before_the_next_word() {
     let letter = key_for('и', 1).expect("a key of the keyboard").keycode;
     for click in [false, true] {
         let mut scene = Scene::new(&mut bundle, true, false);
+        // The English layout stays on after the word, and the letter is decided.
+        scene.core.settings.write(DETECTION_LAYOUT_BACK, false, false).expect("in memory");
         scene.text("сервер работает для ", 1);
         scene.idle(1.0);
         scene.text("utf8", 0);

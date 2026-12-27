@@ -61,7 +61,7 @@ impl EngineCore {
     /// takes no space along: it ends that word, and its boundary decides it.
     pub(super) fn follows_word(plan: &CorrectionPlan, event: &KeyEvent) -> bool {
         let space = event.character == " " && !(event.control() || event.alt() || event.super_key());
-        Self::late_text_key(event) || (space && (plan.boundary.is_some() || plan.sign_replayed))
+        Self::late_text_key(event) || (space && plan.word_is_over())
     }
 
     /// The text typed after ``original``: the keys queued, and the word begun since if ``original`` is
@@ -936,9 +936,19 @@ impl EngineCore {
             });
             return true;
         }
+        if plan.mode == KEPT_SIGNS_PLAN_MODE && plan.source_group != plan.target_group {
+            self.pending_boundary_sign = None;
+        }
         if plan.mode == KEPT_SIGNS_PLAN_MODE {
             // The words stand as they were, and what Pause and undo reach of them with them, but for the keys between. A hyphen typed
             // again as it was, for the layout alone (`end_part`), leaves the keys after the last correction as they are.
+            if let Some(whole) = &plan.signs_of {
+                // The person saw the word change before its layout went back.
+                let shown_at = self.corrected_word.as_ref().map(|word| word.shown_at);
+                self.signs_typed_again(whole, context_reset_reason.is_empty());
+                self.corrected_word = self.corrected_word.take().map(|word| CorrectedWord { shown_at: shown_at.unwrap_or(word.shown_at), ..word });
+                return true;
+            }
             if plan.original != plan.replacement {
                 self.typed_after_correction = None;
             }

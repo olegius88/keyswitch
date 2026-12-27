@@ -41,6 +41,8 @@ impl EngineCore {
             in_progress: plan.boundary.is_none(),
             unseen: false,
             erased_after: 0.0,
+            // At a space (`give_layout_back`), not at the hyphen of a joined word (`end_part`).
+            layout_given_back: plan.layout_returns && plan.boundary.as_ref().is_some_and(|boundary| boundary.character == " "),
         })
     }
 
@@ -64,6 +66,7 @@ impl EngineCore {
                 in_progress: true,
                 unseen: false,
                 erased_after: 0.0,
+                layout_given_back: false,
             });
         }
         // A word changed inside it ends at its boundary (`end_corrected_word`), and a click, a caret move or another window

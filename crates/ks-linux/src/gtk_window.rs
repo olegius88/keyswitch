@@ -18,7 +18,7 @@ use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::config::SettingsStore;
 use ks_config::constants::{
     DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_FIELD_CATCH_UP, DEFAULT_LAYOUT_SWITCH_KEY, DEFAULT_MINIMUM_WORD_LENGTH, DEFAULT_PAUSE_DELAY_SECONDS,
-    DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_REMEMBER_RETYPED,
+    DETECTION_BOTH_SHIFTS_TOGGLE, DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_LAYOUT_BACK, DETECTION_REMEMBER_RETYPED,
     DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_SOUND_FILE,
 };
 use ks_config::history::HistoryStore;
@@ -28,7 +28,7 @@ use ks_config::constants::{GENERAL_POINTER_ASIDE, HINTS_SETTING};
 use ks_ui::hints::{HintView, Place};
 use ks_ui::windows_ui_model::{
     BOTH_SHIFTS_TOGGLE_TITLE, CONVERT_LAST_HOTKEY_DESCRIPTION, DOUBLE_TAP_CONVERTS_TITLE, EARLY_SWITCH_TITLE, HINTS_SETTING_DESCRIPTION, HINTS_SETTING_TITLE, POINTER_ASIDE_TITLE, pointer_aside_description,
-    REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, RESTORE_YO_DESCRIPTION, RESTORE_YO_TITLE, SELECTION_HOTKEY_DESCRIPTIONS, snippet_template_hint, both_shifts_toggle_subtitle,
+    LAYOUT_BACK_DESCRIPTION, LAYOUT_BACK_TITLE, REMEMBER_RETYPED_DESCRIPTION, REMEMBER_RETYPED_TITLE, RESTORE_YO_DESCRIPTION, RESTORE_YO_TITLE, SELECTION_HOTKEY_DESCRIPTIONS, snippet_template_hint, both_shifts_toggle_subtitle,
     double_tap_converts_description, hotkey_refusal, hotkey_title, settings_window_title, snippet_count_text, snippet_preview, snippet_settings,
     sound_file_label, SnippetEditor, description_parts, CONVERT_LAST_KEY_TEXT,
 };
@@ -1513,6 +1513,7 @@ impl Builder<'_> {
             "Доверять ручной смене раскладки",
             "Не исправлять первое завершённое слово после переключения раскладки пользователем",
         ));
+        behavior.add(&self.switch_row(DETECTION_LAYOUT_BACK.path(), LAYOUT_BACK_TITLE, LAYOUT_BACK_DESCRIPTION));
         behavior.add(&self.switch_row(
             "detection.fix_double_capitals",
             "Исправлять ДВе заглавные",

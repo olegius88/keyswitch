@@ -5,6 +5,7 @@
 
 use ks_backend::{Injection, InputBackend as _, KeyEvent};
 use ks_backend::constants::SHIFT_MASK;
+use ks_config::constants::DETECTION_LAYOUT_BACK;
 use ks_config::learning::{LearnedRule, RuleAction};
 use ks_replay::harness::{Bundle, PAUSE_KEYCODE, Session, key_for_group};
 
@@ -13,6 +14,14 @@ const RUSSIAN: i32 = 1;
 
 fn latin(character: char) -> bool {
     character.is_ascii_alphabetic()
+}
+
+/// A session where the English layout the program turned on for a word stays on after it, as it does after a word such as `visual` and
+/// with the setting that gives the Russian one back turned off.
+fn left_on(bundle: &mut Bundle, application: &str, group: i32) -> Session {
+    let session = bundle.session(application, group, Vec::new());
+    session.core.settings.write(DETECTION_LAYOUT_BACK, false, false).expect("in memory");
+    session
 }
 
 /// The key of `character` in `layout`, as it comes in the layout that is on.
@@ -46,13 +55,18 @@ fn shown(session: &Session) -> String {
 
 /// What stands in the field after `text` typed so from an empty field with the Russian layout on.
 fn typed(bundle: &mut Bundle, early: bool, text: &str) -> String {
-    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
-    session.core.settings.set("detection.early_switch", early.into(), false).expect("in memory");
-    type_keys(&mut session, text);
-    session.idle(1.0);
-    let result = shown(&session);
-    bundle.give_back(session);
-    result
+    let [left, back] = [false, true].map(|back| {
+        let mut session = left_on(bundle, "firefox", RUSSIAN);
+        session.core.settings.write(DETECTION_LAYOUT_BACK, back, false).expect("in memory");
+        session.core.settings.set("detection.early_switch", early.into(), false).expect("in memory");
+        type_keys(&mut session, text);
+        session.idle(1.0);
+        let result = shown(&session);
+        bundle.give_back(session);
+        result
+    });
+    assert_eq!(left, back, "it comes out the same whether the Russian layout is given back after the word or not");
+    left
 }
 
 #[test]
@@ -80,7 +94,7 @@ fn a_comma_after_an_english_word_comes_back_with_the_next_word() {
 
 /// `typed`, where the signs of `english` go by their keys of the English layout.
 fn typed_with(bundle: &mut Bundle, english: &str, text: &str) -> String {
-    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    let mut session = left_on(bundle, "firefox", RUSSIAN);
     for character in text.chars() {
         let pressed = key(&session, character, if latin(character) || english.contains(character) { ENGLISH } else { RUSSIAN });
         session.tap(pressed);
@@ -116,7 +130,7 @@ fn arrows_and_brackets_typed_in_the_russian_layout() {
     }
     // The Russian layout stays on; and a rule of the person's that keeps the keys as typed stands.
     for (kept, expected) in [(false, "ключ => "), (true, "ключ =Ю ")] {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         if kept {
             session.core.learning.add_rule(LearnedRule { action: RuleAction::Keep, ..LearnedRule::new("=Ю", 1, 0) }).expect("a rule");
         }
@@ -156,7 +170,7 @@ fn a_letter_between_english_words_after_a_comma() {
 #[test]
 fn a_comma_no_key_types_stays_a_question_mark() {
     let mut bundle = Bundle::load(None);
-    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
     type_keys(&mut session, "ставлю docker, ");
     session.backend.set_untyped_letter(Some(','));
     type_keys(&mut session, "nginx ");
@@ -230,7 +244,7 @@ fn a_quoted_word_corrected_at_its_end_keeps_both_quotes() {
     }
     // The quote inside the word by its key of the English layout, as the word itself, and the one that closes it by that of the Russian.
     let text = "вот name=\"docker\" и всё ";
-    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
     session.core.settings.set("detection.early_switch", false.into(), false).expect("in memory");
     for (place, character) in text.char_indices() {
         let english = latin(character) || character == '=' || text.find('"') == Some(place);
@@ -249,7 +263,7 @@ fn a_quoted_word_corrected_at_its_end_keeps_both_quotes() {
 fn the_comma_is_remembered_where_the_space_comes_before_the_correction() {
     let mut bundle = Bundle::load(None);
     for early in [true, false] {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         session.core.settings.set("detection.early_switch", early.into(), false).expect("in memory");
         type_keys(&mut session, "это docker");
         let mut event = |event: KeyEvent| {
@@ -299,7 +313,7 @@ fn a_sign_before_an_english_name_goes_with_it() {
     for early in [true, false] {
         // The next word goes the other way, and the model is asked about the name again: about the name alone.
         for (text, by_the_english_keys) in [("значение $docker и вот ", "$"), ("файл #include и вот ", "#"), ("данные в $checkRegUser и дальше ", "$"), ("в переменной $hwid и дальше ", "$")] {
-            let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+            let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
             session.core.settings.set("detection.early_switch", early.into(), false).expect("in memory");
             for character in text.chars() {
                 let layout = if latin(character) || by_the_english_keys.contains(character) { ENGLISH } else { RUSSIAN };
@@ -313,7 +327,7 @@ fn a_sign_before_an_english_name_goes_with_it() {
     }
     // The first slash of a path came as a full stop, and the others show which it was; a name after a full stop stays.
     for (keys, expected) in [("/docker/nginx ", "папка /docker/nginx "), ("/docker ", "папка .docker ")] {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         type_keys(&mut session, "папка ");
         for character in keys.chars() {
             let pressed = key(&session, character, if character == ' ' { RUSSIAN } else { ENGLISH });
@@ -352,7 +366,7 @@ fn the_signs_of_the_layout_a_word_was_begun_in_come_back() {
     for (keys, expected) in [
         ("ghbdtn, ", "привет, "), ("ghbdtn; ", "привет; "), ("ghbdtn... ", "привет... "), ("levf. ", "думаю "), ("rfybajkm. ", "канифолью "), ("cltkf[ ", "сделах "), ("nhfkfkf, ", "тралалаб "), ("ghbdtn,", "привет,"),
     ] {
-        let mut session = bundle.session("firefox", ENGLISH, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", ENGLISH);
         for character in keys.chars() {
             let pressed = key(&session, character, ENGLISH);
             session.tap(pressed);
@@ -376,7 +390,7 @@ fn two_names_with_a_slash_end_with_a_full_stop() {
         ("docker/nginx/", "это docker/nginx."), ("docker/nginx/ ", "это docker/nginx/ "), ("/usr/lib/", "это /usr/lib/"), ("src/main/java/", "это src/main/java/"),
         ("site.com/blog/", "это site.com/blog/"),
     ] {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         type_keys(&mut session, "это ");
         for character in keys.chars() {
             let pressed = key(&session, character, ENGLISH);
@@ -451,7 +465,7 @@ fn undo_gives_the_comma_back_with_its_word() {
         ("это docker, но ", "это docker, но ", "это docker? yj "),
         ("это docker. ", "это docker. ", "это вщслук. "),
     ] {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         type_keys(&mut session, text);
         session.idle(1.0);
         assert_eq!(shown(&session), corrected);
@@ -487,7 +501,7 @@ fn a_price_a_path_and_a_number_of_one_part_stay() {
         ("это docker", "? - ", "это docker? - "),
         ("это docker", "? :) ", "это docker? :) "),
     ] {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         type_keys(&mut session, before);
         for character in keys.chars() {
             let pressed = key(&session, character, ENGLISH);
@@ -516,7 +530,7 @@ fn the_signs_of_the_russian_layout_of_macos_are_known_by_their_meaning() {
         ("это docker 100: вот ", "это docker 100% вот "),
         ("зову docker()? Вот так ", "зову docker()? Вот так "),
     ] {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         for character in text.chars() {
             let pressed = match SIGNS.iter().find(|sign| sign.0 == character) {
                 Some((_, english, keycode)) => {
@@ -564,7 +578,7 @@ fn a_comma_whose_word_does_not_come_stays_a_question_mark() {
         (|session| session.backend.set_group(RUSSIAN), "docker "),
     ];
     for (disturb, next) in disturbances {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         type_keys(&mut session, "это docker, ");
         assert_eq!(shown(&session), "это docker? ");
         disturb(&mut session);
@@ -581,7 +595,7 @@ fn a_comma_whose_word_does_not_come_stays_a_question_mark() {
 fn a_question_mark_alone_is_one_at_the_end() {
     let mut bundle = Bundle::load(None);
     for (at_the_end, expected) in [(true, "это docker ?"), (false, "это docker & ")] {
-        let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
         type_keys(&mut session, "это docker ?");
         if at_the_end { enter(&mut session) } else { type_keys(&mut session, " ") }
         session.idle(1.0);
@@ -594,7 +608,7 @@ fn a_question_mark_alone_is_one_at_the_end() {
 #[test]
 fn a_question_mark_stays_before_enter_and_before_a_layout_picked_by_hand() {
     let mut bundle = Bundle::load(None);
-    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
     type_keys(&mut session, "это docker");
     let question = key(&session, '?', ENGLISH);
     session.tap(question);
@@ -602,7 +616,7 @@ fn a_question_mark_stays_before_enter_and_before_a_layout_picked_by_hand() {
     assert_eq!(shown(&session).trim_end(), "это docker?");
     bundle.give_back(session);
     // The layout picked by hand before the next word: a person who knows it was English.
-    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
     type_keys(&mut session, "это docker");
     let question = key(&session, '?', ENGLISH);
     session.tap(question);
@@ -613,7 +627,7 @@ fn a_question_mark_stays_before_enter_and_before_a_layout_picked_by_hand() {
     assert_eq!(shown(&session), "это docker? нет ");
     bundle.give_back(session);
     // The English layout picked by hand from the start: nothing there is the program's.
-    let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "firefox", RUSSIAN);
     type_keys(&mut session, "это ");
     session.backend.set_group(ENGLISH);
     type_keys(&mut session, "docker");

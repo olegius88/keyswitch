@@ -611,6 +611,9 @@ impl EngineCore {
     pub(super) fn word_key(&mut self, event: Stroke) -> EngineResult<()> {
         let mut event = event;
         if self.russian_sign_follows(&event) {
+            if event.character == " " {
+                self.give_layout_back(&event, &self.backend.active_application());
+            }
             return Ok(());
         }
         if !self.strokes.is_empty() && (WORD_JOINERS.contains(&event.character.as_str()) || matches!(event.character.as_str(), "_" | "@" | "/" | "\\" | "=")) {
@@ -715,6 +718,7 @@ impl EngineCore {
                 let application = self.backend.active_application();
                 self.remember_comma_after_sign(&event, &application);
                 self.kept_signs_at_end(&event, &application);
+                self.give_layout_back(&event, &application);
             }
             if self.pause_reaches_past(std::slice::from_ref(&event)) {
                 self.extend_last_committed(std::slice::from_ref(&event));

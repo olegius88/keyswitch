@@ -444,6 +444,14 @@ impl EngineCore {
             _ => None,
         };
         if !decision.should_convert && switched_pair.is_none() {
+            if let Some(plan) = self.number_at_a_pause(&typed, &application).filter(|_| inside.is_none() && head == 0) {
+                // The number ends here: keys typed on begin a token of their own.
+                (self.strokes, self.symbol_strokes, self.insertion, self.source_group) = (Vec::new(), Vec::new(), None, -1);
+                self.last_committed_stale = true;
+                self.reset_pause_correction();
+                self.execute_correction(Arc::new(plan), None);
+                return Ok(());
+            }
             if let Some(dirty) = self.late_stroke_dirty_from.take() {
                 let plan = self.dirty_late_stroke_plan(
                     typed, None, source_group, self.late_stroke_origin(), dirty, "late_stroke", &application,

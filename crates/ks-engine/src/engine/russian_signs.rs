@@ -14,7 +14,14 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CODE_SIGNS, DOLLAR_KEYS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS};
+use crate::constants::{CODE_SIGNS, CODE_SIGNS_AFTER_A_NAME, DOLLAR_KEYS, PATH_SIGNS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_KEPT, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS};
+
+/// Whether a token that stands after an English one is a comma, full stops or a number with them, by the keys of the English layout: `docker ,`
+/// and `node 24,` come out `б` and `24б` where the Russian one is on. In 400 000 messages of developers the signs stand so 6 600 times, and
+/// no `б`, `ю`, `24б` or `5ю5` does.
+fn stops_after_a_name(meant: &str) -> bool {
+    meant.contains([',', '.']) && meant.chars().all(|character| character.is_ascii_digit() || matches!(character, ',' | '.'))
+}
 
 /// The signs after a converted word as the Russian layout types them.
 pub(super) struct SignsAgain {
@@ -239,7 +246,8 @@ impl EngineCore {
         let keys: Strokes = before.iter().filter(|_| number).chain(typed).cloned().collect();
         let (shown, meant) = (text_for_group(&keys, source), text_for_group(&keys, target));
         let argument = number && matches!(before, [sign] if DOLLAR_KEYS.contains(&typed_and_read(sign, target)));
-        if !(argument || CODE_SIGNS.contains(&meant.as_str())) || !self.rejected_targets(source, &shown).is_empty() {
+        let after_a_name = || self.stands_after_a_name(&format!("{shown}{}", if boundary.deferred { "" } else { boundary.character.as_str() }));
+        if !(argument || CODE_SIGNS.contains(&meant.as_str()) || (CODE_SIGNS_AFTER_A_NAME.contains(&meant.as_str()) || stops_after_a_name(&meant)) && after_a_name()) || !self.rejected_targets(source, &shown).is_empty() {
             return;
         }
         technical_event!(self.shared, "code_sign_scheduled", "characters": keys.len(), "application": application);
@@ -253,6 +261,28 @@ impl EngineCore {
         self.sign_key_taken(boundary);
     }
 
+    /// Whether the line ends in `text` after an English word: numbers and signs may stand between (`docker 5. 5ю5`, `node - 10б`).
+    fn stands_after_a_name(&self, text: &str) -> bool {
+        let line = self.line_typed();
+        let name = line.strip_suffix(text).and_then(|before| before.split_whitespace().rev().find(|token| token.chars().any(char::is_alphabetic)));
+        name.is_some_and(|name| name.chars().all(|letter| letter.is_ascii() || !letter.is_alphabetic()))
+    }
+
+    /// A number after an English word whose stops came by their key of the English layout (`docker 5ю5`), left at a pause: whoever goes on
+    /// with the mouse ends it with no key.
+    pub(super) fn number_at_a_pause(&self, typed: &[Stroke], application: &str) -> Option<CorrectionPlan> {
+        let source = self.source_group;
+        let &target = self.other_groups(source).first().filter(|_| self.layout_name(source) == "ru")?;
+        let (shown, meant) = (text_for_group(typed, source), text_for_group(typed, target));
+        let whole = stops_after_a_name(&meant) && meant.starts_with(|first: char| first.is_ascii_digit()) && meant.ends_with(|last: char| last.is_ascii_digit());
+        (whole && self.stands_after_a_name(&shown) && self.rejected_targets(source, &shown).is_empty()).then(|| CorrectionPlan {
+            automatic: true,
+            mode: "sign",
+            context_field: self.context_field_id(),
+            ..CorrectionPlan::new(typed.to_vec(), None, source, source, shown, meant, UNSCORED_CORRECTION_CONFIDENCE, application)
+        })
+    }
+
     /// The signs were typed again: the last correction is that of the word with them, and Pause and undo take back the
     /// word and leave the signs.
     pub(super) fn signs_typed_again(&mut self, whole: &PlanRef, text_known: bool) {
@@ -260,7 +290,7 @@ impl EngineCore {
         self.last_committed = Some(Self::taken_back(whole));
         self.last_committed_stale = !text_known;
         self.shared.update(Update {
-            current_group: Some(whole.target_group),
+            current_group: Some(if whole.layout_returns { whole.source_group } else { whole.target_group }),
             last_action: Some(format!("{} → {}", whole.original, whole.replacement)),
             last_error: Some(String::new()),
             ..Update::default()

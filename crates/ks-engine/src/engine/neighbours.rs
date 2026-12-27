@@ -720,7 +720,11 @@ impl EngineCore {
         // The rest of the model was fitted on a next word that converted at its own end, right after the word. Asked beside
         // one an early switch took back, or past signs or a word that waited, it took terms back (`css - это`): there the
         // question is for the second look, which is fitted on it. So is the one beside a word typed right.
-        let beyond = switched || next.picked_tail != 0 || !provisional.between.is_empty() || next.mode == CONTEXT_PHRASE_PLAN_MODE;
+        // But where the program gave the layout back (`give_layout_back`), nobody chose the one it is typed in: beside a scrap
+        // as short as those the model waits over (`Зимой ноч ь длиннее`) it tells as much as one converted.
+        let short = pystr::len(&applied.replacement) <= PLANNED_CONTEXT_WORD_MAX_CHARACTERS;
+        let picked_by_hand = next.picked_tail != 0 && !(applied.layout_returns && short);
+        let beyond = switched || picked_by_hand || !provisional.between.is_empty() || next.mode == CONTEXT_PHRASE_PLAN_MODE;
         let word = without_its_head(&applied, &baseline.original);
         let stays = if self.torn_by_a_space(&word, &next.replacement) {
             false
@@ -841,6 +845,13 @@ impl EngineCore {
             // A Latin word whose keys are a Russian one too (`exe` is `учу`): the head that knows such words converted it, sure of it by the
             // words before. Asked again it is seldom as sure, and the rest of the model, which knows the Russian word alone, took the Latin one
             // back at the next word: 35 times over 4 000 messages of developers with such a word, and 21 of those were meant.
+            return Ok(true);
+        }
+        let latin = |name: &str| name.chars().any(|letter| letter.is_ascii_alphabetic()) && name.chars().all(|letter| letter.is_ascii() || !letter.is_alphabetic());
+        let after_a_name = pystr::split(before).last().is_some_and(|name| latin(name));
+        if after_a_name && pystr::len(&word.original) > 1 && word.source_group == RUSSIAN_LAYOUT_GROUP && self.known_reading(word.target_group, &word.replacement) && !self.known_reading(word.source_group, &word.original) {
+            // The second English word of a name in a Russian line, typed in the Russian layout that came back after the first
+            // (`give_layout_back`): the Russian word after it says nothing against it. `для nginx bot и` came out `nginx ище и`.
             return Ok(true);
         }
         if word.target_group == RUSSIAN_LAYOUT_GROUP && in_capitals(next) {

@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- After an English word in a Russian phrase the Russian layout comes back by itself. The program turned the English layout on for `docker` in `поставь docker на сервер` and left it on, so the next word began as `yf` and was put right a moment later. Now the layout goes back at the space, and `на` is Russian from its first letter; the signs after the word come out as meant too. The English layout stays after words that another English one often follows (`Visual Studio`, `Google Chrome`), at the start of a line, and wherever it was picked by hand. A second English word after others begins in Russian letters more often than it did, and is put right while it is typed. «Возвращать русскую раскладку после английского слова» in the settings turns this off.
+- For developers: `EngineCore::give_layout_back` plans the return, `detection.layout_back` is its setting, and the list of parts (`resources/hyphen-parts.txt`, `ks-train hyphen-parts`) tells the words the English layout stays after (`Part::EnglishNext`).
+
 ## 0.94.1 — 2026-12-27
 
 - Firefox on Windows: the first word of a new line is a word of its own. In a field that keeps each line as a paragraph, as the fields of chats and editors on the web do, Firefox gives the text of the lines without a break between them, and a word typed after Enter passed for the end of the last word above: `z` typed for `я` under a line ending with `docker` stayed `z`, and a Russian `я`, `и` or `в` typed right there was made `z`, `b` or `d`. KeySwitch asks Firefox where the paragraphs begin and puts the breaks back, before the caret and after it: a word typed at the end of a line no longer goes on into the first word of the next one either.

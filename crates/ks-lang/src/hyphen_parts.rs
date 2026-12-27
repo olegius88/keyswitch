@@ -2,7 +2,8 @@
 //!
 //! The keys of a part tell its language nearly always: of 6 864 English parts that stand before a hyphen in open messages of
 //! developers the keys of 147 are a Russian part too, most of them a letter or two long. The list (`ks-train hyphen-parts`) holds
-//! the parts told so, in lower case, one to a line, in order, each with the sum of what is known of it (`Part`).
+//! the parts told so, in lower case, one to a line, in order, each with the sum of what is known of it (`Part`). It holds, too, the English
+//! words of Russian texts that another English one often follows after a space: `visual` of `Visual Studio`.
 
 use crate::load_error::{read_limited, LoadError};
 use crate::packaged::packaged;
@@ -27,6 +28,8 @@ pub enum Part {
     EnglishAfter,
     /// A Russian part after an English one, whose keys are no English part that stands there.
     RussianAfter,
+    /// An English word after a Russian one that an English one follows after a space so often that the layout is better left on.
+    EnglishNext,
 }
 
 impl Part {
@@ -38,11 +41,12 @@ impl Part {
             Part::EnglishFollows => 2,
             Part::EnglishAfter => 4,
             Part::RussianAfter => 8,
+            Part::EnglishNext => 16,
         }
     }
 }
 
-const ALL_BITS: i64 = 15;
+const ALL_BITS: i64 = 31;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HyphenParts {
@@ -125,18 +129,19 @@ mod tests {
     #[test]
     fn a_part_is_told_by_its_bits_in_whatever_case() {
         let folder = folder("bits");
-        let parts = of(&folder, "fi 4\nphp 1\nwi 3\nов 8\n".as_bytes()).unwrap();
-        let told: [(&str, &[Part]); 7] = [
+        let parts = of(&folder, "fi 4\nphp 1\nvisual 16\nwi 3\nов 8\n".as_bytes()).unwrap();
+        let told: [(&str, &[Part]); 8] = [
             ("php", &[Part::EnglishBefore]),
             ("PHP", &[Part::EnglishBefore]),
             ("Wi", &[Part::EnglishBefore, Part::EnglishFollows]),
             ("fi", &[Part::EnglishAfter]),
             ("ОВ", &[Part::RussianAfter]),
+            ("Visual", &[Part::EnglishNext]),
             ("ph", &[]),
             ("", &[]),
         ];
         for (part, known) in told {
-            for bit in [Part::EnglishBefore, Part::EnglishFollows, Part::EnglishAfter, Part::RussianAfter] {
+            for bit in [Part::EnglishBefore, Part::EnglishFollows, Part::EnglishAfter, Part::RussianAfter, Part::EnglishNext] {
                 assert_eq!(parts.tells(part, bit), known.contains(&bit), "{part} {bit:?}");
             }
         }
@@ -148,7 +153,7 @@ mod tests {
     fn a_list_that_is_none_is_an_error() {
         let folder = folder("errors");
         assert!(HyphenParts::load(&folder).is_err());
-        let wrong = ["", "php\n", "php one\n", "php 0\n", "php 16\n", " 1\n", "PHP 1\n", "phпр 1\n", "wi 1\nphp 1\n", "php 1\nphp 1\n"];
+        let wrong = ["", "php\n", "php one\n", "php 0\n", "php 32\n", " 1\n", "PHP 1\n", "phпр 1\n", "wi 1\nphp 1\n", "php 1\nphp 1\n"];
         for list in wrong {
             assert!(of(&folder, list.as_bytes()).is_err(), "{list:?}");
         }

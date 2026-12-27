@@ -149,7 +149,7 @@ impl EngineCore {
     }
 
     /// Whether the list of parts tells `known` of `part`. Without the list nothing is known: the model alone answers.
-    fn listed(&self, part: &str, known: Part) -> bool {
+    pub(super) fn listed(&self, part: &str, known: Part) -> bool {
         HyphenParts::shared(&self.resource_dir).is_ok_and(|parts| parts.tells(part, known))
     }
 

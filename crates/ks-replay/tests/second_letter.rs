@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
-use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_RESPECT_MANUAL_LAYOUT};
+use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH, DETECTION_LAYOUT_BACK, DETECTION_RESPECT_MANUAL_LAYOUT};
 use ks_context::prefix_model::PrefixModel;
 use ks_context::prefix_schema::VersionedPrefixModel;
 use ks_context::flat_table::WeightTable;
@@ -106,9 +106,17 @@ fn play(session: &mut Session, keys: &[&str]) -> (String, i32) {
     (session.backend.text().iter().collect(), session.backend.group())
 }
 
+/// A session where the English layout the program turned on for a word stays on after it, as it does after a word such as `visual` and
+/// with the setting that gives the Russian one back turned off.
+fn left_on(bundle: &mut Bundle, application: &str, group: i32) -> Session {
+    let session = bundle.session(application, group, Vec::new());
+    session.core.settings.write(DETECTION_LAYOUT_BACK, false, false).expect("in memory");
+    session
+}
+
 /// What stands in the field after the keys, and the layout: typed after `before`, in the layout given.
 fn typed(bundle: &mut Bundle, before: &str, group: i32, keys: &[&str]) -> (String, i32) {
-    let mut session = bundle.session("chat", group, Vec::new());
+    let mut session = left_on(bundle, "chat", group);
     for letter in before.chars() {
         play(&mut session, &[letter.to_string().as_str()]);
     }
@@ -143,7 +151,7 @@ fn a_pair_no_word_begins_with_is_switched_at_its_second_letter() {
         assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &keys), shown(text, RUSSIAN));
     }
     // Nor is a pair asked about where nothing says that a word begins there: in a field that is not read, the keys may go on with one.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
     assert_eq!(play(&mut session, &["щ", "к"]), shown("щк", RUSSIAN));
     assert_eq!(play(&mut session, &[" ", "щ", "к"]).1, ENGLISH);
@@ -151,7 +159,7 @@ fn a_pair_no_word_begins_with_is_switched_at_its_second_letter() {
     // The same from the other layout.
     assert_eq!(typed(&mut bundle, "", ENGLISH, &["y", "f"]), shown("на", RUSSIAN));
     // A capital begins the same pair.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     assert_eq!(session.core.prefix_model.as_ref().and_then(|model| model.pair_converts("Щк", 1)), Some(true));
     assert_eq!(session.core.prefix_model.as_ref().and_then(|model| model.pair_converts("щкв", 1)), None);
     // Switched off, nothing is asked before the word ends.
@@ -187,7 +195,7 @@ fn a_word_of_the_pair_alone_is_asked_about_at_its_end() {
     assert_eq!(typed(&mut bundle, "вход по ", RUSSIAN, &["й", "к", " "]), shown("вход по qr ", ENGLISH));
     // The signs after the word are no part of it: a full stop of the Russian layout is a slash where the switch left the keys.
     for (keys, text) in [(&["й", "к", "/"][..], "вход по qr."), (&["ь", "н", "ы", "й", "д", "/"], "вход по mysql.")] {
-        let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "chat", RUSSIAN);
         for letter in "вход по ".chars() {
             play(&mut session, &[letter.to_string().as_str()]);
         }
@@ -210,7 +218,7 @@ fn a_russian_word_that_begins_with_such_a_pair_comes_back_at_its_end() {
     // A word of either language (`pub`) which the model does not convert.
     assert_eq!(typed(&mut bundle, "не видно ни ", RUSSIAN, &["з", "г", "и", " "]), shown("не видно ни зги ", RUSSIAN));
     // Before the message is sent as well.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     for letter in "отчет по цфо".chars() {
         play(&mut session, &[letter.to_string().as_str()]);
     }
@@ -232,7 +240,7 @@ fn a_word_the_switch_was_right_about_stays() {
         assert_eq!(typed(&mut bundle, before, group, &keys.iter().map(String::as_str).collect::<Vec<_>>()), shown(text, 1 - group), "{text}");
     }
     // So does one the user has a rule for.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     session.core.learning.add_rule(ks_config::learning::LearnedRule::new("йк", 1, 0)).expect("a rule");
     for letter in "вход по йк ".chars() {
         play(&mut session, &[letter.to_string().as_str()]);
@@ -263,7 +271,7 @@ fn a_backspace_leaves_the_layout_and_the_word_typed_again_as_it_was() {
     // Whoever erases into the pair goes on in the layout that is shown.
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["щ", "к", "BackSpace"]), shown("вот o", ENGLISH));
     // Seen, erased and typed again in the layout of the first time, the two letters are what the person means.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     assert_eq!(play(&mut session, &["щ", "к"]), shown("or", ENGLISH));
     session.idle(1.0);
     play(&mut session, &["BackSpace", "BackSpace"]);
@@ -281,14 +289,14 @@ fn after_a_word_just_converted_the_pair_waits_for_its_end() {
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["п", "ш", "е", " ", "y", "f"]), shown("вот git yf", ENGLISH));
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["п", "ш", "е", " ", "y", "f", " "]), shown("вот git на ", RUSSIAN));
     // Nor does it wait in a word typed in the layout the first one came from, where a layout picked by hand protects none.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     session.core.settings.write(DETECTION_RESPECT_MANUAL_LAYOUT, false, false).expect("in memory");
     play(&mut session, &["в", "о", "т", " ", "п", "ш", "е", " "]);
     session.select_layout(RUSSIAN);
     assert_eq!(play(&mut session, &["щ", "к"]), shown("вот git or", ENGLISH));
     bundle.give_back(session);
     // A word no next one can take back holds no pair.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     play(&mut session, &["в", "о", "т", " ", "п", "ш", "е", " "]);
     let word = session.core.provisional.as_mut().expect("a word open for the next one");
     word.plan = word.plan.replaced_with(|plan| plan.revisit = None);
@@ -309,7 +317,7 @@ fn a_start_of_three_or_four_keys_switches_as_a_pair_does() {
     fitted.clean();
     // Where nothing says that a word begins there, the keys may go on with one.
     for (keys, text, group) in [(&["з", "р", "з"][..], "зрз", RUSSIAN), (&["в", "о", "т", " ", "з", "р", "з"], "вот php", ENGLISH)] {
-        let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "chat", RUSSIAN);
         session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
         assert_eq!(play(&mut session, keys), shown(text, group));
         bundle.give_back(session);
@@ -326,7 +334,7 @@ fn a_word_of_its_start_alone_is_asked_about_at_its_end() {
     // An abbreviation Russian text writes goes back at its end.
     assert_eq!(typed(&mut bundle, "отчет по ", RUSSIAN, &["ц", "ф", "о", " "]), shown("отчет по цфо ", RUSSIAN));
     // A name whose keys no text writes stays, a full stop of the Russian layout after it or not.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     for letter in "языка типа ".chars() {
         play(&mut session, &[letter.to_string().as_str()]);
     }
@@ -341,7 +349,7 @@ fn a_start_waits_after_a_word_just_converted() {
     let mut bundle = with_starts();
     // A name no text writes comes out in the other letters at its space, and goes back with the next word, which is Russian as well: the
     // keys of `его` leave that to the end of the word.
-    let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "chat", RUSSIAN);
     for key in "гупшуп tuj ".chars() {
         play(&mut session, &[key.to_string().as_str()]);
     }
@@ -382,7 +390,7 @@ fn a_name_led_by_a_sign_is_switched_with_the_sign() {
 fn a_comma_after_a_bracket_or_a_part_comes_back_with_the_next_word() {
     let mut bundle = with_starts();
     for (keys, text) in [("инеу[], потом ", "верни byte[], потом "), ("цуи/client, потом ", "верни web/client, потом ")] {
-        let mut session = bundle.session("chat", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "chat", RUSSIAN);
         for key in format!("верни {keys}").chars() {
             play(&mut session, &[key.to_string().as_str()]);
         }

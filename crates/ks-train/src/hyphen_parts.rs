@@ -1,7 +1,8 @@
 //! The parts of words joined by a hyphen (`resources/hyphen-parts.txt`, read by `ks_lang::hyphen_parts`): which English parts stand
 //! before a hyphen and after an English part and one, and which Russian parts stand after an English part, in the messages of
 //! ru.stackoverflow, their TEST part left out. A part is named where its keys are hardly ever a part of the other language in the
-//! same place; the Russian parts before a hyphen are counted in the Leipzig corpora too, where there are more of them.
+//! same place; the Russian parts before a hyphen are counted in the Leipzig corpora too, where there are more of them. The same messages
+//! tell which English words after a Russian one another English one follows after a space.
 //!
 //! `known` answers by counts alone, as the pairs of the prefix model do (`prefix_pairs`): a part is two or three letters as often as
 //! not, and nothing else is to be read in them.
@@ -26,6 +27,14 @@ const ENOUGH_BEFORE: [u64; 3] = [30, 5, 3];
 const ENOUGH_AFTER: [u64; 3] = [10, 3, 3];
 /// How often an English part has to follow another for the two to be told of it.
 const ENOUGH_FOLLOWING: u64 = 2;
+/// What an English word after a Russian one counts as followed by before it is met: a dozen words, a quarter of them English, as after all such
+/// words together. A word met seldom is told only where nearly every one after it is English.
+const NEXT_ENGLISH_BEFORE_MET: u64 = 3;
+const NEXT_RUSSIAN_BEFORE_MET: u64 = 9;
+/// The keys pressed on a wrong screen at the next word where the layout is not the one it needs: some three at an English word after the
+/// Russian layout came back, some two at a Russian one after the English layout stayed (3 600 open messages of developers, 0.94.0).
+const KEYS_AT_ENGLISH: u64 = 3;
+const KEYS_AT_RUSSIAN: u64 = 2;
 /// The sentences of the corpora count as a third of a message each: a million of them holds a third of the joined words of as many messages.
 const PROSE_SHARE: u64 = 3;
 const LONGEST: usize = 32;
@@ -56,6 +65,8 @@ struct Counts {
     after: BTreeMap<String, Beside>,
     /// The Russian parts before a hyphen in the corpora.
     prose: BTreeMap<String, u64>,
+    /// The words after an English word that stands after a Russian one with no sign between.
+    next: BTreeMap<String, Beside>,
 }
 
 /// The language of a part of letters alone, in lower case.
@@ -69,6 +80,11 @@ fn language(part: &str) -> Option<i64> {
     } else {
         None
     }
+}
+
+/// The language of the letters of a word, whatever signs and digits stand among them: none where it has no letters or those of both.
+fn written_in(word: &str) -> Option<i64> {
+    language(&pystr::lower(&word.chars().filter(|letter| letter.is_alphabetic()).collect::<String>()))
 }
 
 /// The two parts of a word of two parts, in lower case, with the language of each.
@@ -103,12 +119,19 @@ fn prose_lines(text: &str) -> Vec<String> {
 
 impl Counts {
     fn add_message(&mut self, text: &str) {
-        for line in prose_lines(text).iter().filter(|line| line.contains(HYPHENS) && russian(line)) {
-            for [(before, first), (after, second)] in line.split_whitespace().filter_map(parts) {
-                let beside = |counted: &mut BTreeMap<String, Beside>, part: String, other: i64| {
-                    let met = counted.entry(part).or_default();
-                    *(if other == RUSSIAN { &mut met.russian } else { &mut met.english }) += 1;
-                };
+        let beside = |counted: &mut BTreeMap<String, Beside>, part: String, other: i64| {
+            let met = counted.entry(part).or_default();
+            *(if other == RUSSIAN { &mut met.russian } else { &mut met.english }) += 1;
+        };
+        for line in prose_lines(text).iter().filter(|line| russian(line)) {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            for three in words.windows(3) {
+                let word = pystr::lower(three[1]);
+                if let (Some(RUSSIAN), Some(ENGLISH), Some(after)) = (written_in(three[0]), language(&word), written_in(three[2])) {
+                    beside(&mut self.next, word, after);
+                }
+            }
+            for [(before, first), (after, second)] in words.into_iter().filter_map(parts) {
                 beside(&mut self.before, before, second);
                 beside(&mut self.after, after, first);
             }
@@ -146,6 +169,9 @@ impl Counts {
                 tell(part, what);
             }
         }
+        for (word, _) in self.next.iter().filter(|(word, met)| short(word) && KEYS_AT_ENGLISH * (met.english + NEXT_ENGLISH_BEFORE_MET) >= KEYS_AT_RUSSIAN * (met.russian + NEXT_RUSSIAN_BEFORE_MET)) {
+            tell(word, Part::EnglishNext);
+        }
         known
     }
 }
@@ -176,6 +202,10 @@ struct Receipt {
     enough_before: [u64; 3],
     enough_after: [u64; 3],
     enough_following: u64,
+    next_english_before_met: u64,
+    next_russian_before_met: u64,
+    keys_at_english: u64,
+    keys_at_russian: u64,
     messages: Source,
     prose: Vec<Source>,
     parts: usize,
@@ -224,6 +254,10 @@ pub fn command(root: &Path, paths: &Paths, verify: bool) -> Result<bool, String>
         enough_before: ENOUGH_BEFORE,
         enough_after: ENOUGH_AFTER,
         enough_following: ENOUGH_FOLLOWING,
+        next_english_before_met: NEXT_ENGLISH_BEFORE_MET,
+        next_russian_before_met: NEXT_RUSSIAN_BEFORE_MET,
+        keys_at_english: KEYS_AT_ENGLISH,
+        keys_at_russian: KEYS_AT_RUSSIAN,
         messages: source(&paths.messages, "ru.stackoverflow.com via Hugging Face IlyaGusev/ru_stackoverflow@3bfd79e5, the training split of ks-train messages", LETTER_SO_LICENSE)?,
         prose: paths.prose.iter().map(|path| source(path, "Leipzig Corpora Collection", LEIPZIG_LICENSE)).collect::<Result<_, String>>()?,
         parts: known.len(),
@@ -275,6 +309,18 @@ mod tests {
         assert_eq!(counted(&[("это set-а вот", 40), ("это set-f вот", 2)], &[]).get("а"), None);
         let long = "a".repeat(LONGEST + 1);
         assert_eq!(counted(&[(&format!("это {long}-{long} вот"), 40)], &[]), BTreeMap::new());
+    }
+
+    #[test]
+    fn a_word_is_told_by_what_follows_it_after_a_russian_one() {
+        let following = |messages: &[(&str, usize)]| counted(messages, &[]).into_iter().filter(|(_, known)| known & Part::EnglishNext.bit() != 0).map(|(word, _)| word).collect::<Vec<_>>();
+        assert_eq!(following(&[("ставлю Visual Studio 2022, потом", 20)]), ["visual"]);
+        assert_eq!(following(&[("ставлю git clone", 90), ("через git на сервер", 110)]), ["git"]);
+        // Met too seldom, followed by a Russian word more often, after no Russian word, with a sign after it, before a number.
+        for (text, times) in [("ставлю visual studio", 2), ("через docker на сервер", 40), ("ставлю git clone и через git пишу код, но git потом", 20), ("visual studio стоит", 40), ("ставлю visual, studio", 40), ("ставлю visual 2022 тут", 40)] {
+            assert_eq!(following(&[(text, times)]), Vec::<String>::new(), "{text}");
+        }
+        assert_eq!((written_in("Studio,"), written_in("«вот»"), written_in("2022"), written_in("php-код")), (Some(ENGLISH), Some(RUSSIAN), None, None));
     }
 
     #[test]

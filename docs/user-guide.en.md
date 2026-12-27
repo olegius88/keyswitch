@@ -48,6 +48,11 @@ short overview are in the [README](../README.en.md).
   Win32 `SendInput` or XTEST;
 - respect for manual layout selection: the first completed word after the user
   switches languages is left unchanged; this behavior can be disabled;
+- an English word in a Russian phrase: the program turns the English layout on for `docker` in
+  `поставь docker на сервер` and gives the Russian one back at the space, so `на` is typed in Russian from its
+  first letter. The English layout stays after words that another English one often follows (`Visual Studio`,
+  `Google Chrome`), at the start of a line, and where you picked it yourself. The setting «Возвращать русскую
+  раскладку после английского слова» turns this off;
 - signs after an English word whose layout the program turned on, not you: you go on
   pressing the keys of the Russian signs, and `купил iPhone? а` becomes
   `купил iPhone, а`, `Google Maps^` `Google Maps:`, `Node 26/1` `Node 26.1`. The comma is

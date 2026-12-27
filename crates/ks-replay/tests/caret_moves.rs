@@ -7,7 +7,7 @@
 
 use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
-use ks_config::constants::{DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, DETECTION_HOLD_AFTER_CARET_MOVE, DIAGNOSTICS_TECHNICAL_LOGGING};
+use ks_config::constants::{DETECTION_LAYOUT_BACK, DETECTION_CONTEXT_POLICY, DETECTION_CONTEXT_READ_FIELD, DETECTION_HOLD_AFTER_CARET_MOVE, DIAGNOSTICS_TECHNICAL_LOGGING};
 use ks_replay::harness::{Bundle, KEYS, PAUSE_KEYCODE, Session};
 
 const RUSSIAN: i32 = 1;
@@ -110,9 +110,17 @@ fn play(session: &mut Session, steps: &[Step]) {
     session.idle(3.0);
 }
 
+/// A session where the English layout the program turned on for a word stays on after it, as it does after a word such as `visual` and
+/// with the setting that gives the Russian one back turned off.
+fn left_on(bundle: &mut Bundle, application: &str, group: i32) -> Session {
+    let session = bundle.session(application, group, Vec::new());
+    session.core.settings.write(DETECTION_LAYOUT_BACK, false, false).expect("in memory");
+    session
+}
+
 /// What stands in a field the engine cannot read after the steps, begun empty in the Russian layout.
 fn shown_in(bundle: &mut Bundle, prepare: impl Fn(&mut Session), steps: &[Step]) -> String {
-    let mut session = bundle.session("remote desktop", RUSSIAN, Vec::new());
+    let mut session = left_on(bundle, "remote desktop", RUSSIAN);
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
     prepare(&mut session);
     play(&mut session, steps);
@@ -227,7 +235,7 @@ fn every_caret_key_holds_the_word_after_it_and_the_rule_has_its_ways_out() {
     };
     assert_eq!(shown_in(&mut bundle, no_reader, &[Keys("vs dpzkb redis "), Tap("End"), Keys("gjrf ")]), "мы взяли redis gjrf ");
     // In a chat program a quotation mark before the word may open a mention: such a word does not wait.
-    let mut session = bundle.session("telegram-desktop", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "telegram-desktop", RUSSIAN);
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
     play(&mut session, &[Keys("vs dpzkb "), Tap("End"), Keys("@gjrf ")]);
     assert!(session.core.context_waiting.is_none());
@@ -261,7 +269,7 @@ fn a_long_word_after_a_caret_move_is_decided_by_itself() {
 fn a_caret_move_an_erasure_and_time_end_a_wait() {
     let mut bundle = Bundle::load(None);
     for (name, ends) in [("caret", Tap("Left")), ("erasure", Tap("BackSpace"))] {
-        let mut session = bundle.session("remote desktop", 0, Vec::new());
+        let mut session = left_on(&mut bundle, "remote desktop", 0);
         session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
         // A letter after an English word may be the Russian `и`: only the word after it can tell, so it waits.
         for character in "nginx b ".chars() {
@@ -315,7 +323,7 @@ fn moving_right_to_the_end_lets_the_next_word_convert() {
     );
     assert_eq!(shown(&mut bundle, &[Keys("vs dpzkb redis "), Tap("Right"), Keys(" gjrf ")]), "мы взяли redis  пока ");
     // Held Enter converts the single word typed after returning to the end.
-    let mut session = bundle.session("remote desktop", RUSSIAN, Vec::new());
+    let mut session = left_on(&mut bundle, "remote desktop", RUSSIAN);
     session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
     play(&mut session, &[Keys("vs dpzkb redis "), Tap("Left"), Tap("Right"), Keys("gjrf")]);
     let enter = KeyEvent {
@@ -390,7 +398,7 @@ fn moving_right_to_the_end_lets_the_next_word_convert() {
 fn a_second_space_after_the_waiting_word_keeps_the_word_whole() {
     let mut bundle = Bundle::load(None);
     for spaces in [" ", "  ", "   "] {
-        let mut session = bundle.session("remote desktop", RUSSIAN, Vec::new());
+        let mut session = left_on(&mut bundle, "remote desktop", RUSSIAN);
         session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, false, false).expect("in memory");
         play(&mut session, &TERM_THEN_CARET);
         for character in format!("gjrf{spaces}").chars() {

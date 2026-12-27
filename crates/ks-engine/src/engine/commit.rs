@@ -757,6 +757,14 @@ impl EngineCore {
             // Keep the remembered boundary sign across waiting/kept words (`docker? f gjnjv ` -> `docker, а потом `).
             self.pending_boundary_sign = Some(sign);
         }
+        if self.corrected_word.as_ref().is_some_and(|word| word.layout_given_back && !word.in_progress) {
+            // Another word stands after it: in the layout left on, that word would have been corrected itself and taken its place. Followed
+            // on through later words, the word erased with them and typed again was taken for one the person keeps as typed.
+            (self.corrected_word, self.after_correction) = (None, None);
+        }
+        if !self.part_ending {
+            self.give_layout_back(boundary, &application);
+        }
         self.settle_erased_typo(&strokes);
         self.end_corrected_word(&typed, trailing.len());
         self.strokes = Vec::new();
