@@ -32,6 +32,11 @@ impl EngineCore {
         self.line_typed().strip_suffix(typed).is_some_and(|before| open_quote(before, ""))
     }
 
+    /// Whether a quotation is open at the end of that line.
+    pub(super) fn quotation_open(&self) -> bool {
+        open_quote(&self.line_typed(), "")
+    }
+
     /// Whether that line holds Russian letters.
     fn russian_line(&self) -> bool {
         self.line_typed().chars().any(|character| matches!(character, 'а'..='я' | 'А'..='Я' | 'ё' | 'Ё'))
@@ -131,6 +136,23 @@ impl EngineCore {
         };
         let settled = |waiting: &str| waiting == format!("{token}{signs}") && (!any_alpha(token) || self.known_reading(group, token) || name());
         self.context_waiting.as_ref().is_some_and(|waiting| !settled(&waiting.plan.original))
+    }
+
+    /// The signs that end `strokes`, a Russian word begun in the English layout (`origin`) whose early switch left before them: their keys type
+    /// letters since (`rfr,` came out as `какб`). Where no text writes the word with those letters and the word before them is one, they are
+    /// typed again as the signs they were pressed for; any other word ends with the letter it shows (`levf.` is `думаю`).
+    pub(super) fn signs_of_the_layout_left(&mut self, strokes: &[Stroke], origin: i64, boundary: &Stroke, application: &str) -> EngineResult<()> {
+        let group = self.source_group;
+        let letters = strokes.iter().rposition(|stroke| pystr::isalpha(stroke.character_for(origin.to::<i32>()))).map_or(0, |last| last + 1);
+        let (word, whole) = (text_for_group(&strokes[..letters], group), text_for_group(strokes, group));
+        if self.pending.is_some() || self.layout_name(origin) != "us" || letters < RUSSIAN_SIGNS_MIN_WORD_CHARACTERS || letters == strokes.len() || !pystr::isalpha(&whole) {
+            return Ok(());
+        }
+        if self.word_of_its_language(group, &word)? && !self.written_as_typed(group, &whole)? {
+            let meant = word + &text_for_group(&strokes[letters..], origin);
+            self.plan_kept_signs(strokes.to_vec(), whole, meant, group, boundary, application);
+        }
+        Ok(())
     }
 
     /// A version after an English word, typed with the full stops of the Russian layout where the program left the English one on:

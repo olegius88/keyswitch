@@ -33,7 +33,7 @@ const PAIRS: [(&str, [f64; 4]); 17] = [
 
 /// The same for the starts of more keys, those in capitals and those of a name led by a sign.
 const STARTS: [(&str, [f64; 4]); 11] = [
-    ("pair:1:зрз", SWITCHES), ("pair:1:реез", SWITCHES), ("pair:1:дфи", SWITCHES), ("pair:1:цфо", SWITCHES), ("pair:0:tuj", SWITCHES), ("pair:1:ЗРЗ", SWITCHES), ("pair:1:ФЗ", SWITCHES),
+    ("pair:1:зрз", SWITCHES), ("pair:1:реез", SWITCHES), ("pair:1:дфи", SWITCHES), ("pair:1:цфо", SWITCHES), ("pair:0:tuj", SWITCHES), ("pair:1:ЗРЗ", SWITCHES), ("pair:1:ФЗШ", SWITCHES),
     ("pair:1:юпш", SWITCHES), ("pair:1:этщ", SWITCHES), ("pair:1:ине", SWITCHES), ("pair:1:цуи", SWITCHES),
 ];
 
@@ -354,7 +354,8 @@ fn a_start_waits_after_a_word_just_converted() {
 #[test]
 fn capitals_have_starts_of_their_own() {
     let mut bundle = with_starts();
-    assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["Ф", "З"]), shown("вот AP", ENGLISH));
+    assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["Ф", "З"]), shown("вот ФЗ", RUSSIAN));
+    assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["Ф", "З", "Ш"]), shown("вот API", ENGLISH));
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["З", "Р", "З"]), shown("вот PHP", ENGLISH));
     // `цф` begins a row in small letters alone: the abbreviation stays.
     assert_eq!(typed(&mut bundle, "вот ", RUSSIAN, &["Ц", "Ф", "О"]), shown("вот ЦФО", RUSSIAN));

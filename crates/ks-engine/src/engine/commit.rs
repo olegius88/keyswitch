@@ -725,6 +725,9 @@ impl EngineCore {
             self.version_with_stops(&typed, boundary, &application);
             self.path_opened(&opened, &typed, boundary, &application);
             self.kept_signs_at_end(boundary, &application);
+            if let Some(origin) = early_switch_origin.filter(|origin| *origin != source_group && head == 0 && trailing.is_empty() && signs.is_empty()) {
+                self.signs_of_the_layout_left(&strokes, origin, boundary, &application)?;
+            }
         }
         let only_signs = self.pending.as_ref().is_none_or(|pending| pending.mode == KEPT_SIGNS_PLAN_MODE);
         if enabled

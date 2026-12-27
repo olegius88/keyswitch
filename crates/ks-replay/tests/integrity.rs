@@ -2620,7 +2620,7 @@ fn an_enter_already_in_the_queue_does_not_stop_the_correction_before_it() {
     assert_eq!(scene.desk.lock().submitted, ["я сегодня"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
-    // The same with a capital among the letters: the Shift pressed for it has stopped the correction already.
+    // The same with a capital among the letters: the correction waits for the Shift pressed for it, and the Enter for both.
     let mut scene = Scene::new(&mut bundle, true, false);
     scene.text("так", 1);
     scene.raw(Raw { pressed: true, keycode: space, name: "" });
@@ -2640,7 +2640,7 @@ fn an_enter_already_in_the_queue_does_not_stop_the_correction_before_it() {
     }
     drain(&mut scene.core);
     scene.idle(1.0);
-    assert_eq!(scene.desk.lock().submitted, ["nfr oK"]);
+    assert_eq!(scene.desk.lock().submitted, ["так oK"]);
     assert_eq!(scene.desk.lock().dropped_actions, 0);
     scene.ends_clean(&mut bundle);
     bundle.clean();

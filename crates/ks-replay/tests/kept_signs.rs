@@ -181,7 +181,7 @@ fn a_comma_before_a_number() {
 fn a_quotation_of_several_words_closes_with_a_quote() {
     let mut bundle = Bundle::load(None);
     for early in [true, false] {
-        for text in ["пункт \"ускорьте работу CSS\". вот ", "статья \"учим вместе docker\" и всё "] {
+        for text in ["пункт \"ускорьте работу CSS\". вот ", "статья \"учим вместе docker\" и всё ", "статья \"учим вместе docker\". вот ", "раздел \"настройка docker\"? вот ", "пишет \"запусти docker...\" и всё "] {
             assert_eq!(typed(&mut bundle, early, text), text, "early={early}");
         }
     }
@@ -340,6 +340,29 @@ fn a_word_in_brackets_and_an_argument_come_out_as_meant() {
     // A smile, a number after another sign, and a semicolon with a sign after it before a name.
     for text in ["это не работает ;( ", "и так ;) ", "сегодня -5 и ветер ", "смотри (1 и дальше ", "первое ;!docker и всё ", "смотри №1 и дальше "] {
         assert_eq!(typed(&mut bundle, true, text), text);
+    }
+    bundle.clean();
+}
+
+/// A Russian word begun with the English layout on and ended by the keys of its signs: the early switch left before them, and there they are
+/// letters. A word texts write so ends with the letter.
+#[test]
+fn the_signs_of_the_layout_a_word_was_begun_in_come_back() {
+    let mut bundle = Bundle::load(None);
+    for (keys, expected) in [
+        ("ghbdtn, ", "привет, "), ("ghbdtn; ", "привет; "), ("ghbdtn... ", "привет... "), ("levf. ", "думаю "), ("cltkf[ ", "сделах "), ("nhfkfkf, ", "тралалаб "), ("ghbdtn,", "привет,"),
+    ] {
+        let mut session = bundle.session("firefox", ENGLISH, Vec::new());
+        for character in keys.chars() {
+            let pressed = key(&session, character, ENGLISH);
+            session.tap(pressed);
+        }
+        if !keys.ends_with(' ') {
+            enter(&mut session);
+        }
+        session.idle(1.0);
+        assert_eq!(shown(&session).trim_end_matches('\r'), expected, "{keys}");
+        bundle.give_back(session);
     }
     bundle.clean();
 }

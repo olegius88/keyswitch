@@ -220,11 +220,11 @@ fn where_the_program_corrects_nothing_early_a_part_waits_for_the_end_of_its_word
     for way in ways {
         let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
         way(&mut session);
-        for key in "api-".chars() {
+        for key in "git-".chars() {
             let event = event(&session, key, true);
             session.tap(event);
         }
-        assert_eq!(shown(&session), "фзш-");
+        assert_eq!(shown(&session), "пше-");
         session.tap(event(&session, ' ', true));
         bundle.give_back(session);
     }
@@ -263,7 +263,7 @@ fn a_password_field_is_left_alone() {
     assert!(session.backend.corrections().is_empty());
     bundle.give_back(session);
     // One the program hears of at the hyphen: the part stays as it stands there, and so does the layout.
-    for (part, left, group) in [("api", "фзш-", RUSSIAN), ("qr", "qr-", ENGLISH)] {
+    for (part, left, group) in [("git", "пше-", RUSSIAN), ("qr", "qr-", ENGLISH)] {
         let mut session = bundle.session("firefox", RUSSIAN, Vec::new());
         session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
         for key in part.chars() {

@@ -538,7 +538,7 @@ impl VersionedPrefixModel {
         let feature = start_feature(keys, source_group);
         self.model.weights.get(&feature)?;
         let answer = self.model.predict_features(&indexmap::IndexMap::from([(feature, 1.0)]));
-        let converts = ACTIONS[first_greatest(&answer.probabilities)] == ContextAction::Convert && answer.probability >= self.threshold_for_length(source_group, length);
+        let converts = ACTIONS[first_greatest(&answer.probabilities)] == ContextAction::Convert && answer.probability >= self.threshold_for_length(source_group, PREFIX_PAIR_CHARACTERS);
         converts.then_some(ContextPrediction { action: ContextAction::Convert, ..answer })
     }
 

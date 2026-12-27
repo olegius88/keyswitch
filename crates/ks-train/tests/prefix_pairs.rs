@@ -216,12 +216,12 @@ fn a_start_of_more_keys_switches_at_the_threshold_of_its_length() {
     let named = |upper: bool| found.keys().filter_map(|name| name.strip_prefix("pair:1:")).filter(|keys| keys.chars().all(char::is_uppercase) == upper).collect::<Vec<_>>().join(" ");
     // `вуз` begins Russian words, so `dep` has no row; the full stop leads `.git` in the messages alone, and that is where it is counted.
     assert_eq!(named(false), "агт агтс дш йк йкс юпш юпше");
-    // `ФНС` is an abbreviation, and `AYC` its keys; `ЗР` begins `ЗРИ`, and `ЗРЗ` nothing.
-    assert_eq!(named(true), "ЗРЗ ФЗ ФЗШ");
+    // `ФНС` is an abbreviation, and `AYC` its keys; `ЗРЗ` begins nothing. Two capitals have no row: Shift may have been held too long.
+    assert_eq!(named(true), "ЗРЗ ФЗШ");
     // A start is measured where no shorter one switches the word: `qrc` begins with a pair, and 6 of the Russian words of two million turn
     // at `агт`. The pairs switch 35 Latin words of 1 000, and the starts 20 more.
     assert_eq!((seal.starts[1].pairs, seal.starts[1].switched, seal.starts[1].turned_per_million), (5, 0.055, 3.0));
-    assert_eq!((seal.capitals.pairs, seal.capitals.switched, seal.capitals.turned_per_million), (3, 0.2, 0.0));
+    assert_eq!((seal.capitals.pairs, seal.capitals.switched, seal.capitals.turned_per_million), (2, 0.2, 0.0));
     let strict = PairOptions { starts_turned_per_million: [10.0, 2.0], ..options() };
     assert!(rows(&root, &strict, LENGTHS).expect_err("refused").contains("turn 3 words of a million"));
 }

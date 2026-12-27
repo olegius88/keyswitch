@@ -339,6 +339,8 @@ pub fn rows(root: &Path, options: &PairOptions, lengths: Thresholds) -> Result<(
     let mut switching = |group: i64, capitals: bool| -> Result<Odds, String> {
         let side = usize::from(group == 1);
         let mut found = log_odds(&counts, &tables, options, group, capitals)?;
+        // Two capitals may be Shift held one letter too long (`ЦЩкдв` is `World`), whose case is fixed as the word ends.
+        found.retain(|keys, _| !capitals || pystr::len(keys) > PREFIX_PAIR_CHARACTERS);
         found.retain(|keys, odds| *odds >= bound(if pystr::len(keys) == PREFIX_PAIR_CHARACTERS { options.thresholds[side] } else { lengths[length_threshold_bucket(pystr::len(keys))][side] }));
         out.extend(found.iter().map(|(keys, odds)| {
             let keys = if capitals { keys.chars().flat_map(char::to_uppercase).collect() } else { keys.clone() };
@@ -355,7 +357,7 @@ pub fn rows(root: &Path, options: &PairOptions, lengths: Thresholds) -> Result<(
         pairs.push(held(measured(text, &short, &short, short.len(), group), most)?);
         starts.push(held(measured(text, &soon, &longer, found.len() - short.len(), group), turned)?);
     }
-    // Capitals of the English layout begin as Russian ones do in one word of sixteen: they are left to the end of the word.
+    // Capitals of the English layout tell one word of sixteen from a Russian one: they are left to the end of the word.
     let upper = switching(1, true)?;
     let soon = soonest(&upper).collect::<Vec<_>>();
     let capitals = held(measured([counts.held_out.of(0, true), counts.held_out.of(1, true)], &soon, &soon, upper.len(), 1), most)?;

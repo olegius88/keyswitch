@@ -80,8 +80,9 @@ impl EngineCore {
 
     /// The signs after the word of `previous`, then `after`, as the Russian layout types them; None when they stand so, or
     /// when a key among them is no sign of both layouts. `ended`: a space or Enter closes them, and a slash among them is a
-    /// full stop, unless the word is an address or a path, which may end with a slash of its own.
-    pub(super) fn signs_again(previous: &PlanRef, after: &[Stroke], ended: bool) -> Option<SignsAgain> {
+    /// full stop, unless the word is an address or a path, which may end with a slash of its own. `quoted`: a quotation is open on
+    /// the line, and an at sign among them closes it, and the full stops before it end what is quoted.
+    pub(super) fn signs_again(previous: &PlanRef, after: &[Stroke], ended: bool, quoted: bool) -> Option<SignsAgain> {
         if !previous.russian_signs {
             return None;
         }
@@ -91,10 +92,15 @@ impl EngineCore {
         let closing = previous.boundary.iter().filter(|boundary| !boundary.deferred);
         let signs: Strokes =
             previous.strokes[word..].iter().map(|sign| literal(sign, english)).chain(previous.trailing.iter().chain(closing).chain(after).cloned()).collect();
-        let path = text_for_group(&previous.strokes[..word], english).contains(PATH_SIGNS);
+        let text = text_for_group(&previous.strokes[..word], english);
+        let path = text.contains(PATH_SIGNS);
+        // A quotation just opened has nothing in it yet (`app="@+id"`).
+        let quoted = quoted && !text.ends_with('"');
+        let closing_quote = |sign: &Stroke| quoted && sign.character_for(russian.to::<i32>()) == "\"";
+        let ended = ended || signs.iter().any(closing_quote);
         let wrong = |sign: &Stroke| {
             let meant = sign.character_for(russian.to::<i32>());
-            sign.character != meant && (RUSSIAN_SIGNS_KEPT.contains(&meant) || (ended && !path && meant == RUSSIAN_FULL_STOP))
+            sign.character != meant && (RUSSIAN_SIGNS_KEPT.contains(&meant) || (ended && !path && meant == RUSSIAN_FULL_STOP) || closing_quote(sign))
         };
         let first = signs.iter().position(wrong)?;
         let last = signs.len() - 1;
@@ -122,7 +128,7 @@ impl EngineCore {
     /// The plan that types the signs after the last corrected word again, the word itself left where it stands.
     fn signs_plan(&self, after: &[Stroke], ended: bool) -> Option<PlanRef> {
         let previous = self.last_correction.as_ref()?;
-        let SignsAgain { whole, mut keys } = Self::signs_again(previous, after, ended)?;
+        let SignsAgain { whole, mut keys } = Self::signs_again(previous, after, ended, self.quotation_open())?;
         let (russian, english) = (previous.source_group, previous.target_group);
         let space = keys.pop_if(|key| key.character == " ");
         technical_event!(
@@ -151,7 +157,7 @@ impl EngineCore {
         if ended
             && self.strokes.is_empty()
             && let Some(pending) = self.pending.as_ref().filter(|pending| pending.russian_signs && pending.sign_replayed)
-            && let Some(again) = Self::signs_again(pending, std::slice::from_ref(event), ended)
+            && let Some(again) = Self::signs_again(pending, std::slice::from_ref(event), ended, self.quotation_open())
         {
             // The word's own correction still waits for the sign's key to come up: it types the full stop at once.
             self.pending = Some(again.whole);
@@ -180,7 +186,7 @@ impl EngineCore {
         if !self.flag("enabled", true) || !self.boundary_enabled(event) {
             return;
         }
-        let waiting = self.pending.as_ref().and_then(|pending| Self::signs_again(pending, &[], true));
+        let waiting = self.pending.as_ref().and_then(|pending| Self::signs_again(pending, &[], true, self.quotation_open()));
         if let Some(again) = waiting {
             self.pending = Some(again.whole);
         } else if let Some(plan) = after.filter(|_| self.signs_may_wait()).and_then(|after| self.signs_plan(after, true)) {

@@ -5,9 +5,8 @@ use super::*;
 use super::russian_signs::sign_in_both;
 use crate::constants::{FIELD_CONTRADICTION_SHOWN_CHARACTERS, ORTHO_DECISION_SOURCE, RUSSIAN_LAYOUT_GROUP};
 use ks_context::constants::{PREFIX_PAIR_CHARACTERS, PREFIX_START_MAX_CHARACTERS};
-use ks_context::context_action_features::latin_far_commoner;
 use ks_context::context_model::ContextAction;
-use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
+use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
 use ks_lang::detector::DecideOptions as DetectorOptions;
 use ks_lang::intent_model::CorrectionTrigger;
 use ks_lang::short_words::{SINGLE_LETTER_CONFIDENCE, TRUSTED_SINGLE_LETTER_WORDS};
@@ -405,8 +404,9 @@ impl EngineCore {
         let (word, signs) = strokes.split_at(strokes.len() - signs);
         let (typed, read) = (text_for_group(word, origin), text_for_group(word, shown_group));
         if shown.should_convert {
-            // With the sign of the Russian layout after it, `php/` is read as `зрз.` typed in the wrong layout; `php` alone is a word.
-            let stands = origin == RUSSIAN_LAYOUT_GROUP && !signs.is_empty() && latin_far_commoner(&typed, &read, self.term_frequency()?.as_ref()).map_err(PolicyError::from)?;
+            // A name no lexicon knows the model may read as the other one whichever of the two it is shown: `htmx` went back as `реьч`, and
+            // typed so it is `htmx` again. It comes out as it would without the switch.
+            let stands = self.asked_as_typed(word, signs, [origin, shown_group], application, trigger, boundary)?.0.should_convert;
             return Ok(DetectionDecision { should_convert: !stands, ..shown });
         }
         let Some(field) = self.context_result.as_ref().filter(|result| result.prediction.is_some()).map(|result| result.field.clone()) else {
@@ -490,7 +490,7 @@ impl EngineCore {
 
     /// Whether texts write `text` as it was typed in the layout `group`: a word of its language, a term of the lists or of the
     /// technical texts (`gh`), or a token of few letters that web and news text counts (`фк`).
-    fn written_as_typed(&self, group: i64, text: &str) -> EngineResult<bool> {
+    pub(super) fn written_as_typed(&self, group: i64, text: &str) -> EngineResult<bool> {
         let technical = if group == RUSSIAN_LAYOUT_GROUP { "cyrillic" } else { "latin" };
         let term = self.detector.is_protected_token(text) || self.term_frequency()?.term(technical).contains(&pystr::casefold(text)) || self.short_token_counted(text);
         Ok(term || self.known_word_or_term(self.word_of_its_language(group, text)?, text))

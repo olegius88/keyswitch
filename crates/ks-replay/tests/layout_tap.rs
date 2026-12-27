@@ -787,11 +787,14 @@ fn a_tap_made_while_the_word_waits_to_be_converted_is_answered_after_it() {
     let by_hotkey = converted_with(Asked::Hotkey, &hotkey_then_letter);
     assert_eq!(converted_with(Asked::Tap(0), &tap_then_letter), by_hotkey);
     assert!(by_hotkey.0.starts_with("руддщ"), "{by_hotkey:?}");
-    // The conversion key still down, or another modifier: the word is left alone, as with any modifier behind a correction.
+    // The conversion key still down, or another modifier: the word is left alone, as with any modifier behind a correction. A Shift
+    // begins a capital, and the conversion waits for it to come up.
     let still_down = |field: &Session| vec![modifier(field, CONVERT_KEY, true)];
-    let another = |field: &Session| vec![modifier(field, "Shift_L", true), modifier(field, "Shift_L", false)];
+    let another = |field: &Session| vec![modifier(field, "Super_L", true), modifier(field, "Super_L", false)];
+    let shift = |field: &Session| vec![modifier(field, "Shift_L", true), modifier(field, "Shift_L", false)];
     assert_eq!(converted_with(Asked::Tap(0), &still_down), ("hello".to_owned(), false));
     assert_eq!(converted_with(Asked::Tap(0), &another), ("hello".to_owned(), false));
+    assert_eq!(converted_with(Asked::Tap(0), &shift), ("руддщ".to_owned(), false));
     bundle.clean();
 }
 
