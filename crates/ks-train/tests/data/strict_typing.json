@@ -413,6 +413,13 @@
    "string_key_index": 248,
    "value_tokens": 606
   },
+  "ks-stored": {
+   "expect_roots": 0,
+   "files": {},
+   "literal_compares": 0,
+   "string_key_index": 0,
+   "value_tokens": 0
+  },
   "ks-text": {
    "expect_roots": 0,
    "files": {
@@ -805,7 +812,7 @@
     },
     "tests/quality_ratchet.rs": {
      "expect_roots": 1,
-     "string_key_index": 85,
+     "string_key_index": 83,
      "value_tokens": 10
     },
     "tests/receipt.rs": {
@@ -873,7 +880,7 @@
     }
    },
    "literal_compares": 250,
-   "string_key_index": 2815,
+   "string_key_index": 2813,
    "value_tokens": 3708
   },
   "ks-ui": {

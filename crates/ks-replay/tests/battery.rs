@@ -82,6 +82,12 @@
 //! the short words both languages write got a head of their own (`context-v3-c019a1e1fcb5`): 52 rows differ without Hunspell and 55
 //! with it. 19 and 21 are right that were wrong (`"ghbdtn":` was `@ghbdtn@:`, `how^` is `how:`), 10 and 10 wrong that were right:
 //! seven are a Russian name after a hyphen whose keys this stream left on purpose (`mongo-cthdbcf` is `mongo-сервиса`).
+//! Written again on 27.12.2026, in cycle v117, when a word came to be switched at its third and fourth letters by how words of either
+//! language begin, and the signs of a Russian word begun in the English layout to be read as signs (`prefix-v6-29042135167d`): 256
+//! rows differ without Hunspell and 253 with it. 77 are right that were wrong in either, nearly all a sign after such a word
+//! (`запустиб` is `запусти,`); 19 and 18 wrong that were right, half of them a sign after a Russian word that this stream types by
+//! its English key (`xnj.` is `чтою`: the layout is the Russian one by then, where that key is a letter). The rest change the reading a
+//! word was typed in.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
