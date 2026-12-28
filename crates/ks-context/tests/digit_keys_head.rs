@@ -83,6 +83,9 @@ fn it_reads_the_letters_the_number_and_what_stands_around() {
     for name in ["bias:one:end", "letters:lead:f:one:end", "number:4-9:one:end", "family:0:0:one:end", "letters:lead:f:number:4-9:one:end", "previous:ru::one:end"] {
         assert!(key.contains(name), "{name}: {key:?}");
     }
+    // A capital or none: `М4` is a road, `м4` the keys of `v4`.
+    let small = head(&asked("м4", "v4", 1, RUSSIAN), &tables);
+    assert!(key.contains("capital:1:one:end") && small.contains("capital:0:one:end") && small.contains("letters:lead:v:capital:0:one:end"), "{small:?}");
     // The words around, by themselves and beside its letters.
     let named = head(&asked("А5", "F5", 1, "попробуй нажать "), &tables);
     for name in ["word:нажать:one:end", "letters:lead:f:word:нажать:one:end", "stem:попро:one:end", "letters:lead:f:stem:нажат:one:end"] {

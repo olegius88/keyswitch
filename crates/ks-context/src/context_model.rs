@@ -1009,14 +1009,20 @@ impl ContextModel {
 
     /// The answer of the model, and after it that of the head that speaks last, of the keys of a Latin name or of letters and digits,
     /// where it is asked (`last_lean`). The head only converts: any other answer of its leaves the one before, a conversion the policy then refuses
-    /// among them. It learned on words of the dictionary of the layout they were typed in as well, and is not asked about one of more
-    /// than `LATIN_KEYS_FEW_LETTERS` letters: of 130 thousand such it was taught one in two hundred was a Latin word, and `иудею`,
+    /// among them; that of letters and digits refuses too. It learned on words of the dictionary of the layout they were typed in as well, and is
+    /// not asked about one of more than `LATIN_KEYS_FEW_LETTERS` letters: of 130 thousand such it was taught one in two hundred was a Latin word, and `иудею`,
     /// the keys of `belt.`, which no text it counts writes, came out one.
     ///
     /// The heads of a letter alone and of letters and digits are asked whatever the rest answers (`asked_whatever`, models since cycle v116):
     /// the policy leaves a conversion of a token with one letter that no head confirms, for the rest, which never learned such tokens, is
-    /// surest where it is wrong of them (`т.t.` for `т.е.`, `2020u.` for `2020г.`). They take no conversion of the rest back: fitted to, they
-    /// took back what the rest knew and they had not seen (`x64.`, `400x600.`, `и` after a Latin word).
+    /// surest where it is wrong of them (`т.t.` for `т.е.`, `2020u.` for `2020г.`). That of a letter alone takes no conversion of the rest back:
+    /// fitted to, it took back what the rest knew and it had not seen (`и` after a Latin word).
+    ///
+    /// That of letters and digits does, for a token of one letter typed in the Russian layout, since cycle v120, when it learned such tokens in
+    /// news, web pages and plain speech beside messages of developers. The rest made `v3` of `м3` after a number and `F12` of `А12` after
+    /// `трассы`, surely and against this head. It refuses whenever it does not reach its threshold, and not only where it is sure of the
+    /// Russian token: in its fit a conversion weighs many times what a kept token does (`convert_weight` of the recipe), so the threshold
+    /// stands about where the two readings are as likely. The token is kept at once and waits for no word after it. Of a name of more letters (`ш2с` for `i2c`) the rest knows more, and its conversion stays.
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let answer = self.answered_before_the_last(item)?;
         let in_dictionary = item.source_known && pystr::len(&item.original) > LATIN_KEYS_FEW_LETTERS;
@@ -1031,7 +1037,12 @@ impl ContextModel {
         let heads = FittedHeads { last: Some(lean), ..self.heads(OwnClasses::Shared, None) };
         let (scores, supported) = extract_action_features_for(item, &self.tables, heads, |features| self.weighed(features))?;
         let own = self.finish_prediction(&scores, supported);
-        Ok(if own.action == ContextAction::Convert { ContextPrediction { latin_name: true, ..own } } else { answer })
+        if own.action == ContextAction::Convert {
+            return Ok(ContextPrediction { latin_name: true, ..own });
+        }
+        let one_letter = item.original.chars().filter(|&character| ucd::isalpha(character)).count() == 1;
+        let refused = class == DIGIT_KEYS_FEATURE_PREFIX && item.source_group == 1 && one_letter && answer.action == ContextAction::Convert;
+        Ok(if refused { ContextPrediction { action: ContextAction::Keep, ..own } } else { answer })
     }
 
     /// The class a question is of whose head speaks last (`last_class`); None in one about letters typed inside a word that stood

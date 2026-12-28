@@ -199,8 +199,8 @@
           "fits": 8,
           "share": 0.7,
           "ranking_epochs": 1,
-          "epochs": 8,
-          "learning_rate": 0.004
+          "epochs": 16,
+          "learning_rate": 0.008
         }
       },
       "lonekeys": {
@@ -228,7 +228,7 @@
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
     },
-    "scope": "Cycle v116: the final of cycle v113 (context-v3-e606900141be), every weight fixed: the model of 0.92.0 without its heads of a letter alone and of letters and digits, which are fitted again beside a new one. All three speak last and only convert. Those of letters are asked whatever the model under them answers, for the policy leaves a conversion of a token with one letter that no head confirms (`т.t.` for `т.е.`); that of digits reads the words around too (`функция f1`, `нажать F5`). The new head `fewkeys|` answers a word of two or three letters that both languages write (`МЫ` for `VS`, `учу` for `exe`), outside the class of `latinkeys|`; it is not asked where typing stopped, and about the first word of a field beside the next one alone. The weights of each are the mean of eight fits, each on seven families in ten.",
+    "scope": "Cycle v116: the final of cycle v113 (context-v3-e606900141be), every weight fixed: the model of 0.92.0 without its heads of a letter alone and of letters and digits, which are fitted again beside a new one. All three speak last and convert; that of letters and digits also refuses, for a token of one letter typed in the Russian layout, a conversion of the model under it that it does not confirm (`м3` after a number, `А12` after `трассы`), since cycle v120, when it learned such tokens in news, web pages and plain speech. Those of letters are asked whatever the model under them answers, for the policy leaves a conversion of a token with one letter that no head confirms (`т.t.` for `т.е.`); that of digits reads the words around too (`функция f1`, `нажать F5`). The new head `fewkeys|` answers a word of two or three letters that both languages write (`МЫ` for `VS`, `учу` for `exe`), outside the class of `latinkeys|`; it is not asked where typing stopped, and about the first word of a field beside the next one alone. The weights of each are the mean of eight fits, each on seven families in ten.",
     "sha256": "43e751613cdbabf6211b81f90a984e032b62c5d966dda72475b734ff718d311c"
   },
   "letter_curriculum": {
@@ -2262,6 +2262,58 @@
         [
           "model/context_v3/captured/manifest-digitkeys.json",
           "digitkeys-sentences-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-news-latin-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-news-latin-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-news-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-web-latin-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-web-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-places-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-devices-latin-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-abbreviations-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-keys-latin-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-rooms-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-chat-keys-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-borrowed-russian-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-devnames-latin-train.jsonl.xz"
         ]
       ],
       "development": [
@@ -2276,13 +2328,49 @@
         [
           "model/context_v3/captured/manifest-digitkeys.json",
           "digitkeys-sentences-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-news-latin-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-news-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-places-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-devices-latin-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-abbreviations-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-keys-latin-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-rooms-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-borrowed-russian-dev.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-digitkeys.json",
+          "digitkeys-devnames-latin-dev.jsonl.xz"
         ]
       ]
     },
     "sample_weight": 1.0,
-    "convert_weight": 90.0,
-    "token_cap": 128,
-    "scope": "The questions about tokens of letters and digits while open messages of developers and sentences were typed with the layout switched by hand, with one switch forgotten, from the start in the other layout, and by a person who never switches it, captured in cycle v114 with a head of the same class at work, so that a word it converted is asked about once more beside the next one. All of them, whatever the model under the head answers. At most token_cap frames of one token with one answer. A converted frame weighs convert_weight, 90."
+    "convert_weight": 75.0,
+    "token_cap": 512,
+    "scope": "The questions about tokens of letters and digits while text was typed with the layout switched by hand, with one switch forgotten, from the start in the other layout, and by a person who never switches it, with a head of the same class at work, so that a word it converted is asked about once more beside the next one. Of cycle v114: open messages of developers, and Russian sentences of news and of the encyclopedia. Of cycle v120: sentences of news, of the encyclopedia and of web pages with a name of a Latin letter and a number (phones, cars, roads, vitamins), which messages of developers hardly hold, and with a Russian one; the sign after such a name typed on the key of the Russian layout; and sentences written for KeySwitch: rooms, buildings, tickets, classes and volumes, devices, ports and cells, keys of functions, abbreviations with a number, and names people write with Russian letters (`ауди а6`, `лампа е27`), which edited text hardly holds and the head spoiled without them, and short names of developers (a paper of a standard, a processor, a cell of a table), which lost their share beside the Russian ones. News of 2024 are the development part of the news. All of them, whatever the model under the head answers. At most token_cap frames of one token with one answer, 512: with 128 the names people write most often weighed as much as the rarest. A converted frame weighs convert_weight, 75: with 90 one Russian name fewer came out right in the news of 2023 than before the cycle."
   },
   "fewkeys_curriculum": {
     "captured": {

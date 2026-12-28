@@ -96,6 +96,9 @@
 //! Written again on 28.12.2026, in cycle v119, when a colon and a semicolon after a word turned early came to be right as they are typed,
 //! and words in capitals and names with two of them to be known by their first letters (`prefix-v6-f4b3707a914a`): 5 rows differ without
 //! Hunspell and 6 with it. None is right or wrong by its label for it: `musket$` is `musket;` in a stream that means `ьгылуе;`.
+//! Written again on 28.12.2026, in cycle v120, with a head of letters and digits that learned news, web pages and plain speech beside messages
+//! of developers, and signs after a word that no longer wait with it: 16 rows differ without Hunspell and 15 with it. One is right that was
+//! wrong, and five wrong that were right: `м67` in streams of random words, whose label keeps it and whose keys are a version (`v67`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

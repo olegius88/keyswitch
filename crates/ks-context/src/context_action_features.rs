@@ -2692,8 +2692,8 @@ pub fn without_trailing_sign<'a>(original: &'a str, alternative: &'a str) -> (&'
     if last_sign && last_letter { (pystr::slice(original, None, Some(-1)), pystr::slice(alternative, None, Some(-1))) } else { (original, alternative) }
 }
 
-/// The runs of letters (`L`) and digits (`D`) of a token, each with its length up to `ALNUM_RUN_LENGTH_MAX`: `м67` is `L1D2`,
-/// `ц4и` `L1D1L1`, `100мс` `D3L2`; a token of more than `ALNUM_SHAPE_MAX_RUNS` runs is `many`.
+/// The runs of letters (`L`) and digits (`D`) of a token, each with its length up to `ALNUM_RUN_LENGTH_MAX`: `м12` is `L1D2`,
+/// `и2с` `L1D1L1`, `100мс` `D3L2`; a token of more than `ALNUM_SHAPE_MAX_RUNS` runs is `many`.
 #[must_use]
 pub fn alnum_shape(token: &str) -> String {
     let mut runs: Vec<(char, usize)> = Vec::new();

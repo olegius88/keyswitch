@@ -1,6 +1,6 @@
 //! The head of a token of letters and digits typed in the layout of the other language (cycle v114 on): `А5` for `F5`, `м2` for `v2`,
-//! `2В` for `2D`, and `60cv` for `60см` after an English word. As the head of the keys of a Latin name (`latin_keys`) it speaks last,
-//! where nothing before it converted the token, and only converts.
+//! `2В` for `2D`, and `60cv` for `60см` after an English word. As the head of the keys of a Latin name (`latin_keys`) it speaks last.
+//! It is asked whatever the rest answers, and since cycle v120 it refuses too (`ContextModel::answered`).
 //!
 //! Such a token has heads of its own already (`alnum_evidence`, `numbered_evidence`), fitted beside the shared weights, which know
 //! words by their letters: of the Latin ones in the messages of developers one in seven stayed as typed, most of them at p 0.8 to
@@ -94,7 +94,7 @@ fn family(before: &str, russian: &str, latin: &str) -> String {
 }
 
 /// All the head reads, each piece under the token's kind and whether typing stopped or the token ended: what the older heads of such tokens
-/// read of either reading (`letters_and_digits_names`), its letters and its number, whether a token of its family stands before, what
+/// read of either reading (`letters_and_digits_names`), its letters, their case and its number, whether a token of its family stands before, what
 /// stands around it, the words themselves among it, and how far what was answered before leans to the other reading (`lean`). The two
 /// layouts have weights of their own, and so have tokens of one letter and of more.
 pub(super) fn digit_keys_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
@@ -111,7 +111,9 @@ pub(super) fn digit_keys_evidence(item: &ContextEvidence, tables: &TermTables, l
         (false, true) => "back-more",
     };
     let suffix = format!(":{kind}:{}", if stopped(item) { "stop" } else { "end" });
-    let mut facts = vec![letters_of(&folded), format!("number:{}", number_of(&folded)), family(&item.field.before, &written, &folded)];
+    // `М4` is a road and `м4` the keys of `v4`: names of roads, rooms and phones are written with a capital, versions and units without.
+    let capital = russian.chars().any(ucd::isupper);
+    let mut facts = vec![letters_of(&folded), format!("number:{}", number_of(&folded)), family(&item.field.before, &written, &folded), format!("capital:{}", flag(capital))];
     around(item, [&pystr::casefold(&item.original), &pystr::casefold(&item.alternative)], tables, &mut facts)?;
     let mut names = letters_and_digits_names(&read, tables, several)?;
     // The words around by themselves and beside the letters (`функция f1`, `нажать F5`), and what the text is about.
