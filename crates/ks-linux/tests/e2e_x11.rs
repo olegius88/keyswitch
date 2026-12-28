@@ -326,7 +326,7 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
         typer.hold_keysym(SHIFT_L_KEYSYM, false)?;
         typer.type_keys(" ")?;
         settle(SETTLE);
-        if held != "hello привет SELE" || entry.text() != "hello привет SELECT " {
+        if (held.as_str(), entry.text().as_str()) != ("hello привет SELE", "hello привет SELECT ") {
             return Err(format!("a word in capitals under its Shift: {held:?} then {:?}", entry.text().as_str()));
         }
         println!("CAPITALS_UNDER_SHIFT_E2E_OK");

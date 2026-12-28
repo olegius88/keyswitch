@@ -884,7 +884,7 @@ mod scenario {
         driver.key(SHIFT, false)?;
         driver.type_keys(" ", false)?;
         std::thread::sleep(SETTLED);
-        driver.check("a word in capitals under its Shift", held == "запрос SELE" && driver.value() == "запрос SELECT ", &format!("{held:?} then {:?}", driver.value()));
+        driver.check("a word in capitals under its Shift", (held.as_str(), driver.value().as_str()) == ("запрос SELE", "запрос SELECT "), &format!("{held:?} then {:?}", driver.value()));
         // Both brackets under one Shift, the second down before the first is up.
         driver.put_text("")?;
         driver.select(1)?;

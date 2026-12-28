@@ -25,7 +25,7 @@ mod scenario {
     use std::time::{Duration, Instant};
 
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONTEXT_AWARE, DETECTION_CONVERT_LAST_KEY, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
+    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONTEXT_AWARE, DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
     use ks_config::history::HistoryStore;
     use ks_config::learning::LearningStore;
     use ks_config::snippets::SnippetStore;
@@ -2208,7 +2208,8 @@ setInterval(() => {
         let _ = std::fs::remove_dir_all(&root);
         editor.empty();
         std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
-        configure(&root, &[("detection.early_switch", json!(true))])?;
+        configure(&root, &[])?;
+        SettingsStore::new(Some(root.join("config/config.json"))).write(DETECTION_EARLY_SWITCH, true, true).map_err(|error| format!("{error:?}"))?;
         let mut child = start(binary, &root)?;
         let shift = |pressed: bool| NativeInput { virtual_key: VK_LSHIFT, scan_code: SCAN_LEFT_SHIFT, ..user(pressed) };
         let typed = || -> Result<(), String> {
@@ -2228,7 +2229,12 @@ setInterval(() => {
             editor.send(&[shift(false)])?;
             editor.scans(&[SCAN_SPACE])?;
             held?;
-            editor.expect("поставь SELECT ", 1, LONG)
+            // The word stands as meant already as the space comes, and the Russian layout is back a moment later.
+            if editor.pump_until(LONG, |editor| (editor.text().as_str(), editor.group()) == ("поставь SELECT ", 1)) {
+                Ok(())
+            } else {
+                Err(format!("after the space the field holds {:?} with the layout {}", editor.text(), editor.group()))
+            }
         };
         let outcome = (|| -> Result<(), String> {
             if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
