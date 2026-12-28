@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.96.3 — 2026-12-28
+
 - macOS, the settings window: the names of the pages are seen whole (#98). Ten of them stood on a strip of tabs in a window that cannot be made wider, and every one was cut short: «Автокоррек…», «О програ…». The pages are chosen in a list at the left of the window now, as on Windows and Linux.
 
 ## 0.96.2 — 2026-12-28
