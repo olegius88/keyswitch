@@ -2256,8 +2256,7 @@ impl Shared {
             // The first letters of a word in capitals are typed again while the user still holds the Shift of its last ones: they come out in
             // capitals under it, and the release of a Shift of KeySwitch's own would let theirs go. Asked here and not before the switch: a
             // desktop takes tenths of a second for it, and a Shift let go meanwhile left the letters small (GNOME 46, 28.12.2026).
-            let capitals = !strokes.is_empty() && strokes.iter().all(KeyEvent::shift);
-            if capitals && self.shift_is_held(&*api)? {
+            if strokes.iter().all(KeyEvent::shift) && self.shift_is_held(&*api)? {
                 for keys in [&mut sequence, &mut late_sequence] {
                     keys.retain(|(_, keycode)| *keycode != shift_keycode);
                 }
