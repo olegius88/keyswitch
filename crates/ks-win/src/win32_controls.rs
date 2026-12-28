@@ -8,6 +8,8 @@
 #![expect(clippy::not_unsafe_ptr_arg_deref, reason = "a window, font or brush handle is opaque: a stale one fails the call")]
 use ks_cast::To as _;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::{NonNull, null, null_mut};
 use std::sync::OnceLock;
@@ -56,16 +58,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, UIS_CLEAR, UIS_SET, UISF_HIDEFOCUS, WM_CHANGEUISTATE, WM_QUERYUISTATE, WM_VSCROLL, WS_VSCROLL,
     BM_GETSTATE, BST_PUSHED, GetQueueStatus, QS_KEY, QS_MOUSEBUTTON, SPI_GETCLIENTAREAANIMATION, CB_GETDROPPEDSTATE, GA_ROOT, GetAncestor, RealChildWindowFromPoint, WindowFromPoint,
     CB_ADDSTRING, CB_FINDSTRINGEXACT, CB_GETCURSEL, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_RESETCONTENT, CB_SETCURSEL, CB_SETITEMHEIGHT,
-    CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GWL_STYLE, GWLP_USERDATA, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GWL_STYLE, GWLP_USERDATA, GetClientRect, GetParent, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, LB_ADDSTRING, LB_GETCURSEL, LB_GETTEXT, LB_GETTEXTLEN, LB_RESETCONTENT, LWA_ALPHA,
     LWA_COLORKEY, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MessageBoxW, NONCLIENTMETRICSW, SM_CXVSCROLL,
     SPI_GETHIGHCONTRAST, SPI_GETNONCLIENTMETRICS, SendMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowTextW,
-    SystemParametersInfoW, WM_GETFONT, WM_MOUSEWHEEL, WM_NOTIFY, WM_SETFONT, WS_CLIPCHILDREN, WS_EX_LAYERED, WS_VISIBLE,
+    SystemParametersInfoW, WM_GETFONT, WM_MOUSEWHEEL, WM_NOTIFY, WM_SETFONT, WM_SETREDRAW, WS_CLIPCHILDREN, WS_EX_LAYERED, WS_VISIBLE,
 };
 
 use crate::constants::{FLUSH_MENU_THEMES_ORDINAL, MENU_SCHEME_MIN_BUILD, SET_PREFERRED_APP_MODE_ORDINAL, COLUMN_NAME_MAX_CHARACTERS, HEADER_TEXT_SUBCLASS_ID, WHEEL_GUARD_SUBCLASS_ID};
 use crate::windows_native::wide;
-use crate::windows_ui_model::{Span, CORNER_POINTS, DwmBackdrop, Palette, Rgb, corner_cover, inside_any};
+use crate::windows_ui_model::{Heights, Span, CORNER_POINTS, DwmBackdrop, Palette, Rgb, corner_cover, inside_any};
 
 // The Windows Runtime calls of `text_scale_factor`, as `roapi.h` and `winstring.h` declare them (library RuntimeObject.lib,
 // https://learn.microsoft.com/en-us/windows/win32/api/roapi/nf-roapi-roactivateinstance); windows-sys leaves them out.
@@ -236,6 +238,19 @@ pub fn paint_now(window: HWND) {
     unsafe { RedrawWindow(window, null(), null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW) };
 }
 
+/// Runs `change` while none of `controls` can draw on the screen; what is drawn after it shows them again. Told not to redraw (`SWP_NOREDRAW`), a
+/// drop-down list still paints itself as it is moved, a table as its columns are, and a list its edge: the text of a list stood in its new place
+/// over a page still in the old one. The texts and the buttons, most of a page, do as they are told, and are left alone: holding each costs time.
+pub fn held_still(controls: impl Iterator<Item = HWND>, change: impl FnOnce()) {
+    let held: Vec<HWND> = controls.filter(|&control| not_hidden(control) && !matches!(class_of(control).as_str(), "Static" | "Button")).collect();
+    // SAFETY: the default answer to the message takes the visible style off a window of this thread, or puts it back, and does nothing else; the
+    // control itself is not told.
+    let draws = |yes: WPARAM| held.iter().for_each(|&control| unsafe { _ = DefWindowProcW(control, WM_SETREDRAW, yes, 0) });
+    draws(0);
+    change();
+    draws(1);
+}
+
 /// Draws the windows, the layers of a page, and their controls into pictures and puts them on the screen one right after another. Painted piece by
 /// piece, a page laid out anew came up over several frames of the screen: a drop-down list in its new place, its text still in the old one.
 pub fn paint_whole(windows: &[HWND]) {
@@ -244,13 +259,16 @@ pub fn paint_whole(windows: &[HWND]) {
     // is drawn needs no other painting. The caret of a field, which Windows draws over it, is away meanwhile.
     unsafe {
         HideCaret(null_mut());
+        // Before too: a table asked for its picture paints on the screen what its header still has to paint.
+        let painted = || RedrawWindow(window, null(), null_mut(), RDW_VALIDATE | RDW_NOERASE | RDW_NOFRAME | RDW_ALLCHILDREN);
+        painted();
         let hdc = GetDCEx(window, null_mut(), DCX_CACHE);
         at_once(hdc, &client_rect(window), |whole| {
             draw_with_controls(window, whole);
             paint_whole(others);
         });
         ReleaseDC(window, hdc);
-        RedrawWindow(window, null(), null_mut(), RDW_VALIDATE | RDW_NOERASE | RDW_NOFRAME | RDW_ALLCHILDREN);
+        painted();
         ShowCaret(null_mut());
     }
 }
@@ -402,6 +420,8 @@ pub struct Fonts {
     pub mono: HFONT,
     /// The signs drawn over a material (`ICON_FONT`).
     pub icons: HFONT,
+    /// How tall the texts of the pages stand in these fonts (`wrapped_height`).
+    heights: RefCell<HashMap<(HFONT, String), Heights>>,
 }
 
 fn face_font(face: &str, points: i32, dpi: i32) -> HFONT {
@@ -453,7 +473,14 @@ impl Fonts {
             mono,
             // Smoothed in grey: ClearType gave the thin lines of a small sign a blue or an orange edge.
             icons: smooth_font(crate::constants::ICON_FONT, crate::constants::ICON_FONT_SIZE_POINTS, dpi, ANTIALIASED_QUALITY),
+            heights: RefCell::default(),
         }
+    }
+
+    /// The height `text` takes when it wraps at `width` in `font`, one of these. A page has some fifty texts, and measuring them all took a third of
+    /// the time of each step of a window being stretched: they are measured only where their height is not known yet.
+    pub fn wrapped_height(&self, font: HFONT, text: &str, width: i32) -> i32 {
+        self.heights.borrow_mut().entry((font, text.to_owned())).or_default().at(width, |width| wrapped_height(font, text, width))
     }
 
     pub fn destroy(&self) {

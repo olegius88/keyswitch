@@ -3,6 +3,7 @@
 //! tested on every platform; `settings_window` draws it.
 
 use ks_cast::To as _;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Read as _;
 use std::sync::{Mutex, PoisonError};
@@ -814,6 +815,37 @@ pub fn corner_cover(radius: i32, x: i32, y: i32) -> i32 {
 
 /// The points of a pixel `corner_cover` counts.
 pub const CORNER_POINTS: i32 = 16;
+
+/// How tall one text stands, by the widths it was measured at. Given more room it never takes more lines: where it is as tall at two widths, it is
+/// as tall at every width between them.
+#[derive(Debug, Default)]
+pub struct Heights(BTreeMap<i32, i32>);
+
+impl Heights {
+    /// How far past the widths known so far the next one is measured: a window being stretched goes on the same way.
+    const AHEAD: i32 = 64;
+
+    fn known(&self, width: i32) -> Option<i32> {
+        let (_, narrower) = self.0.range(..=width).next_back()?;
+        let (_, wider) = self.0.range(width..).next()?;
+        (narrower == wider).then_some(*narrower)
+    }
+
+    /// Its height at `width`; `measure` tells it at a width it is given.
+    pub fn at(&mut self, width: i32, measure: impl Fn(i32) -> i32) -> i32 {
+        if let (Some((&least, _)), Some((&most, _))) = (self.0.first_key_value(), self.0.last_key_value())
+            && !(least..=most).contains(&width)
+        {
+            let ahead = if width > most { width + Self::AHEAD } else { (width - Self::AHEAD).max(1) };
+            self.0.insert(ahead, measure(ahead));
+        }
+        self.known(width).unwrap_or_else(|| {
+            let height = measure(width);
+            self.0.insert(width, height);
+            height
+        })
+    }
+}
 
 /// What a scroll bar tells of: how long the whole is, how much of it is in view, and where that begins.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1820,6 +1852,30 @@ mod tests {
 
     fn status_of_nothing() -> LogStatus {
         LogStatus { path: "x.log".to_owned(), installed: false, level: "WARNING", size: -1, technical: false }
+    }
+
+    /// A window stretched one way, and back, asks for the height of a text at every step: it is told as it would be measured, and is measured
+    /// at few of the steps.
+    #[test]
+    fn a_text_is_measured_at_few_of_the_widths_it_is_asked_for() {
+        let lines = |width: i32| 1 + 1000 / width;
+        let measured = std::cell::Cell::new(0);
+        let measure = |width: i32| {
+            measured.set(measured.get() + 1);
+            lines(width)
+        };
+        let mut heights = Heights::default();
+        let mut asked = |widths: &mut dyn Iterator<Item = i32>| {
+            measured.set(0);
+            for width in widths {
+                assert_eq!(heights.at(width, measure), lines(width), "{width}");
+            }
+            measured.get()
+        };
+        assert!(asked(&mut (400..900).step_by(7)) <= 30);
+        assert!(asked(&mut (200..900).rev().step_by(7)) <= 60);
+        assert_eq!(asked(&mut (400..900).step_by(7)), 0);
+        assert_eq!(Heights::default().at(1, |_| 5), 5);
     }
 
     #[test]

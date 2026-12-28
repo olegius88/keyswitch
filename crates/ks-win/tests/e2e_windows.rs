@@ -1465,6 +1465,11 @@ setInterval(() => {
 
     /// The picture the page keeps of itself, dot by dot.
     fn picture_of(page: HWND) -> Vec<u8> {
+        look_at(page).1
+    }
+
+    /// How many dots wide the page is, and its picture.
+    fn look_at(page: HWND) -> (usize, Vec<u8>) {
         let mut size = RECT { left: 0, top: 0, right: 0, bottom: 0 };
         // SAFETY: fills the rectangle; the device contexts and the bitmap are made, used and given back here, and the buffer holds all its rows.
         unsafe {
@@ -1481,7 +1486,7 @@ setInterval(() => {
             DeleteObject(bitmap);
             DeleteDC(memory);
             ReleaseDC(page, hdc);
-            dots
+            (size.right.to::<usize>(), dots)
         }
     }
 
@@ -1568,6 +1573,82 @@ setInterval(() => {
             }
         }
         if wrong.is_empty() { Ok(()) } else { Err(wrong.join("; ")) }
+    }
+
+    /// While the window is stretched its page is seen as it was and then as it is, never a part of it in its new place over the rest in the old one
+    /// (#59): a drop-down list painted itself as it was moved, long before its page.
+    fn settings_stretched_whole(editor: &Editor, _root: &Path, process: u32) -> Result<(), String> {
+        let window = *windows_of(process, SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+        // The list of the programs is as wide as the page leaves it.
+        let (name, title) = PAGE_NAMES[4];
+        if !editor.pump_until(LONG, |_| !children_saying(window, title).is_empty()) {
+            return Err("the settings window did not open".to_owned());
+        }
+        // SAFETY: a plain call by value.
+        unsafe { SetCursorPos(0, 0) };
+        press_button(children_saying(window, title)[0]);
+        let frame = window_rect(window);
+        // SAFETY: a plain query.
+        let least = scaled(MAIN_WINDOW_MIN_WIDTH_PIXELS, (unsafe { GetDpiForWindow(window) }).bits::<i32>());
+        for width in [least + 160, least + 60, least + 130, least + 20, least + 160] {
+            let page = open_page(window).to::<isize>();
+            let before = settled_look(editor, page.pointer_mut::<std::ffi::c_void>());
+            if page == 0 || before.1.is_empty() {
+                return Err(format!("{name}: no page is open"));
+            }
+            let (watched, done) = (std::sync::Barrier::new(2), AtomicBool::new(false));
+            let looks = std::thread::scope(|scope| {
+                let watch = scope.spawn(|| {
+                    let mut looks = vec![look_at(page.pointer_mut::<std::ffi::c_void>())];
+                    watched.wait();
+                    while !done.load(Ordering::Relaxed) {
+                        let size = window_rect(page.pointer_mut::<std::ffi::c_void>());
+                        let look = look_at(page.pointer_mut::<std::ffi::c_void>());
+                        let now = window_rect(page.pointer_mut::<std::ffi::c_void>());
+                        // A page that has become smaller meanwhile leaves the rest of the picture empty.
+                        let whole = (size.right - size.left, size.bottom - size.top) == (now.right - now.left, now.bottom - now.top);
+                        if whole && looks.last() != Some(&look) {
+                            looks.push(look);
+                        }
+                    }
+                    looks
+                });
+                watched.wait();
+                // SAFETY: a plain call by value; it is back once the program has laid the page out.
+                unsafe { SetWindowPos(window, std::ptr::null_mut(), frame.left, frame.top, width, frame.bottom - frame.top, SWP_NOACTIVATE | SWP_NOZORDER) };
+                done.store(true, Ordering::Relaxed);
+                watch.join()
+            });
+            let looks = looks.map_err(|_| "the page could not be watched".to_owned())?;
+            let after = settled_look(editor, page.pointer_mut::<std::ffi::c_void>());
+            if let Some((from_before, from_after)) = looks.iter().find_map(|look| apart(look, &before).zip(apart(look, &after))) {
+                return Err(format!("{name} stretched to {width} is seen neither as it was nor as it is: dots that differ and the first of them, x and y, {from_before:?} and {from_after:?}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The look of the page once it stays the same: a page just opened comes up over some frames.
+    fn settled_look(editor: &Editor, page: HWND) -> (usize, Vec<u8>) {
+        let mut look = look_at(page);
+        for _ in 0..LONG / PHASE_SETTLE {
+            editor.pump(PHASE_SETTLE);
+            let next = look_at(page);
+            if next == look {
+                break;
+            }
+            look = next;
+        }
+        look
+    }
+
+    /// How many dots of two looks of a page differ where both have it, and where the first of them is.
+    fn apart(one: &(usize, Vec<u8>), other: &(usize, Vec<u8>)) -> Option<(usize, usize, usize)> {
+        let wide = one.0.min(other.0);
+        let part = |look: &(usize, Vec<u8>)| look.1.chunks_exact((look.0 * 4).max(1)).map(|row| row[..wide * 4].to_vec()).collect::<Vec<_>>();
+        let (one, other) = (part(one), part(other));
+        let tall = one.len().min(other.len());
+        differing(&one[..tall].concat(), &other[..tall].concat()).map(|(count, first)| (count, first % wide, first / wide))
     }
 
     /// A page of the settings window taller than the window goes to its end and back as a whole (#59): by the wheel, one
@@ -1815,6 +1896,8 @@ setInterval(() => {
         println!("WINDOWS_SETTINGS_RESIZED_E2E_OK");
         with_program(editor, binary, "stretched", false, None, &[], settings_stretched)?;
         println!("WINDOWS_SETTINGS_STRETCHED_E2E_OK");
+        with_program(editor, binary, "stretched-whole", false, None, &[], settings_stretched_whole)?;
+        println!("WINDOWS_SETTINGS_STRETCHED_WHOLE_E2E_OK");
         with_program(editor, binary, "scrolled", false, None, &[], settings_scrolled)?;
         println!("WINDOWS_SETTINGS_SCROLLED_E2E_OK");
         with_program(editor, binary, "clicked", false, None, &[], settings_clicked)?;

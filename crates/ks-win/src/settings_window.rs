@@ -1768,14 +1768,17 @@ impl Ui {
         }
         // Each window moved is painted anew rather than from its old pixels: a text that wraps at another width kept the
         // pieces of its old lines where they still fell inside the new rectangle.
-        // Nothing is painted before all stand where they go.
-        apply_moves(&moves, SWP_NOCOPYBITS | SWP_NOREDRAW);
-        for &(control, _, _, width, _) in &moves {
-            let columns = page.columns.borrow().get(&control.to::<isize>()).cloned();
-            if let Some(columns) = columns {
-                w32::list_view_fit(control, &columns, width - w32::scroll_bar_width(self.window));
+        // Nothing is painted before all stand where they go. The scroll bars of the lists are shown and hidden meanwhile (`follow_scrolled`).
+        let bars: Vec<HWND> = page.bars.borrow().iter().map(|bar| bar.window).collect();
+        w32::held_still(moves.iter().map(|&(control, ..)| control).filter(|control| !bars.contains(control)), || {
+            apply_moves(&moves, SWP_NOCOPYBITS | SWP_NOREDRAW);
+            for &(control, _, _, width, _) in &moves {
+                let columns = page.columns.borrow().get(&control.to::<isize>()).cloned();
+                if let Some(columns) = columns {
+                    w32::list_view_fit(control, &columns, width - w32::scroll_bar_width(self.window));
+                }
             }
-        }
+        });
         let (before, height) = (w32::client_rect(page.panel), content.max(place.bottom));
         apply_moves(&page.layers().map(|layer| (layer, place.left, -page.scroll.get(), width, height)).collect::<Vec<_>>(), 0);
         // A page that is not in sight is painted whole when it is shown (`reveal`).
@@ -3422,7 +3425,7 @@ fn layout_nodes(nodes: &mut [Node], x: i32, width: i32, mut y: i32, context: &mu
                 y += label.top;
                 let text = w32::text_of(label.hwnd);
                 let style = context.page.styles.borrow().get(&label.hwnd.to::<isize>()).copied().unwrap_or(label.style);
-                let height = w32::wrapped_height(label_font(context.fonts, style), &text, width - label.indent);
+                let height = context.fonts.wrapped_height(label_font(context.fonts, style), &text, width - label.indent);
                 context.moves.push((label.hwnd, x + label.indent, y, width - label.indent, height));
                 y += height;
             }
@@ -3495,14 +3498,14 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
     // The description of a setting at `top`, as wide as it is told; where it ends.
     let description = w32::text_of(setting.description);
     let describe = |moves: &mut Vec<(HWND, i32, i32, i32, i32)>, indent: i32, top: i32, width: i32| {
-        let height = w32::wrapped_height(fonts.base, &description, width - indent);
+        let height = fonts.wrapped_height(fonts.base, &description, width - indent);
         moves.push((setting.description, body_x + indent, top, width - indent, height));
         top + height
     };
     if setting.kind == ControlKind::Bool {
         let box_width = scaled(16 + 8, dpi);
         let text = w32::text_of(setting.title);
-        let height = w32::wrapped_height(fonts.base, &text, body_width - box_width).max(scaled(18, dpi));
+        let height = fonts.wrapped_height(fonts.base, &text, body_width - box_width).max(scaled(18, dpi));
         context.moves.push((setting.title, body_x, y, body_width, height));
         y = describe(&mut context.moves, scaled(DESCRIPTION_INDENT_PIXELS, dpi), y + height, body_width);
     } else {
@@ -3521,7 +3524,7 @@ fn layout_setting(setting: &mut SettingNode, x: i32, width: i32, mut y: i32, con
         let stacked = beside < scaled(TEXT_COLUMN_LEAST_WIDTH_PIXELS, dpi);
         let title_width = if stacked { body_width } else { beside };
         let title = w32::text_of(setting.title);
-        let title_height = w32::wrapped_height(fonts.semibold, &title, title_width);
+        let title_height = fonts.wrapped_height(fonts.semibold, &title, title_width);
         let control_height = scaled(ROW_HEIGHT_PIXELS, dpi);
         let row_height = if stacked { title_height } else { title_height.max(control_height) };
         context.moves.push((setting.title, body_x, y + (row_height - title_height) / 2, title_width, title_height));
