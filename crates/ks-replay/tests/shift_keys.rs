@@ -645,6 +645,9 @@ fn a_word_in_capitals_is_put_right_under_its_shift() {
     // One sign typed with Shift is no word in capitals.
     let shown = under_shift(&mut bundle, "если x ", "> ");
     assert_eq!(shown[0], "Ю", "{shown:?}");
+    // Nor is one right after a word, though its switch is planned at once: it waits for Shift to come up, with the sign typed after it.
+    let shown = under_shift(&mut bundle, "а почему ", "this->& ");
+    assert_eq!((shown[5].as_str(), shown[7].as_str()), ("this-Ю", "this->& "), "{shown:?}");
     // With another modifier down the keys are a shortcut, and nothing is typed under it.
     let mut session = bundle.session("firefox", 1, "однако ".chars().collect());
     down(&mut session, "Shift_L");
