@@ -188,6 +188,9 @@ pub struct CorrectionPlan {
     // The correction of the word whose signs this plan (mode `sign`) types again: once they are typed, the last correction
     // is that one (signs_typed_again).
     pub signs_of: Option<PlanRef>,
+    // The plan that gives the layout back after `docker? ` does it with the comma instead, where the next word is begun as it is typed
+    // (`comma_of_a_word_begun`).
+    pub with_comma: Option<PlanRef>,
     // An abbreviation's text put in with the Tab that waits for it (`general.snippets_ghost`): the Tab goes no further.
     pub takes_action: bool,
 }
@@ -232,6 +235,7 @@ impl CorrectionPlan {
             paste: false,
             russian_signs: false,
             signs_of: None,
+            with_comma: None,
             takes_action: false,
         }
     }
@@ -248,6 +252,17 @@ impl CorrectionPlan {
     #[must_use]
     pub fn respells(&self) -> bool {
         matches!(self.mode, TYPO_PLAN_MODE | YO_PLAN_MODE)
+    }
+
+    /// The last strokes of the plan that stood on screen already as it leaves them: a word picked by hand, or the last word of a phrase that
+    /// an early switch had put right before (`typed`). Pause and undo leave them so: `B vyjuj` came of `B много` that had become `И много`.
+    #[must_use]
+    pub fn stood_already(&self) -> usize {
+        if self.typed.is_empty() {
+            return self.picked_tail;
+        }
+        let same = self.original.chars().rev().zip(self.replacement.chars().rev()).take_while(|(stood, left)| stood == left).count().min(self.strokes.len());
+        same.max(self.picked_tail)
     }
 
     /// `dataclasses.replace(plan, ...)`.
@@ -414,6 +429,8 @@ pub struct PendingBoundarySign {
     pub space: Option<Stroke>,
     pub source_group: i64,
     pub target_group: i64,
+    /// The Russian layout was given back at the space after the sign: the next word comes in it.
+    pub returned: bool,
     pub window: i64,
     pub deadline: f64,
     pub application: String,

@@ -26,6 +26,7 @@ mod layout_back;
 mod russian_signs;
 mod selection;
 mod shared;
+mod signs_back;
 mod snippet;
 mod state;
 mod types;
@@ -309,6 +310,10 @@ pub struct EngineCore {
     /// Backspace, a caret move, a click, a shortcut, Enter, Tab, another window, a key the engine does not follow and any
     /// other correction end it.
     pub typed_after_correction: Option<Strokes>,
+    /// The last correction where it changed signs alone, for Pause and undo to take back (`signs_back`).
+    pub(crate) signs_shown: Option<signs_back::SignsShown>,
+    /// The signs taken back or erased last, which stay as typed at that place.
+    pub(crate) signs_declined: Option<signs_back::SignsDeclined>,
     /// The Backspaces since the last text key began sooner after the last automatic correction than a person sees it
     /// (`ERASE_UNSEEN_SECONDS`): they were pressed to edit the text as typed, so reaching a typo correction they leave the
     /// word to be corrected as any other, and reaching a change of layout they remember nothing (`note_backspace`). A key
@@ -525,6 +530,8 @@ impl EngineCore {
             after_correction: None,
             typo_erased: None,
             typed_after_correction: None,
+            signs_shown: None,
+            signs_declined: None,
             erase_unseen: false,
             corrected_word: None,
             layout_erased: None,

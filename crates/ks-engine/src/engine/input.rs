@@ -654,6 +654,7 @@ impl EngineCore {
                 ..Update::default()
             });
             self.after_mention_head(&event, None);
+            self.comma_before_a_word_begun(&event);
             self.maybe_early_switch()?;
             return Ok(());
         }
@@ -704,7 +705,8 @@ impl EngineCore {
                 // left out, `@/!c` was the word `@/c`, and its correction erased a character too few.
                 self.symbol_strokes.push(event.clone());
             }
-            if let Some(mut pending) = self.pending_boundary_sign.take()
+            if !self.comma_waits_past(&event)
+                && let Some(mut pending) = self.pending_boundary_sign.take()
                 && pending.space.is_none()
                 && event.character == " "
                 && (i64::from(event.group) == pending.source_group || self.pending.is_some())
@@ -788,6 +790,7 @@ impl EngineCore {
             self.mark_word_activity();
             self.shared.update(Update { current_word: Some(text_for_group(&self.strokes, i64::from(event.group))), ..Update::default() });
             self.after_mention_head(&event, None);
+            self.comma_before_a_word_begun(&event);
         } else if event.key_name != "Pause" && event.key_name != "Break" {
             self.clear_word(None, "untracked_key");
             self.forget_caret_right();

@@ -4,7 +4,7 @@ use super::logging::technical_event;
 use super::russian_signs::literal;
 use super::shared::QueueItem;
 use super::*;
-use crate::constants::{CORRECTION_ATTEMPTS, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE, SHIFT_KEYS, SHIFT_REFUSAL, SNIPPET_PLAN_MODE};
+use crate::constants::{CORRECTION_ATTEMPTS, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE, SHIFT_KEYS, SHIFT_REFUSAL, SIGNS_BACK_PLAN_MODE, SNIPPET_PLAN_MODE};
 use ks_backend::constants::{CHORD_MODIFIERS_MASK, SHIFT_MASK};
 use ks_backend::{BackendError, Injection, TextExpansion};
 use ks_context::context_policy::{caret_lag, ends_with_typed, typed_short_of};
@@ -559,6 +559,7 @@ impl EngineCore {
     }
 
     fn execute_correction_inner(&mut self, plan: PlanRef, learning_prompt: Option<LearningPrompt>) -> bool {
+        let plan = self.comma_of_a_word_begun(plan);
         let requested = plan.clone();
         let mut plan = plan;
         let waiting = self.field_wait.take();
@@ -856,8 +857,13 @@ impl EngineCore {
             "confidence": logged(plan.confidence),
             "boundary": plan.boundary.as_ref().map(|boundary| boundary.key_name.as_str()),
         );
+        self.note_signs_shown(&plan, &late);
         if plan.mode == SNIPPET_PLAN_MODE {
             self.snippet_applied(&plan);
+            return true;
+        }
+        if plan.mode == SIGNS_BACK_PLAN_MODE {
+            self.signs_typed_back(&plan);
             return true;
         }
         if plan.mode == "undo" && !plan.replaced_strokes.is_empty() {
@@ -949,12 +955,22 @@ impl EngineCore {
             });
             return true;
         }
-        if plan.mode == KEPT_SIGNS_PLAN_MODE && plan.source_group != plan.target_group {
+        if self.is_of_the_comma(&plan) {
             self.pending_boundary_sign = None;
+        }
+        if plan.mode == KEPT_SIGNS_PLAN_MODE && plan.source_group != plan.target_group {
+            // The layout is given back. A comma after the word waits for the next one as before, which comes in the Russian layout now.
+            let comma = self.pending_boundary_sign.take().filter(|sign| matches!(sign.kind, BoundarySignKind::Comma) && sign.space.is_some());
+            self.pending_boundary_sign = comma.map(|sign| PendingBoundarySign { returned: true, ..sign });
         }
         if plan.mode == KEPT_SIGNS_PLAN_MODE {
             // The words stand as they were, and what Pause and undo reach of them with them, but for the keys between. A hyphen typed
             // again as it was, for the layout alone (`end_part`), leaves the keys after the last correction as they are.
+            if let Some(whole) = plan.signs_of.as_ref().filter(|_| !self.strokes.is_empty()) {
+                // The comma went in under the first letters of the next word (`comma_before_a_word_begun`), which stand after that correction.
+                self.last_correction = Some(whole.clone());
+                return true;
+            }
             if let Some(whole) = &plan.signs_of {
                 // The person saw the word change before its layout went back.
                 let shown_at = self.corrected_word.as_ref().map(|word| word.shown_at);
@@ -1051,7 +1067,7 @@ impl EngineCore {
         Arc::new(CorrectionPlan {
             automatic: false,
             trailing: plan.trailing.clone(),
-            kept_tail: plan.picked_tail,
+            kept_tail: plan.stood_already(),
             ..CorrectionPlan::new(
                 plan.strokes.clone(), plan.boundary.clone(), plan.target_group, plan.source_group, plan.replacement.clone(),
                 if plan.typed.is_empty() { plan.original.clone() } else { plan.typed.clone() },

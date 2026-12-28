@@ -77,6 +77,9 @@ impl EngineCore {
             application = self.backend.active_application();
             source = "symbols";
             mode = "symbols";
+        } else if self.signs_alone_back(trigger_keycode) {
+            // The word before them stands as the person typed it: the signs are all the program changed.
+            return;
         } else if let Some(committed) = self.last_committed.clone().filter(|_| !self.last_committed_stale) {
             strokes = committed.strokes.clone();
             source_group = committed.source_group;
@@ -231,6 +234,7 @@ impl EngineCore {
         if event.character.is_empty() {
             return;
         }
+        self.signs_left_behind();
         self.erase_unseen = false;
         if let Some(after) = self.after_correction.as_mut() {
             *after += 1;
@@ -247,6 +251,7 @@ impl EngineCore {
     /// unless the Backspaces began before the user could see the correction (`erase_unseen`). In a word whose layout was
     /// changed while it is still typed, every Backspace erases a letter of it.
     pub fn note_backspace(&mut self) {
+        self.signs_erased();
         self.typed_after_correction = None;
         if let Some(word) = self.corrected_in_progress() {
             let changed_at_pause = self.early_switch_origin.is_none();
@@ -294,6 +299,7 @@ impl EngineCore {
     /// The text after the last correction is no longer known: a key the engine does not follow, a caret move or the like.
     /// Backspace can no longer tell when it reaches the corrected word either.
     pub fn forget_text_after_correction(&mut self) {
+        self.signs_shown = None;
         self.typed_after_correction = None;
         self.after_correction = None;
         self.corrected_word = None;
@@ -581,6 +587,17 @@ impl EngineCore {
         );
     }
 
+    /// Whether the text ends exactly as the last correction left it.
+    fn undo_available(&self) -> bool {
+        match (&self.last_correction, &self.last_committed) {
+            (Some(previous), Some(committed)) => {
+                (self.strokes == previous.strokes || self.strokes.is_empty()) && self.symbol_strokes.is_empty() && committed.boundary == previous.boundary && committed.trailing == previous.trailing && committed.strokes == previous.strokes && !self.last_committed_stale
+                    && self.monotonic() - self.last_correction_time <= UNDO_AVAILABLE_WINDOW_SECONDS
+            }
+            _ => false,
+        }
+    }
+
     pub fn schedule_undo(&mut self, trigger_keycode: i64) {
         self.personal_word_settled(false);
         if self.pending.as_ref().is_some_and(|pending| pending.mode == "early") {
@@ -597,14 +614,7 @@ impl EngineCore {
             self.schedule_early_switch_undo(early_origin, trigger_keycode);
             return;
         }
-        let available = match (&self.last_correction, &self.last_committed) {
-            (Some(previous), Some(committed)) => {
-                (self.strokes == previous.strokes || self.strokes.is_empty()) && self.symbol_strokes.is_empty() && committed.boundary == previous.boundary && committed.trailing == previous.trailing && committed.strokes == previous.strokes && !self.last_committed_stale
-                    && self.monotonic() - self.last_correction_time <= UNDO_AVAILABLE_WINDOW_SECONDS
-            }
-            _ => false,
-        };
-        if !available {
+        if !self.undo_available() {
             technical_event!(self.shared, "undo_unavailable", "reason": "text_changed_or_expired");
             self.shared.update(Update { last_action: Some("Последнее исправление уже нельзя отменить".to_owned()), ..Update::default() });
             return;
@@ -639,7 +649,9 @@ impl EngineCore {
             return;
         }
         let Some(plan) = self.undo_across_words().filter(|plan| self.field_shows(plan)) else {
-            self.schedule_undo(trigger_keycode);
+            if self.pending.is_some() || self.undo_available() || !self.undo_signs(trigger_keycode) {
+                self.schedule_undo(trigger_keycode);
+            }
             return;
         };
         self.personal_word_settled(false);
@@ -774,7 +786,7 @@ impl EngineCore {
             mode: "undo",
             trailing,
             // A word picked by hand after the converted one stays in the layout it was typed in.
-            kept_tail: previous.picked_tail,
+            kept_tail: previous.stood_already(),
             replaced,
             replaced_strokes,
             ..CorrectionPlan::new(
@@ -785,7 +797,7 @@ impl EngineCore {
     }
 
     /// Run the undo `plan` once the hotkey's keys are up.
-    fn queue_undo(&mut self, plan: PlanRef, trigger_keycode: i64) {
+    pub(super) fn queue_undo(&mut self, plan: PlanRef, trigger_keycode: i64) {
         self.log_pending_dropped("replaced_by_undo");
         self.pending = Some(plan);
         // Undo puts the text back and teaches nothing; a rule that keeps the

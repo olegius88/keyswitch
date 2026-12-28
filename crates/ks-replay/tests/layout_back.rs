@@ -5,7 +5,7 @@
 
 use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
-use ks_config::constants::{DETECTION_CORRECT_ON_SPACE, DETECTION_EARLY_SWITCH, DETECTION_LAYOUT_BACK, EXCLUSIONS_APPLICATIONS};
+use ks_config::constants::{DETECTION_CORRECT_ON_SPACE, DETECTION_EARLY_SWITCH, DETECTION_LAYOUT_BACK, DIAGNOSTICS_TECHNICAL_LOGGING, EXCLUSIONS_APPLICATIONS};
 use ks_replay::harness::{Bundle, PAUSE_KEYCODE, Session, key_for_group};
 
 const ENGLISH: i32 = 0;
@@ -20,14 +20,18 @@ enum Step<'a> {
     EnglishSigns(&'a str),
     /// Types a text with the key after each space down before the space is up.
     Rolled(&'a str),
+    /// Types a text with every key down before the one before it is up.
+    Held(&'a str),
     Pick(i32),
     Undo,
     Pause,
     Backspace(usize),
     /// The hands rest for longer than a pause takes to decide a word.
     Rest,
+    /// They rest for longer than a sign waits for the word after it.
+    LongRest,
 }
-use Step::{Backspace, EnglishSigns, Pause, Pick, Rest, Rolled, Type, Undo};
+use Step::{Backspace, EnglishSigns, Held, LongRest, Pause, Pick, Rest, Rolled, Type, Undo};
 
 /// The key of `character`, as it comes in the layout that is on: a letter by the key of its script, a sign by that of the layout `signs`.
 fn key(session: &Session, character: char, signs: i32) -> KeyEvent {
@@ -56,7 +60,8 @@ fn type_keys(session: &mut Session, text: &str, signs: i32) {
     }
 }
 
-fn roll_keys(session: &mut Session, text: &str) {
+/// Types `text` with each space (`every`: with each key) still down as the next key goes down.
+fn roll_keys(session: &mut Session, text: &str, every: bool) {
     let mut space: Option<KeyEvent> = None;
     for character in text.chars() {
         let pressed = key(session, character, RUSSIAN);
@@ -67,7 +72,7 @@ fn roll_keys(session: &mut Session, text: &str) {
             session.advance(0.03);
             session.handle(KeyEvent { pressed: false, ..space });
         }
-        if character == ' ' {
+        if every || character == ' ' {
             space = Some(pressed);
         } else {
             session.advance(0.03);
@@ -89,7 +94,8 @@ fn after(bundle: &mut Bundle, early: bool, prepare: impl Fn(&mut Session), steps
         match *step {
             Type(text) => type_keys(&mut session, text, RUSSIAN),
             EnglishSigns(text) => type_keys(&mut session, text, ENGLISH),
-            Rolled(text) => roll_keys(&mut session, text),
+            Rolled(text) => roll_keys(&mut session, text, false),
+            Held(text) => roll_keys(&mut session, text, true),
             Pick(layout) => session.select_layout(layout),
             Undo => {
                 session.core.schedule_undo_hotkey(i64::from(PAUSE_KEYCODE));
@@ -98,6 +104,7 @@ fn after(bundle: &mut Bundle, early: bool, prepare: impl Fn(&mut Session), steps
             Pause => session.tap_named("Pause"),
             Backspace(times) => (0..times).for_each(|_| session.tap_named("BackSpace")),
             Rest => session.idle(2.0),
+            LongRest => session.idle(120.0),
         }
         session.idle(0.5);
     }
@@ -117,7 +124,7 @@ fn comes_out(bundle: &mut Bundle, steps: &[Step<'_>], text: &str, layout: i32) {
 #[test]
 fn the_russian_layout_is_on_again_after_the_space() {
     let mut bundle = Bundle::load(None);
-    for text in ["поставь docker ", "поставь docker на ", "это docker, ", "это docker. ", "в docker, потом в nginx ", "через css это "] {
+    for text in ["поставь docker ", "поставь docker на ", "это docker. ", "в docker, потом в nginx ", "через css это "] {
         comes_out(&mut bundle, &[Type(text)], text, RUSSIAN);
     }
     // The English one stays after a word another English one often follows, after a second English word, at the start of a line, and where
@@ -237,6 +244,89 @@ fn keys_that_overlap_at_the_space() {
     let mut bundle = Bundle::load(None);
     for text in ["поставь docker на сервер ", "это docker, но не nginx ", "это docker. Потом ", "ставлю visual studio и всё ", "порты docker 80, 443 и вот ", "поставь docker  на "] {
         comes_out(&mut bundle, &[Rolled(text)], text, RUSSIAN);
+    }
+    bundle.clean();
+}
+
+/// The key of the comma is that of the question mark in the English layout, and whoever sees that layout on ends a question with it. The
+/// word after it tells them apart: a comma goes on with a small letter or a number.
+#[test]
+fn a_question_mark_after_an_english_word_waits_for_the_next_one() {
+    let mut bundle = Bundle::load(None);
+    comes_out(&mut bundle, &[EnglishSigns("это про docker? ")], "это про docker? ", RUSSIAN);
+    comes_out(&mut bundle, &[EnglishSigns("это про docker? "), Rest], "это про docker? ", RUSSIAN);
+    comes_out(&mut bundle, &[EnglishSigns("это про docker? "), Type("Или нет ")], "это про docker? Или нет ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("поставь docker, "), Rest, Type("потом nginx ")], "поставь docker, потом nginx ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("поставь docker, nginx, и ")], "поставь docker, nginx, и ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("порты docker, 80 и ")], "порты docker, 80 и ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("поставь docker, HTML, CSS. ")], "поставь docker, HTML, CSS. ", ENGLISH);
+    comes_out(&mut bundle, &[Type("поставь docker, \"потом\" и ")], "поставь docker, \"потом\" и ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("поставь docker, (потом) и ")], "поставь docker, (потом) и ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("знаю вообще HTML, CSS. ")], "знаю вообще HTML, CSS. ", ENGLISH);
+    comes_out(&mut bundle, &[EnglishSigns("это про docker? "), LongRest, Type("но ")], "это про docker? но ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("поставь docker, "), Held("и "), Type("nginx ")], "поставь docker, и nginx ", RUSSIAN);
+    let logged = |session: &mut Session| session.core.settings.write(DIAGNOSTICS_TECHNICAL_LOGGING, true, false).expect("in memory");
+    assert_eq!(after(&mut bundle, true, logged, &[Type("поставь docker, но ")]).0, "поставь docker, но ");
+    // The letters after it are the word of the next key all the same: Pause converts the whole of it.
+    comes_out(&mut bundle, &[Type("в docker, и "), Pause], "в docker, b ", ENGLISH);
+    bundle.clean();
+}
+
+/// Pause and undo take back a word with the signs after it. A sign changed where no word is in reach they give back alone.
+#[test]
+fn pause_and_undo_give_a_sign_back_where_no_word_is_in_reach() {
+    let mut bundle = Bundle::load(None);
+    for (early, expected) in [(true, "вызови вщслук(). "), (false, "вызови docker()/ ")] {
+        for back in [Pause, Undo] {
+            assert_eq!(after(&mut bundle, early, |_| {}, &[Type("вызови docker(). "), back]).0, expected, "early={early}");
+        }
+    }
+    // The Russian layout has no key for `^` and `$`: they go back by their own, and it stays on.
+    comes_out(&mut bundle, &[Type("укажи save(docker: "), Undo], "укажи save(docker^ ", RUSSIAN);
+    comes_out(&mut bundle, &[Type("вызови save(docker); "), Undo, Type("и ")], "вызови save(docker)$ и ", RUSSIAN);
+    // Nor does the layout picked by hand change with such a sign. The program writes down that it gave one back.
+    let off = |session: &mut Session| {
+        session.core.settings.write(DETECTION_LAYOUT_BACK, false, false).expect("in memory");
+        session.core.settings.write(DIAGNOSTICS_TECHNICAL_LOGGING, true, false).expect("in memory");
+    };
+    for on in [RUSSIAN, ENGLISH] {
+        let shown = after(&mut bundle, true, off, &[Type("укажи save(docker: "), Pick(on), Undo]);
+        assert_eq!(shown, ("укажи save(docker^ ".to_owned(), on));
+    }
+    for back in [Pause, Undo] {
+        comes_out(&mut bundle, &[Type("это docker. "), back], "это вщслук. ", RUSSIAN);
+        comes_out(&mut bundle, &[Type("вернёт "), EnglishSigns("ХЪ "), back], "вернёт ХЪ ", RUSSIAN);
+        // Any key after the sign is the text the person goes on with.
+        comes_out(&mut bundle, &[Type("вызови docker(). На "), Pause], "вызови docker(). Yf ", ENGLISH);
+    }
+    bundle.clean();
+}
+
+/// Erased and typed again, the sign is what the person means.
+#[test]
+fn a_sign_typed_again_after_its_correction_stays() {
+    let mut bundle = Bundle::load(None);
+    comes_out(&mut bundle, &[EnglishSigns("папка docker/ "), Backspace(2), EnglishSigns("/ "), Type("и всё ")], "папка docker/ и всё ", RUSSIAN);
+    assert_eq!(after(&mut bundle, true, |_| {}, &[Type("это docker?"), Backspace(1), EnglishSigns("& "), Type("и всё ")]).0, "это docker& и всё ");
+    // The comma that went in with the next word, erased with it.
+    comes_out(&mut bundle, &[Type("поставь docker, nginx "), Backspace(8), EnglishSigns("? github ")], "поставь docker? github ", ENGLISH);
+    // At another place the same sign is put right as any other.
+    for early in [true, false] {
+        assert_eq!(after(&mut bundle, early, |_| {}, &[EnglishSigns("папка docker/ "), Backspace(2), EnglishSigns("/ "), Type("и nginx. ")]).0, "папка docker/ и nginx. ", "early={early}");
+    }
+    bundle.clean();
+}
+
+/// A letter that waited for the next word is put right beside it. The next word had changed at its own first letters, rightly, and stays.
+#[test]
+fn pause_and_undo_leave_the_next_word_that_was_put_right_before() {
+    let mut bundle = Bundle::load(None);
+    for (text, given_back) in [("nginx и много ", "nginx b много "), ("Docker я вообще ", "Docker z вообще ")] {
+        assert_eq!(after(&mut bundle, true, |_| {}, &[Type(text)]).0, text);
+        for back in [Pause, Undo] {
+            assert_eq!(after(&mut bundle, true, |_| {}, &[Type(text), back]), (given_back.to_owned(), RUSSIAN));
+        }
+        assert_eq!(after(&mut bundle, true, |_| {}, &[Type(text), Pause, Pause]).0, text, "the next press converts them again");
     }
     bundle.clean();
 }

@@ -116,8 +116,26 @@ impl EngineCore {
         if !token.chars().any(|letter| letter.is_ascii_alphabetic()) || token.chars().any(|letter| letter.is_alphabetic() && !letter.is_ascii()) || self.listed(token, Part::EnglishNext) {
             return;
         }
+        let back = |comma| self.layout_back_plan(space, application, [english, russian], comma);
+        let Some(plan) = back(None) else { return };
+        let comma = self.pending_boundary_sign.as_ref().filter(|sign| matches!(sign.kind, BoundarySignKind::Comma) && sign.space.is_some());
+        let with_comma = comma.and_then(|comma| back(Some(comma.sign.clone())));
+        let signs = plan.strokes.len() - 1;
+        self.pending = Some(plan.replaced_with(|plan| plan.with_comma = with_comma));
+        // A comma after the word (`docker? `) stands as typed until the next word says it is one: the same key ends a question.
+        self.learning_prompt_after = None;
+        self.pending_trigger_keycode = i64::from(space.keycode);
+        if let Some(word) = self.provisional.as_mut() {
+            // The next word comes typed right with nobody's hand on the layout: it says of this one what a word converted here did.
+            word.plan = word.plan.replaced_with(|plan| plan.layout_returns = true);
+        }
+        technical_event!(self.shared, "layout_given_back", "signs": signs);
+    }
+
+    /// The plan that types the space again in the Russian layout (`[english, russian]`: the one that is on, and that one), and the signs
+    /// before it with it where they do not stand as meant; `comma`: the last of them is a comma that shows as `?`.
+    fn layout_back_plan(&self, space: &Stroke, application: &str, [english, russian]: [i64; 2], comma: Option<Stroke>) -> Option<PlanRef> {
         // The signs that do not stand as they are meant, and what they are meant as.
-        let comma = self.pending_boundary_sign.as_ref().filter(|sign| sign.space.is_some()).map(|sign| sign.sign.clone());
         let (mut signs, mut meant, mut corrected) = (Vec::new(), String::new(), self.corrected_just_before());
         if let Some(plan) = self.pending.as_ref() {
             let typed = if plan.replaced_strokes.is_empty() { &plan.strokes } else { &plan.replaced_strokes };
@@ -127,7 +145,6 @@ impl EngineCore {
             corrected = plan.signs_of.clone().or(corrected);
         }
         if let Some(comma) = comma {
-            // The comma after the word waits to go with a Russian word after it, and goes now.
             signs.pop();
             meant.pop();
             meant.push_str(comma.character_for(russian.to::<i32>()));
@@ -139,7 +156,7 @@ impl EngineCore {
         };
         let replaced: Strokes = signs.iter().chain(std::iter::once(space)).cloned().collect();
         let meant = format!("{meant} ");
-        let Some(keys) = replaced.iter().zip(meant.chars()).map(key).collect::<Option<Strokes>>().filter(|_| !meant.chars().any(char::is_alphanumeric)) else { return };
+        let keys = replaced.iter().zip(meant.chars()).map(key).collect::<Option<Strokes>>().filter(|_| !meant.chars().any(char::is_alphanumeric))?;
         let shown = text_for_group(&replaced, english);
         // What Pause and undo find once this is typed: the word with the signs after it as they stand then.
         let corrected = corrected.map(|corrected| {
@@ -159,20 +176,25 @@ impl EngineCore {
                 whole.boundary = Some(literal(space, russian));
             })
         });
-        self.pending = Some(Arc::new(CorrectionPlan {
+        Some(Arc::new(CorrectionPlan {
             mode: KEPT_SIGNS_PLAN_MODE,
             context_field: self.context_field_id(),
             replaced_strokes: replaced,
             signs_of: corrected,
             ..CorrectionPlan::new(keys, None, english, russian, shown, meant, UNSCORED_CORRECTION_CONFIDENCE, application)
-        }));
-        // The sign remembered for the next word is let go as this is typed: should that word be over first, it goes with it as before.
-        self.learning_prompt_after = None;
-        self.pending_trigger_keycode = i64::from(space.keycode);
-        if let Some(word) = self.provisional.as_mut() {
-            // The next word comes typed right with nobody's hand on the layout: it says of this one what a word converted here did.
-            word.plan = word.plan.replaced_with(|plan| plan.layout_returns = true);
+        }))
+    }
+
+    /// The layout given back by `plan` as it is about to be typed, with the next word begun already (its key was down before the space came
+    /// up): a small letter or a number says that the sign after the word before is a comma, which goes with the space.
+    pub(super) fn comma_of_a_word_begun(&mut self, plan: PlanRef) -> PlanRef {
+        let begun = text_for_group(&self.strokes, plan.target_group);
+        match plan.with_comma.clone().filter(|_| begun.starts_with(|first: char| first.is_lowercase() || first.is_ascii_digit())) {
+            Some(with_comma) => {
+                self.pending_boundary_sign = None;
+                with_comma
+            }
+            None => plan,
         }
-        technical_event!(self.shared, "layout_given_back", "signs": signs.len());
     }
 }

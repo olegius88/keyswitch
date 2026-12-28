@@ -99,6 +99,8 @@ fn a_sign_of_the_russian_layout_stays_after_a_word_converted_in_a_russian_line()
                 // A sign both layouts type alike among them.
                 ("(посмотри пшерги.) Там", "(посмотри github.) Там"),
                 ("открой вщслук?! да", "открой docker?! да"),
+                // A variable after a bracket begins with the key of the semicolon.
+                ("покажи сщгте(;", "покажи count($"),
                 // Nothing stands before the word: the line is of no other language either.
                 ("вщслук?", "docker?"),
             ] {
