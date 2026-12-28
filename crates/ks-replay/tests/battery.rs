@@ -98,6 +98,9 @@
 //! Hunspell and 6 with it. None is right or wrong by its label for it: `musket$` is `musket;` in a stream that means `ьгылуе;`.
 //! Written again on 29.12.2026, for 0.96.4, when a question mark after an English word came to wait for the next one: 13 rows differ
 //! without Hunspell and 12 with it, nearly all a comma in the record and the question mark now, and five are right that were wrong (`gave?`).
+//! Written again on 29.12.2026, in cycle v121, with a head of letters and digits that learned news, web pages, plain speech and written
+//! sentences beside messages of developers: 16 rows differ in either. One is right that was wrong, and six wrong that were right: `м67` in
+//! streams of random words, whose label keeps it and whose keys are a version (`v67`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

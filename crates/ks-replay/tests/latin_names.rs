@@ -36,9 +36,10 @@ const LEAST_SHORT_GIVEN_BACK: usize = 110;
 
 /// Names of a letter and a number beside words people name such things with. The head of letters and digits had learned them in
 /// messages of developers alone until cycle v120, which hold hardly any phones.
-const NUMBERED_NAMES: [(&str, &str); 10] = [
+const NUMBERED_NAMES: [(&str, &str); 14] = [
     ("обнови страницу клавишей", "F5"), ("нажми", "F12"), ("купил себе телефон", "A54"), ("поменял старый телефон на", "S23"), ("обнови до версии", "v2"), ("новый процессор", "M1"), ("витамин", "B12"),
     ("раньше ездил на", "X5"), ("сохрани в формате", "MP3"), ("разъём", "M2"),
+    ("листы формата", "A4"), ("обновил до", "v2"), ("протокол", "v3"), ("саммит", "G20"),
 ];
 /// Rooms, roads, paper, classes and volumes, whose keys are the same names, and names people write with Russian letters.
 const NUMBERED_KEPT: [(&str, &str); 17] = [
