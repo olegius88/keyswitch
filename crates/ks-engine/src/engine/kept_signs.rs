@@ -126,18 +126,6 @@ impl EngineCore {
         self.pending_trigger_keycode = i64::from(boundary.keycode);
     }
 
-    /// Whether a word waits for the next one that the signs after `token` (`signs`) have to be left to. A number that the model waits with
-    /// for its signs alone, an English word it knows, and a name texts write while none writes its keys in the other layout (`nginx`),
-    /// is what it is: with the signs as meant there is nothing to wait for.
-    fn waits_beside(&self, token: &str, signs: &str, group: i64) -> bool {
-        let name = || {
-            let other = self.context_waiting.as_ref().and_then(|waiting| waiting.plan.strokes.get(..pystr::len(token)).map(|keys| text_for_group(keys, waiting.plan.target_group)));
-            self.written_anywhere(token) && other.is_some_and(|other| !self.written_anywhere(&other))
-        };
-        let settled = |waiting: &str| waiting == format!("{token}{signs}") && (!any_alpha(token) || self.known_reading(group, token) || name());
-        self.context_waiting.as_ref().is_some_and(|waiting| !settled(&waiting.plan.original))
-    }
-
     /// The signs that end `strokes`, a Russian word begun in the English layout (`origin`) whose early switch left before them: their keys type
     /// letters since (`rfr,` came out as `какб`). Where no text writes the word with those letters and the word before them is one, they are
     /// typed again as the signs they were pressed for; any other word ends with the letter it shows. The key of the full stop types `ю`, with
@@ -163,9 +151,6 @@ impl EngineCore {
         let group = i64::from(boundary.group);
         let Some(&target) = self.other_groups(group).first().filter(|_| self.pending.is_none() && self.program_left_english(group) && self.russian_line()) else { return };
         let shown = text_for_group(typed, group);
-        if self.waits_beside(&shown, "", group) {
-            return;
-        }
         let stops = text_for_group(typed, target);
         let number = stops.trim_end_matches(RUSSIAN_FULL_STOP);
         let numbers = number.contains(RUSSIAN_FULL_STOP) && number.split(RUSSIAN_FULL_STOP).all(|part| !part.is_empty() && part.chars().all(|character| character.is_ascii_digit()));
@@ -247,9 +232,6 @@ impl EngineCore {
         let line = self.line_typed();
         let before = line.trim_end_matches(' ').strip_suffix(shown.as_str()).unwrap_or_default();
         let token = before.rsplit(char::is_whitespace).next().unwrap_or_default();
-        if self.waits_beside(token, &shown, group) {
-            return;
-        }
         let quote = |sign: &Stroke| sign.character == "@" && literal(sign, target).character == "\"";
         let quotation = quotation_as_a_mention(before);
         let quoted = if run.iter().any(quote) { quotation.strip_prefix('@') } else { None };
