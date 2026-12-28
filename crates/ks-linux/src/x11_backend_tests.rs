@@ -1300,6 +1300,28 @@ fn capitals_are_typed_under_the_shift_that_is_held() {
     }
 }
 
+/// A desktop takes tenths of a second to change the layout. The user lets go of Shift meanwhile, and the capitals take one of KeySwitch's
+/// own: `HTML` came out as `html` on GNOME 46.
+#[test]
+fn a_shift_let_go_while_the_desktop_switches_the_layout_leaves_the_capitals_capitals() {
+    let fake = Fake::new();
+    let (backend, desktop) = with_desktop(&fake, true, true);
+    fake.with(|state| {
+        state.down = Some(vec![SHIFT_L]);
+        state.physical = Some(vec![SHIFT_L]);
+    });
+    let user = fake.clone();
+    *lock(&desktop.while_asked) = Some(Box::new(move || user.with(|state| {
+        state.down = Some(Vec::new());
+        state.physical = Some(Vec::new());
+    })));
+    backend.inject_correction(Injection { source_group: Some(0), ..injection(&[stroke(true), stroke(true)], 1, None) }).expect("injects");
+    let mut want = [tap(BACKSPACE), tap(BACKSPACE)].concat();
+    want.extend([shifted_tap(A), shifted_tap(A)].concat());
+    assert_eq!(typing(&fake), want);
+    assert_eq!(expected_len(&backend), want.len());
+}
+
 #[test]
 fn late_keys_are_deleted_and_typed_again_outside_the_expected_echo() {
     let fake = Fake::new();
