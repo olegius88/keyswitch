@@ -245,6 +245,12 @@ impl EngineCore {
         });
         self.last_correction = Some(ended);
         self.typed_after_correction = Some(Vec::new());
+        // The signs that end a quotation begun with `@` go with the whole of it (`kept_signs_at_end`).
+        let word = strokes.iter().rposition(|stroke| pystr::isalnum(&stroke.character)).map_or(0, |last| last + 1);
+        let signs: Strokes = strokes[word..].iter().chain(trailing).chain(Some(boundary).filter(|boundary| !boundary.deferred)).cloned().collect();
+        if self.closes_a_mention(&signs) {
+            return;
+        }
         if let Some(plan) = self.signs_plan(&[], boundary.deferred || boundary.character == " ") {
             self.pending = Some(plan);
             self.sign_key_taken(boundary);

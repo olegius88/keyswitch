@@ -13,7 +13,7 @@
 use super::logging::technical_event;
 use super::russian_signs::{literal, sign_in_both, typed_and_read};
 use super::*;
-use crate::constants::{ELLIPSIS_LENGTH, KEPT_SIGNS_AT_A_SPACE, KEPT_SIGNS_IN_ANY_LINE, KEPT_SIGNS_PLAN_MODE, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
+use crate::constants::{ELLIPSIS_LENGTH, KEPT_SIGNS_AT_A_SPACE, KEPT_SIGNS_IN_ANY_LINE, KEPT_SIGNS_PLAN_MODE, QUOTED_PHRASE_MAX_CHARACTERS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
 
 impl EngineCore {
     /// Whether `group` is the English layout, put on in the window in front by the engine after a Russian one, and nobody has
@@ -231,8 +231,9 @@ impl EngineCore {
     /// token is a path, with a slash in it: after a name with `_`, `:` or `@` a full stop stands 300 times as often. The comma waits
     /// for the next word.
     ///
-    /// A word between two `@` is a quotation whose quotes came out by their key of the English layout, the first of them where an early
-    /// switch took it for a mention (`"docker"` in Telegram): both are typed again, with the word. One with a quote in it (`@"text"`) is code.
+    /// A word or a phrase between two `@` is a quotation whose quotes came out by their key of the English layout, the first of them where
+    /// an early switch took it for a mention (`"docker"`, `"Power Style"` in Telegram): both are typed again, with what stands between them.
+    /// One with a quote in it (`@"text"`) is code.
     pub(super) fn kept_signs_at_end(&mut self, event: &Stroke, application: &str) {
         if !(event.character == " " || event.deferred) || !self.flag("enabled", true) || !self.boundary_enabled(event) {
             return;
@@ -250,7 +251,8 @@ impl EngineCore {
             return;
         }
         let quote = |sign: &Stroke| sign.character == "@" && literal(sign, target).character == "\"";
-        let quoted = token.strip_prefix('@').filter(|word| !word.contains('"') && run.iter().any(quote));
+        let quoted = Some(quotation_as_a_mention(before)).filter(|_| run.iter().any(quote)).and_then(|text| text.strip_prefix('@'));
+        let token = quoted.map_or(token, |_| quotation_as_a_mention(before));
         let ended = Ended { token, opened: quoted.is_some() || open_quote(before.strip_suffix(token).unwrap_or_default(), token), action: event.deferred };
         // Whoever forgot to switch before an English line means the signs of its layout, and no line tells that by its first words. Of
         // these three none ends a word there: in 280 thousand messages a word before any Russian letter ends with a colon 1 366 times as
@@ -269,6 +271,13 @@ impl EngineCore {
         } else {
             self.plan_kept_signs(keys, shown, meant, group, event, application);
         }
+    }
+
+    /// Whether `after`, the keys typed since the last correction, close a quotation whose first quote came out as `@`.
+    pub(super) fn closes_a_mention(&self, after: &[Stroke]) -> bool {
+        let quote = |sign: &Stroke| sign.character == "@" && self.other_groups(i64::from(sign.group)).first().is_some_and(|&target| sign.character_for(target.to::<i32>()) == "\"");
+        let signs: String = after.iter().map(|sign| sign.character.as_str()).collect();
+        after.iter().any(quote) && self.line_typed().strip_suffix(signs.as_str()).is_some_and(|before| quotation_as_a_mention(before).starts_with('@'))
     }
 
     /// The comma typed again as `?` with the word a sign ended (`replay_sign_with_word`): it is remembered as one typed after the
@@ -290,6 +299,15 @@ impl EngineCore {
             self.remember_sign(BoundarySignKind::Comma, event.clone(), None, [group, target], application);
         }
     }
+}
+
+/// The last word of `before`, or the words from the `@` that begins one of them on, where all of them are typed in the English layout and no
+/// quote stands among them: a sign pressed right against the last one by the key of that `@` closes a quotation.
+fn quotation_as_a_mention(before: &str) -> &str {
+    let begins = |at: usize| before.get(..at).is_some_and(|text| text.is_empty() || text.ends_with(char::is_whitespace));
+    let phrase = before.rfind('@').filter(|at| begins(*at)).and_then(|at| before.get(at..));
+    let english = |text: &str| text.chars().all(|character| character.is_ascii_graphic() || character == ' ') && !text.contains('"') && pystr::len(text) <= QUOTED_PHRASE_MAX_CHARACTERS;
+    phrase.filter(|text| english(text)).unwrap_or_else(|| before.rsplit(char::is_whitespace).next().unwrap_or_default())
 }
 
 /// Whether a quotation is open where a token begins: an odd number of `"` before it, or one at its start.

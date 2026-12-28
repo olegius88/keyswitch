@@ -230,6 +230,8 @@ pub const UNDO_REACH_SIGNS: &str = ".,!?:;-";
 /// The signs of the Russian layout that stay as typed after an English word typed in it, in a line of Russian text
 /// (`russian_signs`): their keys type `&`, `^` and `$` in the English layout, which no English word of such a line ends with.
 pub const RUSSIAN_SIGNS_KEPT: [&str; 3] = ["?", ":", ";"];
+/// The longest quotation whose first quote is typed again with its last one, where it came out as `@` (`"Power Style"` in Telegram).
+pub const QUOTED_PHRASE_MAX_CHARACTERS: usize = 60;
 /// The full stop of the Russian layout, the slash of the English one: which of the two was meant shows the key after it.
 pub const RUSSIAN_FULL_STOP: &str = ".";
 /// The least characters of such a word. `K&R` and `Q&A` are typed by the keys of the English layout, and one letter before
