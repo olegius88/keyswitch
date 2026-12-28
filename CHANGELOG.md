@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.96.2 — 2026-12-28
+
 - A word in capitals is put right at its first letters while Shift is still held: `SELECT`, `HTML`, `README`, `MAX_VALUE`. The switch was decided at the third letter and dropped, for every correction waited for all the modifiers to come up, and Shift stays down to the end of such a word: `ЫУДУСЕ` stood until the space. What 0.96.0 did for words in capitals was seen with Caps Lock alone. In 3 600 messages of developers typed by a person who relies on the program, 13 938 keys are pressed while the screen shows a wrong letter, 14 325 before; of ten thousand Russian words in capitals none comes out another way.
 - For developers: an early switch goes on under Shift where every key of its plan was typed with it (`EngineCore::goes_under_shift`), and the backends of X11 and macOS leave the Shift that is held alone, that of a remote-control tool included. The end-to-end tests of every system hold Shift through a word.
 

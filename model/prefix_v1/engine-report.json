@@ -324,7 +324,7 @@
     "crates/ks-engine/src/engine/commit.rs": "3a53cc08502af00e38693af6563b045173f2a2c93ad31ba0fcf1651cd4c6b3d2",
     "crates/ks-engine/src/engine/decide.rs": "6a1053bdeafd079ef6a0fc3b58fb2153273583a695a231fc582d0871c950e229",
     "crates/ks-engine/src/engine/early.rs": "375a6ac6fc79165ec3f7737b89bb43cd1e71b6ccc1983d0f9fc468030457f2ed",
-    "crates/ks-engine/src/engine/execute.rs": "56ff6145bcc235e9edcec27cab9d66e92a42d9e55013c868b6a2ab443df8740a",
+    "crates/ks-engine/src/engine/execute.rs": "bbbca6b174984e442775d0d803cc592672c07af8ced0a72e8b9d17d76ea90099",
     "crates/ks-engine/src/engine/handle.rs": "ee2264332b1ea4aa8e021765b8864d176fe26304c41b96fe3659fef3335be8bf",
     "crates/ks-engine/src/engine/input.rs": "a4ffc1de33a091f61659834a3da06c27f3699ffb352e5664296f98e170a2165b",
     "crates/ks-engine/src/engine/joined_early.rs": "f4159f429015cc7222ca18167e20ba9346c9b208d25bfa139690a8cb0942468d",
@@ -588,8 +588,8 @@
     }
   },
   "runtime_regression": {
-    "previous_report": "model/prefix_v1/engine-history/dc3ed0ee9c9775a2a7cf464eb77578e939e3be3a575937c4b1184d21f87359fa.json",
-    "previous_sha256": "dc3ed0ee9c9775a2a7cf464eb77578e939e3be3a575937c4b1184d21f87359fa"
+    "previous_report": "model/prefix_v1/engine-history/a526b15a1ae416a536a5452437c11795b3e81db79ca71886fc3ea346a8af128d.json",
+    "previous_sha256": "a526b15a1ae416a536a5452437c11795b3e81db79ca71886fc3ea346a8af128d"
   },
   "schema_version": 1,
   "scope": "in-process physical keys/live layout/exact final text/two spaces; separate observed and simulated field contexts; not native OS proof",
