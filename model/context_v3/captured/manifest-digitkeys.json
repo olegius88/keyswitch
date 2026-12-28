@@ -561,6 +561,723 @@
    "sha256": "00cdafca3979c259301e32593fc96507bde0037e00366a09f9b761ee6677c790",
    "rows": 2259,
    "unique": 2117
+  },
+  {
+   "file": "digitkeys-news-latin-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018 to 2022 and Wikipedia of 2021",
+   "typing": "sentences of news and of the encyclopedia with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "news-latin1-train.jsonl.gz",
+    "kinds": [
+     "news"
+    ],
+    "count": 9211,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d2-news-latin-1-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "c8aea593e67b0f7198064e39390cefbbccdca2cb91b27f66219f8cdad1c380b6",
+   "rows": 31165,
+   "unique": 12580
+  },
+  {
+   "file": "digitkeys-news-latin-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018 to 2022 and Wikipedia of 2021",
+   "typing": "sentences of news and of the encyclopedia with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "news-latin2b-train.jsonl.gz",
+    "kinds": [
+     "news"
+    ],
+    "count": 9209,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d2-news-latin-2-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "c56c476af7bf87855768a34eeff247fff5cf931861076850d1a8dad3a64323e5",
+   "rows": 31163,
+   "unique": 12521
+  },
+  {
+   "file": "digitkeys-news-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018 to 2022 and Wikipedia of 2021",
+   "typing": "sentences of news and of the encyclopedia with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "news-russian-train.jsonl.gz",
+    "kinds": [
+     "news"
+    ],
+    "count": 12693,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d2-news-russian-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "599c1ee30945f415cf386f7f01eee1583c41fc850d4ef3249e2c6dfcad8c7a5a",
+   "rows": 28009,
+   "unique": 13217
+  },
+  {
+   "file": "digitkeys-news-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2024",
+   "typing": "sentences of news and of the encyclopedia with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "news-latin-dev.jsonl.gz",
+    "kinds": [
+     "news"
+    ],
+    "count": 2000,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d2-news-latin-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "5a4f825ed364f0ebc0557c3d680c4c2d29ed08220e749f2353f57ebdc51db927",
+   "rows": 5937,
+   "unique": 2579
+  },
+  {
+   "file": "digitkeys-news-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2024",
+   "typing": "sentences of news and of the encyclopedia with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "news-russian-dev.jsonl.gz",
+    "kinds": [
+     "news"
+    ],
+    "count": 1989,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d2-news-russian-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "3e3b8d471b85db6d05b99acb7c4423935c8203bdca1f762ebddd7262daeed900",
+   "rows": 3927,
+   "unique": 1803
+  },
+  {
+   "file": "digitkeys-web-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian web pages of 2002 and 2019",
+   "typing": "sentences of web pages with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "web-latin-train.jsonl.gz",
+    "kinds": [
+     "web"
+    ],
+    "count": 6290,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d3-web-latin-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "158b0d513a4b9da8d1b4ad640460d09733e9e0b5144175dec80746343d4d1cc2",
+   "rows": 19145,
+   "unique": 8120
+  },
+  {
+   "file": "digitkeys-web-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian web pages of 2002 and 2019",
+   "typing": "sentences of web pages with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "web-russian-train.jsonl.gz",
+    "kinds": [
+     "web"
+    ],
+    "count": 10774,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d3-web-russian-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "df1228f760b23b75813788ab39fbef92297e4c681d2b6bd11c4432a61c00452a",
+   "rows": 21974,
+   "unique": 10491
+  },
+  {
+   "file": "digitkeys-places-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: rooms, buildings, tickets, classes, roads and volumes with a letter and a number",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "places-russian-train.jsonl.gz",
+    "kinds": [
+     "places"
+    ],
+    "count": 9114,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d14-places-russian-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "6b4661c78afb25525992884400e7b5b9b0157d98c998e2b0648b4fe36d9a9fbf",
+   "rows": 26422,
+   "unique": 13417
+  },
+  {
+   "file": "digitkeys-places-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: rooms, buildings, tickets, classes, roads and volumes with a letter and a number",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "places-russian-dev.jsonl.gz",
+    "kinds": [
+     "places"
+    ],
+    "count": 958,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d14-places-russian-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "380a6d59f344f65e03830f5ec20ddd1b82d5d07fea4a27abd72aa45bfad6c979",
+   "rows": 2734,
+   "unique": 1389
+  },
+  {
+   "file": "digitkeys-devices-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: phones, cars, vitamins, keys, cells and ports named by a Latin letter and a number",
+   "typing": "sentences with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "devices-latin-train.jsonl.gz",
+    "kinds": [
+     "devices"
+    ],
+    "count": 9602,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d14-devices-latin-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "0bfebaa670009e2801b1de87fafd23862bd4782c96dd9ed47a5723b56c937abb",
+   "rows": 38542,
+   "unique": 19056
+  },
+  {
+   "file": "digitkeys-devices-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: phones, cars, vitamins, keys, cells and ports named by a Latin letter and a number",
+   "typing": "sentences with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "devices-latin-dev.jsonl.gz",
+    "kinds": [
+     "devices"
+    ],
+    "count": 1047,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d14-devices-latin-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "e13ba1e9d0064d85a43cf2392efc5f578ea355bf1bfe713d38f469438438e7c4",
+   "rows": 4268,
+   "unique": 2120
+  },
+  {
+   "file": "digitkeys-abbreviations-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "sentences written for KeySwitch round the abbreviations of the word lists of the Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012)",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "abbr-russian-train.jsonl.gz",
+    "kinds": [
+     "abbr"
+    ],
+    "count": 5458,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d8-abbr-russian-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "da8e333f22afe711c0f33dc7c91d3dc9b1818e53a8be579eeac4c83fe0fef836",
+   "rows": 12856,
+   "unique": 6551
+  },
+  {
+   "file": "digitkeys-abbreviations-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "sentences written for KeySwitch round the abbreviations of the word lists of the Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012)",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "abbr-russian-dev.jsonl.gz",
+    "kinds": [
+     "abbr"
+    ],
+    "count": 538,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d8-abbr-russian-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "2495ede90a5d82e7783e17660da0128d0c2940372f6a0acc9892a1522598efd3",
+   "rows": 1222,
+   "unique": 617
+  },
+  {
+   "file": "digitkeys-keys-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: keys of functions as people name them",
+   "typing": "sentences with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "keys-written-latin-train.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 1646,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d15-keys-latin-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "4c75ececae5c577562de1ed4f76f58e3245923b5cda82db466eb79b69176297e",
+   "rows": 5061,
+   "unique": 2469
+  },
+  {
+   "file": "digitkeys-keys-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: keys of functions as people name them",
+   "typing": "sentences with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "keys-written-latin-dev.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 154,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d15-keys-latin-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "2b4b6c0aab91d00892e290fcce75722c48a9a0e1e343ed691992ac2ccbd88d85",
+   "rows": 451,
+   "unique": 223
+  },
+  {
+   "file": "digitkeys-rooms-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: rooms named by a letter and a number alone",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "rooms-written-russian-train.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 2282,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d15-rooms-russian-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "a5e0e54a394ed9da729a9fb2707b56fe22279a3ec3e99975deb7e2271749dc1d",
+   "rows": 6975,
+   "unique": 3629
+  },
+  {
+   "file": "digitkeys-rooms-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: rooms named by a letter and a number alone",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "rooms-written-russian-dev.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 288,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d15-rooms-russian-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "eff678c31b5e63d342375c6f9854d1c0d08da97e7b5c80eb64754a07ef57c75e",
+   "rows": 874,
+   "unique": 454
+  },
+  {
+   "file": "digitkeys-chat-keys-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages that name a key of functions, those the other parts do not hold, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "keys-latin-train.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 262,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d15-chat-keys-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "9eed81478230f066459a3dd1a2b2e2c40ec6865d230111ebce3d1342472a23b5",
+   "rows": 1137,
+   "unique": 444
+  },
+  {
+   "file": "digitkeys-borrowed-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: names of cars, planes, phones, cameras, lamps, paints and games written with Russian letters, and numbers with a unit right behind them",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "borrowed3-russian-train.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 2425,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d18-borrowed-russian-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "ffb23ee83b86ee6858749d6ce58f4129dc67fb25dbaab5bf536146b6a950fcab",
+   "rows": 7891,
+   "unique": 4030
+  },
+  {
+   "file": "digitkeys-borrowed-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: names of cars, planes, phones, cameras, lamps, paints and games written with Russian letters, and numbers with a unit right behind them",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "borrowed3-russian-dev.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 262,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d18-borrowed-russian-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "70a19bdbbea368fb4df15e3c98985827dfa9c834cddf3c7b57a03e8a9eed4950",
+   "rows": 852,
+   "unique": 438
+  },
+  {
+   "file": "digitkeys-devnames-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: papers of a standard, processors, cells of a table, keys, pins, registers and headings named by a Latin letter and a number",
+   "typing": "sentences with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "devnames-latin-train.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 2224,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d19-devnames-latin-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "51ddfe59d1ebe77287d398d1b887d49ab88bcfcb5e5adfadfc4ae06de1bafe18",
+   "rows": 7955,
+   "unique": 3932
+  },
+  {
+   "file": "digitkeys-devnames-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: papers of a standard, processors, cells of a table, keys, pins, registers and headings named by a Latin letter and a number",
+   "typing": "sentences with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "devnames-latin-dev.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 242,
+    "russian_share": 0.0,
+    "seed": "capture-v120-d19-devnames-latin-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "08d820899bc3a2ad2663eb3b9d99f771983194ebd885332a34434c4b4cb22cdb",
+   "rows": 871,
+   "unique": 426
   }
  ]
 }

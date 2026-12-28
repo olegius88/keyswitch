@@ -80,7 +80,7 @@ fn the_class_is_russian_letters_no_text_writes_whose_keys_type_latin_ones() {
     // beside it or not; letters and digits alone, or with a sign at an end; keys of the English layout; both scripts in one
     // token; no Latin letter in the reading.
     for (original, alternative, group) in [
-        ("привет", "ghbdtn", 1), ("учу", "exe", 1), ("об", "j,", 1), ("мб", "v,", 1), ("КП", "RG", 1), ("КПИ", "RGB", 1), ("митап", "vbnfg", 1), ("чатгптб", "xfnugn,", 1), ("с", "c", 1), ("ч", "x", 1), ("(ф", "(a", 1), ("С++", "C++", 1), ("ц4и", "w4b", 1), ("шзм6б", "ipv6,", 1), ("(ФЙ9", "(AQ9", 1), ("ghbdtn", "привет", 0), ("фa", "aa", 1), ("бю", ",.", 1), ("12", "12", 1),
+        ("привет", "ghbdtn", 1), ("учу", "exe", 1), ("об", "j,", 1), ("мб", "v,", 1), ("КП", "RG", 1), ("КПИ", "RGB", 1), ("митап", "vbnfg", 1), ("чатгптб", "xfnugn,", 1), ("с", "c", 1), ("ч", "x", 1), ("(ф", "(a", 1), ("С++", "C++", 1), ("и2с", "b2c", 1), ("шзм6б", "ipv6,", 1), ("(ФЙ9", "(AQ9", 1), ("ghbdtn", "привет", 0), ("фa", "aa", 1), ("бю", ",.", 1), ("12", "12", 1),
     ] {
         assert!(!latin_keys_question(original, alternative, group, RUSSIAN, &tables), "{original}");
     }

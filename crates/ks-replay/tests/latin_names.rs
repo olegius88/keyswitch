@@ -34,6 +34,18 @@ const SHORT_KEPT: [&str; 24] =
 /// How many of the 180 short names come back at least: 113 did when the head was fitted, and 78 before it.
 const LEAST_SHORT_GIVEN_BACK: usize = 110;
 
+/// Names of a letter and a number beside words people name such things with. The head of letters and digits had learned them in
+/// messages of developers alone until cycle v120, which hold hardly any phones.
+const NUMBERED_NAMES: [(&str, &str); 10] = [
+    ("обнови страницу клавишей", "F5"), ("нажми", "F12"), ("купил себе телефон", "A54"), ("поменял старый телефон на", "S23"), ("обнови до версии", "v2"), ("новый процессор", "M1"), ("витамин", "B12"),
+    ("раньше ездил на", "X5"), ("сохрани в формате", "MP3"), ("разъём", "M2"),
+];
+/// Rooms, roads, paper, classes and volumes, whose keys are the same names, and names people write with Russian letters.
+const NUMBERED_KEPT: [(&str, &str); 17] = [
+    ("лекция в", "А12"), ("пара в кабинете", "Б5"), ("едем по трассе", "М4"), ("распечатай на листах", "А4"), ("вылили 10", "м3"), ("живёт в доме", "12А"), ("учится в", "7Б"), ("студент группы", "П11"), ("наш корпус", "К2"),
+    ("площадь 35", "м2"), ("рейс из зала", "Г7"), ("место у окна", "Д15"), ("самолёт", "А320"), ("совещание в", "В3"), ("едет ауди", "а6"), ("нужна лампа", "е27"), ("летел на", "ф16"),
+];
+
 /// The keys that type `text` in a layout, pressed in whatever layout is on.
 fn keys(session: &mut Session, text: &str, meant: usize) {
     for character in text.chars() {
@@ -103,4 +115,20 @@ fn a_latin_name_of_two_or_three_letters_comes_back_too() {
     let (left, turned) = mistakes(&SHORT_NAMES, &SHORT_KEPT);
     assert!(OPENINGS.len() * SHORT_NAMES.len() - left.len() >= LEAST_SHORT_GIVEN_BACK, "{} left: {left:?}", left.len());
     assert!(turned.is_empty(), "{turned:?}");
+}
+
+#[test]
+fn a_letter_with_a_number_is_a_key_or_a_phone_by_the_words_before_it_and_a_room_or_a_road_by_others() {
+    let mut bundle = Bundle::load(None);
+    let mut wrong = Vec::new();
+    for (phrases, meant) in [(&NUMBERED_NAMES[..], 0), (&NUMBERED_KEPT[..], 1)] {
+        for (opening, name) in phrases {
+            let shown = typed(&mut bundle, opening, name, meant);
+            if shown != format!("{opening} {name} ") {
+                wrong.push(shown);
+            }
+        }
+    }
+    bundle.clean();
+    assert!(wrong.is_empty(), "{wrong:?}");
 }

@@ -14,8 +14,13 @@ const RUSSIAN: &str = "открой проект в ";
 const LEAVE: [f64; 4] = [3.0, 0.0, 0.0, 0.0];
 const CONVERT: [f64; 4] = [0.0, 9.0, 0.0, 0.0];
 const KEEP: [f64; 4] = [30.0, 0.0, 0.0, 0.0];
+/// Leaning to the other reading, and short of the threshold.
+const LEAN: [f64; 4] = [0.0, 3.0, 0.0, 0.0];
 /// Letters of the tokens asked about, so that the rest of the model is sure of its answer.
-const LETTERS: [&str; 6] = ["source:char:1:2:мы", "target:char:1:2:vs", "source:char:1:2:^е", "target:char:1:2:^t", "source:char:1:2:0г", "target:char:1:2:0u"];
+const LETTERS: [&str; 10] = [
+    "source:char:1:2:мы", "target:char:1:2:vs", "source:char:1:2:^е", "target:char:1:2:^t", "source:char:1:2:0г", "target:char:1:2:0u", "source:char:0:2:0u", "target:char:0:2:0г",
+    "source:char:1:2:ш2", "target:char:1:2:i2",
+];
 
 fn tables() -> Arc<TermTables> {
     let resources = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources"));
@@ -98,15 +103,27 @@ fn it_speaks_last_and_only_converts() {
     assert!(!answer(&ContextEvidence { trigger: "pause".to_owned(), ..word.clone() }, LEAVE, &[("fewkeys|bias", CONVERT)]).1);
 }
 
+/// The head of a letter alone confirms a conversion of the rest or leaves it to the policy; that of letters and digits refuses one too, of a
+/// token of one letter typed in the Russian layout, wherever it falls short of its threshold.
 #[test]
 fn a_letter_the_rest_converts_is_asked_of_its_head_too() {
     let tables = tables();
     let (letter, number) = (asked("е", "t", "и т ", ""), asked("2020г", "2020u", RUSSIAN, ""));
-    for (item, bias, class) in [(&letter, "lonekeys|bias:one", LONE_KEYS_FEATURE_PREFIX), (&number, "digitkeys|bias:one:end", DIGIT_KEYS_FEATURE_PREFIX)] {
+    let unit = ContextEvidence::new("2020u", "2020г", 0, number.field.clone());
+    let unit = ContextEvidence { trigger: "space".to_owned(), boundary_text: " ".to_owned(), ..unit };
+    let several = asked("ш2с", "i2c", RUSSIAN, "");
+    for (item, bias, class, left) in [
+        (&letter, "lonekeys|bias:one", LONE_KEYS_FEATURE_PREFIX, ContextAction::Convert),
+        (&number, "digitkeys|bias:one:end", DIGIT_KEYS_FEATURE_PREFIX, ContextAction::Keep),
+        (&several, "digitkeys|bias:more:end", DIGIT_KEYS_FEATURE_PREFIX, ContextAction::Convert),
+        (&unit, "digitkeys|bias:back:end", DIGIT_KEYS_FEATURE_PREFIX, ContextAction::Convert),
+    ] {
         let latin = |heads: &[(&'static str, [f64; 4])]| model(&tables, CONVERT, heads).predict(item);
         // Weights of the head of short words mark a model whose heads are asked so.
         let (confirmed, doubted) = (latin(&[(bias, CONVERT), ("fewkeys|bias", KEEP)]), latin(&[(bias, KEEP), ("fewkeys|bias", KEEP)]));
-        assert_eq!((confirmed.action, confirmed.latin_name, doubted.action, doubted.latin_name), (ContextAction::Convert, true, ContextAction::Convert, false), "{bias}");
+        assert_eq!((confirmed.action, confirmed.latin_name, doubted.action, doubted.latin_name), (ContextAction::Convert, true, left, false), "{bias}");
+        let leaned = latin(&[(bias, LEAN), ("fewkeys|bias", KEEP)]);
+        assert_eq!((leaned.action, leaned.latin_name), (left, false), "{bias}");
         assert!(!latin(&[(bias, CONVERT)]).latin_name, "{bias}");
         assert!(model(&tables, CONVERT, &[]).last_lean_fitted_onto(item, class).expect("a lean").is_some_and(|lean| lean > 8.0), "{bias}");
     }
