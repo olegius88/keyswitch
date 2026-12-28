@@ -96,6 +96,8 @@
 //! Written again on 28.12.2026, in cycle v119, when a colon and a semicolon after a word turned early came to be right as they are typed,
 //! and words in capitals and names with two of them to be known by their first letters (`prefix-v6-f4b3707a914a`): 5 rows differ without
 //! Hunspell and 6 with it. None is right or wrong by its label for it: `musket$` is `musket;` in a stream that means `ьгылуе;`.
+//! Written again on 29.12.2026, for 0.96.4, when a question mark after an English word came to wait for the next one: 13 rows differ
+//! without Hunspell and 12 with it, nearly all a comma in the record and the question mark now, and five are right that were wrong (`gave?`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;

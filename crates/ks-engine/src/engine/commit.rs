@@ -731,6 +731,7 @@ impl EngineCore {
         if enabled && trigger_enabled && !excluded && !caret_unknown {
             self.remember_replayed_comma(&application);
             self.comma_before_kept(pending_sign.as_ref(), &typed, boundary, &application);
+            self.comma_with_the_word(pending_sign.as_ref(), boundary, &application);
             self.version_with_stops(&typed, boundary, &application);
             self.path_opened(&opened, &typed, boundary, &application);
             self.kept_signs_at_end(boundary, &application);
@@ -757,7 +758,7 @@ impl EngineCore {
         if self.pending_boundary_sign.is_none()
             && self.pending.is_none()
             && (self.context_waiting.is_some() || !self.kept.is_empty())
-            && let Some(sign) = pending_sign.filter(|sign| sign.space.is_some() && sign.source_group == source_group)
+            && let Some(sign) = pending_sign.filter(|sign| sign.space.is_some() && if sign.returned { sign.target_group } else { sign.source_group } == source_group)
         {
             // Keep the remembered boundary sign across waiting/kept words (`docker? f gjnjv ` -> `docker, а потом `).
             self.pending_boundary_sign = Some(sign);

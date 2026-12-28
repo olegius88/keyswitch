@@ -13,7 +13,7 @@
 use super::logging::technical_event;
 use super::russian_signs::{literal, sign_in_both, typed_and_read};
 use super::*;
-use crate::constants::{ELLIPSIS_LENGTH, KEPT_SIGNS_AT_A_SPACE, KEPT_SIGNS_IN_ANY_LINE, KEPT_SIGNS_PLAN_MODE, QUOTED_PHRASE_MAX_CHARACTERS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
+use crate::constants::{ELLIPSIS_LENGTH, KEPT_SIGNS_AT_A_SPACE, KEPT_SIGNS_IN_ANY_LINE, KEPT_SIGNS_PLAN_MODE, OPENING_SIGNS, QUOTED_PHRASE_MAX_CHARACTERS, RUSSIAN_FULL_STOP, RUSSIAN_SIGNS_MIN_WORD_CHARACTERS, SIGNS_BEFORE_A_NAME};
 
 impl EngineCore {
     /// Whether `group` is the English layout, put on in the window in front by the engine after a Russian one, and nobody has
@@ -67,6 +67,14 @@ impl EngineCore {
     /// layout on: `nodemon? forever` is `nodemon, forever`. No plan while a word waits for this one, or where something else is
     /// planned; and a dash or a smile after the sign is no word that goes on after a comma (`Installed? - Fixed`, `why? :)`).
     pub(super) fn comma_before_kept(&mut self, pending: Option<&PendingBoundarySign>, typed: &[Stroke], boundary: &Stroke, application: &str) {
+        if let Some(pending) = pending.filter(|pending| pending.returned && i64::from(boundary.group) == pending.target_group && self.pending.is_none()) {
+            if let Some(plan) = self.comma_goes_on(pending, typed, pending.target_group, Some(boundary).filter(|boundary| !boundary.deferred)) {
+                self.pending = Some(plan);
+                self.learning_prompt_after = None;
+                self.pending_trigger_keycode = i64::from(boundary.keycode);
+            }
+            return;
+        }
         let Some(pending) = pending.filter(|pending| self.comma_stands(pending, application) && self.program_left_english(pending.source_group)) else {
             return;
         };
@@ -86,6 +94,101 @@ impl EngineCore {
         let place = |index: usize| index == 0 || (index >= keys.len() - after && ended.wrong(&keys[keys.len() - after..], index + after - keys.len(), target));
         let meant: String = keys.iter().enumerate().map(|(index, stroke)| if place(index) { literal(stroke, target).character.clone() } else { stroke.character_for(pending.source_group.to::<i32>()).to_owned() }).collect();
         self.plan_kept_signs(keys, shown, meant, pending.source_group, boundary, application);
+    }
+
+    /// A letter or a digit (`key`) of the word after a comma that stands as `?`, in the Russian layout given back: a small letter or a number
+    /// goes on with the sentence, and `docker? п` is `docker, п` at once, not when that word ends; so does a word that has become English,
+    /// `HTML? CS`. In 32 thousand messages with Russian text a comma stands so after an English word before a small Russian letter 2 979 times
+    /// and a question mark 27, before an English capital 307 and 10; before a Russian capital 24 and 116, and at the end of the text 10 and 807.
+    pub(super) fn comma_before_a_word_begun(&mut self, key: &Stroke) {
+        let Some(pending) = self.pending_boundary_sign.clone().filter(|_| self.pending.is_none()) else { return };
+        if let Some(plan) = self.comma_goes_on(&pending, &self.strokes, i64::from(key.group), None) {
+            // The comma is let go as this is typed (`is_of_the_comma`).
+            self.pending = Some(plan);
+            self.learning_prompt_after = None;
+            self.pending_trigger_keycode = i64::from(key.keycode);
+        }
+    }
+
+    /// The plan that puts the comma remembered as `pending` before the word `typed` in the layout `on`, with the key that ended it (`closing`).
+    fn comma_goes_on(&self, pending: &PendingBoundarySign, typed: &[Stroke], on: i64, closing: Option<&Stroke>) -> Option<PlanRef> {
+        let application = self.backend.active_application();
+        let word = text_for_group(typed, on);
+        let goes_on = if on == pending.target_group { word.starts_with(|first: char| first.is_lowercase() || first.is_ascii_digit()) } else { self.program_left_english(on) };
+        let line = self.line_typed();
+        let key_here = |character: char| self.backend.letter_key(on.to::<i32>(), character).map(key_of);
+        // The comma, and what opens a quotation or a bracket between it and the word.
+        let keys_between = |before: &str| {
+            let ended = before.trim_end_matches(OPENING_SIGNS);
+            let opened = before.strip_prefix(ended).filter(|_| ended.ends_with(&format!("{} ", pending.sign.character)));
+            opened.and_then(|opened| std::iter::once(',').chain(opened.chars()).map(key_here).collect::<Option<Strokes>>())
+        };
+        let before = line.strip_suffix(&format!("{word}{}", closing.map_or("", |key| key.character.as_str())));
+        let mut between = before.filter(|_| pending.returned && goes_on && self.comma_stands(pending, &application)).and_then(keys_between)?;
+        let comma = between.remove(0);
+        let after: Strokes = pending.space.iter().map(|space| literal(space, on)).chain(between).chain(typed.iter().cloned()).collect();
+        // The word before the comma, with it: what undo finds past the word begun.
+        let is_it = |sign: &Stroke| sign.keycode == pending.sign.keycode || sign.character == pending.sign.character;
+        let whole = self.last_correction.as_ref().filter(|last| last.boundary.is_some() && last.trailing.last().is_some_and(is_it));
+        let whole = whole.map(|last| {
+            last.replaced_with(|last| {
+                last.trailing.pop();
+                last.trailing.push(literal(&pending.sign, pending.target_group));
+            })
+        });
+        let with = |sign: &Stroke| -> Strokes { std::iter::once(sign).chain(&after).cloned().collect() };
+        let text = text_for_group(&after, on);
+        technical_event!(self.shared, "comma_goes_on", "ended": closing.is_some(), "application": application);
+        Some(Arc::new(CorrectionPlan {
+            automatic: true,
+            mode: KEPT_SIGNS_PLAN_MODE,
+            context_field: self.context_field_id(),
+            replaced_strokes: with(&pending.sign),
+            signs_of: whole.filter(|_| closing.is_none()),
+            ..CorrectionPlan::new(with(&comma), closing.cloned(), on, on, format!("{}{text}", pending.sign.character), format!(",{text}"), UNSCORED_CORRECTION_CONFIDENCE, &application)
+        }))
+    }
+
+    /// The comma remembered as `pending` goes in with the word after it that ends here and becomes English (`HTML? Qt ` typed `HTML? Йе `):
+    /// the plan of the word, with both. So it does with the signs after a word that has become English (`HTML? CSS/ ` typed `HTML? СЫЫ. `).
+    /// What Pause and undo take back is the word.
+    pub(super) fn comma_with_the_word(&mut self, pending: Option<&PendingBoundarySign>, boundary: &Stroke, application: &str) {
+        let Some(pending) = pending.filter(|pending| pending.returned && self.comma_stands(pending, application)) else { return };
+        let english = pending.source_group;
+        let of_signs = self.pending.clone().filter(|plan| plan.source_group == english && plan.target_group == english);
+        if let Some((plan, whole)) = of_signs.and_then(|plan| plan.signs_of.clone().map(|whole| (plan, whole))) {
+            let word = std::iter::once(&pending.sign).chain(&pending.space).chain(&whole.strokes).map(|key| literal(key, english));
+            let keys: Strokes = word.chain(plan.strokes.iter().cloned()).collect();
+            let (shown, meant) = (format!("{} {}{}", pending.sign.character, whole.replacement, plan.original), format!(", {}{}", whole.replacement, plan.replacement));
+            self.pending = None;
+            self.plan_kept_signs(keys, shown, meant, english, boundary, application);
+            self.pending = Some(self.pending.take().map_or(plan, |both| both.replaced_with(|both| both.signs_of = Some(whole))));
+            return;
+        }
+        let Some(word) = self.pending.clone().filter(|plan| (plan.source_group, plan.target_group) == (pending.target_group, english)) else { return };
+        let end: String = word.trailing.iter().chain(word.boundary.iter().filter(|boundary| !boundary.deferred)).map(|key| key.character.as_str()).collect();
+        let stands = self.line_typed().ends_with(&format!("{} {}{end}", pending.sign.character, word.original));
+        let comma = self.backend.letter_key(word.target_group.to::<i32>(), ',').map(key_of).filter(|_| stands);
+        let (Some(comma), Some(space)) = (comma, pending.space.as_ref()) else { return };
+        let with = |sign: &Stroke| -> Strokes { [sign, space].into_iter().chain(&word.strokes).cloned().collect() };
+        self.pending = Some(word.replaced_with(|plan| {
+            plan.replaced_strokes = with(&pending.sign);
+            plan.strokes = with(&comma);
+            plan.original = format!("{} {}", pending.sign.character, word.original);
+            plan.replacement = format!(", {}", word.replacement);
+            plan.signs_of = Some(word.clone());
+        }));
+    }
+
+    /// Whether `plan` puts in the comma that is remembered (`comma_goes_on`).
+    pub(super) fn is_of_the_comma(&self, plan: &PlanRef) -> bool {
+        let sign = self.pending_boundary_sign.as_ref().map(|pending| &pending.sign);
+        plan.mode == KEPT_SIGNS_PLAN_MODE && sign.zip(plan.replaced_strokes.first()).is_some_and(|(sign, first)| Arc::ptr_eq(sign, first))
+    }
+
+    /// Whether the comma that waits for the next word goes on waiting past `sign`, which opens a quotation or a bracket before it.
+    pub(super) fn comma_waits_past(&self, sign: &Stroke) -> bool {
+        self.pending_boundary_sign.as_ref().is_some_and(|pending| pending.returned) && sign.character.starts_with(OPENING_SIGNS)
     }
 
     /// The run of signs before the key that ends it, each as it stands on the screen, in either layout: one that closed a quotation
@@ -220,7 +323,7 @@ impl EngineCore {
     /// an early switch took it for a mention (`"docker"`, `"Power Style"` in Telegram): both are typed again, with what stands between them.
     /// One with a quote in it (`@"text"`) is code.
     pub(super) fn kept_signs_at_end(&mut self, event: &Stroke, application: &str) {
-        if !(event.character == " " || event.deferred) || !self.flag("enabled", true) || !self.boundary_enabled(event) {
+        if !(event.character == " " || event.deferred) || !self.flag("enabled", true) || !self.boundary_enabled(event) || self.signs_typed_anew() {
             return;
         }
         let group = i64::from(event.group);

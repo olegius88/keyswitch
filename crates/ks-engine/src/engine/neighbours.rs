@@ -1233,12 +1233,16 @@ impl EngineCore {
     }
 
     pub(super) fn remember_sign(&mut self, kind: BoundarySignKind, sign: Stroke, space: Option<Stroke>, [source_group, target_group]: [i64; 2], application: &str) {
+        if self.signs_typed_anew() {
+            return;
+        }
         self.pending_boundary_sign = Some(PendingBoundarySign {
             kind,
             sign,
             space,
             source_group,
             target_group,
+            returned: false,
             window: self.focus_or_zero(),
             deadline: self.monotonic() + CONTEXT_TTL,
             application: application.to_owned(),

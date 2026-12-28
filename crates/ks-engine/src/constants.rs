@@ -241,6 +241,10 @@ pub const RUSSIAN_SIGNS_MIN_WORD_CHARACTERS: usize = 2;
 pub const PATH_SIGNS: [char; 6] = ['/', '\\', ':', '@', '_', '='];
 /// The mode of the plan that types signs of the Russian layout again among words left as they stand (`kept_signs`).
 pub const KEPT_SIGNS_PLAN_MODE: &str = "kept_signs";
+/// The signs that open a quotation or a bracket before a word.
+pub const OPENING_SIGNS: [char; 6] = ['"', '\'', '«', '(', '[', '{'];
+/// The mode of the plan that types the signs of such a correction as the person typed them (`signs_back`).
+pub const SIGNS_BACK_PLAN_MODE: &str = "signs_back";
 /// The signs of the Russian layout such a plan types at the space or Enter after a word.
 pub const KEPT_SIGNS_AT_A_SPACE: [&str; 2] = ["?", ":"];
 /// Those typed again in a line without a Russian letter too.

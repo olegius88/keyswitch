@@ -80,7 +80,10 @@ short overview are in the [README](../README.en.md).
   KeySwitch itself converted the word at a pause in typing less than 1.5 seconds
   before the press and nothing was typed since, the first `Pause` changes
   nothing: it asked for that very conversion. A second press converts the word
-  back. A Mac keyboard has no `Pause`, so on macOS the manual conversion and the
+  back. Where the last thing KeySwitch changed was a sign alone, with the word
+  before it as typed, `Pause` gives the sign back; where it was the word before
+  the last one, that word goes back and the last one stays. A sign you erased
+  after its correction and typed again is left alone. A Mac keyboard has no `Pause`, so on macOS the manual conversion and the
   double press that offers a rule default to `Control+Option+K`. The command
   that retypes the selection in the other layout (`Shift+Pause`) may be given
   the same combination (for example `Pause` for both): it then converts the last

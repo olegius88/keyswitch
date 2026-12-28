@@ -120,20 +120,22 @@ impl EngineCore {
         let quoted = quoted && !text.ends_with('"');
         let closing_quote = |sign: &Stroke| quoted && sign.character_for(russian.to::<i32>()) == "\"";
         let ended = ended || signs.iter().any(closing_quote);
-        let wrong = |sign: &Stroke| {
+        // `count($` begins a variable: no text opens a bracket with the semicolon of that key.
+        let variable = |index: usize| signs[index].character == "$" && index.checked_sub(1).is_some_and(|before| signs[before].character == "(");
+        let wrong = |(index, sign): (usize, &Stroke)| {
             let meant = sign.character_for(russian.to::<i32>());
-            sign.character != meant && (RUSSIAN_SIGNS_KEPT.contains(&meant) || (ended && !path && meant == RUSSIAN_FULL_STOP) || closing_quote(sign))
+            sign.character != meant && !variable(index) && (RUSSIAN_SIGNS_KEPT.contains(&meant) || (ended && !path && meant == RUSSIAN_FULL_STOP) || closing_quote(sign))
         };
-        let first = signs.iter().position(wrong)?;
+        let first = signs.iter().enumerate().position(wrong)?;
         let last = signs.len() - 1;
         let usable = signs.iter().enumerate().all(|(index, sign)| {
             let space = index == last && sign.character == " ";
-            space || (sign_in_both(sign, [russian, english]) && (index < first || wrong(sign) || sign.character == sign.character_for(russian.to::<i32>())))
+            space || (sign_in_both(sign, [russian, english]) && (index < first || wrong((index, sign)) || sign.character == sign.character_for(russian.to::<i32>())))
         });
         if !usable {
             return None;
         }
-        let mut closed: Strokes = signs.iter().map(|sign| if wrong(sign) { literal(sign, russian) } else { sign.clone() }).collect();
+        let mut closed: Strokes = signs.iter().enumerate().map(|(index, sign)| if wrong((index, sign)) { literal(sign, russian) } else { sign.clone() }).collect();
         let whole = previous.replaced_with(|plan| {
             let cut = |text: &str| text.chars().take(pystr::len(text) - replayed).collect::<String>();
             plan.original = cut(&plan.original);
@@ -149,7 +151,7 @@ impl EngineCore {
 
     /// The plan that types the signs after the last corrected word again, the word itself left where it stands.
     fn signs_plan(&self, after: &[Stroke], ended: bool) -> Option<PlanRef> {
-        let previous = self.last_correction.as_ref()?;
+        let previous = self.last_correction.as_ref().filter(|_| !self.signs_typed_anew())?;
         let SignsAgain { whole, mut keys } = Self::signs_again(previous, after, ended, self.quotation_open())?;
         let (russian, english) = (previous.source_group, previous.target_group);
         let space = keys.pop_if(|key| key.character == " ");
@@ -261,7 +263,7 @@ impl EngineCore {
     /// letters a dollar stands so 215 times and a semicolon 8. It is typed again as meant, and the layout stays with the Russian words around it.
     pub(super) fn code_sign(&mut self, before: &[Stroke], typed: &[Stroke], boundary: &Stroke, application: &str) {
         let source = self.source_group;
-        let ends = self.pending.is_none() && (boundary.character == " " || boundary.deferred);
+        let ends = self.pending.is_none() && (boundary.character == " " || boundary.deferred) && !self.signs_typed_anew();
         let Some(&target) = self.other_groups(source).first().filter(|_| ends && self.layout_name(source) == "ru") else { return };
         let number = typed.iter().all(|stroke| stroke.character.chars().all(|character| character.is_ascii_digit()));
         let keys: Strokes = before.iter().filter(|_| number).chain(typed).cloned().collect();
