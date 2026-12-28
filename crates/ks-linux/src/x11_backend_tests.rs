@@ -1300,6 +1300,33 @@ fn capitals_are_typed_under_the_shift_that_is_held() {
     }
 }
 
+/// The Shift the replay of one hold pressed is let go within the next one behind a letter: `HTML` came out as `HTMl` on GNOME 46.
+#[test]
+fn the_keys_typed_under_a_shift_within_a_hold_are_typed_again_under_it() {
+    let fake = Fake::new();
+    let (backend, _seen) = watched(&fake);
+    let desktop = keeping_layouts(&fake, &backend, true, true);
+    // One hold types the user's Shift again; the next begins while it is still down, and the desktop's switch takes long enough for one
+    // more letter and for the user to let go.
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, SHIFT_L, false));
+    assert_eq!(backend.shared.release_hold(), Ok(1));
+    let user = fake.clone();
+    *lock(&desktop.while_asked) = Some(Box::new(move || user.with(|state| {
+        state.user(true, V, false);
+        state.user(false, V, false);
+        state.user(false, SHIFT_L, false);
+    })));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    window(&fake);
+    assert_eq!(backend.inject_correction(Injection { source_group: Some(0), ..injection(&[stroke(true), stroke(true)], 1, None) }), Ok(0));
+    let typed = [(true, BACKSPACE), (false, BACKSPACE), (true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A), (true, A), (false, A)];
+    assert_eq!(window(&fake), typed, "the Shift of the replay is still down for them");
+    assert_eq!(backend.shared.release_hold(), Ok(3));
+    assert_eq!(window(&fake), [(true, V), (false, V), (false, SHIFT_L)]);
+    until(|| fake.with(|state| state.sent_and_let_go()));
+}
+
 /// A desktop takes tenths of a second to change the layout. The user lets go of Shift meanwhile, and the capitals take one of KeySwitch's
 /// own: `HTML` came out as `html` on GNOME 46.
 #[test]

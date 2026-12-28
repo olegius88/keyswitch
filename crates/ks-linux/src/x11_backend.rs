@@ -383,6 +383,9 @@ struct Hold {
     baseline: u64,
     /// Keys the replay pressed through XTest and has not let go: the XTEST device has them down.
     xtest_down: Vec<u8>,
+    /// Of those, the modifiers a keyboard still had down as it was taken. The user lets go of them within the hold, which has the release
+    /// in its place, behind the keys typed under them: they stay down until it is typed.
+    held_from_before: Vec<u8>,
     /// Releases typed for keys typed after the word that the core keyboard still had down (`release_lingering`).
     lingering: i32,
     /// The layout as a correction switched it, until that correction changes the text: `end_hold` puts it back.
@@ -405,6 +408,7 @@ impl Hold {
         self.broken = false;
         self.lingering = 0;
         self.layout_before = None;
+        self.held_from_before.clear();
         self.lifted.clear();
         self.progress = Some(Instant::now());
         self.generation += 1;
@@ -1572,12 +1576,13 @@ impl Shared {
     /// right before the hold, whose release the grab took, or one the replay typed again. The server repeats such a key into the
     /// window after half a second, and a desktop takes as long for a change of the layout: the letter typed right after an English
     /// word came out as `нннна` where the layout went back behind it (GNOME 46 on Xorg). A modifier does not repeat, and one down
-    /// through XTest may be another program's (the Shift of a remote-control tool): of those only the replay's own goes. A key
+    /// through XTest may be another program's (the Shift of a remote-control tool): of those only the replay's own goes, and not where
+    /// the hold has its release behind the keys typed under it (`Hold::held_from_before`). A key
     /// that is up is left alone, it may be one the correction is still to press (`keep_held`).
     fn let_go_with_the_user(&self, api: &dyn X11Api) -> Result<(), X11Error> {
-        let (grabbed, replayed) = {
+        let (grabbed, replayed, held) = {
             let hold = lock(&self.hold);
-            (hold.grabbed, hold.xtest_down.clone())
+            (hold.grabbed, hold.xtest_down.clone(), hold.held_from_before.clone())
         };
         if !grabbed && replayed.is_empty() {
             return Ok(());
@@ -1588,7 +1593,7 @@ impl Shared {
         let types = |keycode: u8| !MODIFIER_KEYS.contains(&self.key_name(api, keycode).as_str());
         let let_go: Vec<(bool, u8)> = core
             .into_iter()
-            .filter(|keycode| !physical.contains(keycode) && (replayed.contains(keycode) || grabbed && types(*keycode)))
+            .filter(|keycode| !physical.contains(keycode) && !held.contains(keycode) && (replayed.contains(keycode) || grabbed && types(*keycode)))
             .map(|keycode| (false, keycode))
             .collect();
         lock(&self.hold).xtest_down.retain(|keycode| !let_go.contains(&(false, *keycode)));
@@ -1734,13 +1739,20 @@ impl Shared {
     /// The keyboards are held from now on, and a watchdog looks after them: one for a hold, whoever took the keyboards first,
     /// a correction or an Enter.
     fn keyboards_taken(self: &Arc<Self>, api: &dyn X11Api) -> Result<(), X11Error> {
-        let generation = {
+        let (generation, replayed) = {
             let mut hold = lock(&self.hold);
             if std::mem::replace(&mut hold.grabbed, true) {
                 return Ok(());
             }
-            hold.generation
+            (hold.generation, hold.xtest_down.clone())
         };
+        let mut modifiers = replayed;
+        modifiers.retain(|keycode| MODIFIER_KEYS.contains(&self.key_name(api, *keycode).as_str()));
+        if !modifiers.is_empty() {
+            let physical = api.physical_keys_down().unwrap_or_default();
+            modifiers.retain(|keycode| physical.contains(keycode));
+            self.of_hold(generation, &|hold| hold.held_from_before.clone_from(&modifiers));
+        }
         let shared = self.clone();
         let watchdog = thread::Builder::new().name("keyswitch-hold".to_owned()).spawn(move || shared.watch_hold(generation));
         watchdog.map(drop).map_err(|error| self.unwatched_hold(api, &error))
@@ -1964,7 +1976,10 @@ impl Shared {
         api.sync();
         // An injection failure must never leave the keyboards taken. An Enter pressed on another keyboard by now, or as these go,
         // has begun a hold of its own.
-        self.of_hold(generation, &|hold| hold.grabbed = false);
+        self.of_hold(generation, &|hold| {
+            hold.grabbed = false;
+            hold.held_from_before.clear();
+        });
         api.ungrab_keyboards(by_enter);
         let outcome = outcome
             .and_then(|typed| self.replay(api, &api.held_keys(by_enter)).map(|count| typed + count))
@@ -2037,9 +2052,12 @@ impl Shared {
     fn shift_is_held(&self, api: &dyn X11Api) -> Result<bool, X11Error> {
         let shifts = [SHIFT_L_KEYSYM, SHIFT_R_KEYSYM].map(|keysym| api.keycode_for_keysym(keysym));
         let core = Self::core_down(api)?;
-        let replayed = lock(&self.hold).xtest_down.clone();
+        let (replayed, held) = {
+            let hold = lock(&self.hold);
+            (hold.xtest_down.clone(), hold.held_from_before.clone())
+        };
         let physical = api.physical_keys_down().unwrap_or_default();
-        Ok(shifts.iter().any(|keycode| core.contains(keycode) && (physical.contains(keycode) || !replayed.contains(keycode))))
+        Ok(shifts.iter().any(|keycode| core.contains(keycode) && (physical.contains(keycode) || held.contains(keycode) || !replayed.contains(keycode))))
     }
 
     /// Lets go through XTest each key the replay pressed that is not down both on a physical keyboard and on the core one: the
@@ -2048,14 +2066,17 @@ impl Shared {
     /// keyboard has it down and repeats it. Says how many of the releases reached the core keyboard: a release of a key it has
     /// up reaches no window.
     fn settle_xtest(&self, api: &dyn X11Api) -> Result<i32, X11Error> {
-        let pressed = lock(&self.hold).xtest_down.clone();
+        let (pressed, held) = {
+            let hold = lock(&self.hold);
+            (hold.xtest_down.clone(), hold.held_from_before.clone())
+        };
         if pressed.is_empty() {
             return Ok(0);
         }
         // Without the keyboards' own state nothing is let go: the next correction asks again.
         let Some(physical) = api.physical_keys_down() else { return Ok(0) };
         let core = Self::core_down(api)?;
-        let stale: Vec<u8> = pressed.into_iter().filter(|keycode| !physical.contains(keycode) || !core.contains(keycode)).collect();
+        let stale: Vec<u8> = pressed.into_iter().filter(|keycode| !(physical.contains(keycode) || held.contains(keycode)) || !core.contains(keycode)).collect();
         lock(&self.hold).xtest_down.retain(|keycode| !stale.contains(keycode));
         let releases: Vec<(bool, u8)> = stale.iter().map(|keycode| (false, *keycode)).collect();
         self.fake(api, &releases)?;
