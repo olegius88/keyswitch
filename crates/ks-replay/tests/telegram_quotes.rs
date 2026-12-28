@@ -330,6 +330,8 @@ fn an_english_quotation_keeps_its_quotes() {
         // A mention with a sign after it, and one before a word in quotes of its own.
         ("a mention and a full stop", "", vec![Keys("yfgbib @john/ ")], "напиши @john. "),
         ("a mention before a quotation", "", vec![Keys("yfgbib @john @docker@ ")], "напиши @john \"docker\" "),
+        // Russian words stand between a mention and a word with the key pressed after it: that is no quotation of the mention's.
+        ("a mention, a word and the key", "", vec![Keys("yfgbib @john ghj docker@ ")], "напиши @john про docker@ "),
         // Longer than a correction may be: what stands is left as it is.
         ("a long phrase", "", vec![Keys("gbitn @failed to load the module of the settings window from the disk@ ")], "пишет @failed to load the module of the settings window from the disk@ "),
     ];

@@ -78,11 +78,10 @@ impl EngineCore {
     /// Whether `event` ends the word whose first letters put it into the English layout, as a sign of the Russian one: `^` and `$` end no
     /// word by themselves, and `Java:` stood as `Java^` until the space after it, where `Java?` was put right at its sign.
     pub(super) fn russian_sign_ends(&self, event: &KeyEvent) -> bool {
-        let Some(russian) = self.early_switch_origin.filter(|russian| self.pending.is_none() && self.layout_name(*russian) == "ru") else { return false };
+        let Some(russian) = self.early_switch_origin.filter(|origin| self.layout_name(*origin) == "ru") else { return false };
         let word = text_for_group(&self.strokes, self.source_group);
         RUSSIAN_SIGNS_KEPT.contains(&event.character_for(russian.to::<i32>()))
             && pystr::isalpha(&word)
-            && pystr::len(&word) >= RUSSIAN_SIGNS_MIN_WORD_CHARACTERS
             && russian_or_empty_line(&self.context_policy.stream.before_word(&word))
     }
 
