@@ -51,6 +51,12 @@ fn russian_letter(character: char) -> bool {
     matches!(character, 'а'..='я' | 'А'..='Я' | 'ё' | 'Ё')
 }
 
+/// Whether the last line of `before` is one of Russian text, or has no letters.
+fn russian_or_empty_line(before: &str) -> bool {
+    let line = before.rsplit(['\n', '\r']).next().unwrap_or_default();
+    line.chars().any(russian_letter) || !any_alpha(line)
+}
+
 impl EngineCore {
     /// Whether `plan` types an English word typed in the Russian layout in a line of Russian text, or in one with no
     /// letters before it: the context its last word was decided in says so. The words converted together with it stand in
@@ -66,8 +72,18 @@ impl EngineCore {
         }
         let before = self.context_result.as_ref().and_then(|result| result.field.as_ref()).map_or("", |field| field.before.as_str());
         let along = plan.original.strip_suffix(plan.original.rsplit(' ').next().unwrap_or_default()).unwrap_or_default();
-        let line = before.strip_suffix(along).unwrap_or(before).rsplit(['\n', '\r']).next().unwrap_or_default();
-        line.chars().any(russian_letter) || !any_alpha(line)
+        russian_or_empty_line(before.strip_suffix(along).unwrap_or(before))
+    }
+
+    /// Whether `event` ends the word whose first letters put it into the English layout, as a sign of the Russian one: `^` and `$` end no
+    /// word by themselves, and `Java:` stood as `Java^` until the space after it, where `Java?` was put right at its sign.
+    pub(super) fn russian_sign_ends(&self, event: &KeyEvent) -> bool {
+        let Some(russian) = self.early_switch_origin.filter(|russian| self.pending.is_none() && self.layout_name(*russian) == "ru") else { return false };
+        let word = text_for_group(&self.strokes, self.source_group);
+        RUSSIAN_SIGNS_KEPT.contains(&event.character_for(russian.to::<i32>()))
+            && pystr::isalpha(&word)
+            && pystr::len(&word) >= RUSSIAN_SIGNS_MIN_WORD_CHARACTERS
+            && russian_or_empty_line(&self.context_policy.stream.before_word(&word))
     }
 
     /// `plan`, the conversion of a word, with the sign that ended the word: the sign goes with the word

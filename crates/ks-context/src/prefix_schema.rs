@@ -149,10 +149,13 @@ pub fn pair_feature(keys: &str, source_group: i64) -> String {
 }
 
 /// The row of the first keys of a word (`VersionedPrefixModel::start_prediction`). Keys all in capitals have one of their own:
-/// abbreviations begin as no word does, in both languages (`ЦФО`, `ЗРЗ` for `PHP`).
+/// abbreviations begin as no word does, in both languages (`ЦФО`, `ЗРЗ` for `PHP`). So have two capitals before small letters, for the
+/// names written so (`ЙЫе` of `QString`).
 #[must_use]
 pub fn start_feature(keys: &str, source_group: i64) -> String {
-    if keys.chars().all(ucd::isupper) { format!("{PREFIX_PAIR_FEATURE}{source_group}:{keys}") } else { pair_feature(keys, source_group) }
+    let capitals = keys.chars().take_while(|key| ucd::isupper(*key)).count();
+    let own = capitals == pystr::len(keys) || capitals == PREFIX_PAIR_CHARACTERS && !keys.chars().skip(capitals).any(ucd::isupper);
+    if own { format!("{PREFIX_PAIR_FEATURE}{source_group}:{keys}") } else { pair_feature(keys, source_group) }
 }
 
 /// log P(key | the keys before it) of every key, a word's start before them and no end after them: a prefix is not
@@ -528,16 +531,18 @@ impl VersionedPrefixModel {
 
     /// The conversion the first keys of a word answer by themselves, at the threshold of their length: `агт` begins no Russian word,
     /// and `fun` many English ones. None where the artifact has no row for them, as for keys texts leave in doubt, and for more keys
-    /// than rows are counted for; nor for two capitals before small letters, Shift held too long (`ЦЩк` of `World`), whose case the
-    /// end of the word fixes.
+    /// than rows are counted for.
     #[must_use]
     pub fn start_prediction(&self, keys: &str, source_group: i64) -> Option<ContextPrediction> {
         let length = pystr::len(keys);
-        let shift_held = keys.chars().take(PREFIX_PAIR_CHARACTERS).all(ucd::isupper) && !keys.chars().all(ucd::isupper);
-        if self.feature_version != PAIR_PREFIX_FEATURE_VERSION.to::<i64>() || !(PREFIX_PAIR_CHARACTERS..=PREFIX_START_MAX_CHARACTERS).contains(&length) || shift_held {
+        if self.feature_version != PAIR_PREFIX_FEATURE_VERSION.to::<i64>() || !(PREFIX_PAIR_CHARACTERS..=PREFIX_START_MAX_CHARACTERS).contains(&length) {
             return None;
         }
-        let feature = start_feature(keys, source_group);
+        // Shift may be held too long for a word that is no name (`ЦЩк` of `World`): it is read as in small letters, and its end fixes the case.
+        let mut feature = start_feature(keys, source_group);
+        if !keys.chars().all(ucd::isupper) && self.model.weights.get(&feature).is_none() {
+            feature = pair_feature(keys, source_group);
+        }
         self.model.weights.get(&feature)?;
         let answer = self.model.predict_features(&indexmap::IndexMap::from([(feature, 1.0)]));
         let converts = ACTIONS[first_greatest(&answer.probabilities)] == ContextAction::Convert && answer.probability >= self.threshold_for_length(source_group, length);

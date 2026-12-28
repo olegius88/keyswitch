@@ -97,15 +97,55 @@ pub struct Counted {
     pub latin_capitals: Starts,
     #[serde(default)]
     pub russian_capitals: Starts,
+    /// Words with two capitals before small letters, by their letters in small ones: names (`QString`), and words Shift was held too
+    /// long for (`НАшли`).
+    #[serde(default)]
+    pub latin_names: Starts,
+    #[serde(default)]
+    pub russian_names: Starts,
+}
+
+/// How a word is written: as words are, a capital at its start at most, in capitals, or with two of them before small letters.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Written {
+    Word,
+    Capitals,
+    Name,
+}
+
+impl Written {
+    /// None for a word with a capital further in (`iOS`, `jQuery`).
+    fn of(word: &str) -> Option<Written> {
+        let capitals: Vec<bool> = word.chars().map(ks_text::ucd::isupper).collect();
+        match capitals.as_slice() {
+            all if all.iter().all(|capital| *capital) => Some(Written::Capitals),
+            [_, small @ ..] if small.iter().all(|capital| !capital) => Some(Written::Word),
+            // One more small letter than the rows read: `IDs` is an abbreviation and its ending.
+            [true, true, false, false, ..] => Some(Written::Name),
+            _ => None,
+        }
+    }
+
+    /// The keys of a start written so.
+    fn keys(self, small: &str) -> String {
+        let capitals = match self {
+            Written::Word => 0,
+            Written::Capitals => usize::MAX,
+            Written::Name => PREFIX_PAIR_CHARACTERS,
+        };
+        small.chars().enumerate().flat_map(|(place, letter)| if place < capitals { letter.to_uppercase().collect::<Vec<_>>() } else { vec![letter] }).collect()
+    }
 }
 
 impl Counted {
-    fn of(&self, group: i64, capitals: bool) -> &Starts {
-        match (group == 1, capitals) {
-            (true, false) => &self.russian,
-            (false, false) => &self.latin,
-            (true, true) => &self.russian_capitals,
-            (false, true) => &self.latin_capitals,
+    fn of(&self, group: i64, written: Written) -> &Starts {
+        match (group == 1, written) {
+            (true, Written::Word) => &self.russian,
+            (false, Written::Word) => &self.latin,
+            (true, Written::Capitals) => &self.russian_capitals,
+            (false, Written::Capitals) => &self.latin_capitals,
+            (true, Written::Name) => &self.russian_names,
+            (false, Written::Name) => &self.latin_names,
         }
     }
 
@@ -119,13 +159,19 @@ impl Counted {
         if other != Some(group) {
             return;
         }
-        if word.chars().all(ks_text::ucd::isupper) {
-            if group == 1 { &mut self.russian_capitals } else { &mut self.latin_capitals }.add(&folded, count);
-        } else if !word.chars().skip(1).any(ks_text::ucd::isupper) {
-            if group == 1 { &mut self.russian } else { &mut self.latin }.add(&folded, count);
-            if group == 0 && let Some(sign) = led {
-                self.latin.begin(&format!("{sign}{folded}"), count);
+        match (Written::of(word), group) {
+            (Some(Written::Capitals), 1) => self.russian_capitals.add(&folded, count),
+            (Some(Written::Capitals), _) => self.latin_capitals.add(&folded, count),
+            (Some(Written::Name), 1) => self.russian_names.add(&folded, count),
+            (Some(Written::Name), _) => self.latin_names.add(&folded, count),
+            (Some(Written::Word), 1) => self.russian.add(&folded, count),
+            (Some(Written::Word), _) => {
+                self.latin.add(&folded, count);
+                if let Some(sign) = led {
+                    self.latin.begin(&format!("{sign}{folded}"), count);
+                }
             }
+            (None, _) => {}
         }
     }
 }
@@ -193,6 +239,8 @@ pub struct PairSeal {
     pub starts: [Measured; 2],
     /// Those of words in capitals, typed in the Russian layout.
     pub capitals: Measured,
+    /// Those of names with two capitals before small letters, typed in the Russian layout.
+    pub names: Measured,
 }
 
 /// The starts of one direction that switch, with their log odds.
@@ -266,8 +314,9 @@ fn slipped(words: &Words, keys: &str, slips: SlipShares, length: usize) -> Resul
 }
 
 /// The log odds that a word begun with each start of keys, typed in the layout of `group`, is meant in the other; for words in
-/// `capitals`, against the abbreviations of the typed language and its words alike, which are typed under Caps Lock too.
-fn log_odds(counts: &PairCounts, tables: &(TermTable, CapitalsTable), options: &PairOptions, group: i64, capitals: bool) -> Result<Odds, String> {
+/// capitals, against the abbreviations of the typed language and its words alike, which are typed under Caps Lock too, and for names
+/// with two of them, against its words with two and all the rest, any of which Shift may be held too long for.
+fn log_odds(counts: &PairCounts, tables: &(TermTable, CapitalsTable), options: &PairOptions, group: i64, written: Written) -> Result<Odds, String> {
     let (terms, upper) = tables;
     let (keys, prose, technical, beside) =
         if group == 1 { (RU_KEYS, &terms.russian, &terms.cyrillic, &terms.latin) } else { (US_KEYS, &terms.english, &terms.latin, &terms.russian) };
@@ -277,13 +326,19 @@ fn log_odds(counts: &PairCounts, tables: &(TermTable, CapitalsTable), options: &
     for length in PREFIX_PAIR_CHARACTERS..=PREFIX_START_MAX_CHARACTERS {
         slips.extend(slipped(prose, keys, options.slips, length)?);
     }
-    let (prose, technical, beside) = (starts_of(prose), starts_of(technical), starts_of(if capitals { named_beside } else { beside }));
+    let (prose, technical, beside) = (starts_of(prose), starts_of(technical), starts_of(if written == Written::Capitals { named_beside } else { beside }));
     let (named, web) = (starts_of(named), starts_of(web));
-    let words = [&counts.messages, &counts.subtitles, &prose, &technical].map(|source| source.of(group, false));
-    let abbreviations = [&counts.messages, &named, &web].map(|source| source.of(group, true));
-    let counted: u64 = if capitals { &abbreviations[..] } else { &words[..] }.iter().map(|source| source.words).sum();
+    let words = [&counts.messages, &counts.subtitles, &prose, &technical].map(|source| source.of(group, Written::Word));
+    let abbreviations = [&counts.messages, &named, &web].map(|source| source.of(group, Written::Capitals));
+    let names = [counts.messages.of(group, Written::Name)];
+    let own = match written {
+        Written::Word => &[][..],
+        Written::Capitals => &abbreviations[..],
+        Written::Name => &names[..],
+    };
+    let counted: u64 = if written == Written::Capitals { own } else { &words[..] }.iter().map(|source| source.words).sum();
     let unseen = options.unseen_words / counted.max(1).to::<f64>();
-    let turned = [&counts.messages, &beside].map(|source| source.of(1 - group, capitals));
+    let turned = [&counts.messages, &beside].map(|source| source.of(1 - group, written));
     let prior = (options.wrong_layout_share / (1.0 - options.wrong_layout_share)).ln();
     let (from, to) = if group == 1 { ("ru", "us") } else { ("us", "ru") };
     let mut out = Odds::new();
@@ -293,9 +348,9 @@ fn log_odds(counts: &PairCounts, tables: &(TermTable, CapitalsTable), options: &
             continue;
         }
         // The tables hold words alone: one led by a sign is counted in the messages.
-        let sources = if start.starts_with(char::is_alphabetic) { &turned[..] } else { &turned[..1] };
+        let sources = if start.starts_with(char::is_alphabetic) && written != Written::Name { &turned[..] } else { &turned[..1] };
         let least = sources.iter().map(|source| source.share(start)).fold(f64::INFINITY, f64::min);
-        let most = words.iter().chain(abbreviations.iter().filter(|_| capitals)).map(|source| source.share(&typed)).fold(0.0, f64::max);
+        let most = words.iter().chain(own).map(|source| source.share(&typed)).fold(0.0, f64::max);
         if least > 0.0 {
             out.insert(typed.clone(), prior + least.ln() - (most + unseen + slips.get(&typed).copied().unwrap_or(0.0)).ln());
         }
@@ -336,32 +391,35 @@ pub fn rows(root: &Path, options: &PairOptions, lengths: Thresholds) -> Result<(
         Ok(measured)
     };
     let mut out = BTreeMap::new();
-    let mut switching = |group: i64, capitals: bool| -> Result<Odds, String> {
+    let mut switching = |group: i64, written: Written| -> Result<Odds, String> {
         let side = usize::from(group == 1);
-        let mut found = log_odds(&counts, &tables, options, group, capitals)?;
+        let mut found = log_odds(&counts, &tables, options, group, written)?;
         // Two capitals may be Shift held one letter too long (`ЦЩкдв` is `World`), whose case is fixed as the word ends.
-        found.retain(|keys, _| !capitals || pystr::len(keys) > PREFIX_PAIR_CHARACTERS);
+        found.retain(|keys, _| written == Written::Word || pystr::len(keys) > PREFIX_PAIR_CHARACTERS);
         found.retain(|keys, odds| *odds >= bound(if pystr::len(keys) == PREFIX_PAIR_CHARACTERS { options.thresholds[side] } else { lengths[length_threshold_bucket(pystr::len(keys))][side] }));
         out.extend(found.iter().map(|(keys, odds)| {
-            let keys = if capitals { keys.chars().flat_map(char::to_uppercase).collect() } else { keys.clone() };
-            (start_feature(&keys, group), [RULED_OUT, py_round_ndigits(*odds, DETERMINISTIC_ROUNDING_DECIMALS).expect("finite odds"), 0.0, RULED_OUT])
+            (start_feature(&written.keys(keys), group), [RULED_OUT, py_round_ndigits(*odds, DETERMINISTIC_ROUNDING_DECIMALS).expect("finite odds"), 0.0, RULED_OUT])
         }));
         Ok(found)
     };
     let (mut pairs, mut starts) = (Vec::new(), Vec::new());
     for (group, turned) in [0, 1].into_iter().zip(options.starts_turned_per_million) {
-        let found = switching(group, false)?;
+        let found = switching(group, Written::Word)?;
         let (short, soon) = (found.keys().filter(|keys| pystr::len(keys) == PREFIX_PAIR_CHARACTERS).collect::<Vec<_>>(), soonest(&found).collect::<Vec<_>>());
         let longer = soon.iter().copied().filter(|keys| pystr::len(keys) > PREFIX_PAIR_CHARACTERS).collect::<Vec<_>>();
-        let text = [counts.held_out.of(1 - group, false), counts.held_out.of(group, false)];
+        let text = [counts.held_out.of(1 - group, Written::Word), counts.held_out.of(group, Written::Word)];
         pairs.push(held(measured(text, &short, &short, short.len(), group), most)?);
         starts.push(held(measured(text, &soon, &longer, found.len() - short.len(), group), turned)?);
     }
     // Capitals of the English layout tell one word of sixteen from a Russian one: they are left to the end of the word.
-    let upper = switching(1, true)?;
+    let upper = switching(1, Written::Capitals)?;
     let soon = soonest(&upper).collect::<Vec<_>>();
-    let capitals = held(measured([counts.held_out.of(0, true), counts.held_out.of(1, true)], &soon, &soon, upper.len(), 1), most)?;
-    let seal = PairSeal { counts: options.counts.clone(), counts_sha256: hex(&Sha256::digest(&bytes)), thresholds: options.thresholds, held_out: [pairs[0], pairs[1]], starts: [starts[0], starts[1]], capitals };
+    let capitals = held(measured([counts.held_out.of(0, Written::Capitals), counts.held_out.of(1, Written::Capitals)], &soon, &soon, upper.len(), 1), most)?;
+    let inner = switching(1, Written::Name)?;
+    let soon = soonest(&inner).collect::<Vec<_>>();
+    // Against every Russian word: Shift may be held too long for any.
+    let names = held(measured([counts.held_out.of(0, Written::Name), counts.held_out.of(1, Written::Word)], &soon, &soon, inner.len(), 1), most)?;
+    let seal = PairSeal { counts: options.counts.clone(), counts_sha256: hex(&Sha256::digest(&bytes)), thresholds: options.thresholds, held_out: [pairs[0], pairs[1]], starts: [starts[0], starts[1]], capitals, names };
     Ok((out, seal))
 }
 

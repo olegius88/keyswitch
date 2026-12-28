@@ -752,6 +752,9 @@ impl EngineCore {
                 self.last_committed_stale = true;
             }
             if !self.strokes.is_empty() {
+                if self.russian_sign_ends(&event) {
+                    return self.commit_word(&event);
+                }
                 // A digit or another printable key inside a word ("зь2") stays
                 // part of it, so Pause still converts the whole token. Nothing
                 // changes for automatic correction: the detector treats a token
