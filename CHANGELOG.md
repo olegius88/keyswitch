@@ -4,6 +4,11 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Telegram: a quotation in English keeps its quotes. `"Power Style"` with a full stop after it, `"docker".` and `"code":` typed in the Russian layout came out with `@` for each quote, because the first letters of an English word took the quote before it for the start of a mention, as in `@john`. The same key pressed right against a word closes a quotation, and now both quotes come back at the space after it, with what stands between them. A mention stays one.
+- Words in capitals are put right at their third or fourth letter twice as often: `SELECT`, `CPU` and `CSS` stood in Russian letters until the space after them. The program knew how 46 such words begin and knows 1 800 now, against 600 thousand Russian abbreviations of news and of the encyclopedia. So are names with two capitals before small letters, `QString` and `QWidget`, whose beginnings it did not know at all.
+- A colon and a semicolon after an English word are right as they are typed: `docker:` stood as `docker^` until the space after it, and `docker;` as `docker$`.
+- For developers: `Written` tells the words of the counts of the prefix model by how they are written (`latin_names`, `russian_names`), `prefix-pairs --news` counts the word lists of the Leipzig corpora, and the odds of words in capitals are those of capitals: one Latin word of seven is written so in messages of developers, and one Russian word of three hundred.
+
 ## 0.95.0 — 2026-12-28
 
 - Linux, X11, a desktop that keeps the layout itself (GNOME, Cinnamon): a letter typed while the layout changes no longer repeats. The change takes up to half a second there, and a key pressed right before it stayed down for all of it, whatever the user did, so the server repeated it: `на` could come out `нннна`. The key is let go as the user lets go of it.
