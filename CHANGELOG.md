@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- macOS, the settings window: the names of the pages are seen whole (#98). Ten of them stood on a strip of tabs in a window that cannot be made wider, and every one was cut short: «Автокоррек…», «О програ…». The pages are chosen in a list at the left of the window now, as on Windows and Linux.
+
 ## 0.96.2 — 2026-12-28
 
 - A word in capitals is put right at its first letters while Shift is still held: `SELECT`, `HTML`, `README`, `MAX_VALUE`. The switch was decided at the third letter and dropped, for every correction waited for all the modifiers to come up, and Shift stays down to the end of such a word: `ЫУДУСЕ` stood until the space. What 0.96.0 did for words in capitals was seen with Caps Lock alone. In 3 600 messages of developers typed by a person who relies on the program, 13 938 keys are pressed while the screen shows a wrong letter, 14 325 before; of ten thousand Russian words in capitals none comes out another way.

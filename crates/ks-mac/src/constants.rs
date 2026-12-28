@@ -325,6 +325,12 @@ pub const BOX_TYPE_CUSTOM: u64 = 4;
 pub const BOX_TITLE_NONE: u64 = 0;
 /// `NSWindowBelow`: a marker lies under its control, so that the control keeps its clicks.
 pub const WINDOW_ORDER_BELOW: isize = -1;
+/// `NSNoTabsNoBorder` (`NSTabView.h`): the pages without a strip of tabs, chosen in the list beside them.
+pub const TAB_VIEW_WITHOUT_TABS: u64 = 6;
+/// `NSTableViewStyleSourceList` (`NSTableView.h`): a list at the side of a window, as that of System Settings.
+pub const TABLE_STYLE_SOURCE_LIST: isize = 3;
+/// `NSVisualEffectMaterialSidebar` (`NSVisualEffectView.h`).
+pub const MATERIAL_SIDEBAR: isize = 7;
 /// `NSAlertFirstButtonReturn`: `runModal` of an alert answers this for its first button.
 pub const ALERT_FIRST_BUTTON_RETURN: isize = 1000;
 /// `NSModalResponseOK`: what `runModal` of an open panel returns when the user pressed «Открыть» (`NSWindow.h`,

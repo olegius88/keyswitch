@@ -30,13 +30,15 @@ mod scenario {
         DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, DETECTION_ENGLISH_KEY, ENABLED, GENERAL_HINTS, HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE, SNIPPETS_FILE_NAME,
     };
     use ks_config::snippets::SnippetStore;
-    use ks_mac::constants::{CF_STRING_ENCODING_UTF8, HINT_PANEL_GAP_POINTS};
+    use ks_mac::constants::{CF_STRING_ENCODING_UTF8, HINT_MARKER_INSET_POINTS, HINT_PANEL_GAP_POINTS};
     use ks_mac::hint_place::{CaretAnchor, Frame, caret_anchor};
     use ks_mac::macos_app::VERSION;
     use ks_mac::macos_backend::MacBackend;
     use ks_mac::macos_context::{AccessibilityAPI, SelectionAccessibilityAPI};
     use ks_mac::macos_native::{NativeAccessibility, NativeMacAPI, pointer_location};
-    use ks_mac::macos_objc::frontmost_application;
+    use ks_mac::macos_objc::{Id, frontmost_application, string};
+    use ks_mac::settings_window::{PAGE_LIST_WIDTH, PAGES, Size};
+    use objc2::{class, msg_send};
     use ks_ui::constants::HINT_CARD_WIDTH_PIXELS;
     use ks_config::learning::LearningStore;
     use ks_ui::hints::{HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, HintState};
@@ -525,6 +527,14 @@ mod scenario {
         ax_elements(application, "AXWindows")
     }
 
+    /// What has the keyboard in the program.
+    fn ax_focus(process: i32) -> Option<usize> {
+        // SAFETY: creates a reference kept for the short life of this test.
+        let application = unsafe { AXUIElementCreateApplication(process) }.to::<usize>();
+        let element = ax_attribute(application, "AXFocusedUIElement");
+        (!element.is_null()).then(|| element.to::<usize>())
+    }
+
     impl Driver {
         fn string(&self, element: usize, name: &str) -> String {
             self.ax.string_attribute(element, name).unwrap_or_default()
@@ -563,10 +573,10 @@ mod scenario {
             !self.string(element, "AXSubrole").is_empty()
         }
 
-        /// Whether some group under `element` surrounds `frame`: the marker of a setting.
+        /// Whether some group under `element` surrounds `frame` closely: the marker of a setting. The page is a group around it too.
         fn ax_group_around(&self, element: usize, frame: Frame, depth: usize) -> bool {
             if self.string(element, "AXRole") == "AXGroup"
-                && ax_frame(element).is_some_and(|group| group.x < frame.x && group.right() > frame.right() && group.y < frame.y && group.top() > frame.top())
+                && ax_frame(element).is_some_and(|group| group.x < frame.x && group.right() > frame.right() && group.y < frame.y && group.top() > frame.top() && group.height < frame.height + 4.0 * HINT_MARKER_INSET_POINTS)
             {
                 return true;
             }
@@ -585,6 +595,18 @@ mod scenario {
                 }
                 std::thread::sleep(KEY_PAUSE);
             }
+        }
+
+        /// Opens a page by a click on its name in the list at the left of the settings window; what the page is to show is `shown`. A click into a
+        /// program that is not in front yet only brings it there.
+        fn open_page<T>(&self, title: &str, shown: impl Fn() -> Option<T>) -> Option<T> {
+            let name = self.on_screen("AXStaticText", title).and_then(ax_frame);
+            self.check("the page in the list", name.is_some(), title);
+            let name = name?;
+            (0..3).find_map(|_| {
+                self.click(name);
+                wait_for(CARD_APPEARS, &shown)
+            })
         }
 
         /// The mouse moved by the hand.
@@ -710,7 +732,7 @@ mod scenario {
     }
 
     /// The cards of the settings window: one on the page in front, one on the page of a setting, the setting it is about
-    /// marked, and the checkbox that turns the hints off. Everything through the accessibility tree.
+    /// marked, and the checkbox that turns the hints off. Everything but the clicks on the list of the pages goes through the accessibility tree.
     fn hints_in_the_settings_window(driver: &Driver, binary: &Path, folder: &Path) -> Result<(), String> {
         let data = folder.join("data");
         // An update from before the switch key: a card of news waits on the page of hotkeys.
@@ -724,9 +746,24 @@ mod scenario {
         Ok(())
     }
 
+    /// How wide `text` is in the font of the system, in which the list of the pages is written.
+    fn text_width(text: &str) -> f64 {
+        objc2::rc::autoreleasepool(|_| {
+            // SAFETY: plain messages to objects made here.
+            unsafe {
+                let font: Id = msg_send![class!(NSFont), systemFontOfSize: 0.0_f64];
+                let attributes: Id = msg_send![class!(NSDictionary), dictionaryWithObject: font, forKey: string("NSFont")];
+                let size: Size = msg_send![string(text), sizeWithAttributes: attributes];
+                size.width
+            }
+        })
+    }
+
     fn in_the_window(driver: &Driver, folder: &Path) {
         let process = driver.program.get();
         let card = wait_for(WINDOW_APPEARS, || driver.on_screen("AXStaticText", "короткие подсказки"));
+        let focus = wait_for(CARD_APPEARS, || ax_focus(process).filter(|&element| driver.string(element, "AXRole") == "AXTextField"));
+        driver.check("the keyboard is in the field to try a word in", focus.is_some(), &ax_focus(process).map_or_else(String::new, |element| driver.string(element, "AXRole")));
         driver.check("the card of the first page", card.is_some(), &format!("how {:?}", driver.how("hints_intro")));
         // The text of the card leads to the setting it names: the transparent button over it is the one with no title.
         let over_text = ax_windows(process).into_iter().find_map(|window| driver.ax_untitled_button(window, AX_SEARCH_DEPTH));
@@ -740,13 +777,14 @@ mod scenario {
         driver.check("the text of the card leads to the page of the setting", checkbox.is_some(), "");
         let marked = checkbox.and_then(ax_frame).is_some_and(|control| ax_windows(process).into_iter().any(|window| driver.ax_group_around(window, control, AX_SEARCH_DEPTH)));
         driver.check("the setting the card led to is marked", marked, "");
-        // Other pages, one by one: the hotkeys page shows its card.
-        let tab = driver.on_screen("AXRadioButton", "Горячие клавиши");
-        driver.check("the tab of the hotkeys", tab.is_some(), "");
-        if let Some(tab) = tab {
-            ax_press(tab);
+        // The names of the pages stand whole in their list (#98): a name cut short is narrower than its text, and none reaches past the list.
+        let edge = ax_windows(process).into_iter().find_map(ax_frame).map_or(0.0, |window| window.x + PAGE_LIST_WIDTH);
+        for (_, title) in PAGES {
+            let name = driver.on_screen("AXStaticText", title).and_then(ax_frame);
+            driver.check("the name of a page stands whole in the list", name.as_ref().is_some_and(|name| name.width >= text_width(title) && name.right() <= edge), &format!("{title} {name:?} {} {edge}", text_width(title)));
         }
-        let news = wait_for(CARD_APPEARS, || driver.on_screen("AXStaticText", "одной клавишей — "));
+        // Other pages, one by one: the hotkeys page shows its card.
+        let news = driver.open_page("Горячие клавиши", || driver.on_screen("AXStaticText", "одной клавишей — "));
         driver.check("the card of the hotkeys page", news.is_some(), &driver.how("new_0_70_switch_layout_key"));
         // The marker lies around the control the card is about: it is a group whose frame holds the control's.
         let control = driver.on_screen("AXPopUpButton", "Выключено").or_else(|| driver.on_screen("AXPopUpButton", "")).and_then(ax_frame);
@@ -757,11 +795,7 @@ mod scenario {
         if let Some(ok) = driver.on_screen("AXButton", HINT_OK_LABEL) {
             ax_press(ok);
         }
-        let tab = driver.on_screen("AXRadioButton", "Внешний вид");
-        if let Some(tab) = tab {
-            ax_press(tab);
-        }
-        let checkbox = wait_for(CARD_APPEARS, || driver.on_screen("AXCheckBox", HINTS_SETTING_TITLE));
+        let checkbox = driver.open_page("Внешний вид", || driver.on_screen("AXCheckBox", HINTS_SETTING_TITLE));
         driver.check("the setting of the hints in the window", checkbox.is_some(), "");
         if let Some(checkbox) = checkbox {
             ax_press(checkbox);

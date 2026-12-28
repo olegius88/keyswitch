@@ -1,5 +1,5 @@
-//! The settings window in `AppKit`: tabs built from the same setting descriptions as on Windows, the lists and actions beside
-//! them, the learning prompt and the rule editor.
+//! The settings window in `AppKit`: pages built from the same setting descriptions as on Windows, the list of them at the left as there, the
+//! lists and actions beside the settings, the learning prompt and the rule editor.
 #![cfg_attr(target_os = "macos", expect(unsafe_code, reason = "calls into the macOS system libraries"))]
 use ks_cast::To as _;
 use std::cell::RefCell;
@@ -20,7 +20,7 @@ use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{class, msg_send, sel};
 use serde_json::{Value, json};
 
-use crate::constants::{BOX_TITLE_NONE, BOX_TYPE_CUSTOM, HINT_CARD_CORNER_POINTS, HINT_MARKER_BORDER_POINTS, HINT_MARKER_CORNER_POINTS, HINT_MARKER_INSET_POINTS, SOUND_BUTTON_GAP_POINTS, SOUND_BUTTON_WIDTH_POINTS, SOUND_FILE_FORMATS, WINDOW_ORDER_BELOW, ALERT_FIRST_BUTTON_RETURN};
+use crate::constants::{BOX_TITLE_NONE, BOX_TYPE_CUSTOM, HINT_CARD_CORNER_POINTS, HINT_MARKER_BORDER_POINTS, HINT_MARKER_CORNER_POINTS, HINT_MARKER_INSET_POINTS, SOUND_BUTTON_GAP_POINTS, SOUND_BUTTON_WIDTH_POINTS, SOUND_FILE_FORMATS, WINDOW_ORDER_BELOW, ALERT_FIRST_BUTTON_RETURN, MATERIAL_SIDEBAR, TABLE_STYLE_SOURCE_LIST, TAB_VIEW_WITHOUT_TABS};
 use crate::desktop_app::{self, Services, awaiting_permission, quit};
 use crate::hint_panel::{card_view, hint_target};
 use crate::hint_place::{page_slot, settings_page};
@@ -74,7 +74,11 @@ pub fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
     Rect { origin: Point { x, y }, size: Size { width, height } }
 }
 
-const WINDOW_WIDTH: f64 = 760.0;
+/// The list of the pages: their names stand in it whole, which a strip of ten tabs cut short (#98).
+pub const PAGE_LIST_WIDTH: f64 = 200.0;
+/// A page and the scroll bar beside it.
+const CONTENT_WIDTH: f64 = 720.0;
+const WINDOW_WIDTH: f64 = PAGE_LIST_WIDTH + CONTENT_WIDTH;
 const WINDOW_HEIGHT: f64 = 620.0;
 const PAGE_WIDTH: f64 = 700.0;
 const MARGIN: f64 = 16.0;
@@ -84,7 +88,7 @@ pub const BUFFERED: u64 = 2;
 const BUTTON_TYPE_SWITCH: u64 = 3;
 pub const WINDOW_LEVEL_FLOATING: isize = 3;
 
-const PAGES: [(&str, &str); 10] = [
+pub const PAGES: [(&str, &str); 10] = [
     ("overview", "Обзор"),
     ("autocorrection", "Автокоррекция"),
     ("layouts", "Раскладки"),
@@ -122,11 +126,14 @@ const ACTION_TEST_SOUND: isize = 14;
 struct Ui {
     services: Arc<Services>,
     window: Id,
+    page_list: Id,
     tabs: Id,
     target: Id,
     specs: Vec<SettingSpec>,
     controls: Vec<Id>,
     status: Id,
+    /// The field of the first page to try a word in: the keyboard goes there as the window opens on that page.
+    trial: Id,
     catalog: Id,
     catalog_items: Vec<(String, String)>,
     applications: Id,
@@ -155,7 +162,7 @@ struct Ui {
     release_url: String,
 }
 
-/// A tab's scrolling view and how tall it is now.
+/// A page's scrolling view and how tall it is now.
 struct PageView {
     identifier: &'static str,
     document: Id,
@@ -214,6 +221,39 @@ extern "C-unwind" fn tab_selected(_this: &AnyObject, _selector: Sel, _tabs: *mut
     run_on_main(Box::new(show_page_card));
 }
 
+/// The list of the pages has one row for each.
+extern "C-unwind" fn page_count(_this: &AnyObject, _selector: Sel, _list: *mut AnyObject) -> isize {
+    PAGES.len().to::<isize>()
+}
+
+/// The name of a page in the list, in the middle of its row and as wide as it is.
+extern "C-unwind" fn page_name(_this: &AnyObject, _selector: Sel, _list: *mut AnyObject, _column: *mut AnyObject, row: isize) -> *mut AnyObject {
+    let Some((_, title)) = usize::try_from(row).ok().and_then(|row| PAGES.get(row)) else { return std::ptr::null_mut() };
+    // SAFETY: messages on the main thread; the list keeps the view it is given.
+    unsafe {
+        let cell: Id = msg_send![class!(NSTableCellView), new];
+        let cell: Id = msg_send![cell, autorelease];
+        let name: Id = msg_send![class!(NSTextField), labelWithString: string(title)];
+        let _: () = msg_send![name, setTranslatesAutoresizingMaskIntoConstraints: false];
+        add(cell, name);
+        let _: () = msg_send![cell, setTextField: name];
+        let (middle, middle_of_row): (Id, Id) = (msg_send![name, centerYAnchor], msg_send![cell, centerYAnchor]);
+        let (start, start_of_row): (Id, Id) = (msg_send![name, leadingAnchor], msg_send![cell, leadingAnchor]);
+        for (one, other) in [(middle, middle_of_row), (start, start_of_row)] {
+            let held: Id = msg_send![one, constraintEqualToAnchor: other];
+            let _: () = msg_send![held, setActive: true];
+        }
+        cell
+    }
+}
+
+/// Another page was chosen in the list.
+extern "C-unwind" fn page_chosen(_this: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    run_on_main(Box::new(|| {
+        with_ui(|ui| ui.open_chosen_page());
+    }));
+}
+
 fn setting_is_on(ui: &Ui, path: &str) -> bool {
     ui.services.settings.get(path).as_ref().is_none_or(truthy)
 }
@@ -241,6 +281,9 @@ fn register_classes() -> Option<&'static AnyClass> {
         target.add_method(sel!(buttonPressed:), { let method: extern "C-unwind" fn(_, _, _) = button_pressed; method });
         target.add_method(sel!(windowWillClose:), { let method: extern "C-unwind" fn(_, _, _) = window_will_close; method });
         target.add_method(sel!(tabView:didSelectTabViewItem:), { let method: extern "C-unwind" fn(_, _, _, _) = tab_selected; method });
+        target.add_method(sel!(numberOfRowsInTableView:), { let method: extern "C-unwind" fn(_, _, _) -> _ = page_count; method });
+        target.add_method(sel!(tableView:viewForTableColumn:row:), { let method: extern "C-unwind" fn(_, _, _, _, _) -> _ = page_name; method });
+        target.add_method(sel!(tableViewSelectionDidChange:), { let method: extern "C-unwind" fn(_, _, _) = page_chosen; method });
     }
     Some(target.register())
 }
@@ -365,6 +408,35 @@ fn set_label(field: Id, text: &str) {
             let _: () = msg_send![field, setStringValue: string(text)];
         }
     });
+}
+
+/// The list of the pages at the left of the window.
+fn page_list(window_view: Id, target: Id) -> Id {
+    let place = rect(0.0, 0.0, PAGE_LIST_WIDTH, WINDOW_HEIGHT);
+    // SAFETY: messages on the main thread; the views stay alive through their parents.
+    unsafe {
+        let allocated: Id = msg_send![class!(NSVisualEffectView), alloc];
+        let ground: Id = msg_send![allocated, initWithFrame: place];
+        let _: () = msg_send![ground, setMaterial: MATERIAL_SIDEBAR];
+        let allocated: Id = msg_send![class!(NSScrollView), alloc];
+        let scroll: Id = msg_send![allocated, initWithFrame: place];
+        let _: () = msg_send![scroll, setDrawsBackground: false];
+        let list: Id = msg_send![class!(NSTableView), new];
+        let allocated: Id = msg_send![class!(NSTableColumn), alloc];
+        let column: Id = msg_send![allocated, initWithIdentifier: string("page")];
+        let _: () = msg_send![list, addTableColumn: column];
+        let _: () = msg_send![list, setHeaderView: std::ptr::null_mut::<AnyObject>()];
+        let _: () = msg_send![list, setStyle: TABLE_STYLE_SOURCE_LIST];
+        let _: () = msg_send![list, setAllowsEmptySelection: false];
+        let _: () = msg_send![list, setAccessibilityLabel: string("Страницы настроек")];
+        let _: () = msg_send![list, setDataSource: target];
+        let _: () = msg_send![list, setDelegate: target];
+        let _: () = msg_send![scroll, setDocumentView: list];
+        let _: () = msg_send![list, sizeLastColumnToFit];
+        add(ground, scroll);
+        add(window_view, ground);
+        list
+    }
 }
 
 fn new_page() -> Id {
@@ -725,6 +797,28 @@ impl Ui {
         })
     }
 
+    /// Opens a page and marks it in the list.
+    fn open_page(&self, identifier: &str) {
+        let Some(index) = PAGES.iter().position(|(page, _)| *page == identifier) else { return };
+        // SAFETY: messages on the main thread to the views of the window this module owns.
+        unsafe {
+            let row: Id = msg_send![class!(NSIndexSet), indexSetWithIndex: index];
+            let _: () = msg_send![self.page_list, selectRowIndexes: row, byExtendingSelection: false];
+            let _: () = msg_send![self.tabs, selectTabViewItemAtIndex: index.to::<isize>()];
+        }
+    }
+
+    /// Opens the page chosen in the list.
+    fn open_chosen_page(&self) {
+        // SAFETY: messages on the main thread to the views of the window this module owns.
+        unsafe {
+            let row: isize = msg_send![self.page_list, selectedRow];
+            if row >= 0 {
+                let _: () = msg_send![self.tabs, selectTabViewItemAtIndex: row];
+            }
+        }
+    }
+
     fn control_of(&self, path: &str) -> Option<Id> {
         self.specs.iter().position(|spec| spec.path == path).and_then(|index| self.controls.get(index).copied())
     }
@@ -924,16 +1018,21 @@ pub fn create(services: Arc<Services>) {
             let _: () = msg_send![window, setDelegate: target];
             let _: () = msg_send![window, setTitle: string(&settings_window_title(VERSION))];
             let allocated: Id = msg_send![class!(NSTabView), alloc];
-            let tabs: Id = msg_send![allocated, initWithFrame: rect(0.0, 0.0, WINDOW_WIDTH, WINDOW_HEIGHT)];
-            let _: () = msg_send![window, setContentView: tabs];
+            let tabs: Id = msg_send![allocated, initWithFrame: rect(PAGE_LIST_WIDTH, 0.0, CONTENT_WIDTH, WINDOW_HEIGHT)];
+            let _: () = msg_send![tabs, setTabViewType: TAB_VIEW_WITHOUT_TABS];
+            let view: Id = msg_send![window, contentView];
+            let page_list = page_list(view, target);
+            add(view, tabs);
             let mut ui = Ui {
                 services,
                 window,
+                page_list,
                 tabs,
                 target,
                 specs: Vec::new(),
                 controls: Vec::new(),
                 status: std::ptr::null_mut(),
+                trial: std::ptr::null_mut(),
                 catalog: std::ptr::null_mut(),
                 catalog_items: Vec::new(),
                 applications: std::ptr::null_mut(),
@@ -958,7 +1057,7 @@ pub fn create(services: Arc<Services>) {
                 update_release: std::ptr::null_mut(),
                 release_url: String::new(),
             };
-            for (identifier, title) in PAGES {
+            for (identifier, _) in PAGES {
                 let page = new_page();
                 let height = build_page(&mut ui, identifier, page);
                 let _: () = msg_send![page, setFrame: rect(0.0, 0.0, PAGE_WIDTH, height + MARGIN)];
@@ -968,12 +1067,12 @@ pub fn create(services: Arc<Services>) {
                 let _: () = msg_send![scroll, setDocumentView: page];
                 let allocated: Id = msg_send![class!(NSTabViewItem), alloc];
                 let item: Id = msg_send![allocated, initWithIdentifier: string(identifier)];
-                let _: () = msg_send![item, setLabel: string(title)];
                 let _: () = msg_send![item, setView: scroll];
                 let _: () = msg_send![tabs, addTabViewItem: item];
             }
             // After the pages: adding them selects them one by one before anything is on screen.
             let _: () = msg_send![tabs, setDelegate: target];
+            ui.open_page(PAGES[0].0);
             ui.refresh_status();
             ui.refresh_exclusions();
             ui.refresh_rules();
@@ -1009,9 +1108,9 @@ fn build_page(ui: &mut Ui, identifier: &str, page: Id) -> f64 {
             y += label(page, "Проверка в реальном поле: напечатайте ghbdtn, если сейчас раскладка EN, или руддщ, если RU, — после пробела появится «привет» или hello. Раскладку перед проверкой не переключайте: первое слово после ручной смены программа оставляет как набрано.", y, false) + 6.0;
             // SAFETY: as above.
             unsafe {
-                let field: Id = msg_send![class!(NSTextField), textFieldWithString: string("")];
-                let _: () = msg_send![field, setFrame: rect(MARGIN, y, PAGE_WIDTH - 2.0 * MARGIN, 26.0)];
-                add(page, field);
+                ui.trial = msg_send![class!(NSTextField), textFieldWithString: string("")];
+                let _: () = msg_send![ui.trial, setFrame: rect(MARGIN, y, PAGE_WIDTH - 2.0 * MARGIN, 26.0)];
+                add(page, ui.trial);
             }
             y += 36.0;
         }
@@ -1122,12 +1221,16 @@ pub fn show(page: Option<&'static str>) {
             // SAFETY: messages on the main thread to the window this module owns.
             unsafe {
                 if let Some(page) = page {
-                    let _: () = msg_send![ui.tabs, selectTabViewItemWithIdentifier: string(page)];
+                    ui.open_page(page);
                 }
                 let application: Id = msg_send![class!(NSApplication), sharedApplication];
                 let _: () = msg_send![application, activateIgnoringOtherApps: true];
                 let _: () = msg_send![ui.window, center];
                 let _: () = msg_send![ui.window, makeKeyAndOrderFront: std::ptr::null_mut::<AnyObject>()];
+                // By itself AppKit gives the keyboard to what stands first, the list of the pages.
+                if !was_visible && ui.shown_page().is_some_and(|(index, _)| index == 0) {
+                    let _: bool = msg_send![ui.window, makeFirstResponder: ui.trial];
+                }
             }
         });
         ui.refresh_status();
