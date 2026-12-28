@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.96.1 — 2026-12-28
+
 - Windows, the settings window while it is stretched: the text of a drop-down list no longer shows twice. At a scale of the screen of 125 % and more, and on «Исключения» at any, a list painted itself in its new place as soon as it was moved, and the page around it came up to a sixth of a second later. Nothing on the page is painted before the page is, the names of the columns on «История» included.
 - Windows, the settings window follows the edge being pulled more smoothly: a step of the stretch takes 37 ms instead of 49 on «Горячие клавиши» and 48 instead of 66 on «Автокоррекция» (a notebook with a Ryzen 7 2700U). The heights of the texts were measured anew at every width, twice, and are measured now only where they are not known yet.
 
