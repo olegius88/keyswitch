@@ -39,6 +39,8 @@ use std::path::{Path, PathBuf};
 const SCHEMA_VERSION: u32 = 2;
 const KIND: &str = "prefix-pairs";
 const VERSION_HASH_CHARACTERS: usize = 12;
+const NEWS_ORIGIN: &str = "Leipzig Corpora Collection, word lists of its Russian corpora (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012)";
+const NEWS_LICENSE: &str = "CC BY 4.0";
 const TERM_TABLE: &str = "resources/models/context-term-frequency.json";
 const CAPITALS_TABLE: &str = "resources/models/context-capitals-frequency.json";
 /// The share of a softmax a row leaves to keeping the word and to suggesting: none.
@@ -184,6 +186,9 @@ pub struct PairCounts {
     pub kind: String,
     pub messages: Counted,
     pub subtitles: Counted,
+    /// The words in capitals of news, web pages and the encyclopedia: abbreviations messages hold few of.
+    #[serde(default)]
+    pub news: Counted,
     /// Messages none of which is among `messages`: what the rows are measured on.
     pub held_out: Counted,
 }
@@ -320,16 +325,15 @@ fn log_odds(counts: &PairCounts, tables: &(TermTable, CapitalsTable), options: &
     let (terms, upper) = tables;
     let (keys, prose, technical, beside) =
         if group == 1 { (RU_KEYS, &terms.russian, &terms.cyrillic, &terms.latin) } else { (US_KEYS, &terms.english, &terms.latin, &terms.russian) };
-    let (named, web, named_beside) =
-        if group == 1 { (&upper.technical_cyrillic, &upper.web_cyrillic, &upper.technical_latin) } else { (&upper.technical_latin, &upper.web_latin, &upper.technical_cyrillic) };
+    let (named, web) = if group == 1 { (&upper.technical_cyrillic, &upper.web_cyrillic) } else { (&upper.technical_latin, &upper.web_latin) };
     let mut slips = Odds::new();
     for length in PREFIX_PAIR_CHARACTERS..=PREFIX_START_MAX_CHARACTERS {
         slips.extend(slipped(prose, keys, options.slips, length)?);
     }
-    let (prose, technical, beside) = (starts_of(prose), starts_of(technical), starts_of(if written == Written::Capitals { named_beside } else { beside }));
+    let (prose, technical, beside) = (starts_of(prose), starts_of(technical), starts_of(beside));
     let (named, web) = (starts_of(named), starts_of(web));
     let words = [&counts.messages, &counts.subtitles, &prose, &technical].map(|source| source.of(group, Written::Word));
-    let abbreviations = [&counts.messages, &named, &web].map(|source| source.of(group, Written::Capitals));
+    let abbreviations = [&counts.messages, &counts.news, &named, &web].map(|source| source.of(group, Written::Capitals));
     let names = [counts.messages.of(group, Written::Name)];
     let own = match written {
         Written::Word => &[][..],
@@ -339,7 +343,11 @@ fn log_odds(counts: &PairCounts, tables: &(TermTable, CapitalsTable), options: &
     let counted: u64 = if written == Written::Capitals { own } else { &words[..] }.iter().map(|source| source.words).sum();
     let unseen = options.unseen_words / counted.max(1).to::<f64>();
     let turned = [&counts.messages, &beside].map(|source| source.of(1 - group, written));
-    let prior = (options.wrong_layout_share / (1.0 - options.wrong_layout_share)).ln();
+    let messages = |group: i64, written: Written| counts.messages.of(group, written).words.max(1).to::<f64>();
+    // Of the words in capitals more are of the other language than of all words: in messages of developers one Latin word of seven is
+    // written so, and one Russian word of three hundred.
+    let capitals = messages(1 - group, Written::Capitals) / messages(1 - group, Written::Word) * messages(group, Written::Word) / messages(group, Written::Capitals);
+    let prior = (options.wrong_layout_share / (1.0 - options.wrong_layout_share)).ln() + if written == Written::Capitals { capitals.ln() } else { 0.0 };
     let (from, to) = if group == 1 { ("ru", "us") } else { ("us", "ru") };
     let mut out = Odds::new();
     for start in turned[0].starts.keys() {
@@ -347,8 +355,8 @@ fn log_odds(counts: &PairCounts, tables: &(TermTable, CapitalsTable), options: &
         if !typed.chars().all(char::is_alphabetic) {
             continue;
         }
-        // The tables hold words alone: one led by a sign is counted in the messages.
-        let sources = if start.starts_with(char::is_alphabetic) && written != Written::Name { &turned[..] } else { &turned[..1] };
+        // The tables hold words alone, and of those in capitals abbreviations (`SELECT` is none): the rest are counted in the messages.
+        let sources = if start.starts_with(char::is_alphabetic) && written == Written::Word { &turned[..] } else { &turned[..1] };
         let least = sources.iter().map(|source| source.share(start)).fold(f64::INFINITY, f64::min);
         let most = words.iter().chain(own).map(|source| source.share(&typed)).fold(0.0, f64::max);
         if least > 0.0 {
@@ -524,6 +532,8 @@ pub struct CountRequest<'a> {
     pub subtitles: &'a [PathBuf],
     /// The fewest times a word of the subtitles is met: below it stand the wrecks of other encodings.
     pub subtitles_least: u64,
+    /// Lists of the words of the Leipzig Corpora Collection, `<number> <word> <count>` a line, by tabs.
+    pub news: &'a [PathBuf],
     pub output: &'a Path,
 }
 
@@ -566,8 +576,17 @@ pub fn count(request: &CountRequest<'_>) -> Result<PairCounts, String> {
         }
         Ok(())
     })?;
+    let news = counted(request.news, NEWS_ORIGIN, NEWS_LICENSE, |line, out| {
+        let mut fields = line.split('\t').skip(1);
+        let (Some(word), Some(count)) = (fields.next(), fields.next()) else { return Err(format!("no count in {line:?}")) };
+        let count: u64 = count.parse().map_err(|_| format!("no count in {line:?}"))?;
+        if Written::of(word) == Some(Written::Capitals) {
+            out.add(word, None, count);
+        }
+        Ok(())
+    })?;
     let counts = PairCounts {
-        schema_version: SCHEMA_VERSION, kind: KIND.to_owned(), messages: counted(request.messages, origin, license, message)?, subtitles,
+        schema_version: SCHEMA_VERSION, kind: KIND.to_owned(), messages: counted(request.messages, origin, license, message)?, subtitles, news,
         held_out: counted(request.held_out, origin, license, message)?,
     };
     let options = JsonOptions { ensure_ascii: false, indent: Some(Indent::Spaces(1)), sort_keys: true, ..JsonOptions::default() };

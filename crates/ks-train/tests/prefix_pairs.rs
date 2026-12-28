@@ -48,10 +48,12 @@ fn words_are_counted_by_their_first_letters_as_they_are_typed() {
     let first = messages(&folder.join("first.jsonl.gz"), &["Поставь qr-код и QRCode, поставь_x x_qr", "mp3 3mp ёлка qrкод Ёж а I 'qr' \"awk\" HTTP ФНС end.zip", "QString НАшли IDs iOS"]);
     let held = messages(&folder.join("held.jsonl.gz"), &["Order кода"]);
     let list = folder.join("list.txt");
+    let news = folder.join("news-words.txt");
+    std::fs::write(&news, "1\t!\t9\n2\tМВД\t40\n3\tМосква\t30\n4\tNASA\t20\n").expect("a list");
     std::fs::write(&list, "просто 700\nйкъмсяэ 23\nпока 50\nthe 900\n— 900\nда 60\n").expect("a list");
     let output = folder.join("pairs.json");
     let said = trainer(&[
-        "--messages", first.to_str().expect("a path"), "--held-out", held.to_str().expect("a path"), "--subtitles", list.to_str().expect("a path"), "--least", "50", "--origin", "the test", "--license",
+        "--messages", first.to_str().expect("a path"), "--held-out", held.to_str().expect("a path"), "--subtitles", list.to_str().expect("a path"), "--least", "50", "--news", news.to_str().expect("a path"), "--origin", "the test", "--license",
         "CC0", "--output", output.to_str().expect("a path"),
     ]);
     assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
@@ -69,11 +71,14 @@ fn words_are_counted_by_their_first_letters_as_they_are_typed() {
     // A list is read by its counts, and what it holds fewer times than asked is left out.
     let listed = starts(810, &[("пр", 700), ("про", 700), ("прос", 700), ("по", 50), ("пок", 50), ("пока", 50), ("да", 60)]);
     assert_eq!((counts.subtitles.russian.clone(), counts.subtitles.latin.clone()), (listed, starts(900, &[("th", 900), ("the", 900)])));
+    // Of the news the words in capitals alone.
+    assert_eq!((counts.news.russian_capitals, counts.news.latin_capitals), (starts(40, &[("мв", 40), ("мвд", 40)]), starts(20, &[("na", 20), ("nas", 20), ("nasa", 20)])));
+    assert_eq!((counts.news.russian.words, counts.news.license.as_str()), (0, "CC BY 4.0"));
     assert_eq!((counts.messages.license.as_str(), counts.messages.files.len()), ("CC0", 1));
     assert!(counts.subtitles.license.contains("CC BY-SA 4.0"));
 
     let refused = |messages: &[PathBuf], subtitles: &[PathBuf]| {
-        let request = CountRequest { messages, held_out: &[], messages_origin: "", messages_license: "", subtitles, subtitles_least: 1, output: &folder.join("none.json") };
+        let request = CountRequest { messages, held_out: &[], messages_origin: "", messages_license: "", subtitles, subtitles_least: 1, news: &[], output: &folder.join("none.json") };
         count(&request).expect_err("refused")
     };
     let (broken, bare, wordless) = (folder.join("broken.jsonl"), folder.join("bare.txt"), folder.join("wordless.txt"));
@@ -85,7 +90,12 @@ fn words_are_counted_by_their_first_letters_as_they_are_typed() {
         assert!(refused(&[], std::slice::from_ref(list)).contains("no count in"));
     }
     assert!(refused(&[folder.join("absent.jsonl.gz")], &[]).contains("absent.jsonl.gz"));
-    let nowhere = CountRequest { messages: &[], held_out: &[], messages_origin: "", messages_license: "", subtitles: &[], subtitles_least: 1, output: &folder.join("no/such/folder.json") };
+    for wrong in ["1\tМВД\n", "1\tМВД\tмного\n"] {
+        std::fs::write(&bare, wrong).expect("a file");
+        let request = CountRequest { messages: &[], held_out: &[], messages_origin: "", messages_license: "", subtitles: &[], subtitles_least: 1, news: std::slice::from_ref(&bare), output: &folder.join("none.json") };
+        assert!(count(&request).expect_err("refused").contains("no count in"));
+    }
+    let nowhere = CountRequest { messages: &[], held_out: &[], messages_origin: "", messages_license: "", subtitles: &[], subtitles_least: 1, news: &[], output: &folder.join("no/such/folder.json") };
     assert!(count(&nowhere).is_err());
     let failed = trainer(&["--messages", broken.to_str().expect("a path"), "--least", "1", "--origin", "", "--license", "", "--output", output.to_str().expect("a path")]);
     assert!(!failed.status.success() && String::from_utf8_lossy(&failed.stderr).contains("broken.jsonl"));
@@ -134,6 +144,7 @@ fn counts() -> PairCounts {
         kind: "prefix-pairs".to_owned(),
         messages: counted(starts(100_000, &[("qr", 900), ("or", 900), ("li", 900), ("vs", 900), ("a;", 0), ("gh", 1)]), starts(1_000_000, &[("пр", 50_000), ("мы", 9_000), ("эт", 9_000)])),
         subtitles: counted(starts(1_000_000, &[("th", 90_000)]), starts(1_000_000, &[("пр", 40_000), ("щк", 2_000)])),
+        news: Counted::default(),
         held_out: counted(starts(1_000, &[("qr", 30), ("li", 5)]), starts(2_000_000, &[("йк", 4), ("дш", 1)])),
     }
 }
@@ -206,7 +217,9 @@ fn a_start_of_more_keys_switches_at_the_threshold_of_its_length() {
     counts.messages.latin.starts.extend([("fun", 900), ("func", 700), ("qrc", 90), ("dep", 900), (".gi", 90), (".git", 90)].map(|(start, count)| (start.to_owned(), count)));
     counts.messages.russian.starts.extend([("вуз".to_owned(), 9), ("вузо".to_owned(), 9)]);
     counts.messages.latin_capitals = starts(1_000, &[("ph", 90), ("php", 90), ("ap", 90), ("api", 90), ("ay", 9), ("ayc", 9)]);
-    counts.messages.russian_capitals = starts(1_000_000, &[("зр", 5_000), ("зри", 5_000)]);
+    // One word of a hundred is in capitals in either language; the news hold more of the Russian ones.
+    counts.messages.russian_capitals = starts(10_000, &[]);
+    counts.news.russian_capitals = starts(1_000_000, &[("зр", 5_000), ("зри", 5_000)]);
     counts.held_out.latin.starts.extend([("fun", 20), ("func", 15), ("qrc", 5), (".gi", 3)].map(|(start, count)| (start.to_owned(), count)));
     counts.held_out.russian.starts.extend([("агт".to_owned(), 6), ("йкс".to_owned(), 4)]);
     counts.held_out.latin_capitals = starts(100, &[("ph", 9), ("php", 9), ("ap", 11), ("api", 11)]);
@@ -224,6 +237,13 @@ fn a_start_of_more_keys_switches_at_the_threshold_of_its_length() {
     // at `агт`. The pairs switch 35 Latin words of 1 000, and the starts 20 more.
     assert_eq!((seal.starts[1].pairs, seal.starts[1].switched, seal.starts[1].turned_per_million), (5, 0.055, 3.0));
     assert_eq!((seal.capitals.pairs, seal.capitals.switched, seal.capitals.turned_per_million), (2, 0.2, 0.0));
+    // Ten times as few Russian words in capitals: one met is ten times as likely of the other language (less what fewer
+    // words say of those never met), and `fun` as before.
+    counts.messages.russian_capitals = starts(1_000, &[]);
+    let (likelier, _) = rows(&tree("likelier", &counts, &table), &options(), LENGTHS).expect("rows");
+    let odds = |found: &BTreeMap<String, [f64; 4]>, name: &str| found.get(name).expect("a row")[1];
+    assert!((odds(&likelier, "pair:1:ЗРЗ") - odds(&found, "pair:1:ЗРЗ") - 10_f64.ln()).abs() < 1e-2);
+    assert!((odds(&likelier, "pair:1:агт") - odds(&found, "pair:1:агт")).abs() < 1e-9);
     let strict = PairOptions { starts_turned_per_million: [10.0, 2.0], ..options() };
     assert!(rows(&root, &strict, LENGTHS).expect_err("refused").contains("turn 3 words of a million"));
 }
