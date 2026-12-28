@@ -322,6 +322,9 @@ fn an_english_quotation_keeps_its_quotes() {
     let mut bundle = Bundle::load(None);
     let scenes: Vec<Scene> = vec![
         ("a word", "", vec![Keys("ryjgrf @docker@ ")], "кнопка \"docker\" "),
+        // A name whose keys spell an abbreviation too: what the next word says does not make a mention of it.
+        ("a short name", "", vec![Keys("ryjgrf @php@ ")], "кнопка \"php\" "),
+        ("a short name and a word", "", vec![Keys("ryjgrf @php@ nen ")], "кнопка \"php\" тут "),
         ("a phrase", "", vec![Keys("ryjgrf @Power Style@ ")], "кнопка \"Power Style\" "),
         ("a word and a full stop", "", vec![Keys("ryjgrf @docker@/ ")], "кнопка \"docker\". "),
         ("a phrase and a full stop", "", vec![Keys("ryjgrf @Power Style@/ ")], "кнопка \"Power Style\". "),

@@ -330,3 +330,14 @@ fn a_word_corrected_after_a_late_read_is_a_correction_of_the_engine() {
         bundle.give_back(session);
     }
 }
+
+/// The sign after the next word and a version after it are put right by rules of their own, and the word that waits for a right read is not
+/// forgotten for them.
+#[test]
+fn a_sign_after_the_next_word_leaves_the_unread_one_waiting() {
+    assert_scenes(vec![
+        (vec![Keys("ghbdtn "), Gives(Elsewhere), Keys("d "), Gives(Right), Keys("claude^ "), Idle(2.0)], "привет в claude: "),
+        (vec![Keys("ghbdtn "), Gives(Elsewhere), Keys("d "), Gives(Nothing), Keys("claude^ "), Gives(Right), Idle(2.0)], "привет в claude: "),
+        (vec![Keys("ghbdtn docker "), Gives(Elsewhere), Keys("5/8 "), Gives(Right), Keys("nen "), Idle(2.0)], "привет docker 5.8 тут "),
+    ]);
+}
