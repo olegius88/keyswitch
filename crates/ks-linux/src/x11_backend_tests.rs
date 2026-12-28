@@ -2580,21 +2580,44 @@ fn a_key_let_go_while_the_desktop_switches_the_layout_does_not_repeat() {
     let fake = Fake::new();
     let (backend, _seen) = watched(&fake);
     let desktop = keeping_layouts(&fake, &backend, true, true);
-    let let_go = || {
-        let fake = fake.clone();
-        *lock(&desktop.while_asked) = Some(Box::new(move || fake.with(|state| state.user(false, COMMA, false))));
-    };
+    let user = fake.clone();
+    *lock(&desktop.while_asked) = Some(Box::new(move || user.with(|state| state.user(false, COMMA, false))));
     assert_eq!(backend.try_hold_input(), Ok(()));
     fake.with(|state| state.user(true, COMMA, false));
     assert_eq!(backend.shared.release_hold(), Ok(1));
     assert_eq!(window(&fake), [(true, COMMA)]);
-    let_go();
     assert_eq!(backend.try_hold_input(), Ok(()));
     let strokes = [stroke(false)];
     assert_eq!(backend.inject_correction(injection(&strokes, 1, None)), Ok(0));
     assert_eq!(window(&fake), [(false, COMMA), (true, BACKSPACE), (false, BACKSPACE), (true, A), (false, A)]);
     assert_eq!(backend.release_input(), Ok(0));
     fake.with(|state| assert!(state.sent_and_let_go()));
+    // A key the keyboard itself had down as the hold began, its release taken by the grab. The Shift another program holds
+    // meanwhile stays.
+    fake.with(|state| {
+        state.user(true, COMMA, false);
+        state.core(true, SHIFT_L);
+    });
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    window(&fake);
+    assert_eq!(backend.switch_group(0), Ok(()));
+    assert_eq!(window(&fake), [(false, COMMA)]);
+    assert_eq!(backend.release_input(), Ok(0));
+    assert_eq!(window(&fake), [], "the release the hold has goes nowhere");
+    fake.with(|state| state.core(false, SHIFT_L));
+    // A server that does not tell what the keyboards have down has nothing let go.
+    fake.with(|state| state.user(true, COMMA, false));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.physical = None);
+    window(&fake);
+    assert_eq!(backend.switch_group(1), Ok(()));
+    assert_eq!(window(&fake), []);
+    fake.with(|state| {
+        state.physical = Some(vec![COMMA]);
+        state.user(false, COMMA, false);
+    });
+    assert_eq!(backend.release_input(), Ok(0));
+    until(|| fake.with(|state| state.sent_and_let_go()));
     // A key typed after the word and held on is pressed again only behind a sign of the other layout: up on the core keyboard
     // while the layout goes there and back, it is not forgotten, and is let go with the user.
     fake.with(|state| state.user(true, A, false));

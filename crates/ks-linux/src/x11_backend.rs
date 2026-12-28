@@ -1555,19 +1555,46 @@ impl Shared {
         if api.lock_group(wanted) { Ok(()) } else { Err(failed(format!("{message}{group}"))) }
     }
 
-    /// Waits `span`, and meanwhile lets go of the keys the replay left down as the user lets go of them (`settle`). A desktop
-    /// takes half a second for a switch, and the server repeats a key down on the XTEST device that long: the letter typed right
-    /// after an English word came out as `нннна` where the layout went back behind it (GNOME 46 on Xorg).
+    /// Waits `span`, and meanwhile lets go of keys as the user does (`let_go_with_the_user`).
     fn wait_with_the_user(&self, api: &dyn X11Api, span: Duration) -> Result<(), X11Error> {
         let until = Instant::now() + span;
         loop {
-            self.settle(api, false)?;
+            self.let_go_with_the_user(api)?;
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Ok(());
             }
             thread::sleep(left.min(Duration::from_millis(HOLD_SETTLE_POLL_MS)));
         }
+    }
+
+    /// Lets go through XTest each key the user has let go of since the hold began and the core keyboard still has down: one typed
+    /// right before the hold, whose release the grab took, or one the replay typed again. The server repeats such a key into the
+    /// window after half a second, and a desktop takes as long for a change of the layout: the letter typed right after an English
+    /// word came out as `нннна` where the layout went back behind it (GNOME 46 on Xorg). A modifier does not repeat, and one down
+    /// through XTest may be another program's (the Shift of a remote-control tool): of those only the replay's own goes. A key
+    /// that is up is left alone, it may be one the correction is still to press (`keep_held`).
+    fn let_go_with_the_user(&self, api: &dyn X11Api) -> Result<(), X11Error> {
+        let (grabbed, replayed) = {
+            let hold = lock(&self.hold);
+            (hold.grabbed, hold.xtest_down.clone())
+        };
+        if !grabbed && replayed.is_empty() {
+            return Ok(());
+        }
+        // Asked first: a key let go between the two answers is up on the core keyboard as well, and its release goes nowhere.
+        let core = Self::core_down(api)?;
+        let Some(physical) = api.physical_keys_down() else { return Ok(()) };
+        let types = |keycode: u8| !MODIFIER_KEYS.contains(&self.key_name(api, keycode).as_str());
+        let let_go: Vec<(bool, u8)> = core
+            .into_iter()
+            .filter(|keycode| !physical.contains(keycode) && (replayed.contains(keycode) || grabbed && types(*keycode)))
+            .map(|keycode| (false, keycode))
+            .collect();
+        lock(&self.hold).xtest_down.retain(|keycode| !let_go.contains(&(false, *keycode)));
+        self.fake(api, &let_go)?;
+        api.flush();
+        Ok(())
     }
 
     /// The keys that type each sign of `literal` in `group` itself, when there are such keys for all of them.
@@ -2010,12 +2037,6 @@ impl Shared {
     /// keyboard has it down and repeats it. Says how many of the releases reached the core keyboard: a release of a key it has
     /// up reaches no window.
     fn settle_xtest(&self, api: &dyn X11Api) -> Result<i32, X11Error> {
-        self.settle(api, true)
-    }
-
-    /// `settle_xtest`, or with `up_too` false the same for the keys down on the core keyboard alone: in the middle of a correction
-    /// one that is up there is still to be pressed (`keep_held`), and forgotten now nobody would let go of it later.
-    fn settle(&self, api: &dyn X11Api, up_too: bool) -> Result<i32, X11Error> {
         let pressed = lock(&self.hold).xtest_down.clone();
         if pressed.is_empty() {
             return Ok(0);
@@ -2023,7 +2044,7 @@ impl Shared {
         // Without the keyboards' own state nothing is let go: the next correction asks again.
         let Some(physical) = api.physical_keys_down() else { return Ok(0) };
         let core = Self::core_down(api)?;
-        let stale: Vec<u8> = pressed.into_iter().filter(|keycode| if core.contains(keycode) { !physical.contains(keycode) } else { up_too }).collect();
+        let stale: Vec<u8> = pressed.into_iter().filter(|keycode| !physical.contains(keycode) || !core.contains(keycode)).collect();
         lock(&self.hold).xtest_down.retain(|keycode| !stale.contains(keycode));
         let releases: Vec<(bool, u8)> = stale.iter().map(|keycode| (false, *keycode)).collect();
         self.fake(api, &releases)?;
