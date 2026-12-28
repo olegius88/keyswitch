@@ -1278,6 +1278,136 @@
    "sha256": "08d820899bc3a2ad2663eb3b9d99f771983194ebd885332a34434c4b4cb22cdb",
    "rows": 871,
    "unique": 426
+  },
+  {
+   "file": "digitkeys-papers2-latin-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: formats of paper, versions of programs, groups of countries, places of a plan and pins named by a Latin letter and a number",
+   "typing": "sentences with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "papers2-latin-train.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 2119,
+    "russian_share": 0.0,
+    "seed": "capture-v121-d21-papers-latin-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "050b2c6d1d11ade375ef6fcd594a027226832f2c0eb4faf0b49cbe761046e022",
+   "rows": 7900,
+   "unique": 3799
+  },
+  {
+   "file": "digitkeys-papers2-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: formats of paper, versions of programs, groups of countries, places of a plan and pins named by a Latin letter and a number",
+   "typing": "sentences with a name of Latin letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along; those with a sign after such a name once more with the sign on its key of the Russian layout",
+   "recipe": {
+    "messages": "papers2-latin-dev.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 226,
+    "russian_share": 0.0,
+    "seed": "capture-v121-d21-papers-latin-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "2fb30fccb975ccc2d0a359e61adf5eb4d02afbb0770190426a7cfa31045e9121",
+   "rows": 819,
+   "unique": 406
+  },
+  {
+   "file": "digitkeys-papers2-russian-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: areas and volumes in square and cubic metres and roads, named by a Russian letter and a number",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "papers2-russian-train.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 478,
+    "russian_share": 0.0,
+    "seed": "capture-v121-d21-papers-russian-train",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "c26f4119d66d0802958e1b1dbeb504f6f58ffce26932a722fbf873c90e4340f1",
+   "rows": 1511,
+   "unique": 794
+  },
+  {
+   "file": "digitkeys-papers2-russian-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "GPL-3.0-or-later",
+   "origin": "sentences written for KeySwitch: areas and volumes in square and cubic metres and roads, named by a Russian letter and a number",
+   "typing": "sentences with a Russian token of letters and digits, typed in an empty field as meant with the layout switched by hand, with one switch forgotten, from the start in the other layout and as if the Russian layout were on all along",
+   "recipe": {
+    "messages": "papers2-russian-dev.jsonl.gz",
+    "kinds": [
+     "written"
+    ],
+    "count": 43,
+    "russian_share": 0.0,
+    "seed": "capture-v121-d21-papers-russian-dev",
+    "modes": [
+     "correct",
+     "forget_en",
+     "start_wrong",
+     "believe_ru"
+    ],
+    "typo_rate": 0.02,
+    "enter_share": 0.3,
+    "pause_share": 0.3,
+    "hold_share": 0.3,
+    "stop_share": 0.1,
+    "english_signs_share": 0.03,
+    "questions": "digitkeys"
+   },
+   "sha256": "93556a50641ba1ae86822d02dc95b8a39fcf63e5d607ab658197b7c3ed725a70",
+   "rows": 129,
+   "unique": 72
   }
  ]
 }
