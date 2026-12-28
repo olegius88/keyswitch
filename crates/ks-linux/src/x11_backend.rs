@@ -2178,17 +2178,13 @@ impl Shared {
         if backspace_keycode == 0 || shift_keycode == 0 {
             return Err(failed("X-сервер не вернул keycode для BackSpace/Shift"));
         }
-        // The first letters of a word in capitals are typed again while the user still holds the Shift of its last ones: they come out in
-        // capitals under it, and a press and a release of KeySwitch's own would let it go.
-        let under_shift = strokes.iter().any(KeyEvent::shift) && self.shift_is_held(&*api)?;
         let tap = |target: &mut Vec<(bool, u8)>, keycode: u8, with_shift: bool| {
-            let own_shift = with_shift && !under_shift;
-            if own_shift {
+            if with_shift {
                 target.push((true, shift_keycode));
             }
             target.push((true, keycode));
             target.push((false, keycode));
-            if own_shift {
+            if with_shift {
                 target.push((false, shift_keycode));
             }
         };
@@ -2256,7 +2252,18 @@ impl Shared {
             lock(&self.hold).layout_before.get_or_insert(i32::from(keyboard_state.group));
             self.lock_to(&*api, target_group, "Не удалось включить XKB-группу ")?;
             let lingering = self.release_lingering(&*api, late)?;
-            let late_sequence = self.keep_held(&*api, &lingering, &late_sequence);
+            let mut late_sequence = self.keep_held(&*api, &lingering, &late_sequence);
+            // The first letters of a word in capitals are typed again while the user still holds the Shift of its last ones: they come out in
+            // capitals under it, and the release of a Shift of KeySwitch's own would let theirs go. Asked here and not before the switch: a
+            // desktop takes tenths of a second for it, and a Shift let go meanwhile left the letters small (GNOME 46, 28.12.2026).
+            let capitals = !strokes.is_empty() && strokes.iter().all(KeyEvent::shift);
+            if capitals && self.shift_is_held(&*api)? {
+                for keys in [&mut sequence, &mut late_sequence] {
+                    keys.retain(|(_, keycode)| *keycode != shift_keycode);
+                }
+                self.forget_expected();
+                self.expect(&[&sequence, target_boundary_sequence, source_boundary_sequence, &kept_sequence, kept_boundary_sequence]);
+            }
             let _alone = self.server_grab(&*api);
             self.hold_lost_by_now(&*api, untouched)?;
             lock(&self.hold).layout_before = None;
