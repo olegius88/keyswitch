@@ -2618,6 +2618,18 @@ fn a_key_let_go_while_the_desktop_switches_the_layout_does_not_repeat() {
     });
     assert_eq!(backend.release_input(), Ok(0));
     until(|| fake.with(|state| state.sent_and_let_go()));
+    // With the keyboards back in their windows only the replay's own key goes: another one down is another program's.
+    let user = fake.clone();
+    *lock(&desktop.while_asked) = Some(Box::new(move || user.with(|state| state.user(false, COMMA, false))));
+    assert_eq!(backend.try_hold_input(), Ok(()));
+    fake.with(|state| state.user(true, COMMA, false));
+    assert_eq!(backend.release_input(), Ok(0));
+    fake.with(|state| state.core(true, V));
+    window(&fake);
+    assert_eq!(backend.switch_group(0), Ok(()));
+    assert_eq!(window(&fake), [(false, COMMA)]);
+    fake.with(|state| state.core(false, V));
+    assert_eq!(backend.switch_group(1), Ok(()));
     // A key typed after the word and held on is pressed again only behind a sign of the other layout: up on the core keyboard
     // while the layout goes there and back, it is not forgotten, and is let go with the user.
     fake.with(|state| state.user(true, A, false));

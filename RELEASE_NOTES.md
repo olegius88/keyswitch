@@ -29,6 +29,7 @@
 - Русские слова и цены после английского слова в русской фразе больше не портятся: `docker НОВЫХ` выходило `docker YJDS{`, а `docker 500,00 руб` — `docker 500?00 he,`.
 - Имена и другие слова, которых нет в словаре, переводятся вместе со следующим словом: `Дашу видел` в английской раскладке выходило `Lfie видел`. Заметнее всего это было на Windows и macOS.
 - Редкие слова больше не остаются английскими буквами из-за последней: `аукштайтских` выходило `ferinfqncrb[`, а `движ` — `ldb;`.
+- Linux, GNOME и Cinnamon в сеансе X11: буква, набранная во время смены раскладки, больше не повторяется. Раньше `server` мог выйти как `seeerver`.
 
 ### Если нужно вернуться на 0.94.1
 
@@ -71,6 +72,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Russian words and prices after an English word in a Russian phrase are no longer spoiled: `docker НОВЫХ` came out as `docker YJDS{`, and `docker 500,00 руб` as `docker 500?00 he,`.
 - Names and other words no dictionary holds go into the right layout with the word after them: `Дашу видел` typed in the English layout came out as `Lfie видел`. Windows and macOS felt it most.
 - Rare words no longer stay in English letters because of their last one: `аукштайтских` came out as `ferinfqncrb[`, and `движ` as `ldb;`.
+- Linux, GNOME and Cinnamon in an X11 session: a letter typed while the layout changes no longer repeats. `server` could come out as `seeerver` before.
 
 ### Going back to 0.94.1
 
