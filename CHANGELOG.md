@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.96.0 — 2026-12-28
+
 - Telegram: a quotation in English keeps its quotes. `"Power Style"` with a full stop after it, `"docker".` and `"code":` typed in the Russian layout came out with `@` for each quote, because the first letters of an English word took the quote before it for the start of a mention, as in `@john`. The same key pressed right against a word closes a quotation, and now both quotes come back at the space after it, with what stands between them. A mention stays one.
 - Words in capitals are put right at their third or fourth letter twice as often: `SELECT`, `CPU` and `CSS` stood in Russian letters until the space after them. The program knew how 46 such words begin and knows 1 800 now, against 600 thousand Russian abbreviations of news and of the encyclopedia. So are names with two capitals before small letters, `QString` and `QWidget`, whose beginnings it did not know at all.
 - A colon and a semicolon after an English word are right as they are typed: `docker:` stood as `docker^` until the space after it, and `docker;` as `docker$`.
