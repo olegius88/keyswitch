@@ -73,6 +73,11 @@
    "name": "devchat-test-15",
    "content_sha256": "e8806ced92ac3708dac5766bf26772174f10b4adf1582dbd2f4af547077f3876",
    "source": "ru.stackoverflow comments created 5.12.2022 .. 31.12.2023, 8 more pages of 100 of each month in order of creation, from the second after the newest comment batch 14 took of that month, public Stack Exchange API, CC BY-SA 4.0; built 27.12.2026 by `ks-train devchat-messages` with every text of the dump and of the first fourteen builds dropped; the test split alone"
+  },
+  {
+   "name": "devchat-test-16",
+   "content_sha256": "61e9cdf095c5545701f521ddfc42c659dfb4e6584238278d560b46ca80362923",
+   "source": "ru.stackoverflow comments created 5.12.2022 .. 31.5.2023, 8 more pages of 100 of each month in order of creation, from the second after the newest comment batch 15 took of that month (the later months of the year ended in batch 15), public Stack Exchange API, CC BY-SA 4.0; built 29.12.2026 by `ks-train devchat-messages` with every text of the dump and of the first fifteen builds dropped; the test split alone"
   }
  ]
 }
