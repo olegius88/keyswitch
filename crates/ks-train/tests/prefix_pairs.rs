@@ -45,7 +45,7 @@ fn starts(words: u64, pairs: &[(&str, u64)]) -> Starts {
 #[test]
 fn words_are_counted_by_their_first_letters_as_they_are_typed() {
     let folder = scratch("count");
-    let first = messages(&folder.join("first.jsonl.gz"), &["Поставь qr-код и QRCode, поставь_x x_qr", "mp3 3mp ёлка qrкод Ёж а I 'qr' \"awk\" HTTP ФНС end.zip"]);
+    let first = messages(&folder.join("first.jsonl.gz"), &["Поставь qr-код и QRCode, поставь_x x_qr", "mp3 3mp ёлка qrкод Ёж а I 'qr' \"awk\" HTTP ФНС end.zip", "QString НАшли IDs iOS"]);
     let held = messages(&folder.join("held.jsonl.gz"), &["Order кода"]);
     let list = folder.join("list.txt");
     std::fs::write(&list, "просто 700\nйкъмсяэ 23\nпока 50\nthe 900\n— 900\nда 60\n").expect("a list");
@@ -63,6 +63,8 @@ fn words_are_counted_by_their_first_letters_as_they_are_typed() {
     assert_eq!(counts.messages.latin, starts(7, &[("mp", 1), ("qr", 3), ("aw", 1), ("awk", 1), ("'q", 1), ("'qr", 1), ("en", 1), ("end", 1), ("zi", 1), ("zip", 1)]));
     assert_eq!(counts.messages.russian, starts(5, &[("по", 2), ("пос", 2), ("пост", 2), ("ко", 1), ("код", 1), ("ёл", 1), ("ёлк", 1), ("ёлка", 1), ("ёж", 1)]));
     assert_eq!((counts.messages.latin_capitals, counts.messages.russian_capitals), (starts(1, &[("ht", 1), ("htt", 1), ("http", 1)]), starts(1, &[("фн", 1), ("фнс", 1)])));
+    // Two capitals before two small letters: a name, and a word Shift was held too long for; an abbreviation with its ending is neither.
+    assert_eq!((counts.messages.latin_names, counts.messages.russian_names), (starts(1, &[("qs", 1), ("qst", 1), ("qstr", 1)]), starts(1, &[("на", 1), ("наш", 1), ("нашл", 1)])));
     assert_eq!((counts.held_out.latin, counts.held_out.russian), (starts(1, &[("or", 1), ("ord", 1), ("orde", 1)]), starts(1, &[("ко", 1), ("код", 1), ("кода", 1)])));
     // A list is read by its counts, and what it holds fewer times than asked is left out.
     let listed = starts(810, &[("пр", 700), ("про", 700), ("прос", 700), ("по", 50), ("пок", 50), ("пока", 50), ("да", 60)]);
@@ -224,6 +226,25 @@ fn a_start_of_more_keys_switches_at_the_threshold_of_its_length() {
     assert_eq!((seal.capitals.pairs, seal.capitals.switched, seal.capitals.turned_per_million), (2, 0.2, 0.0));
     let strict = PairOptions { starts_turned_per_million: [10.0, 2.0], ..options() };
     assert!(rows(&root, &strict, LENGTHS).expect_err("refused").contains("turn 3 words of a million"));
+}
+
+/// Names with two capitals before small letters (`QString`): against every Russian word, since Shift may be held too long for any.
+#[test]
+fn a_name_with_two_capitals_has_starts_of_its_own() {
+    let mut counts = counts();
+    counts.messages.latin_names = starts(1_000, &[("qs", 90), ("qst", 90), ("qstr", 90), ("vs", 90), ("vsc", 90), ("gh", 90), ("gha", 90)]);
+    counts.messages.russian_names = starts(100, &[("пр", 3), ("прф", 3)]);
+    counts.messages.russian.starts.insert("мыс".to_owned(), 9_000);
+    counts.held_out.latin_names = starts(100, &[("qs", 9), ("qst", 9), ("vs", 11), ("vsc", 11)]);
+    counts.held_out.russian.starts.insert("йые".to_owned(), 2);
+    let root = tree("names", &counts, &table());
+    let (found, seal) = rows(&root, &options(), LENGTHS).expect("rows");
+    let names: Vec<&str> = found.keys().filter_map(|name| name.strip_prefix("pair:1:")).filter(|keys| keys.starts_with(char::is_uppercase)).collect();
+    // Two keys are capitals alone; `мыс` begins Russian words, and `прф` one of those with two capitals.
+    assert_eq!(names, ["ЙЫе", "ЙЫек"]);
+    assert_eq!((seal.names.pairs, seal.names.switched, seal.names.turned_per_million), (2, 0.09, 1.0));
+    let strict = PairOptions { most_turned_per_million: 0.5, starts_turned_per_million: [10.0, 10.0], ..options() };
+    assert!(rows(&root, &strict, LENGTHS).is_err());
 }
 
 #[test]

@@ -315,6 +315,30 @@ fn a_quotation_typed_with_the_text_keeps_its_quotes() {
     assert_none(&failed);
 }
 
+/// A word the first letters put into the English layout takes the quote before it along as `@`, as a mention would have it. The same key
+/// pressed right against a word closes a quotation, of one word or of several, and both quotes come back, with the sign after them.
+#[test]
+fn an_english_quotation_keeps_its_quotes() {
+    let mut bundle = Bundle::load(None);
+    let scenes: Vec<Scene> = vec![
+        ("a word", "", vec![Keys("ryjgrf @docker@ ")], "кнопка \"docker\" "),
+        ("a phrase", "", vec![Keys("ryjgrf @Power Style@ ")], "кнопка \"Power Style\" "),
+        ("a word and a full stop", "", vec![Keys("ryjgrf @docker@/ ")], "кнопка \"docker\". "),
+        ("a phrase and a full stop", "", vec![Keys("ryjgrf @Power Style@/ ")], "кнопка \"Power Style\". "),
+        ("a word and a colon", "", vec![Keys("ryjgrf @docker@^ ")], "кнопка \"docker\": "),
+        ("a sentence", "", vec![Keys("gbitn @failed to load the module@ ")], "пишет \"failed to load the module\" "),
+        // A mention with a sign after it, and one before a word in quotes of its own.
+        ("a mention and a full stop", "", vec![Keys("yfgbib @john/ ")], "напиши @john. "),
+        ("a mention before a quotation", "", vec![Keys("yfgbib @john @docker@ ")], "напиши @john \"docker\" "),
+        // Longer than a correction may be: what stands is left as it is.
+        ("a long phrase", "", vec![Keys("gbitn @failed to load the module of the settings window from the disk@ ")], "пишет @failed to load the module of the settings window from the disk@ "),
+    ];
+    let mut failed = failures(&mut bundle, true, &scenes);
+    failed.extend(failures(&mut bundle, false, &scenes));
+    bundle.clean();
+    assert_none(&failed);
+}
+
 /// Quotes put around text already written: the caret goes there with the keys or the mouse, and the quote is a quote at
 /// once, with no `@` shown on the way. The field tells what stands on either side of the caret.
 #[test]

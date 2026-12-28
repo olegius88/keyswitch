@@ -109,6 +109,26 @@ fn a_sign_of_the_russian_layout_stays_after_a_word_converted_in_a_russian_line()
     bundle.clean();
 }
 
+/// Word by word with nothing after the sign: `:` and `;` are right as they are typed, as `?` is, and not at the space after them.
+#[test]
+fn a_colon_after_a_word_turned_early_waits_for_no_space() {
+    let mut bundle = Bundle::load(None);
+    for (text, expected) in [
+        ("открой вщслук:", "открой docker:"),
+        ("открой вщслук;", "открой docker;"),
+        ("вщслук:", "docker:"),
+        // No sign of a Russian line, and a word that is no letters alone.
+        ("пше куыуе руфв:", "git reset head^"),
+        ("открой вщслук_:", "открой docker_^"),
+    ] {
+        let mut session = bundle.session("code", 1, Vec::new());
+        type_keys(&mut session, text);
+        assert_eq!(shown(&session), expected, "{text}");
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
 #[test]
 fn a_sign_goes_with_the_word_in_a_line_of_english_and_in_a_path() {
     let mut bundle = Bundle::load(None);

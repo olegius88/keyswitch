@@ -531,18 +531,14 @@ impl VersionedPrefixModel {
 
     /// The conversion the first keys of a word answer by themselves, at the threshold of their length: `агт` begins no Russian word,
     /// and `fun` many English ones. None where the artifact has no row for them, as for keys texts leave in doubt, and for more keys
-    /// than rows are counted for.
+    /// than rows are counted for. Shift held too long (`ЦЩк` of `World`) begins no name: the end of the word turns it and fixes the case.
     #[must_use]
     pub fn start_prediction(&self, keys: &str, source_group: i64) -> Option<ContextPrediction> {
         let length = pystr::len(keys);
         if self.feature_version != PAIR_PREFIX_FEATURE_VERSION.to::<i64>() || !(PREFIX_PAIR_CHARACTERS..=PREFIX_START_MAX_CHARACTERS).contains(&length) {
             return None;
         }
-        // Shift may be held too long for a word that is no name (`ЦЩк` of `World`): it is read as in small letters, and its end fixes the case.
-        let mut feature = start_feature(keys, source_group);
-        if !keys.chars().all(ucd::isupper) && self.model.weights.get(&feature).is_none() {
-            feature = pair_feature(keys, source_group);
-        }
+        let feature = start_feature(keys, source_group);
         self.model.weights.get(&feature)?;
         let answer = self.model.predict_features(&indexmap::IndexMap::from([(feature, 1.0)]));
         let converts = ACTIONS[first_greatest(&answer.probabilities)] == ContextAction::Convert && answer.probability >= self.threshold_for_length(source_group, length);
