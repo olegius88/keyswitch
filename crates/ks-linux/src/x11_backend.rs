@@ -2031,11 +2031,15 @@ impl Shared {
         api.keys_down().ok_or_else(|| failed("X-сервер не сообщил нажатые клавиши"))
     }
 
-    /// Whether a Shift is down on a keyboard of the user's and on the core one, which the windows read.
-    fn user_holds_shift(&self, api: &dyn X11Api) -> Result<bool, X11Error> {
+    /// Whether a Shift somebody holds is down on the core keyboard, which the windows read: on a keyboard, or through XTest by a
+    /// remote-control tool that types what is typed on the other computer. One the replay left down is nobody's, and goes up before
+    /// anything is typed (`settle_xtest`).
+    fn shift_is_held(&self, api: &dyn X11Api) -> Result<bool, X11Error> {
         let shifts = [SHIFT_L_KEYSYM, SHIFT_R_KEYSYM].map(|keysym| api.keycode_for_keysym(keysym));
-        let (physical, core) = (api.physical_keys_down().unwrap_or_default(), Self::core_down(api)?);
-        Ok(shifts.iter().any(|keycode| physical.contains(keycode) && core.contains(keycode)))
+        let core = Self::core_down(api)?;
+        let replayed = lock(&self.hold).xtest_down.clone();
+        let physical = api.physical_keys_down().unwrap_or_default();
+        Ok(shifts.iter().any(|keycode| core.contains(keycode) && (physical.contains(keycode) || !replayed.contains(keycode))))
     }
 
     /// Lets go through XTest each key the replay pressed that is not down both on a physical keyboard and on the core one: the
@@ -2176,7 +2180,7 @@ impl Shared {
         }
         // The first letters of a word in capitals are typed again while the user still holds the Shift of its last ones: they come out in
         // capitals under it, and a press and a release of KeySwitch's own would let it go.
-        let under_shift = strokes.iter().any(KeyEvent::shift) && self.user_holds_shift(&*api)?;
+        let under_shift = strokes.iter().any(KeyEvent::shift) && self.shift_is_held(&*api)?;
         let tap = |target: &mut Vec<(bool, u8)>, keycode: u8, with_shift: bool| {
             let own_shift = with_shift && !under_shift;
             if own_shift {

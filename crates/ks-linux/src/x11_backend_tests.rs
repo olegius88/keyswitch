@@ -1279,18 +1279,21 @@ fn caps_lock_flips_the_shift_of_a_letter_and_only_of_a_letter() {
 }
 
 /// The first letters of a word in capitals are typed again while its Shift is still held: they need none of their own, and the release of
-/// one would let the user's go. A Shift only the core keyboard has down is nobody's.
+/// one would let theirs go: the Shift of a keyboard, and that of a remote-control tool, which types through XTest. One the replay left
+/// down is let go first, and the capitals take a Shift of their own.
 #[test]
-fn capitals_are_typed_under_the_shift_the_user_holds() {
-    for (physical, own) in [(vec![SHIFT_L], false), (vec![], true)] {
+fn capitals_are_typed_under_the_shift_that_is_held() {
+    for (physical, replayed, own) in [(vec![SHIFT_L], vec![], false), (vec![SHIFT_L], vec![SHIFT_L], false), (vec![], vec![], false), (vec![], vec![SHIFT_L], true)] {
         let fake = Fake::new();
         let backend = opened(&fake);
         fake.with(|state| {
             state.down = Some(vec![SHIFT_L]);
             state.physical = Some(physical);
         });
+        lock(&backend.shared.hold).xtest_down = replayed;
         backend.inject_correction(injection(&[stroke(true), stroke(true)], 1, None)).expect("injects");
-        let mut want = vec![Call::Lock(1)];
+        let mut want = if own { vec![Call::Fake(false, SHIFT_L)] } else { Vec::new() };
+        want.push(Call::Lock(1));
         want.extend([tap(BACKSPACE), tap(BACKSPACE)].concat());
         want.extend(if own { [shifted_tap(A), shifted_tap(A)].concat() } else { [tap(A), tap(A)].concat() });
         assert_eq!(typing(&fake), want);

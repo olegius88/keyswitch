@@ -314,6 +314,22 @@ fn scenario(folder: &std::path::Path) -> Result<(), String> {
             return Err("early switch".to_owned());
         }
         println!("EARLY_SWITCH_E2E_OK");
+        // Shift is held to the end of a word in capitals: its first letters are put right under it, and the rest of them go on in capitals.
+        typer.hold_keysym(SHIFT_L_KEYSYM, true)?;
+        for character in "sele".chars() {
+            typer.type_keys(&character.to_string())?;
+            settle(SLOW_CHARACTER);
+        }
+        settle(SETTLE);
+        let held = entry.text();
+        typer.type_keys("ct")?;
+        typer.hold_keysym(SHIFT_L_KEYSYM, false)?;
+        typer.type_keys(" ")?;
+        settle(SETTLE);
+        if held != "hello привет SELE" || entry.text() != "hello привет SELECT " {
+            return Err(format!("a word in capitals under its Shift: {held:?} then {:?}", entry.text().as_str()));
+        }
+        println!("CAPITALS_UNDER_SHIFT_E2E_OK");
         // The layout switch key: a lone Left Shift switches the layout and keeps the next word as typed; Right Shift,
         // Shift held over a letter and the setting turned off switch nothing.
         set("detection.early_switch", json!(false))?;

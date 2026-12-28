@@ -62,6 +62,7 @@ const KEY_RELEASE: i32 = 0;
 const SYN_REPORT: u16 = 0;
 const KEY_ENTER: u16 = 28;
 const KEY_LEFTCTRL: u16 = 29;
+const KEY_LEFTSHIFT: u16 = 42;
 const KEY_A: u16 = 30;
 const KEY_BACKSPACE: u16 = 14;
 const NAME_BUFFER_BYTES: usize = 256;
@@ -394,6 +395,7 @@ fn code_of(character: char) -> Option<u16> {
         'o' => 24,
         'p' => 25,
         'r' => 19,
+        's' => 31,
         't' => 20,
         'u' => 22,
         'v' => 47,
@@ -1256,8 +1258,25 @@ fn source(desktop: &str) -> Result<(), String> {
         if !wait(LATE, &mut || target.text() == "ok привет " && modes.lock().expect("the modes").iter().any(|mode| mode == "early")) {
             return Err(format!("prefix completion: {:?} modes={:?}", target.text(), modes.lock().expect("the modes")));
         }
-        set("detection.early_switch", json!(false))?;
         println!("EARLY_PREFIX_SWITCH_E2E_OK");
+        // Shift is held to the end of a word in capitals: its first letters are put right under it, and the rest of them go on in capitals.
+        keyboard.emit(KEY_LEFTSHIFT, KEY_PRESS)?;
+        for character in "sele".chars() {
+            settle(SLOW_KEY);
+            keyboard.type_keys(&character.to_string())?;
+        }
+        if !wait(LATE, &mut || target.text() == "ok привет SELE") {
+            return Err(format!("capitals under a held Shift: {:?}", target.text()));
+        }
+        keyboard.type_keys("ct")?;
+        keyboard.emit(KEY_LEFTSHIFT, KEY_RELEASE)?;
+        settle(SLOW_KEY);
+        keyboard.type_keys(" ")?;
+        if !wait(LATE, &mut || target.text() == "ok привет SELECT ") {
+            return Err(format!("a word in capitals: {:?}", target.text()));
+        }
+        set("detection.early_switch", json!(false))?;
+        println!("CAPITALS_UNDER_SHIFT_E2E_OK");
         // 11. A locked session: the grab is let go, and taken again after the unlock.
         set("detection.respect_manual_layout", json!(false))?;
         if set_locked_hint(true) {

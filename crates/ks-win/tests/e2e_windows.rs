@@ -86,6 +86,7 @@ mod scenario {
     const SCAN_O: u32 = 0x18;
     const SCAN_SPACE: u32 = 0x39;
     const SCAN_C: u32 = 0x2E;
+    const SCAN_S: u32 = 0x1F;
     const SCAN_J: u32 = 0x24;
     const SCAN_F: u32 = 0x21;
     const SCAN_M: u32 = 0x32;
@@ -2200,6 +2201,62 @@ setInterval(() => {
         outcome
     }
 
+    /// A word in capitals in a Russian phrase, typed at a person's pace in a program that switches at the first letters: Shift is held to
+    /// the end of the word, the first letters are put right under it, and the rest of them go on in capitals.
+    fn capitals_under_shift(editor: &Editor, binary: &Path) -> Result<(), String> {
+        let root = std::env::temp_dir().join(format!("keyswitch-e2e-capitals-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        editor.empty();
+        std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
+        configure(&root, &[("detection.early_switch", json!(true))])?;
+        let mut child = start(binary, &root)?;
+        let shift = |pressed: bool| NativeInput { virtual_key: VK_LSHIFT, scan_code: SCAN_LEFT_SHIFT, ..user(pressed) };
+        let typed = || -> Result<(), String> {
+            editor.prepare(1)?;
+            editor.word(&POSTAV)?;
+            editor.expect("поставь ", 1, LONG)?;
+            editor.send(&[shift(true)])?;
+            for code in [SCAN_S, SCAN_E, SCAN_L, SCAN_E] {
+                editor.scans(&[code])?;
+                editor.pump(TAPS_OF_A_DOUBLE_TAP_APART);
+            }
+            let held = editor.expect("поставь SELE", 0, STANDARD);
+            editor.scans(&[SCAN_C])?;
+            editor.pump(TAPS_OF_A_DOUBLE_TAP_APART);
+            editor.scans(&[SCAN_T])?;
+            editor.pump(TAPS_OF_A_DOUBLE_TAP_APART);
+            editor.send(&[shift(false)])?;
+            editor.scans(&[SCAN_SPACE])?;
+            held?;
+            editor.expect("поставь SELECT ", 1, LONG)
+        };
+        let outcome = (|| -> Result<(), String> {
+            if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
+                return Err("the program never brought its engine up".to_owned());
+            }
+            editor.pump(WINDOW_OPENS);
+            // The first word after a start waits for the hook, as in `first_correction`.
+            let mut attempt = 0;
+            loop {
+                attempt += 1;
+                match typed() {
+                    Ok(()) => return Ok(()),
+                    Err(error) if attempt >= START_ATTEMPTS => return Err(error),
+                    Err(_) => editor.pump(PHASE_SETTLE),
+                }
+            }
+        })();
+        let _ = child.kill();
+        let _ = child.wait();
+        if outcome.is_err()
+            && let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log"))
+        {
+            println!("{}", log.lines().rev().take(30).collect::<Vec<&str>>().join("\n"));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        outcome.map_err(|error| format!("a word in capitals under its Shift: {error}"))
+    }
+
     /// Pause in a program started for it: the word just typed is converted, and the line selected with no word typed is
     /// converted in its place. With `shared` the selection's layout has Pause too, and the selection is converted as that
     /// command converts it; without, Pause converts the selection UI Automation reports.
@@ -2425,7 +2482,7 @@ setInterval(() => {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| settings_held(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
+        let outcome = outcome.and_then(|()| capitals_under_shift(&editor, binary)).inspect(|()| println!("WINDOWS_CAPITALS_UNDER_SHIFT_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| settings_held(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {

@@ -870,6 +870,21 @@ mod scenario {
         std::thread::sleep(SETTLED);
         let group = driver.group();
         driver.check("the Russian layout after an English word", group == 1 && driver.value() == "поставь docker ", &format!("{:?}, layout {group}", driver.value()));
+        // Shift is held to the end of a word in capitals: its first letters are put right under it, and the rest of them go on in capitals.
+        driver.put_text("")?;
+        driver.select(1)?;
+        driver.type_keys("запрос ", true)?;
+        driver.key(SHIFT, true)?;
+        for letter in "sele".chars() {
+            driver.type_keys(&letter.to_string(), false)?;
+        }
+        std::thread::sleep(SETTLED);
+        let held = driver.value();
+        driver.type_keys("ct", false)?;
+        driver.key(SHIFT, false)?;
+        driver.type_keys(" ", false)?;
+        std::thread::sleep(SETTLED);
+        driver.check("a word in capitals under its Shift", held == "запрос SELE" && driver.value() == "запрос SELECT ", &format!("{held:?} then {:?}", driver.value()));
         // Both brackets under one Shift, the second down before the first is up.
         driver.put_text("")?;
         driver.select(1)?;
