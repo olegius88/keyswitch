@@ -1278,6 +1278,25 @@ fn caps_lock_flips_the_shift_of_a_letter_and_only_of_a_letter() {
     assert_eq!(typing(&fake), want, "the stroke carried the lock itself: nothing to flip");
 }
 
+/// The first letters of a word in capitals are typed again while its Shift is still held: they need none of their own, and the release of
+/// one would let the user's go. A Shift only the core keyboard has down is nobody's.
+#[test]
+fn capitals_are_typed_under_the_shift_the_user_holds() {
+    for (physical, own) in [(vec![SHIFT_L], false), (vec![], true)] {
+        let fake = Fake::new();
+        let backend = opened(&fake);
+        fake.with(|state| {
+            state.down = Some(vec![SHIFT_L]);
+            state.physical = Some(physical);
+        });
+        backend.inject_correction(injection(&[stroke(true), stroke(true)], 1, None)).expect("injects");
+        let mut want = vec![Call::Lock(1)];
+        want.extend([tap(BACKSPACE), tap(BACKSPACE)].concat());
+        want.extend(if own { [shifted_tap(A), shifted_tap(A)].concat() } else { [tap(A), tap(A)].concat() });
+        assert_eq!(typing(&fake), want);
+    }
+}
+
 #[test]
 fn late_keys_are_deleted_and_typed_again_outside_the_expected_echo() {
     let fake = Fake::new();

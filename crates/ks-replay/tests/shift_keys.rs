@@ -606,3 +606,58 @@ fn a_layout_picked_before_a_correction_is_typed_stands() {
     bundle.give_back(field);
     bundle.clean();
 }
+
+/// What stands in the field once each key of `english` came up, typed after Russian text with the Russian layout on, by the keys that
+/// type them in the English one; the Shift of one key is held on for the next where that needs it too.
+fn under_shift(bundle: &mut Bundle, before: &str, english: &str) -> Vec<String> {
+    let mut session = bundle.session("firefox", 1, before.chars().collect());
+    let mut held = false;
+    let mut out = Vec::new();
+    for character in english.chars() {
+        let event = letter_event(&session, character, true);
+        if event.shift() != held {
+            held = event.shift();
+            session.advance(0.03);
+            session.handle(KeyEvent { state: if held { 0 } else { SHIFT_MASK }, ..modifier(&session, "Shift_L", held) });
+        }
+        session.tap(event);
+        out.push(text(&session).strip_prefix(before).expect("the text before stays").to_owned());
+    }
+    bundle.give_back(session);
+    out
+}
+
+/// Shift is held to the end of a word in capitals. The switch its first letters call for goes on under it; it used to wait for the key to
+/// come up, and the word stood in the other layout until the space after it.
+#[test]
+fn a_word_in_capitals_is_put_right_under_its_shift() {
+    let mut bundle = Bundle::load(None);
+    for (word, letters) in [("SELECT ", 3), ("HTML ", 3), ("README ", 3), ("MAX_VALUE ", 3)] {
+        let shown = under_shift(&mut bundle, "однако ", word);
+        assert!(shown[letters - 1..].iter().zip(letters..).all(|(shown, count)| *shown == word[..count]), "{word}: {shown:?}");
+    }
+    // Russian words in capitals stay.
+    let shown = under_shift(&mut bundle, "однако ", ":YDFY ");
+    assert_eq!(shown.last().map(String::as_str), Some("ЖНВАН "), "{shown:?}");
+    // A word with a small letter before its capitals waits for Shift to come up: under it that letter would come out a capital.
+    let shown = under_shift(&mut bundle, "однако ", "jQUERY ");
+    assert_eq!((shown[5].as_str(), shown[6].as_str()), ("оЙГУКН", "jQUERY "), "{shown:?}");
+    // One sign typed with Shift is no word in capitals.
+    let shown = under_shift(&mut bundle, "если x ", "> ");
+    assert_eq!(shown[0], "Ю", "{shown:?}");
+    // With another modifier down the keys are a shortcut, and nothing is typed under it.
+    let mut session = bundle.session("firefox", 1, "однако ".chars().collect());
+    down(&mut session, "Shift_L");
+    for character in "SEL".chars() {
+        let event = letter_event(&session, character, true);
+        session.backend.type_key(&event);
+        session.handle(event.clone());
+        if character == 'L' {
+            down(&mut session, "Control_L");
+        }
+        session.handle(KeyEvent { pressed: false, ..event });
+    }
+    assert_eq!(text(&session), "однако ЫУД");
+    bundle.give_back(session);
+    bundle.clean();
+}

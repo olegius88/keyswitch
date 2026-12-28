@@ -895,6 +895,19 @@ fn a_capital_is_typed_with_the_shift_flag_on_the_key_itself() {
     );
 }
 
+/// A Shift let go of here would be the user's own for the program: the capital goes out with the flag alone.
+#[test]
+fn a_capital_typed_under_the_users_shift_takes_no_shift_of_its_own() {
+    for held in [MAC_VK_SHIFT, MAC_VK_RIGHT_SHIFT] {
+        let api = FakeMac::new();
+        let backend = backend(&api);
+        lock(&backend.inner.tap).pressed.push(held);
+        backend.inject_correction(injection(&[stroke(KEY_Z, 0, SHIFT_MASK)], 1)).unwrap();
+        let capital = |pressed| NativeInput { shift: true, text: Some('Я'), ..NativeInput::new(pressed, KEY_Z) };
+        assert_eq!(api.posted()[2..], [capital(true), capital(false)]);
+    }
+}
+
 #[test]
 fn a_key_of_no_printed_character_goes_out_as_a_key_alone() {
     let api = FakeMac::new();

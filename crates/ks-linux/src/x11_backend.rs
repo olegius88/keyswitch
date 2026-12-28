@@ -57,7 +57,7 @@ use crate::constants::{
     INJECTION_SECONDS_PER_EVENT, TAB_KEYSYM, TAB_KEY_NAME, X11_LOCK_MODIFIER, X11_MODIFIER_BITS, X11_NUM_LOCK_MODIFIER,
     X11_ENTER_MODIFIERS, X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, X11_SHIFT_MODIFIER, INPUT_METHOD_ENTER_SETTLE_MS, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
     KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, KP_ENTER_KEYSYM, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
-    MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, RETURN_KEYSYM, SHIFT_L_KEYSYM, TERMINAL_APPLICATION_NAMES,
+    MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, RETURN_KEYSYM, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM, TERMINAL_APPLICATION_NAMES,
     TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
     X11_KEY_PRESS, X11_KEY_RELEASE, X11_KEYS_TYPED_MEANWHILE, X11_MAX_KEYCODE, X11_MIN_KEYCODE, X11_NO_OPERATION_OPCODE,
     X11_REQUEST_HEADER_BYTES, X11_REQUEST_UNIT_BYTES, X11_WHEEL_BUTTONS, XKB_GROUP_STATE_MASK, XKB_GROUP_STATE_SHIFT,
@@ -2031,6 +2031,13 @@ impl Shared {
         api.keys_down().ok_or_else(|| failed("X-сервер не сообщил нажатые клавиши"))
     }
 
+    /// Whether a Shift is down on a keyboard of the user's and on the core one, which the windows read.
+    fn user_holds_shift(&self, api: &dyn X11Api) -> Result<bool, X11Error> {
+        let shifts = [SHIFT_L_KEYSYM, SHIFT_R_KEYSYM].map(|keysym| api.keycode_for_keysym(keysym));
+        let (physical, core) = (api.physical_keys_down().unwrap_or_default(), Self::core_down(api)?);
+        Ok(shifts.iter().any(|keycode| physical.contains(keycode) && core.contains(keycode)))
+    }
+
     /// Lets go through XTest each key the replay pressed that is not down both on a physical keyboard and on the core one: the
     /// user let it go, or pressed it again into the next hold. The XTEST device still has it down and drops a later press of a
     /// modifier through XTest (the Shift of a capital), and when the user let it go before the press was typed, the core
@@ -2167,13 +2174,17 @@ impl Shared {
         if backspace_keycode == 0 || shift_keycode == 0 {
             return Err(failed("X-сервер не вернул keycode для BackSpace/Shift"));
         }
+        // The first letters of a word in capitals are typed again while the user still holds the Shift of its last ones: they come out in
+        // capitals under it, and a press and a release of KeySwitch's own would let it go.
+        let under_shift = strokes.iter().any(KeyEvent::shift) && self.user_holds_shift(&*api)?;
         let tap = |target: &mut Vec<(bool, u8)>, keycode: u8, with_shift: bool| {
-            if with_shift {
+            let own_shift = with_shift && !under_shift;
+            if own_shift {
                 target.push((true, shift_keycode));
             }
             target.push((true, keycode));
             target.push((false, keycode));
-            if with_shift {
+            if own_shift {
                 target.push((false, shift_keycode));
             }
         };

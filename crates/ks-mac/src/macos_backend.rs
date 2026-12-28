@@ -1358,6 +1358,13 @@ impl Inner {
         literal.iter().map(key).collect()
     }
 
+    /// The user holds a Shift now.
+    fn shift_held(&self) -> bool {
+        lock(&self.tap).pressed.iter().any(|key| [MAC_VK_SHIFT, MAC_VK_RIGHT_SHIFT].contains(key))
+    }
+
+    /// The keys of one stroke. A capital goes out with the Shift flag on it, and with a Shift of KeySwitch's own around it unless the user
+    /// holds one: the release of its own would let go of theirs for the program.
     fn stroke_inputs(&self, stroke: &KeyEvent, synthetic: bool, group: Option<i32>) -> Vec<NativeInput> {
         let rendered_group = group.unwrap_or(stroke.group);
         let mut shifted = stroke.shift();
@@ -1367,13 +1374,14 @@ impl Inner {
         let replayed = !synthetic;
         let mut characters = stroke.character_for(rendered_group).chars();
         let text = characters.next().filter(|character| !character.is_control() && characters.next().is_none());
+        let own_shift = shifted && !self.shift_held();
         let mut result = Vec::with_capacity(4);
-        if shifted {
+        if own_shift {
             result.push(NativeInput { replayed, ..NativeInput::new(true, MAC_VK_SHIFT) });
         }
         result.push(NativeInput { replayed, shift: shifted, text, ..NativeInput::new(true, stroke.keycode) });
         result.push(NativeInput { replayed, shift: shifted, text, ..NativeInput::new(false, stroke.keycode) });
-        if shifted {
+        if own_shift {
             result.push(NativeInput { replayed, ..NativeInput::new(false, MAC_VK_SHIFT) });
         }
         result

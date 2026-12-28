@@ -5,7 +5,7 @@ use super::russian_signs::literal;
 use super::shared::QueueItem;
 use super::*;
 use crate::constants::{CORRECTION_ATTEMPTS, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE, SHIFT_KEYS, SHIFT_REFUSAL, SNIPPET_PLAN_MODE};
-use ks_backend::constants::CHORD_MODIFIERS_MASK;
+use ks_backend::constants::{CHORD_MODIFIERS_MASK, SHIFT_MASK};
 use ks_backend::{BackendError, Injection, TextExpansion};
 use ks_context::context_policy::{caret_lag, ends_with_typed, typed_short_of};
 use ks_context::input_context::CONTEXT_TTL;
@@ -486,7 +486,10 @@ impl EngineCore {
         }
         let early_rollover = self.pending.as_ref().is_some_and(|plan| matches!(plan.mode, "early" | "late_stroke"))
             && self.backend.allows_pressed_letters_during_early_switch();
-        if self.pending_trigger_keycode != -1 || !self.modifier_keycodes.is_empty() || (!self.pressed.is_empty() && !early_rollover) {
+        let under_shift = self.goes_under_shift(event);
+        let modifiers = !self.modifier_keycodes.is_empty() && !under_shift;
+        let keys = !early_rollover && self.pressed.iter().any(|keycode| !(under_shift && self.modifier_keycodes.contains(keycode)));
+        if self.pending_trigger_keycode != -1 || modifiers || keys {
             return Ok(());
         }
         let mut plan = self.pending.take().expect("checked above");
@@ -512,6 +515,16 @@ impl EngineCore {
         }
         self.execute_correction(plan, learning_prompt);
         Ok(())
+    }
+
+    /// Whether the switch planned on the first letters of a word in capitals goes on under the Shift they are typed with (`event`, one of
+    /// them coming up): the user holds it to the end of the word, and `SELECT` stood in the other layout up to the space after it. Every
+    /// key of the plan was typed with that Shift, so that the backend types them again under it and leaves the key itself alone.
+    fn goes_under_shift(&self, event: &KeyEvent) -> bool {
+        event.state & CHORD_MODIFIERS_MASK == SHIFT_MASK
+            && self.modifier_keycodes.len() == 1
+            && !is_modifier_key(&event.key_name)
+            && self.pending.as_ref().is_some_and(|plan| plan.mode == EARLY_PLAN_MODE && plan.strokes.len() > 1 && plan.strokes.iter().all(|stroke| stroke.shift()))
     }
 
     /// Whether the Enter kept back, pressed with the modifiers of `state`, goes on now though keys are still down: its own
