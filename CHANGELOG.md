@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.96.4 — 2026-12-29
+
 - A question mark after an English word in a Russian line stays: since 0.95.0, which gives the Russian layout back after such a word, `docker? ` became `docker, ` at the space, for the key of the Russian comma types `?` in the English layout. The sign waits for the next word again: a small Russian letter or a number after it, or a word that becomes English itself, makes it a comma, and a capital or the end of the text leaves it.
 - `Pause` and undo take back what the program changed last. A sign corrected with no word changed beside it was not remembered, and the press converted the word before it or only switched the layout. A letter put right beside the next word (`nginx b много` to `nginx и много`) goes back without that word. A sign erased after its correction and typed again at the same place stays as typed.
 - `$` right after a bracket stays: `count($total)` came out as `count(;total)` where the English layout was seen and used.
