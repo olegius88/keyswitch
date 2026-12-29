@@ -323,6 +323,30 @@ fn keys_typed_in_sways_lock_screen_are_told_from_those_of_the_window_before_it()
     let _ = std::fs::remove_file(&path);
 }
 
+/// Muffin answers `ListWindows` with `aa{sv}`; each variant must become plain JSON for `parse_cinnamon_windows`.
+#[test]
+fn a_cinnamon_window_report_becomes_json_the_parser_reads() {
+    use zbus::zvariant::{OwnedValue, Str, Structure, Value as Variant};
+    let entry: HashMap<String, OwnedValue> = HashMap::from([
+        ("id".to_owned(), OwnedValue::from(9_u64)),
+        ("pid".to_owned(), OwnedValue::from(4242_i64)),
+        ("app-id".to_owned(), OwnedValue::from(Str::from("foot"))),
+        ("focused".to_owned(), OwnedValue::from(true)),
+        ("mapped".to_owned(), OwnedValue::from(true)),
+        ("frame-rect".to_owned(), OwnedValue::try_from(Variant::Structure(Structure::from((10_i64, 20_i64, 300_i64, 200_i64)))).unwrap()),
+    ]);
+    let report = Value::Array(vec![Value::Object(
+        entry.iter().filter_map(|(key, value)| Some((key.clone(), variant_to_json(Variant::from(value.clone()))?))).collect(),
+    )]);
+    let (windows, focused) = parse_cinnamon_windows(&report);
+    assert_eq!(windows.len(), 1);
+    assert_eq!(windows[&9].application, "foot");
+    assert_eq!(
+        focused,
+        Some(DesktopWindowInfo { window_id: 9, application: "foot".to_owned(), pid: 4242, x: 10, y: 20, width: 300, height: 200, password: false })
+    );
+}
+
 #[test]
 fn the_kde_script_file_is_private_and_never_reused() {
     let first = write_script_file("keyswitch-test-", "var a = 1;\n").unwrap();

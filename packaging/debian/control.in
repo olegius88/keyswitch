@@ -9,7 +9,7 @@ Homepage: https://github.com/olegius88/keyswitch
 Description: automatic EN/RU keyboard layout correction for Ubuntu (X11 and Wayland)
  KeySwitch detects words entered using the wrong English or Russian keyboard
  layout, switches the active keyboard layout and replaces the already typed
- word on both X11 and Wayland desktops (GNOME Shell, KDE Plasma and sway). Its
+ word on both X11 and Wayland desktops (GNOME Shell, KDE Plasma, Cinnamon and sway). Its
  precision-first hybrid detector combines hard safety guards, frequency
  lexicons, Hunspell morphology, character n-grams, a checksum-validated bundled
  local linear classifier and explicit local rules. A separate local contextual

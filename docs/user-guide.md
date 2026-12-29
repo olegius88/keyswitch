@@ -528,6 +528,9 @@ APT — сам системный пакет приложение в фоне н
   и войти снова. Расширение сообщает и о поле пароля в окне приложения и в
   диалогах самой оболочки (запрос пароля), чтобы KeySwitch их не трогал;
 - **KDE Plasma 6** — служба раскладок `org.kde.keyboard` и скрипт KWin;
+- **Cinnamon 6.x** — служба раскладок `org.Cinnamon` (та же, что Cinnamon
+  использует в X11) и список окон Muffin (`org.cinnamon.Muffin.Debug`); подходит
+  и для сеанса Cinnamon на Wayland;
 - **sway** — IPC (`SWAYSOCK`).
 
 Другие композиторы (Hyprland, labwc, Wayfire и т. д.) не дают программе

@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Cinnamon on Wayland: KeySwitch now recognises a Cinnamon session and reads its layouts and windows through `org.Cinnamon` and Muffin's `org.cinnamon.Muffin.Debug`, the same D-Bus services Cinnamon exposes on X11. Before, a Cinnamon Wayland session fell through to the generic backend and stopped with «Нужна проверка backend».
+
 ## 0.96.5 — 2026-12-30
 
 - Windows: an update that fails no longer leaves the computer without KeySwitch (#99). The program started the silent installer and quit at once, so when an antivirus took the new `KeySwitch.exe` for a virus and removed it, neither version was there and nothing said why. Now the new version is unpacked beside the program and has to start there while the old one goes on working; if it does not, the old one does not quit, and the page «Обновления» says what happened and what to do. The installer keeps the previous version until the new one runs and brings it back if it does not, with a window that says so and opens the release page: this holds for an update from any earlier version too. A version that did not go in is not tried again by itself, and the next one is.

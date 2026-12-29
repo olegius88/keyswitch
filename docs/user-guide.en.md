@@ -495,6 +495,9 @@ corrections. The desktop reports the layout and the active window:
   application window and in the Shell's own dialogs (password prompts), so
   that KeySwitch leaves it alone;
 - **KDE Plasma 6**: the `org.kde.keyboard` layout service and a KWin script;
+- **Cinnamon 6.x**: the `org.Cinnamon` layout service (the one Cinnamon uses on
+  X11 too) and Muffin's window list (`org.cinnamon.Muffin.Debug`); this covers a
+  Cinnamon Wayland session as well;
 - **sway**: its IPC (`SWAYSOCK`).
 
 Other compositors (Hyprland, labwc, Wayfire and others) give a program no way

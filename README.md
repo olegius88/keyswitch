@@ -178,7 +178,7 @@ sudo apt update && sudo apt install keyswitch
 
 ### Wayland
 
-В сеансе Wayland поддерживаются GNOME Shell 45–51, KDE Plasma 6 и sway. Доступ к клавиатурам KeySwitch сам не берёт и
+В сеансе Wayland поддерживаются GNOME Shell 45–51, KDE Plasma 6, Cinnamon 6.x и sway. Доступ к клавиатурам KeySwitch сам не берёт и
 пакет его не даёт: его один раз включает администратор.
 
 ```bash
@@ -204,7 +204,7 @@ sudo keyswitch --enable-wayland-input
 
 ## Ограничения
 
-- В Wayland поддерживаются GNOME Shell, KDE Plasma 6 и sway (см. [Wayland](#wayland)); в
+- В Wayland поддерживаются GNOME Shell, KDE Plasma 6, Cinnamon 6.x и sway (см. [Wayland](#wayland)); в
   других композиторах KeySwitch не запускается. Вместе с программами, которые
   сами захватывают клавиатуру (keyd, kanata, xremap, input-remapper), KeySwitch в
   Wayland не работает: захватить клавиатуру может только одна программа.

@@ -14,12 +14,10 @@ use crate::constants::{
     CINNAMON_ACTIVATE_INPUT_SOURCE, CINNAMON_BUS_NAME, CINNAMON_DBUS_CALL_TIMEOUT_MS, CINNAMON_GET_INPUT_SOURCES, CINNAMON_INTERFACE,
     CINNAMON_OBJECT_PATH, DESKTOP_ATTACH_EAGER_ATTEMPTS, DESKTOP_ATTACH_EAGER_RETRY_MS, DESKTOP_ATTACH_PATIENT_RETRY_MS,
 };
+use crate::wayland_desktop::CinnamonInputSource;
 use crate::x11_backend::{DesktopLayouts, X11Backend, attach_when_answering, cinnamon_source_for_group, is_cinnamon_desktop};
 
 const LOGGER: &str = "keyswitch.cinnamon";
-
-/// One input source as `GetInputSources` gives it: the kind (`xkb`, `ibus`), the id and the index first.
-type InputSource = (String, String, i32, String, String, String, String, String, String, String, i32, bool);
 
 /// The layouts of a running Cinnamon, over the session bus opened on first use.
 #[derive(Default)]
@@ -36,7 +34,7 @@ impl CinnamonLayouts {
 
     fn sources(connection: &Connection) -> Option<Vec<(String, i32)>> {
         let reply = connection.call_method(Some(CINNAMON_BUS_NAME), CINNAMON_OBJECT_PATH, Some(CINNAMON_INTERFACE), CINNAMON_GET_INPUT_SOURCES, &()).ok()?;
-        let (sources,): (Vec<InputSource>,) = reply.body().deserialize().ok()?;
+        let (sources,): (Vec<CinnamonInputSource>,) = reply.body().deserialize().ok()?;
         Some(sources.into_iter().map(|source| (source.0, source.2)).collect())
     }
 }
