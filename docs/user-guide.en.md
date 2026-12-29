@@ -402,8 +402,8 @@ for the file carries no publisher certificate. KeySwitch does not disappear then
   and a button that opens the release page.
 
 KeySwitch does not install that version by itself again and tries the next one as usual. To
-install this one, allow KeySwitch in your antivirus (in Windows: Windows Security → Virus &
-threat protection → Protection history) and press «Установить сейчас» (install now), or
+install this one, allow KeySwitch in your antivirus (in Windows: Windows Security →
+Protection history, Allow on device) and press «Установить сейчас» (install now), or
 download the installer from the release page.
 
 A copy that runs from another folder than the installer put KeySwitch in (built from the
