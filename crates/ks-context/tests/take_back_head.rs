@@ -49,6 +49,8 @@ fn it_is_asked_about_a_word_of_two_letters_or_more() {
     assert!(!take_back_question(&asked("Ibn", "Шит", 0, "")));
     // Nor is a word the program itself had put into the Russian layout, which the conversion gives back as typed.
     assert!(!take_back_question(&ContextEvidence { returns: true, ..asked("Шит", "Ibn", 1, "") }));
+    // Nor is a conversion that was made, asked about again beside the next word.
+    assert!(!take_back_question(&ContextEvidence { revisit: true, ..asked("ТИС", "NBC", 1, "") }));
     // Letters typed inside a word that stood there say nothing of the word.
     assert!(!take_back_question(&ContextEvidence { inside: true, ..asked("РВК", "HDR", 1, "") }));
 }

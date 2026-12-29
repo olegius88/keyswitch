@@ -13,10 +13,11 @@ use std::collections::BTreeSet;
 /// Whether a token the rest of the model converts is one the head is asked about: one typed with the Russian layout on, of two letters or more, no two words asked about
 /// together (`и и`), no letters typed inside a word that stood there and no letters and digits alone (`ц4и` for `w4b`), whose head learned both
 /// readings of them. Nor is it asked where a conversion only gives a word back as it was typed (`ContextEvidence::returns`): `Ibn`, which an early
-/// switch had made `Шит`, is no Russian word meant so.
+/// switch had made `Шит`, is no Russian word meant so. And a conversion that was made is not asked about again beside the next word (`ContextEvidence::revisit`):
+/// that is for the rest of the model, as it was before the head. Asked then, it took back what it had let pass: `NBC` before `не` became `ТИС`.
 #[must_use]
 pub fn take_back_question(item: &ContextEvidence) -> bool {
-    item.source_group == 1 && !item.inside && !item.returns && !item.original.contains(char::is_whitespace) && !letters_and_digits(pystr::strip_chars(&item.original, TERM_EDGE_SIGNS)) && item.original.chars().filter(|&character| ucd::isalpha(character)).count() >= TAKE_BACK_MIN_LETTERS
+    item.source_group == 1 && !item.inside && !item.returns && !item.revisit && !item.original.contains(char::is_whitespace) && !letters_and_digits(pystr::strip_chars(&item.original, TERM_EDGE_SIGNS)) && item.original.chars().filter(|&character| ucd::isalpha(character)).count() >= TAKE_BACK_MIN_LETTERS
 }
 
 /// The runs of letters of a reading, in small letters: of `ГТД-1250` the one before its number.

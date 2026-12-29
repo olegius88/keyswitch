@@ -1068,8 +1068,8 @@ impl ContextModel {
         if own.action != ContextAction::Keep {
             return Ok(answer);
         }
-        // At its own space the word waits, and is asked about again beside the next one: `ещщ` is `ещё` with a slip before a Russian word and `too`
-        // before `much`. Nothing but that settles it (`doubted`).
+        // At its own space the word waits, and is asked about again beside the next one: the same keys are a Russian word
+        // with a slip before a Russian one and a Latin word before a Latin one. Nothing but that settles it (`doubted`).
         let waits = item.trigger == CorrectionTrigger::Space.as_str() && item.after_origin == AfterOrigin::None;
         Ok(if waits { ContextPrediction { action: ContextAction::Suggest, doubted: true, ..own } } else { own })
     }
