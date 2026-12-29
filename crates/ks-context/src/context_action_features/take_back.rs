@@ -4,8 +4,8 @@
 //! the English one it spoils one in fifteen of those, and a head asked about both took back `ты`, typed there far oftener. This head is asked about the words the rest converts alone, reads what
 //! speaks for either reading, and leaves the word as typed where it does not confirm the conversion.
 use super::latin_keys::around;
-use super::{Checked, ContextEvidence, Pairs, TermTables, flag, head_pairs, lean_evidence, letters_and_digits, magnitude, measures, nearest_count, short_case, FeatureError};
-use crate::constants::{SIGN_KEY_LETTERS_CAP, TAKE_BACK_FEATURE_PREFIX, TAKE_BACK_MIN_LETTERS, TAKE_BACK_NEAR_ORDERS, TAKE_BACK_WORD_VALUE, UPPER_MAGNITUDE_MAX};
+use super::{Checked, ContextEvidence, FeatureError, Pairs, TermTables, bucket_of, flag, head_pairs, joined_question, lean_evidence, letters_and_digits, magnitude, measures, nearest_count, short_case, short_counts};
+use crate::constants::{SHORT_HEAD_LETTERS, SHORT_HEAD_MAX_LATIN_BUCKET, SIGN_KEY_LETTERS_CAP, TAKE_BACK_FEATURE_PREFIX, TAKE_BACK_MIN_LETTERS, TAKE_BACK_NEAR_ORDERS, TAKE_BACK_WORD_VALUE, UPPER_MAGNITUDE_MAX};
 use crate::context_model::{SHORT_AFTER_CYRILLIC, TERM_EDGE_SIGNS};
 use ks_text::{pystr, ucd};
 use std::collections::BTreeSet;
@@ -15,9 +15,18 @@ use std::collections::BTreeSet;
 /// readings of them. Nor is it asked where a conversion only gives a word back as it was typed (`ContextEvidence::returns`): `Ibn`, which an early
 /// switch had made `Шит`, is no Russian word meant so. And a conversion that was made is not asked about again beside the next word (`ContextEvidence::revisit`):
 /// that is for the rest of the model, as it was before the head. Asked then, it took back what it had let pass: `NBC` before `не` became `ТИС`.
-#[must_use]
-pub fn take_back_question(item: &ContextEvidence) -> bool {
-    item.source_group == 1 && !item.inside && !item.returns && !item.revisit && !item.original.contains(char::is_whitespace) && !letters_and_digits(pystr::strip_chars(&item.original, TERM_EDGE_SIGNS)) && item.original.chars().filter(|&character| ucd::isalpha(character)).count() >= TAKE_BACK_MIN_LETTERS
+/// Nor is it asked about what a head of the rest has learned both ways, and this one took for a slip: words joined by hyphens (`joined_question`: `пше-ВО` for
+/// `git-DJ`) and a short word both languages write (`of_both_languages`: `ин` for `by`, `сс` for `cc`; `Шу` and `ещ` no Russian prose holds).
+pub fn take_back_question(item: &ContextEvidence, tables: &TermTables) -> Checked<bool> {
+    let asked = item.source_group == 1 && !item.inside && !item.returns && !item.revisit && !item.original.contains(char::is_whitespace) && !letters_and_digits(pystr::strip_chars(&item.original, TERM_EDGE_SIGNS)) && item.original.chars().filter(|&character| ucd::isalpha(character)).count() >= TAKE_BACK_MIN_LETTERS;
+    Ok(asked && !joined_question(&item.original) && !of_both_languages(item, tables)?)
+}
+
+/// A token of `SHORT_HEAD_LETTERS` letters, not all capitals, that Russian prose holds while English prose or Russian technical text use its other reading
+/// above bucket `SHORT_HEAD_MAX_LATIN_BUCKET`.
+fn of_both_languages(item: &ContextEvidence, tables: &TermTables) -> Checked<bool> {
+    let held = SHORT_HEAD_LETTERS.contains(&pystr::len(&item.original)) && !pystr::isupper(&item.original) && tables.term("russian").count(&pystr::casefold(&item.original)) > 0;
+    Ok(held && bucket_of(short_counts(&item.original, &item.alternative, tables)?.1) > SHORT_HEAD_MAX_LATIN_BUCKET)
 }
 
 /// The runs of letters of a reading, in small letters: of `ГТД-1250` the one before its number.

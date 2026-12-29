@@ -526,7 +526,7 @@ pub fn own_class_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> b
 pub fn last_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> bool {
     framed_question(item).is_some_and(|item| {
         let of_its_class = if prefix == TAKE_BACK_FEATURE_PREFIX {
-            features::take_back_question(&item)
+            features::take_back_question(&item, &tools.tables) == Ok(true)
         } else {
             features::last_class(&item.original, &item.alternative, item.source_group, [&item.field.before, &item.field.after], &tools.tables) == Some(prefix)
         };

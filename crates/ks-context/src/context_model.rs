@@ -203,7 +203,7 @@ pub struct ContextEvidence {
     /// frames a revisit.
     pub revisit: bool,
     /// The other reading is what the keys of the word were typed as: the program itself put it into the layout it stands in before it ended
-    /// (an early switch), and a conversion only gives it back. No capture holds such a question.
+    /// (an early switch, or a pause after its first letters), and a conversion only gives it back. No capture holds such a question.
     pub returns: bool,
     /// A training frame whose token reads as uncounted in every term table, as a term no table holds does at serving
     /// (`context_action_features.own_bucket`); never set outside training.
@@ -1061,7 +1061,7 @@ impl ContextModel {
     /// of a short word of both languages, which learned both readings itself.
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let (answer, beside) = self.answered_with_the_last(item)?;
-        let Some(lean) = conversion_lean(item, &answer).filter(|_| self.takes_back && !beside) else { return Ok(answer) };
+        let Some(lean) = conversion_lean(item, &answer, &self.tables)?.filter(|_| self.takes_back && !beside) else { return Ok(answer) };
         let heads = FittedHeads { take_back: Some(lean), ..self.heads(OwnClasses::Shared, None) };
         let (scores, supported) = extract_action_features_for(item, &self.tables, heads, |features| self.weighed(features))?;
         let own = self.finish_prediction(&scores, supported);
@@ -1214,7 +1214,7 @@ impl ContextModel {
     /// in any other. Of the head that takes a conversion back, how far this model leans to a conversion of its it is asked about.
     pub fn last_lean_fitted_onto(&self, item: &ContextEvidence, class: &str) -> Result<Option<f64>, FeatureError> {
         if class == TAKE_BACK_FEATURE_PREFIX {
-            return Ok(conversion_lean(item, &self.answered_with_the_last(item)?.0));
+            return conversion_lean(item, &self.answered_with_the_last(item)?.0, &self.tables);
         }
         if self.asked_last(item) != Some(class) {
             return Ok(None);
@@ -1292,9 +1292,9 @@ fn last_lean(item: &ContextEvidence, answer: &ContextPrediction, whatever: bool)
 
 /// How far a conversion leans to the other reading that the head that takes one back is asked about (`take_back_question`); None where the
 /// answer is no conversion or the question none of its own.
-fn conversion_lean(item: &ContextEvidence, answer: &ContextPrediction) -> Option<f64> {
+fn conversion_lean(item: &ContextEvidence, answer: &ContextPrediction, tables: &TermTables) -> Result<Option<f64>, FeatureError> {
     let part = |place: usize| answer.probabilities[place].max(f64::MIN_POSITIVE).ln();
-    (answer.action == ContextAction::Convert && take_back_question(item)).then(|| part(1) - part(0))
+    Ok((answer.action == ContextAction::Convert && take_back_question(item, tables)?).then(|| part(1) - part(0)))
 }
 
 /// Whether the head that speaks last of a class is asked whatever the rest of the model answers.
