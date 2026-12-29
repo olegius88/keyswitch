@@ -441,11 +441,14 @@ mod scenario {
     }
 
     /// The window of the program's menu bar item: its own, or, since macOS 26 gives the windows of all items to the Control
-    /// Center, the one around the button the program's accessibility tree names.
-    fn status_item_window(process: i32) -> Option<Frame> {
+    /// Center, the one around the button the program's accessibility tree names. With two displays the item has a window in the
+    /// menu bar of each, and the one nearest to `panel` is of the display the hint stands on.
+    fn status_item_window(process: i32, panel: Frame) -> Option<Frame> {
         let mut items: Vec<Window> = windows_on_screen().into_iter().filter(|window| window.layer == STATUS_ITEM_LAYER).collect();
-        if let Some(own) = items.iter().find(|window| window.owner == process) {
-            return Some(own.frame);
+        let away = |frame: &Frame| (frame.x + frame.width / 2.0 - panel.x - panel.width / 2.0).abs();
+        let own = items.iter().filter(|window| window.owner == process).map(|window| window.frame);
+        if let Some(own) = own.min_by(|one, other| away(one).total_cmp(&away(other))) {
+            return Some(own);
         }
         // SAFETY: creates a reference kept for the short life of this test.
         let application = unsafe { AXUIElementCreateApplication(process) }.to::<usize>();
@@ -654,7 +657,7 @@ mod scenario {
         match caret_anchor(&driver.ax) {
             CaretAnchor::At(caret) => driver.check("the hint stands at the caret", stands_at_the_caret(panel, caret), &format!("panel {panel:?}, caret {caret:?}")),
             CaretAnchor::Unknown => {
-                let item = status_item_window(process).ok_or("no menu bar item")?;
+                let item = status_item_window(process, panel).ok_or("no menu bar item")?;
                 driver.check("the hint stands under the menu bar item", stands_under_the_item(panel, item), &format!("panel {panel:?}, item {item:?}"));
             }
         }
@@ -717,7 +720,7 @@ mod scenario {
             return Ok(());
         };
         driver.check("the hint of a new installation", driver.how("first_start") == "shown", &format!("{panel:?}, how {:?}", driver.how("first_start")));
-        let item = status_item_window(process).ok_or("no menu bar item")?;
+        let item = status_item_window(process, panel).ok_or("no menu bar item")?;
         driver.check("the hint stands under the menu bar item", stands_under_the_item(panel, item), &format!("panel {panel:?}, item {item:?}"));
         driver.check("the editor stays in front of a hint at the item", driver.front() == "TextEdit", &driver.front());
         let Some(never) = driver.on_screen("AXButton", HINT_NEVER_LABEL).and_then(ax_frame) else {
