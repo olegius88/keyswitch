@@ -24,6 +24,7 @@ mod second;
 mod serial;
 mod sign_key;
 mod tail;
+mod take_back;
 use capitals::capitals_evidence;
 pub use capitals::{upper_russian_question, upper_russian_shape};
 use clipped::clipped_evidence;
@@ -44,6 +45,8 @@ pub use serial::{serial_pattern, serial_question, serial_token};
 use sign_key::{keys_evidence, sign_key_evidence, sign_tail_evidence};
 pub use sign_key::{keys_question, sign_key_question, sign_tail_keys, sign_tail_question};
 use tail::tail_evidence;
+use take_back::take_back_evidence;
+pub use take_back::take_back_question;
 pub use tail::{sign_key_ending, tail_question, word_goes_on};
 
 pub type FeatureMap = IndexMap<String, f64>;
@@ -518,6 +521,9 @@ pub(crate) struct FittedHeads {
     /// The head that speaks last is asked (`last_class`), which reads its own evidence alone, with this lean of what was answered
     /// before it; None where it is not.
     pub(crate) last: Option<f64>,
+    /// The head that takes a conversion back is asked (`take_back_question`), which reads its own evidence alone, with this lean of the
+    /// conversion; None where it is not.
+    pub(crate) take_back: Option<f64>,
 }
 
 /// How a model answers a token in capitals typed in Russian letters (`upper_russian_question`), one whose parts a hyphen or a
@@ -535,7 +541,7 @@ pub(crate) enum OwnClasses {
 }
 
 impl FittedHeads {
-    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone { lean: None, sign_tails: true }, second: None, last: None };
+    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone { lean: None, sign_tails: true }, second: None, last: None, take_back: None };
 }
 
 /// Extract action features as the heads of a model were fitted to read them.
@@ -543,6 +549,11 @@ pub(crate) fn extract_action_features_for<R>(
     item: &ContextEvidence, tables: &TermTables, heads: FittedHeads, consume: impl FnOnce(&FeatureArena) -> R,
 ) -> Checked<R> {
     with_two_arenas(|features, kept| {
+        if let Some(lean) = heads.take_back {
+            reachable_direction(item)?;
+            features.extend_pairs(take_back_evidence(item, tables, Some(lean))?);
+            return Ok(consume(features));
+        }
         if let Some(lean) = heads.last {
             reachable_direction(item)?;
             let evidence = match last_class(&item.original, &item.alternative, item.source_group, [&item.field.before, &item.field.after], tables) {

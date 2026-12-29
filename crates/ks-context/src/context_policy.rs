@@ -291,6 +291,7 @@ pub struct EvidenceOptions<'a> {
     pub identifiers: Option<&'a IdentifierLexicon>,
     pub inside: bool,
     pub revisit: bool,
+    pub returns: bool,
     pub before_origin: BeforeOrigin,
 }
 
@@ -304,6 +305,7 @@ impl Default for EvidenceOptions<'_> {
             identifiers: None,
             inside: false,
             revisit: false,
+            returns: false,
             before_origin: BeforeOrigin::Field,
         }
     }
@@ -439,6 +441,7 @@ fn evidence_for_decision_with_typos(
     evidence.target_opening = opens_sentences(alternative, target_group);
     evidence.inside = options.inside;
     evidence.revisit = options.revisit;
+    evidence.returns = options.returns;
     evidence.before_origin = options.before_origin;
     Ok(evidence.finished())
 }
@@ -454,6 +457,8 @@ pub struct DecideOptions<'a> {
     pub inside: bool,
     /// The engine asks again about a word it converted, its neighbour having gone the other way (`ContextEvidence.revisit`).
     pub revisit: bool,
+    /// The other reading is what the word was typed as (`ContextEvidence.returns`).
+    pub returns: bool,
     pub before_origin: BeforeOrigin,
     pub typed_ahead: Option<&'a dyn Fn() -> String>,
 }
@@ -469,6 +474,7 @@ impl Default for DecideOptions<'_> {
             after_origin: AfterOrigin::None,
             inside: false,
             revisit: false,
+            returns: false,
             before_origin: BeforeOrigin::Field,
             typed_ahead: None,
         }
@@ -655,6 +661,7 @@ impl ContextPolicy {
             identifiers: None,
             inside: options.inside,
             revisit: options.revisit,
+            returns: options.returns,
             before_origin: options.before_origin,
         };
         // `source_typo`/`target_typo` are read by the unknown-token head and the heads of the keys of words (`reads_typos`), or by

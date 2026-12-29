@@ -89,6 +89,7 @@ pub fn evidence(tools: &Tools, row: &ActionRow, detector: &LanguageDetector, ort
             identifiers,
             inside: false,
             revisit: row.revisit,
+            returns: false,
             before_origin: row.before_origin,
         },
         tools.identifiers.as_deref(),
@@ -128,9 +129,9 @@ pub fn frame_evidence(tools: &Tools, row: &ActionRow, split: &str, detector: &La
     item
 }
 
-/// The features of a frame, sorted by name, as the epochs read them.
-pub fn sorted_features(tools: &Tools, item: &ContextEvidence) -> Vec<(String, f64)> {
-    let features = tools.features(item);
+/// The features of a frame, sorted by name, as the epochs read them; `head` is the one whose curriculum it is of (`Tools::features_of_a_head`).
+pub fn sorted_features(tools: &Tools, item: &ContextEvidence, head: Option<&str>) -> Vec<(String, f64)> {
+    let features = tools.features_of_a_head(item, head);
     let mut sorted: Vec<(String, f64)> = features.into_iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
     sorted

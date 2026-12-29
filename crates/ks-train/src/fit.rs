@@ -17,7 +17,7 @@ use crate::replay::Replayer;
 use crate::spans::{SpanCurriculum, SpanFrame, build_span_curriculum};
 use crate::tools::{Lexicons, Options, Tools, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, LOG_LOSS_PROBABILITY_FLOOR};
-use ks_context::constants::{ALONE_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
+use ks_context::constants::{ALONE_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
 use ks_context::context_action_features::{FeatureMap, extract_action_features, sign_tail_keys, sign_tail_question, tail_question};
 use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel};
 use ks_context::flat_table::WeightTable;
@@ -50,11 +50,12 @@ const LATIN_KEYS_CATEGORY: &str = "latinkeys";
 const DIGIT_KEYS_CATEGORY: &str = "digitkeys";
 const LONE_KEYS_CATEGORY: &str = "lonekeys";
 const FEW_KEYS_CATEGORY: &str = "fewkeys";
+const TAKE_BACK_CATEGORY: &str = "takeback";
 /// The heads that speak last, by the category of their frames.
-const LAST_HEADS: [(&str, &str); 4] =
-    [(LATIN_KEYS_CATEGORY, LATIN_KEYS_FEATURE_PREFIX), (DIGIT_KEYS_CATEGORY, DIGIT_KEYS_FEATURE_PREFIX), (LONE_KEYS_CATEGORY, LONE_KEYS_FEATURE_PREFIX), (FEW_KEYS_CATEGORY, FEW_KEYS_FEATURE_PREFIX)];
+const LAST_HEADS: [(&str, &str); 5] =
+    [(LATIN_KEYS_CATEGORY, LATIN_KEYS_FEATURE_PREFIX), (DIGIT_KEYS_CATEGORY, DIGIT_KEYS_FEATURE_PREFIX), (LONE_KEYS_CATEGORY, LONE_KEYS_FEATURE_PREFIX), (FEW_KEYS_CATEGORY, FEW_KEYS_FEATURE_PREFIX), (TAKE_BACK_CATEGORY, TAKE_BACK_FEATURE_PREFIX)];
 /// These heads, by the category of their frames, which is also the label of their curricula, and by their feature prefix.
-const ON_OWN_FRAMES: [(&str, &str); 5] = [(SECOND_CATEGORY, SECOND_FEATURE_PREFIX), LAST_HEADS[0], LAST_HEADS[1], LAST_HEADS[2], LAST_HEADS[3]];
+const ON_OWN_FRAMES: [(&str, &str); 6] = [(SECOND_CATEGORY, SECOND_FEATURE_PREFIX), LAST_HEADS[0], LAST_HEADS[1], LAST_HEADS[2], LAST_HEADS[3], LAST_HEADS[4]];
 const SEALED_BEFORE_TEST: &str = "sealed-before-test";
 const REJECTED_BEFORE_TEST: &str = "rejected-before-test";
 
@@ -303,7 +304,7 @@ fn tail_curricula(inputs: &FitInputs, alone: Option<&[&str]>) -> Result<Curricul
         ("letter_curriculum", "letter"), ("joined_token_curriculum", "joined"), ("term_curriculum", "term"), ("brief_curriculum", "brief"), ("first_curriculum", "first"), ("variable_curriculum", "variable"),
         ("dotted_curriculum", "dotted"), ("alnum_curriculum", "alnum"), ("numbered_curriculum", "numbered"), ("serial_curriculum", "serial"), ("hypothesis_curriculum", "hypothesis"), ("short_curriculum", "short"), ("slip_curriculum", "slip"),
         ("sign_curriculum", "sign"), ("resume_curriculum", "resume"), ("cyrletter_curriculum", "cyrletter"), ("dash_curriculum", "dash"), ("digitdot_curriculum", "digitdot"),
-        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("signtail_curriculum", "signtail"), ("latinkeys_curriculum", "latinkeys"), ("digitkeys_curriculum", "digitkeys"), ("lonekeys_curriculum", "lonekeys"), ("fewkeys_curriculum", "fewkeys"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
+        ("quote_curriculum", "quote"), ("upper_curriculum", "upper"), ("upperru_curriculum", "upperru"), ("clipped_curriculum", "clipped"), ("signkey_curriculum", "signkey"), ("keys_curriculum", "keys"), ("signtail_curriculum", "signtail"), ("latinkeys_curriculum", "latinkeys"), ("digitkeys_curriculum", "digitkeys"), ("lonekeys_curriculum", "lonekeys"), ("fewkeys_curriculum", "fewkeys"), ("takeback_curriculum", "takeback"), ("common_curriculum", "common"), ("feel_curriculum", "feel"), ("tail_curriculum", "tail"), ("second_curriculum", "second"),
     ] {
         if alone.is_none_or(|labels| labels.contains(&label)) {
             add(key, own_curriculum(tools, label, TRAIN, rows, &inputs.options)?);
@@ -393,6 +394,14 @@ fn last_head(row: &ActionRow) -> Option<&'static str> {
     LAST_HEADS.iter().find(|head| head.0 == row.category).map(|head| head.1)
 }
 
+/// `last_head` of a frame.
+fn frame_head(frame: &Frame) -> Option<&'static str> {
+    match frame {
+        Frame::Row(row) => last_head(row),
+        Frame::Span(_) => None,
+    }
+}
+
 fn head_frame(tools: &Tools, frame: &Frame, prefixes: &BTreeSet<String>) -> bool {
     // The tail head's class is read from the signs after the word, which the other heads' questions do not take. The second
     // look is fitted on the frames of its own curriculum alone: a corpus row of its class is one the base was fitted on, and its
@@ -480,7 +489,7 @@ fn featurize(inputs: &FitInputs, profile: &str, split: &str, frames: &[Frame]) -
     let mut local: HashMap<String, u32> = HashMap::new();
     let mut chunk = Chunk { names: Vec::new(), ids: Vec::new(), values: Vec::new(), counts: Vec::with_capacity(frames.len()) };
     for frame in frames {
-        let features = sorted_features(&inputs.tools, &frame_question(inputs, profile, split, frame));
+        let features = sorted_features(&inputs.tools, &frame_question(inputs, profile, split, frame), frame_head(frame));
         chunk.counts.push(features.len().to::<u32>());
         for (name, value) in features {
             let next = chunk.names.len().to::<u32>();
@@ -954,7 +963,7 @@ fn own_rows(inputs: &FitInputs, frames: &[ActionRow], profile: &str, keep_import
     let mut packed = Packed { offsets: vec![0], ..Packed::default() };
     for row in frames {
         let item = frame_evidence(&inputs.tools, row, DEVELOPMENT, inputs.detector(profile), Some(&inputs.ortho));
-        for (name, value) in sorted_features(&inputs.tools, &item) {
+        for (name, value) in sorted_features(&inputs.tools, &item, None) {
             if let Some(index) = names.get(name.as_str()) {
                 packed.indices.push(*index);
                 packed.values.push(value);
@@ -1694,5 +1703,6 @@ mod tests {
         assert_eq!(moved(&[LATIN_KEYS_FEATURE_PREFIX]), Some(vec!["latinkeys"]));
         assert_eq!(moved(&[LATIN_KEYS_FEATURE_PREFIX, SECOND_FEATURE_PREFIX]), Some(vec!["latinkeys", "second"]));
         assert_eq!((moved(&[LATIN_KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX]), on_own_frames(None)), (None, None));
+        assert_eq!([LATIN_KEYS_CATEGORY, TAKE_BACK_CATEGORY, "term"].map(|category| frame_head(&row(category))), [Some(LATIN_KEYS_FEATURE_PREFIX), Some(TAKE_BACK_FEATURE_PREFIX), None]);
     }
 }

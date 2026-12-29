@@ -418,6 +418,8 @@ const LATIN_KEYS_QUESTIONS: &str = "latinkeys";
 const DIGIT_KEYS_QUESTIONS: &str = "digitkeys";
 const LONE_KEYS_QUESTIONS: &str = "lonekeys";
 const FEW_KEYS_QUESTIONS: &str = "fewkeys";
+/// Those about a word typed with the Russian layout on that the model converts (`take_back_question`).
+const TAKE_BACK_QUESTIONS: &str = "takeback";
 /// The probability from which a word converts while such questions are captured. The model converts from 0.99 up, wrongly
 /// once in thousands of words, and a word it converted wrongly is what these questions are about: from 0.6 up sixty thousand
 /// pieces of English sentences gave 141 of them (cycle v106).
@@ -449,6 +451,8 @@ pub enum Tokens {
     LoneKeys,
     /// A word of two or three letters that both languages write, asked about in the Russian layout (`few_keys_question`).
     FewKeys,
+    /// A word of two letters or more; those typed with the Russian layout on that the model converts are asked about (`take_back_question`).
+    TakeBack,
 }
 
 impl Tokens {
@@ -465,6 +469,7 @@ impl Tokens {
             Some(DIGIT_KEYS_QUESTIONS) => Tokens::DigitKeys,
             Some(LONE_KEYS_QUESTIONS) => Tokens::LoneKeys,
             Some(FEW_KEYS_QUESTIONS) => Tokens::FewKeys,
+            Some(TAKE_BACK_QUESTIONS) => Tokens::TakeBack,
             _ => Tokens::LettersAndDigits,
         }
     }
@@ -478,7 +483,7 @@ impl Tokens {
             Tokens::Serial => features::serial_token(token),
             Tokens::Capitals => (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&token.chars().count()) && pystr::isalpha(token) && pystr::isupper(token),
             Tokens::Clipped => SHORT_HEAD_LETTERS.contains(&token.chars().count()) && pystr::isalpha(token) && !pystr::isupper(token),
-            Tokens::Word | Tokens::Converted => token.chars().filter(|&character| is_alpha(character)).count() > 1,
+            Tokens::Word | Tokens::Converted | Tokens::TakeBack => token.chars().filter(|&character| is_alpha(character)).count() > 1,
             Tokens::LatinKeys => token.chars().any(is_alpha),
         }
     }
@@ -498,6 +503,7 @@ impl Tokens {
             Tokens::DigitKeys => features::digit_keys_question(original, alternative, item.source_group, before),
             Tokens::LoneKeys => features::lone_keys_question(original, alternative, item.source_group, before),
             Tokens::FewKeys => features::few_keys_question(original, alternative, item.source_group, [before, &item.field.after], tables) == Ok(true),
+            Tokens::TakeBack => features::take_back_question(item),
         }
     }
 }
@@ -617,7 +623,9 @@ fn policy_of(resources: &Arc<Resources>, shared: &ks_context::context_policy::Sh
             let typed_as = |found: &dyn Fn(&str) -> bool| state.typed.iter().rev().find(|(text, group, _)| !core.is_empty() && found(text) && item.source_group == *group).map(|(_, group, intended)| group != intended);
             let alone = if core.chars().count() == 1 { typed_as(&|text| types_letter(text, &core)) } else { None };
             let hit = alone.or_else(|| typed_as(&|text| text.contains(&core)));
-            if let Some(converted) = hit {
+            // Of the questions of the head that takes conversions back those alone the model converts: of the rest there are thousands to one.
+            let kept = state.tokens == Tokens::TakeBack && !(result.action == ContextAction::Convert && state.tokens.asked(item, &inner.tables));
+            if let Some(converted) = hit.filter(|_| !kept) {
                 let row = captured_row(item, if converted { "convert" } else { "keep" }, &state.fields);
                 state.rows.push(row);
             }
@@ -1102,7 +1110,10 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
     // keys pressed for the other layout. Without them every sign was typed with the keys of the English layout (`256пиб`), a
     // comma or a full stop of the Russian one stood after tokens meant as typed alone (6 681 full stops against 18), and the
     // head of cycle v101 took it for a sign of that: `rx580,` stayed `кч580,` where 0.82.0 had converted it.
+    // For the head that takes conversions back it is any Latin word: with every sign after one typed on its key of the English layout, the head
+    // took a sign of the Russian one for a mark of a word meant as typed, and `P.S.` stayed `ЗюЫ.`.
     let russian_signs_share = recipe.float_or("russian_signs_share", 0.0);
+    let before_sign = if tokens == Tokens::TakeBack { latin_before_sign } else { name_before_sign };
     // The share of messages holding a Russian unit (`unit_number`) that are typed a second time with the numbers of other
     // units of the recipe's messages: a unit takes any number (`20р`, `3в`), and the messages write each with the few they
     // happened to. Beside the numbers Latin text counts (`20h` and `21h` of assembler questions) the head had next to no
@@ -1117,7 +1128,7 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
             continue;
         };
         texts.push((index, alone, text.to_owned(), false));
-        if !alone && pystr::split(text).into_iter().any(name_before_sign) && drawn("russian-signs", text, russian_signs_share) {
+        if !alone && pystr::split(text).into_iter().any(before_sign) && drawn("russian-signs", text, russian_signs_share) {
             texts.push((index, alone, text.to_owned(), true));
         }
         let other = with_numbers(text, &numbers, &format!("{seed}:unit:{text}"));
@@ -1167,8 +1178,13 @@ fn unit_number(word: &str) -> Option<&str> {
 
 /// A Latin token of letters and digits with a sign after it that the two layouts type with different keys (`ipv6,`).
 fn name_before_sign(word: &str) -> bool {
+    latin_before_sign(word) && features::letters_and_digits(word.trim_end_matches(RUSSIAN_SENTENCE_SIGNS).trim_matches(|c: char| !c.is_alphanumeric()))
+}
+
+/// Any Latin word with such a sign after it (`docker.`, `P.S.`).
+fn latin_before_sign(word: &str) -> bool {
     let name = word.trim_end_matches(RUSSIAN_SENTENCE_SIGNS);
-    name.len() < word.len() && script(name) == Some(0) && features::letters_and_digits(name.trim_matches(|c: char| !c.is_alphanumeric()))
+    name.len() < word.len() && script(name) == Some(0)
 }
 
 /// The text with the number of each unit (`unit_number`) replaced by one of `numbers`, drawn by `seed` and its place.
@@ -1288,6 +1304,7 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         UPPER_RUSSIAN_QUESTIONS => features::upper_russian_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         SECOND_QUESTIONS => features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
+        TAKE_BACK_QUESTIONS => true,
         SECOND_AGAIN_QUESTIONS => revisit && features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS | DIGIT_KEYS_QUESTIONS | LONE_KEYS_QUESTIONS | FEW_KEYS_QUESTIONS => {
             let group = row[place("source_group").expect("a field of the schema")].as_i64().unwrap_or(1);

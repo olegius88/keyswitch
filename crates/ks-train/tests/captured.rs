@@ -369,9 +369,9 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     let mut wanted = recipe();
     let held = ["да", "ща"];
     // The heads that speak last are told of no words to leave out: that of the short words of both languages frames `ща` too.
-    const TOLD_OF_NONE: [&str; 1] = ["fewkeys"];
+    const TOLD_OF_NONE: [&str; 2] = ["fewkeys", "takeback"];
     let mut framed = BTreeMap::new();
-    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys", "fewkeys"] {
+    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys", "fewkeys", "takeback"] {
         let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
@@ -389,6 +389,8 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     assert_eq!(names(framed.get("latinkeys")), BTreeSet::from(["гзч".to_owned(), "теб".to_owned()]));
     assert_eq!((names(framed.get("digitkeys")), names(framed.get("lonekeys"))), (BTreeSet::from(["м2".to_owned()]), BTreeSet::from(["т".to_owned()])));
     assert_eq!(names(framed.get("fewkeys")), BTreeSet::from(["мы".to_owned(), "ру".to_owned(), "ща".to_owned()]));
+    // The head that takes conversions back, fitted onto none, is asked about every word typed with the Russian layout on.
+    assert_eq!(names(framed.get("takeback")), BTreeSet::from(["ру", "ща", "да", "вы", "гзч", "теб", "привет", "мы"].map(str::to_owned)));
     // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
     // That of the keys of a Latin name frames what it leaves and what a rule would refuse.
     let onto = |entries: Vec<(&'static str, [f64; 4])>, head: &str| {
@@ -404,6 +406,8 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     };
     assert_eq!((onto(Vec::new(), "signkey"), onto(converts(), "signkey")), (1, 0));
     assert_eq!((onto(Vec::new(), "latinkeys"), onto(converts(), "latinkeys")), (2, 1));
+    // And that head frames what the model converts: of one that leaves every word, nothing.
+    assert_eq!((onto(Vec::new(), "takeback"), onto(converts(), "takeback")), (0, 2));
     // That head alone reads its questions where it is fitted; in the fit of another head they are read as any others.
     let read_alone = |fits_last: &[&'static str], original: &str, alternative: &str| {
         let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
@@ -420,6 +424,13 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     assert_eq!([read_alone(&["lonekeys|"], "т", "n"), read_alone(&["digitkeys|"], "т", "n"), read_alone(&["lonekeys|"], "м2", "v2")], [true, false, false]);
     // And that of a short word of both languages.
     assert_eq!([read_alone(&["fewkeys|"], "мы", "vs"), read_alone(&["latinkeys|"], "мы", "vs"), read_alone(&["fewkeys|"], "т", "n")], [true, false, false]);
+    // The head that takes conversions back reads the frames of its own curriculum alone: every other is scored by the answer it comes after.
+    let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
+    tools.fitted_onto = Some(ContextModel::new(WeightTable::from_entries(converts()), "context-v3-onto", 0.99, TOOLS.tables.clone()));
+    tools.fits_last = vec!["latinkeys|", "takeback|"];
+    let word = ContextEvidence::new("теб", "nt,", 1, ks_backend::FieldContext::new("firefox", "1"));
+    let of_the_head = |head: Option<&str>| tools.features_of_a_head(&word, head).keys().filter(|name| name.starts_with("takeback|")).count();
+    assert!(of_the_head(Some("takeback|")) > 0 && of_the_head(None) == 0);
 }
 
 #[test]

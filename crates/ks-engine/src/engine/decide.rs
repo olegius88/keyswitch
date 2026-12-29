@@ -671,6 +671,8 @@ impl EngineCore {
         let WordOptions { literal_tail, boundary_text, field_override, inside, .. } = options;
         let mode = self.text_setting("detection.context_policy", "assist");
         let read_field = field_override.is_none() && self.flag("detection.context_read_field", false);
+        // An early switch put the word into the layout it stands in, and the other reading is what its keys were typed as.
+        let returns = self.early_switch_origin == Some(group);
         // The keys typed after the word: the window may show them already (context_policy.shown_ahead).
         let result = {
             let ahead = || self.typed_after(original);
@@ -680,6 +682,7 @@ impl EngineCore {
                 boundary_text: &boundary_text,
                 field_override,
                 inside,
+                returns,
                 typed_ahead: Some(&ahead),
                 ..PolicyOptions::default()
             })?

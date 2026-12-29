@@ -150,6 +150,7 @@ fn evidence(original: &str, alternative: &str, before: &str, after: &str, trigge
         target_opening: false,
         inside: false,
         revisit: false,
+        returns: false,
         term_counts_dropped: false,
     }
 }

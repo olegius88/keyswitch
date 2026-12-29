@@ -195,6 +195,7 @@ fn evidence(e: &Value) -> ContextEvidence {
         target_opening: flag("target_opening"),
         inside: flag("inside"),
         revisit: false,
+        returns: false,
         term_counts_dropped: flag("term_counts_dropped"),
     }
 }
@@ -405,6 +406,7 @@ fn policy_decisions() {
             after_origin: after_origin(&args["after_origin"]),
             inside: args["inside"].as_bool().expect("flag"),
             revisit: false,
+            returns: false,
             before_origin: if args["before_origin"] == "planned_previous_reading" { BeforeOrigin::PlannedPreviousReading } else { BeforeOrigin::Field },
             typed_ahead: args["has_typed_ahead"].as_bool().expect("flag").then_some(&typed_ahead),
         };
@@ -691,6 +693,7 @@ fn every_question_is_asked_in_every_position() {
                                 target_opening: false,
                                 inside: false,
                                 revisit: false,
+                                returns: false,
                                 term_counts_dropped: false,
                             };
                             let _ = questions(&item, &tables);
@@ -779,6 +782,7 @@ fn every_shape_of_text_gets_an_answer() {
                     target_opening: bit(2),
                     inside: bit(3),
                     revisit: false,
+                    returns: false,
                     term_counts_dropped: bit(4),
                 };
                 let _ = questions(&item, &tables);

@@ -537,6 +537,28 @@ fn a_capture_of_short_words_of_both_languages_asks_of_the_russian_ones_too() {
 }
 
 #[test]
+fn a_capture_of_conversions_to_take_back_holds_those_the_model_makes() {
+    use ks_context::context_model::ACTIONS;
+    // `docker` typed with the switch before it forgotten comes out `вщслук`, which the model converts; of words typed as meant it converts one with a
+    // slip in it (`чеез`), and what it leaves is not asked about.
+    write_messages("back.jsonl.gz", &["запусти docker сегодня", "чеез час вернусь", "зачем нужно выбрать шаблон здесь"]);
+    let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
+        let rows = captured_with(folder, "back.jsonl.gz", &[mode], Treatment { questions: Some("takeback"), ..Treatment::default() });
+        rows.into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
+    };
+    let (forgotten, right) = (asked("capture-back-forgotten", "forget_en"), asked("capture-back", "correct"));
+    // With the signs of the Russian layout looked for, a Latin word before one is typed a second time, and asked about at that sign.
+    write_messages("back-signs.jsonl.gz", &["сначала поставь docker, потом пробуй", "сначала поставь сервер, потом пробуй"]);
+    let at_a_sign = |folder: &str, share: f64| -> bool {
+        let treatment = Treatment { questions: Some("takeback"), russian_signs_share: share, ..Treatment::default() };
+        captured_with(folder, "back-signs.jsonl.gz", &["believe_ru"], treatment).into_iter().any(|(item, _)| item.original == "вщслук" && item.trigger == "punctuation")
+    };
+    assert!(at_a_sign("capture-back-signs", 1.0) && !at_a_sign("capture-back-no-signs", 0.0));
+    assert!(forgotten.contains(&("вщслук".to_owned(), "convert")), "{forgotten:?}");
+    assert!(right.contains(&("чеез".to_owned(), "keep")) && right.iter().all(|(_, label)| *label == "keep") && !right.iter().any(|(word, _)| word == "зачем"), "{right:?}");
+}
+
+#[test]
 fn a_capture_of_the_keys_of_latin_names_holds_scraps_and_russian_words_with_signs_of_the_other_layout() {
     use ks_context::context_model::ACTIONS;
     // A name no change of layout was made for (`гзч` for `upx`), and Russian words of a person who types right: whole, they are

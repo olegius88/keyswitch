@@ -1,0 +1,125 @@
+//! The head that takes a conversion back (cycle v121 on). The rest of the model converts now and then a word typed as meant that no table
+//! holds, or with a slip in it, and surely: `РВК` became `HDR`, `НГЧ-3` `YUX-3`, `Шу` at the start of a line `Ie`, `чеез` `xttp`. It learned
+//! such keys as words typed in the other layout, and nothing after it could object. So it goes with the Russian layout on: of words typed right with
+//! the English one it spoils one in fifteen of those, and a head asked about both took back `ты`, typed there far oftener. This head is asked about the words the rest converts alone, reads what
+//! speaks for either reading, and leaves the word as typed where it does not confirm the conversion.
+use super::latin_keys::around;
+use super::{Checked, ContextEvidence, Pairs, TermTables, flag, head_pairs, lean_evidence, letters_and_digits, magnitude, measures, nearest_count, short_case, FeatureError};
+use crate::constants::{SIGN_KEY_LETTERS_CAP, TAKE_BACK_FEATURE_PREFIX, TAKE_BACK_MIN_LETTERS, TAKE_BACK_NEAR_ORDERS, TAKE_BACK_WORD_VALUE, UPPER_MAGNITUDE_MAX};
+use crate::context_model::{SHORT_AFTER_CYRILLIC, TERM_EDGE_SIGNS};
+use ks_text::{pystr, ucd};
+use std::collections::BTreeSet;
+
+/// Whether a token the rest of the model converts is one the head is asked about: one typed with the Russian layout on, of two letters or more, no two words asked about
+/// together (`и и`), no letters typed inside a word that stood there and no letters and digits alone (`ц4и` for `w4b`), whose head learned both
+/// readings of them. Nor is it asked where a conversion only gives a word back as it was typed (`ContextEvidence::returns`): `Ibn`, which an early
+/// switch had made `Шит`, is no Russian word meant so.
+#[must_use]
+pub fn take_back_question(item: &ContextEvidence) -> bool {
+    item.source_group == 1 && !item.inside && !item.returns && !item.original.contains(char::is_whitespace) && !letters_and_digits(pystr::strip_chars(&item.original, TERM_EDGE_SIGNS)) && item.original.chars().filter(|&character| ucd::isalpha(character)).count() >= TAKE_BACK_MIN_LETTERS
+}
+
+/// The runs of letters of a reading, in small letters: of `ГТД-1250` the one before its number.
+fn runs(reading: &str) -> Vec<String> {
+    pystr::casefold(reading).split(|character: char| !ucd::isalpha(character)).filter(|run| !run.is_empty()).map(str::to_owned).collect()
+}
+
+/// How often prose and technical text write a run of letters, Russian or Latin.
+fn written(run: &str, russian: bool, tables: &TermTables) -> Checked<[u64; 2]> {
+    let short = tables.short().map_err(|_| FeatureError("invalid term frequency table"))?;
+    let (prose, technical, short) = if russian { ("russian", "cyrillic", short.alphabet("cyrillic")) } else { ("english", "latin", short.alphabet(SHORT_AFTER_CYRILLIC)) };
+    Ok([tables.term(prose).count(run), tables.term(technical).count(run).max(short.count(run))])
+}
+
+/// The letters of a token and its pairs of them, from its start to its end: Russian abbreviations are made of the
+/// first letters of words (`ГРЧС`, `ЕГРН`), and Latin ones typed with the Russian layout on of others (`КЕЫЗ` for `RTSP`, `ЬЫЫЙД` for `MSSQL`),
+/// though no table holds either.
+fn spelling(typed: &str) -> Vec<String> {
+    let letters: Vec<char> = std::iter::once('^').chain(typed.chars()).chain(['$']).collect();
+    let single: BTreeSet<char> = typed.chars().collect();
+    let pairs: BTreeSet<String> = letters.windows(2).map(|pair| pair.iter().collect()).collect();
+    single.into_iter().map(String::from).chain(pairs).map(|part| format!("spelling:{part}")).collect()
+}
+
+/// Capital letters inside a token: none right after a small one; a run of them at its end, as Russian abbreviations have (`КазГМУ`, `УрФО`); or
+/// any others, as names of code do and hardly a Russian word (`intlTelInput`, `ЗюЫ` for `P.S`).
+fn capitals_inside(typed: &str) -> &'static str {
+    let letters: Vec<char> = typed.chars().filter(|&character| ucd::isalpha(character)).collect();
+    let inside = letters.windows(2).filter(|pair| pair[0].is_lowercase() && pair[1].is_uppercase()).count();
+    let run = letters.iter().rev().take_while(|letter| letter.is_uppercase()).count();
+    match inside {
+        0 => "none",
+        1 if run >= TAKE_BACK_MIN_LETTERS => "end",
+        _ => "inside",
+    }
+}
+
+/// All the head reads, for words in capitals apart from the rest, abbreviations as they are and no slips of common words: how often prose and technical text write the keys as typed, by the run of letters written
+/// most, and the other reading, by the one written least; by how many orders the one is commoner; how common a word one letter
+/// away from either is (`чеез` is `через` with a slip); the same of a token in capitals as texts
+/// spell it so; the case, the letters and the digits of the token, the capitals inside it (`capitals_inside`), and whether a letter of it is a sign in the other reading; its letters and pairs of them (`spelling`); what stands
+/// around it (`around`), whether it opens the field and what ended it; the word itself in its case (`СМУ` is a firm, `сму` no word); and how far the rest of the model leans to the other
+/// reading (`lean`). Each fact is read alone, beside each other and beside the lean.
+pub(super) fn take_back_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
+    let (typed, read) = (pystr::strip_chars(&item.original, TERM_EDGE_SIGNS), pystr::strip_chars(&item.alternative, TERM_EDGE_SIGNS));
+    let order = |value: u64| magnitude(value, UPPER_MAGNITUDE_MAX);
+    let counted = |reading: &str, russian: bool, best: bool| -> Checked<[i64; 2]> {
+        let mut orders: Option<[i64; 2]> = None;
+        for run in runs(reading) {
+            let now = written(&run, russian, tables)?.map(order);
+            orders = Some(orders.map_or(now, |kept| std::array::from_fn(|place| if best { kept[place].max(now[place]) } else { kept[place].min(now[place]) })));
+        }
+        Ok(orders.unwrap_or_default())
+    };
+    let own = counted(typed, true, true)?;
+    let other = counted(read, false, false)?;
+    let over = other[0].max(other[1]) - own[0].max(own[1]);
+    let capitals = pystr::isupper(typed);
+    let spelled = if capitals {
+        let table = tables.capitals().map_err(|_| FeatureError("invalid capitals frequency table"))?;
+        let bare = |reading: &str| pystr::upper(reading.trim_matches(|character: char| !ucd::isalpha(character)));
+        let (typed, read) = (bare(typed), bare(read));
+        [(table.web(&typed), table.web(&read)), (table.technical(&typed), table.technical(&read))].map(|(typed, read)| (order(typed), order(read)))
+    } else {
+        [(0, 0); 2]
+    };
+    let near = |reading: &str, language: &str| order(nearest_count(reading, language, tables)).div_euclid(TAKE_BACK_NEAR_ORDERS);
+    let signs = item.original.chars().zip(item.alternative.chars()).filter(|&(typed, read)| ucd::isalpha(typed) && !ucd::isalpha(read)).count();
+    let letters = item.original.chars().filter(|&character| ucd::isalpha(character)).count();
+    let mut facts = vec![
+        format!("typed:{}:{}", own[0].div_euclid(2), own[1].div_euclid(2)),
+        format!("read:{}:{}", other[0].div_euclid(2), other[1].div_euclid(2)),
+        format!("over:{over}"),
+        format!("near:{}:{}", near(typed, "russian"), near(read, "english")),
+        format!("case:{}:{}", short_case(typed), flag(typed.chars().any(ucd::isdigit))),
+        format!("capitals:{}", capitals_inside(typed)),
+        format!("letters:{}", letters.min(SIGN_KEY_LETTERS_CAP)),
+        format!("signs:{}", signs.min(2)),
+        if capitals { format!("spelled:{}:{}", spelled[0].1 - spelled[0].0, spelled[1].1 - spelled[1].0) } else { "spelled:small".to_owned() },
+        format!("ended:{}:{}", item.trigger, flag(item.revisit)),
+        format!("opens:{}", flag(item.field.before.trim().is_empty())),
+    ];
+    let case = short_case(typed);
+    let (typed, read) = (pystr::casefold(typed), pystr::casefold(read));
+    let follows = around(item, [&typed, &read], tables, &mut facts)?;
+    let suffix = if capitals { ":capitals" } else { ":small" };
+    let steps = [
+        ("own prose", own[0]), ("own technical", own[1]), ("other prose", other[0]), ("other technical", other[1]), ("follows", follows),
+        ("own web capitals", spelled[0].0), ("other web capitals", spelled[0].1), ("own technical capitals", spelled[1].0), ("other technical capitals", spelled[1].1),
+    ];
+    let mut names = vec!["bias".to_owned()];
+    names.extend(spelling(&typed));
+    for (name, value) in steps {
+        names.extend((1..=value).map(|step| format!("{name}:from:{step}")));
+    }
+    for (place, fact) in facts.iter().enumerate() {
+        names.extend(facts.iter().skip(place + 1).map(|beside| format!("{fact}:{beside}")));
+    }
+    let mut pairs = lean_evidence(TAKE_BACK_FEATURE_PREFIX, suffix, lean, &facts.iter().collect::<Vec<_>>())?;
+    names.extend(facts);
+    pairs.extend(head_pairs(TAKE_BACK_FEATURE_PREFIX, &names, suffix));
+    pairs.push((format!("{TAKE_BACK_FEATURE_PREFIX}word:{typed}:{case}{suffix}"), TAKE_BACK_WORD_VALUE));
+    let measured: Vec<(&str, i64)> = steps.into_iter().filter(|step| step.0 != "follows").chain([("over", over)]).collect();
+    pairs.extend(measures(TAKE_BACK_FEATURE_PREFIX, suffix, &measured, item.score_delta)?);
+    Ok(pairs)
+}

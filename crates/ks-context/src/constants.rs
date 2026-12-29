@@ -773,6 +773,19 @@ pub const LONE_KEYS_FEATURE_PREFIX: &str = "lonekeys|";
 // its own under this prefix (context_action_features::few_keys), which speaks last as those heads do.
 pub const FEW_KEYS_FEATURE_PREFIX: &str = "fewkeys|";
 
+// A word of so many letters or more that the rest of the model converts is asked about once more, by a head under this prefix that only takes the
+// conversion back (context_action_features::take_back).
+pub const TAKE_BACK_FEATURE_PREFIX: &str = "takeback|";
+
+pub const TAKE_BACK_MIN_LETTERS: usize = 2;
+
+// The word itself weighs so many times another fact of it: beside two hundred facts that fire together one of `Йе`, which messages hold as `Qt`
+// twenty times as often, was lost.
+pub const TAKE_BACK_WORD_VALUE: f64 = 3.0;
+
+// How common a word one letter away from either reading is, that head reads by bands of so many orders of magnitude.
+pub const TAKE_BACK_NEAR_ORDERS: i64 = 3;
+
 pub const FEW_KEYS_LETTERS: std::ops::RangeInclusive<usize> = 2..=3;
 
 // Texts write the Latin word at least this many times, and Russian text its keys at most that many times as often as that.
@@ -1136,8 +1149,9 @@ pub const MAX_CONTEXT_MODEL_FEATURES: usize = 50000;
 // (UPPER_FEATURE_PREFIX), the head of such tokens after Russian text (UPPER_RUSSIAN_FEATURE_PREFIX), the head of clipped words (CLIPPED_FEATURE_PREFIX) and the feel head (FEEL_FEATURE_PREFIX), each with its own budget in the recipe.
 // Raised from 100 000 with the unknown-token head (the 0.54.0 pair holds 98 498), and from 110 000 with the hypothesis
 // and short-token heads: the 0.61.0 pair holds 107 808, about 8.6 MB written one feature to a line, and
-// MAX_CONTEXT_ACTION_MODEL_BYTES bounds the file. From 150 000 with the head of a letter alone: the pair before it holds 145 049.
-pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 175_000;
+// MAX_CONTEXT_ACTION_MODEL_BYTES bounds the file. From 150 000 with the head of a letter alone: the pair before it holds 145 049;
+// from 175 000 with the head that takes a conversion back: 173 049.
+pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 186_000;
 
 pub const MAX_CONTEXT_FEATURE_NAME_CHARACTERS: usize = 512;
 

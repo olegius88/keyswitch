@@ -8,6 +8,7 @@ use crate::rows::{ActionRow, APPLICATIONS, cyrillic_letter, field_of, has_word, 
 use crate::tools::{Options, Tools};
 use ks_backend::FieldRole;
 use ks_context::context_action_features as features;
+use ks_context::constants::TAKE_BACK_FEATURE_PREFIX;
 use ks_context::context_model::{ACTIONS, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, SHORT_AFTER_CYRILLIC, SHORT_SMALL, SHORT_TITLE};
 use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
 use ks_text::pystr;
@@ -520,11 +521,16 @@ pub fn own_class_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> b
 
 /// Whether a captured question is one the head that speaks last whose prefix is given answers (`last_class`): one of its class, as its
 /// frame asks it, that all of the model the head is fitted onto leaves, or converts where a rule would refuse it
-/// (`ContextModel::last_lean_fitted_onto`), every one of its class where it is fitted onto none.
+/// (`ContextModel::last_lean_fitted_onto`), every one of its class where it is fitted onto none. Of the head that takes a conversion back,
+/// one that model converts (`take_back_question`).
 pub fn last_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> bool {
     framed_question(item).is_some_and(|item| {
-        features::last_class(&item.original, &item.alternative, item.source_group, [&item.field.before, &item.field.after], &tools.tables) == Some(prefix)
-            && tools.fitted_onto.as_ref().is_none_or(|model| model.last_lean_fitted_onto(&item, prefix).is_ok_and(|lean| lean.is_some()))
+        let of_its_class = if prefix == TAKE_BACK_FEATURE_PREFIX {
+            features::take_back_question(&item)
+        } else {
+            features::last_class(&item.original, &item.alternative, item.source_group, [&item.field.before, &item.field.after], &tools.tables) == Some(prefix)
+        };
+        of_its_class && tools.fitted_onto.as_ref().is_none_or(|model| model.last_lean_fitted_onto(&item, prefix).is_ok_and(|lean| lean.is_some()))
     })
 }
 
