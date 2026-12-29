@@ -101,6 +101,8 @@
 //! Written again on 29.12.2026, in cycle v121, with a head of letters and digits that learned news, web pages, plain speech and written
 //! sentences beside messages of developers: 16 rows differ in either. One is right that was wrong, and six wrong that were right: `м67` in
 //! streams of random words, whose label keeps it and whose keys are a version (`v67`).
+//! Written again the same day with the head that takes conversions back: 9 rows differ in either, two right that were wrong and four wrong that
+//! were right, scraps whose keys are a short English word (`ещ` for `to`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
