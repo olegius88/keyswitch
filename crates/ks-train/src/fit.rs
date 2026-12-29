@@ -963,7 +963,7 @@ fn own_rows(inputs: &FitInputs, frames: &[ActionRow], profile: &str, keep_import
     let mut packed = Packed { offsets: vec![0], ..Packed::default() };
     for row in frames {
         let item = frame_evidence(&inputs.tools, row, DEVELOPMENT, inputs.detector(profile), Some(&inputs.ortho));
-        for (name, value) in sorted_features(&inputs.tools, &item, None) {
+        for (name, value) in sorted_features(&inputs.tools, &item, last_head(row)) {
             if let Some(index) = names.get(name.as_str()) {
                 packed.indices.push(*index);
                 packed.values.push(value);

@@ -549,13 +549,15 @@ fn a_capture_of_conversions_to_take_back_holds_those_the_model_makes() {
     let (forgotten, right) = (asked("capture-back-forgotten", "forget_en"), asked("capture-back", "correct"));
     // With the signs of the Russian layout looked for, a Latin word before one is typed a second time, and asked about at that sign.
     write_messages("back-signs.jsonl.gz", &["сначала поставь docker, потом пробуй", "сначала поставь сервер, потом пробуй"]);
-    let at_a_sign = |folder: &str, share: f64| -> bool {
+    let at = |folder: &str, share: f64| -> BTreeSet<(String, String)> {
         let treatment = Treatment { questions: Some("takeback"), russian_signs_share: share, ..Treatment::default() };
-        captured_with(folder, "back-signs.jsonl.gz", &["believe_ru"], treatment).into_iter().any(|(item, _)| item.original == "вщслук" && item.trigger == "punctuation")
+        captured_with(folder, "back-signs.jsonl.gz", &["believe_ru"], treatment).into_iter().map(|(item, _)| (item.original, item.trigger)).collect()
     };
-    assert!(at_a_sign("capture-back-signs", 1.0) && !at_a_sign("capture-back-no-signs", 0.0));
+    let at_the_sign = ("вщслук".to_owned(), "punctuation".to_owned());
+    assert!(at("capture-back-signs", 1.0).contains(&at_the_sign) && !at("capture-back-no-signs", 0.0).contains(&at_the_sign));
     assert!(forgotten.contains(&("вщслук".to_owned(), "convert")), "{forgotten:?}");
-    assert!(right.contains(&("чеез".to_owned(), "keep")) && right.iter().all(|(_, label)| *label == "keep") && !right.iter().any(|(word, _)| word == "зачем"), "{right:?}");
+    assert!(right.contains(&("чеез".to_owned(), "keep")) && !right.contains(&("зачем".to_owned(), "keep")), "{right:?}");
+    assert_eq!(right.iter().map(|(_, label)| *label).collect::<BTreeSet<_>>(), BTreeSet::from(["keep"]));
 }
 
 #[test]
