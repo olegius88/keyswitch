@@ -143,9 +143,12 @@ fn field_access() -> Value {
 /// starts on this computer and reads its models.
 fn models_load(resource_dir: &Path) -> bool {
     let models = resource_dir.join("models");
-    ks_lang::Resources::new(resource_dir).intent_model().0.is_some()
-        && ks_context::context_model::ContextModel::try_load(&models).0.is_some()
-        && ks_context::prefix_schema::prefix_diagnostics(&models).0
+    let loaded = [
+        ks_lang::Resources::new(resource_dir).intent_model().0.is_some(),
+        ks_context::context_model::ContextModel::try_load(&models).0.is_some(),
+        ks_context::prefix_schema::prefix_diagnostics(&models).0,
+    ];
+    !loaded.contains(&false)
 }
 
 /// The report `--diagnose` prints, and whether the keyboard backend is available.
