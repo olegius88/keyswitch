@@ -531,6 +531,9 @@ pub const SYSTEM_POLICIES_KEY: &str = r"Software\Microsoft\Windows\CurrentVersio
 pub const UAC_VALUE: &str = "EnableLUA";
 pub const APP_PATHS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\App Paths";
 pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+/// The entry of `KeySwitch` there (`AppId` of KeySwitch.iss), and its value with the folder the installer updates.
+pub const INSTALLED_COPY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E630D23-C19A-4B31-9D59-0F75F925BB95}_is1";
+pub const INSTALLED_COPY_FOLDER_VALUE: &str = "Inno Setup: App Path";
 /// The user's light or dark mode for apps, where the darkdetect library reads it.
 pub const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 pub const APPS_USE_LIGHT_THEME_VALUE: &str = "AppsUseLightTheme";

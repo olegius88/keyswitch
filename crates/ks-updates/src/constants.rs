@@ -8,9 +8,14 @@ pub const UPDATE_CHECK_INITIAL_DELAY_SECONDS: u64 = 30;
 pub const UPDATE_CHECK_INTERVAL_SECONDS: u64 = 6 * 3600;
 pub const UPDATE_CHECK_INITIAL_DELAY: Duration = Duration::from_secs(UPDATE_CHECK_INITIAL_DELAY_SECONDS);
 pub const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(UPDATE_CHECK_INTERVAL_SECONDS);
-/// An installer started this recently is not started again by itself: the update did not go in, and starting it stops the
-/// program each time.
-pub const INSTALLER_RETRY_DELAY: Duration = Duration::from_hours(24);
+/// How long a program of the new version is watched after it has started: an antivirus that judges it late takes its file away
+/// in this time.
+pub const UPDATE_TRIAL_SETTLE: Duration = Duration::from_secs(5);
+/// The longest the installer may unpack the new version for its trial, and the longest that version may take to start: the
+/// disk may be slow, and an antivirus reads both first.
+pub const UPDATE_TRIAL_STEP_TIMEOUT: Duration = Duration::from_secs(120);
+/// Step at which a program run to its end is looked at again.
+pub const PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(50);
 pub const MAX_RELEASE_JSON_BYTES: usize = 1_000_000;
 pub const MAX_ASSET_BYTES: u64 = 300 * 1024 * 1024;
 pub const DOWNLOAD_CHUNK_BYTES: usize = 128 * 1024;

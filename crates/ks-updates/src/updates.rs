@@ -5,16 +5,17 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ks_text::json::{self, ObjectOf};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::constants::{
-    DOWNLOAD_CHUNK_BYTES, INSTALLER_RETRY_DELAY, MAX_ASSET_BYTES,MAX_RELEASE_JSON_BYTES, MAX_RELEASE_NOTES_CHARACTERS,
+    DOWNLOAD_CHUNK_BYTES, MAX_ASSET_BYTES, MAX_RELEASE_JSON_BYTES, MAX_RELEASE_NOTES_CHARACTERS, PROCESS_POLL_INTERVAL,
     PROGRESS_COMPLETE_PERCENT, UPDATE_CHECK_INITIAL_DELAY, UPDATE_CHECK_INTERVAL, UPDATE_REQUEST_TIMEOUT,
 };
 
@@ -36,6 +37,16 @@ pub const WINDOWS_INSTALLER_ARGUMENTS: [&str; 7] = [
     "/NORESTARTAPPLICATIONS",
     "/KEYSWITCHUPDATE=1",
 ];
+
+/// The arguments by which the installer only unpacks the program into the folder `/DIR` names: with no `/KEYSWITCHUPDATE=1`
+/// beside [`PORTABLE_INSTALLER_ARGUMENT`] it neither stops nor starts `KeySwitch`.
+const UNPACKING_ARGUMENTS: [&str; 4] = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", PORTABLE_INSTALLER_ARGUMENT];
+/// The folder beside the program where a new version is tried; the installer keeps the previous one there until the new one
+/// works (`UpdateFolderName` of KeySwitch.iss).
+pub const UPDATE_FOLDER_NAME: &str = "KeySwitch-update";
+/// With it the program loads its models and ends: no window, no keyboard hook, nothing written.
+pub const SELF_CHECK_ARGUMENT: &str = "--self-check";
+const WINDOWS_PROGRAM_NAME: &str = "KeySwitch.exe";
 
 /// An update feed, download or installer failed a required check.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -625,14 +636,15 @@ pub type InstallRequest = Arc<dyn Fn(&Path) -> Result<(), UpdateError> + Send + 
 pub type AutomaticInstallGate = Arc<dyn Fn(&UpdateRelease) -> Option<String> + Send + Sync>;
 
 /// The gate of a build updated by an installer kept in `directory`: one still newer than the program was started and did
-/// not go in. It is not started again by itself for [`INSTALLER_RETRY_DELAY`], or a file another program holds would stop
-/// the program half a minute after each start.
+/// not go in. It is not started again by itself: what kept it out, an antivirus as a rule, keeps it out the next time too.
 #[must_use]
 pub fn installer_gate(directory: PathBuf) -> AutomaticInstallGate {
     Arc::new(move |release: &UpdateRelease| {
-        let started = fs::metadata(directory.join(&release.asset.name)).and_then(|file| file.modified()).ok()?;
-        started.elapsed().is_ok_and(|passed| passed < INSTALLER_RETRY_DELAY).then(|| {
-            format!("Доступна версия {}. Поставить её не удалось, попробуем ещё раз завтра: «Установить сейчас» поставит её сразу.", release.version)
+        directory.join(&release.asset.name).exists().then(|| {
+            format!(
+                "Версия {} не установилась и сама больше не ставится. «Установить сейчас» попробует ещё раз, «Открыть выпуск» покажет страницу с установщиком.",
+                release.version
+            )
         })
     })
 }
@@ -803,11 +815,15 @@ impl Inner {
         }
     }
 
+    /// The release found before stays with its page: the user can take it from there.
     fn fail(&self, error: &dyn fmt::Display) {
-        self.transition(
-            UpdateSnapshot::new(UpdatePhase::Error, format!("Обновление не выполнено: {error}"), self.current.to_string()),
-            Some(false),
-        );
+        let message = format!("Обновление не выполнено: {error}");
+        let release = self.lock().release.clone();
+        let snapshot = match &release {
+            Some(release) => self.release_snapshot(UpdatePhase::Error, message, release, 0),
+            None => UpdateSnapshot::new(UpdatePhase::Error, message, self.current.to_string()),
+        };
+        self.transition(snapshot, Some(false));
     }
 
     /// The manager downloads and installs the updates of `target` itself.
@@ -972,13 +988,7 @@ impl UpdateController for UpdateManager {
     }
 }
 
-/// Check the name and existence of the installer, then start it with the arguments of an update: of the installed copy, or of
-/// the portable one in the folder `portable`.
-pub fn launch_windows_installer(
-    path: &Path,
-    portable: Option<&Path>,
-    spawn: &dyn Fn(&Path, &[&str]) -> io::Result<()>,
-) -> Result<(), UpdateError> {
+fn check_windows_installer(path: &Path) -> Result<(), UpdateError> {
     if !path.is_file() {
         return fail(format!("Файл установщика не найден: {}", path.display()));
     }
@@ -986,6 +996,89 @@ pub fn launch_windows_installer(
     if !named {
         return fail("Имя установщика обновления не прошло проверку");
     }
+    Ok(())
+}
+
+/// Starts a program that shares no standard handles with this one, which may end before it.
+pub fn spawn_detached(path: &Path, arguments: &[&str]) -> io::Result<Child> {
+    Command::new(path).args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
+}
+
+/// Runs a program to its end. One that did not start, ended with a code of its own or did not end within `limit` is an error.
+pub fn run_to_end(path: &Path, arguments: &[&str], limit: Duration) -> io::Result<()> {
+    let mut child = spawn_detached(path, arguments)?;
+    let started = Instant::now();
+    loop {
+        match child.try_wait()? {
+            Some(status) if status.success() => return Ok(()),
+            Some(status) => return Err(io::Error::other(format!("код завершения {}", status.code().unwrap_or(-1)))),
+            None if started.elapsed() >= limit => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(io::Error::other(format!("не закончил работу за {} с", limit.as_secs())));
+            }
+            None => thread::sleep(PROCESS_POLL_INTERVAL),
+        }
+    }
+}
+
+/// Starts the new version while the old one works, before it makes room for it: `installer` unpacks it beside the program in
+/// `folder`, and there it has to start, load its models and still be there `settle` later. An antivirus that takes it away
+/// takes the copy, and the program goes on. The folder is the program's own, for what the user allowed `KeySwitch` in his
+/// antivirus holds there. `run` runs a program to its end, as [`run_to_end`].
+pub fn try_windows_update(
+    installer: &Path,
+    folder: &Path,
+    run: &dyn Fn(&Path, &[&str]) -> io::Result<()>,
+    settle: Duration,
+) -> Result<(), UpdateError> {
+    check_windows_installer(installer)?;
+    let trial = folder.join(UPDATE_FOLDER_NAME);
+    // One left by a trial that was broken off.
+    let _ = fs::remove_dir_all(&trial);
+    let result = try_in(installer, &trial, run, settle);
+    let _ = fs::remove_dir_all(&trial);
+    result
+}
+
+fn try_in(
+    installer: &Path,
+    trial: &Path,
+    run: &dyn Fn(&Path, &[&str]) -> io::Result<()>,
+    settle: Duration,
+) -> Result<(), UpdateError> {
+    let directory = format!("/DIR={}", trial.display());
+    let mut arguments = UNPACKING_ARGUMENTS.to_vec();
+    arguments.push(&directory);
+    run(installer, &arguments)
+        .map_err(|error| UpdateError::new(format!("новая версия не распаковалась ({error}). Продолжает работать прежняя.")))?;
+    let program = trial.join(WINDOWS_PROGRAM_NAME);
+    let started = run(&program, &[SELF_CHECK_ARGUMENT]);
+    if started.is_ok() {
+        thread::sleep(settle);
+    }
+    // Why it did not start says less than that its file has gone.
+    let reason = if program.is_file() {
+        match started {
+            Ok(()) => return Ok(()),
+            Err(error) => format!("новая версия не запустилась ({error})"),
+        }
+    } else {
+        "файл новой версии исчез, как только был распакован. Обычно его удаляет антивирус".to_owned()
+    };
+    fail(format!(
+        "{reason}. Продолжает работать прежняя. Разрешите KeySwitch в антивирусе и установите обновление ещё раз или скачайте установщик со страницы выпуска."
+    ))
+}
+
+/// Check the name and existence of the installer, then start it with the arguments of an update: of the installed copy, or of
+/// the portable one in the folder `portable`.
+pub fn launch_windows_installer(
+    path: &Path,
+    portable: Option<&Path>,
+    spawn: &dyn Fn(&Path, &[&str]) -> io::Result<()>,
+) -> Result<(), UpdateError> {
+    check_windows_installer(path)?;
     let folder = portable.map(|folder| format!("/DIR={}", folder.display()));
     let mut arguments = WINDOWS_INSTALLER_ARGUMENTS.to_vec();
     if let Some(folder) = &folder {

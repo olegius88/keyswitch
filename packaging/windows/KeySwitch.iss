@@ -68,18 +68,29 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные ярлыки:"; Flags: unchecked
 
-; The Rust program is one executable and its resources folder, and it carries no library of its own. What a Python release
-; (up to 0.66.2) left in the install folder is removed on an update over it, whichever release that was: its runtime and
-; libraries by their kind, its own folders by name. Any other folder the person picks keeps its files: they are not ours.
-; The settings and data live in %APPDATA% and are not touched.
-[InstallDelete]
-Type: filesandordirs; Name: "{app}\keyswitch"; Check: HoldsPythonRelease
-Type: filesandordirs; Name: "{app}\PIL"; Check: HoldsPythonRelease
-Type: filesandordirs; Name: "{app}\licenses"; Check: HoldsPythonRelease
-Type: files; Name: "{app}\*.dll"; Check: HoldsPythonRelease
-Type: files; Name: "{app}\*.pyd"; Check: HoldsPythonRelease
-Type: files; Name: "{app}\*.zip"; Check: HoldsPythonRelease
-Type: files; Name: "{app}\*.md"; Check: HoldsPythonRelease
+[CustomMessages]
+russian.UpdateFailed=KeySwitch не обновился до версии {#MyAppVersion}
+english.UpdateFailed=KeySwitch was not updated to version {#MyAppVersion}
+russian.FilesHeld=Файлы KeySwitch нельзя заменить: их держит другая программа или на это нет прав.
+english.FilesHeld=The files of KeySwitch cannot be replaced: another program holds them, or there is no right to.
+russian.PreviousNotKept=Не удалось сохранить прежнюю версию на время обновления: возможно, на диске нет места.
+english.PreviousNotKept=The previous version could not be kept for the time of the update: the disk may be full.
+russian.ProgramGone=Файл новой версии исчез сразу после установки. Обычно его удаляет антивирус.
+english.ProgramGone=The file of the new version disappeared right after it was installed. As a rule an antivirus removes it.
+russian.DoesNotRun=Новая версия не заработала на этом компьютере.
+english.DoesNotRun=The new version did not start working on this computer.
+russian.NotFinished=Установка прервалась.
+english.NotFinished=The installation was broken off.
+russian.PreviousWorks=Прежняя версия возвращена и работает.
+english.PreviousWorks=The previous version is back and works.
+russian.PreviousLost=Вернуть прежнюю версию не удалось: KeySwitch сейчас не работает.
+english.PreviousLost=The previous version could not be brought back: KeySwitch is not running now.
+russian.WhatToDo=Разрешите KeySwitch в антивирусе и поставьте новую версию со страницы выпуска.
+english.WhatToDo=Allow KeySwitch in your antivirus and install the new version from the release page.
+russian.OpenRelease=Открыть страницу выпуска
+english.OpenRelease=Open the release page
+russian.CloseMessage=Закрыть
+english.CloseMessage=Close
 
 ; The program goes last: an installation broken off before it leaves the old one, which finds the update again. The new one
 ; beside old resources took itself for updated.
@@ -87,13 +98,16 @@ Type: files; Name: "{app}\*.md"; Check: HoldsPythonRelease
 Source: "{#SourceDir}\resources\*"; DestDir: "{app}\resources"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\KeySwitch.exe"; DestDir: "{app}"; Flags: ignoreversion
 
+; Left by an update the computer went off in.
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\KeySwitch-update"
+
 [Icons]
 Name: "{group}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"; Check: not IsPortableUpdate
-Name: "{autodesktop}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"; Tasks: desktopicon; Check: not IsKeySwitchAutoUpdate
+Name: "{autodesktop}\KeySwitch"; Filename: "{app}\KeySwitch.exe"; IconFilename: "{app}\resources\keyswitch.ico"; Tasks: desktopicon; Check: not IsKeySwitchAutoUpdate and not IsPortableUpdate
 
 [Run]
 Filename: "{app}\KeySwitch.exe"; Description: "Запустить KeySwitch"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\KeySwitch.exe"; Parameters: "--hidden"; Flags: nowait skipifnotsilent; Check: IsKeySwitchAutoUpdate
 
 [Code]
 const
@@ -101,6 +115,8 @@ const
   KeySwitchMutex = 'Local\io.github.olegius88.KeySwitch';
   // The programs that start with Windows for this user.
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  // What Windows shows among the installed programs (AppId).
+  InstalledKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E630D23-C19A-4B31-9D59-0F75F925BB95}_is1';
   // An update is installed by the application, which shuts itself down after starting it.
   UpdateExitGraceMilliseconds = 10000;
   ForcedExitWaitMilliseconds = 5000;
@@ -113,34 +129,30 @@ const
   // How long a silent update waits for a file another program holds.
   HeldFilesWaitMilliseconds = 30000;
   HeldFilesPollMilliseconds = 1000;
+  // Beside the program: the previous version, until the new one works. The program tries a new version in this folder before
+  // it starts the update (UPDATE_FOLDER_NAME of ks-updates).
+  UpdateFolderName = 'KeySwitch-update';
+  // How long the new program may take to start: an antivirus reads it first.
+  StartWaitMilliseconds = 60000;
+  // An antivirus that judges the new program late takes it away in this time.
+  SettleMilliseconds = 5000;
 
 var
-  // Whether the install folder holds a Python release: looked up once, before the first file of it is deleted.
-  PythonReleaseFound: Boolean;
-  // The program a silent update stopped, until its files are in place: started again if they never are.
+  // The program a silent update stopped, until the new one works: brought back if it never does.
   StoppedExe: String;
+  // Why it does not.
+  Failure: String;
+  // Whether that program and its resources are kept, and what Windows said of it.
+  Kept: Boolean;
+  KeptName, KeptVersion: String;
 
-// The program updates its portable copy, in the folder /DIR names (PORTABLE_INSTALLER_ARGUMENT of ks-updates).
+// The program updates its portable copy, in the folder /DIR names (PORTABLE_INSTALLER_ARGUMENT of ks-updates). With no
+// /KEYSWITCHUPDATE=1 beside it, the files are only unpacked there: the program tries a new version so while it works itself.
 function IsPortableUpdate: Boolean;
 begin
   Result := CompareText(
     ExpandConstant('{param:KEYSWITCHPORTABLE|0}'),
     '1') = 0;
-end;
-
-function HoldsPythonRelease: Boolean;
-begin
-  Result := PythonReleaseFound;
-end;
-
-function FindPythonRelease: Boolean;
-var
-  Found: TFindRec;
-begin
-  // The folder of a portable copy is the user's: what else lies in it is not ours to delete.
-  Result := not IsPortableUpdate and FileExists(ExpandConstant('{app}\KeySwitch.exe')) and FindFirst(ExpandConstant('{app}\python3*.dll'), Found);
-  if Result then
-    FindClose(Found);
 end;
 
 function IsKeySwitchAutoUpdate: Boolean;
@@ -163,21 +175,24 @@ begin
   Result := not CheckForMutexes(KeySwitchMutex);
 end;
 
+procedure KillKeySwitch;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KeySwitch.exe', '', SW_HIDE,
+    ewWaitUntilTerminated, ResultCode);
+  WaitForKeySwitchToExit(ForcedExitWaitMilliseconds);
+end;
+
 // Restart Manager closes only programs that answer the request to end the session;
 // KeySwitch lives in the tray and its window only hides, so a running KeySwitch kept
 // its files and the installation stopped with exit code 5.
 procedure StopKeySwitch(GraceMilliseconds: Integer);
-var
-  ResultCode: Integer;
 begin
   if not CheckForMutexes(KeySwitchMutex) then
     Exit;
   if not WaitForKeySwitchToExit(GraceMilliseconds) then
-  begin
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KeySwitch.exe', '', SW_HIDE,
-      ewWaitUntilTerminated, ResultCode);
-    WaitForKeySwitchToExit(ForcedExitWaitMilliseconds);
-  end;
+    KillKeySwitch;
   Sleep(FileReleaseMilliseconds);
 end;
 
@@ -232,20 +247,150 @@ begin
   end;
 end;
 
+// Copies the files of a folder, and of the folders in it, over those of another.
+function CopyFolder(Source, Target: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := ForceDirectories(Target);
+  if not Result or not FindFirst(Source + '\*', Found) then
+    Exit;
+  try
+    repeat
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0 then
+        Result := FileCopy(Source + '\' + Found.Name, Target + '\' + Found.Name, False)
+      else if (Found.Name <> '.') and (Found.Name <> '..') then
+        Result := CopyFolder(Source + '\' + Found.Name, Target + '\' + Found.Name);
+    until not Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+// The folder of the program, with its last backslash, and the one beside it where the previous version is kept.
+function ProgramFolder: String;
+begin
+  Result := ExtractFilePath(StoppedExe);
+end;
+
+function KeptFolder: String;
+begin
+  Result := ProgramFolder + UpdateFolderName;
+end;
+
+// Copied and not moved: the old program stays in its place until the new one takes it.
+procedure KeepPrevious;
+begin
+  DelTree(KeptFolder, True, True, True);
+  RegQueryStringValue(HKEY_CURRENT_USER, InstalledKey, 'DisplayName', KeptName);
+  RegQueryStringValue(HKEY_CURRENT_USER, InstalledKey, 'DisplayVersion', KeptVersion);
+  Kept := CopyFolder(ProgramFolder + 'resources', KeptFolder + '\resources') and FileCopy(StoppedExe, KeptFolder + '\KeySwitch.exe', False);
+end;
+
+// Nothing is kept where the update gave up before it replaced anything.
+function BringPreviousBack: Boolean;
+var
+  Tries: Integer;
+begin
+  Result := not Kept;
+  if Result then
+    Exit;
+  if not IsPortableUpdate and (KeptVersion <> '') then
+  begin
+    RegWriteStringValue(HKEY_CURRENT_USER, InstalledKey, 'DisplayName', KeptName);
+    RegWriteStringValue(HKEY_CURRENT_USER, InstalledKey, 'DisplayVersion', KeptVersion);
+  end;
+  CopyFolder(KeptFolder + '\resources', ProgramFolder + 'resources');
+  Tries := 0;
+  repeat
+    Result := FileCopy(KeptFolder + '\KeySwitch.exe', StoppedExe, False);
+    if not Result then
+      Sleep(ExeReleasePollMilliseconds);
+    Tries := Tries + 1;
+  until Result or (Tries >= ExeReleaseTries);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if IsKeySwitchAutoUpdate then
-    StopKeySwitch(UpdateExitGraceMilliseconds)
-  else
-    StopKeySwitch(0);
-  PythonReleaseFound := FindPythonRelease;
   Result := '';
   if IsKeySwitchAutoUpdate then
   begin
+    StopKeySwitch(UpdateExitGraceMilliseconds);
     StoppedExe := ExpandConstant('{app}\KeySwitch.exe');
-    if not WaitForFiles then
-      Result := 'Файлы KeySwitch заняты другой программой';
+    if WaitForFiles then
+    begin
+      KeepPrevious;
+      if not Kept then
+        Failure := CustomMessage('PreviousNotKept');
+    end
+    else
+      Failure := CustomMessage('FilesHeld');
+    Result := Failure;
+  end
+  else if not IsPortableUpdate then
+    StopKeySwitch(0);
+end;
+
+// Whether a program started goes on running: it takes its mutex, and holds it, and its file is there a while later.
+function StartsAndStays(Exe: String): Boolean;
+var
+  ResultCode, Waited: Integer;
+begin
+  Result := Exec(Exe, '--hidden', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+  if not Result then
+  begin
+    if Failure = '' then
+      Failure := SysErrorMessage(ResultCode);
+    Exit;
   end;
+  Waited := 0;
+  while FileExists(Exe) and not CheckForMutexes(KeySwitchMutex) and (Waited < StartWaitMilliseconds) do
+  begin
+    Sleep(PollMilliseconds);
+    Waited := Waited + PollMilliseconds;
+  end;
+  Sleep(SettleMilliseconds);
+  Result := FileExists(Exe) and CheckForMutexes(KeySwitchMutex);
+end;
+
+// The end of an update: the new program works, or DeinitializeSetup brings the previous one back.
+procedure StartUpdated;
+begin
+  if StartsAndStays(StoppedExe) then
+  begin
+    DelTree(KeptFolder, True, True, True);
+    StoppedExe := '';
+    Exit;
+  end;
+  if not FileExists(StoppedExe) then
+    Failure := CustomMessage('ProgramGone')
+  else if Failure = '' then
+    Failure := CustomMessage('DoesNotRun');
+  // One that hangs before it takes its mutex holds its file all the same.
+  KillKeySwitch;
+end;
+
+// The Rust program is one executable and its resources folder, and it carries no library of its own. What a Python release
+// (up to 0.66.2) left in the install folder is removed on an update over it, whichever release that was: its runtime and
+// libraries by their kind, its own folders by name. Any other folder the person picks keeps its files: they are not ours,
+// and so are those beside a portable copy. The settings and data live in %APPDATA% and are not touched. It goes only once
+// the new program is in its place: brought back, the old one needs it.
+procedure DeletePythonRelease;
+var
+  Folder: String;
+  Found: TFindRec;
+begin
+  Folder := ExpandConstant('{app}\');
+  if IsPortableUpdate or not FindFirst(Folder + 'python3*.dll', Found) then
+    Exit;
+  FindClose(Found);
+  DelTree(Folder + 'keyswitch', True, True, True);
+  DelTree(Folder + 'PIL', True, True, True);
+  DelTree(Folder + 'licenses', True, True, True);
+  DelTree(Folder + '*.dll', False, True, False);
+  DelTree(Folder + '*.pyd', False, True, False);
+  DelTree(Folder + '*.zip', False, True, False);
+  DelTree(Folder + '*.md', False, True, False);
 end;
 
 // The models and word lists as the releases up to 0.86 kept them, which the tables beside them (*.kst) replaced. They go
@@ -276,27 +421,62 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
-    StoppedExe := '';
-    DeleteReplacedModels;
+    if StoppedExe <> '' then
+      StartUpdated;
+    if Failure = '' then
+    begin
+      DeletePythonRelease;
+      DeleteReplacedModels;
+    end;
   end;
+end;
+
+// The files are in their places by then, and Setup calls that a success: a failed update ends as "a fatal error occurred
+// during the actual installation process" does.
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if Failure <> '' then
+    Result := 4;
 end;
 
 // The program quits as soon as it has started the update of its portable copy, and Setup may give up before it prepares anything.
 function InitializeSetup: Boolean;
 begin
-  if IsPortableUpdate then
+  if IsPortableUpdate and IsKeySwitchAutoUpdate then
     StoppedExe := AddBackslash(ExpandConstant('{param:DIR|}')) + 'KeySwitch.exe';
   Result := True;
 end;
 
-// An update that did not come to its end left the user without KeySwitch until the next logon, with no word of it.
-procedure DeinitializeSetup;
+// A silent update fails out of sight: the user is told what happened, what works now and what to do.
+procedure TellOfFailure(PreviousWorks: Boolean);
 var
+  Works: String;
   ResultCode: Integer;
 begin
-  // One that is still quitting would take the new start for a second one.
-  if (StoppedExe <> '') and FileExists(StoppedExe) and WaitForKeySwitchToExit(UpdateExitGraceMilliseconds) then
-    Exec(StoppedExe, '--hidden', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+  if PreviousWorks then
+    Works := CustomMessage('PreviousWorks')
+  else
+    Works := CustomMessage('PreviousLost');
+  if TaskDialogMsgBox(CustomMessage('UpdateFailed'), Failure + #13#10#13#10 + Works + #13#10#13#10 + CustomMessage('WhatToDo'), mbError,
+    MB_OKCANCEL, [CustomMessage('OpenRelease'), CustomMessage('CloseMessage')], 0) = IDOK then
+    ShellExec('open', 'https://github.com/olegius88/keyswitch/releases/tag/v{#MyAppVersion}', '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+
+// An update that did not come to its end left the user without KeySwitch, with no word of it.
+procedure DeinitializeSetup;
+var
+  Works: Boolean;
+begin
+  if StoppedExe = '' then
+    Exit;
+  if Failure = '' then
+    Failure := CustomMessage('NotFinished');
+  // One that is still quitting would take the new start for a second one; one that goes on needs none.
+  Works := not WaitForKeySwitchToExit(UpdateExitGraceMilliseconds) or (BringPreviousBack and StartsAndStays(StoppedExe));
+  if Works then
+    DelTree(KeptFolder, True, True, True);
+  TellOfFailure(Works);
 end;
 
 // Right after the program is killed its file can still be in use; an uninstaller that tried to delete it then left

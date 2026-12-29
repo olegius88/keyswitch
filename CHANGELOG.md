@@ -4,6 +4,10 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: an update that fails no longer leaves the computer without KeySwitch (#99). The program started the silent installer and quit at once, so when an antivirus took the new `KeySwitch.exe` for a virus and removed it, neither version was there and nothing said why. Now the new version is unpacked beside the program and has to start there while the old one goes on working; if it does not, the old one does not quit, and the page «Обновления» says what happened and what to do. The installer keeps the previous version until the new one runs and brings it back if it does not, with a window that says so and opens the release page: this holds for an update from any earlier version too. A version that did not go in is not tried again by itself, and the next one is.
+- Windows: a copy of KeySwitch started from another folder than the installed one no longer closes itself half a minute after each start to update the installed copy (#99). It shows the new version and opens its page.
+- For developers: `KeySwitch.exe --self-check` loads the models and ends with 0, with no window, keyboard hook or file written; the installer with `/KEYSWITCHPORTABLE=1` and without `/KEYSWITCHUPDATE=1` only unpacks the program into the folder `/DIR` names.
+
 ## 0.96.4 — 2026-12-29
 
 - A question mark after an English word in a Russian line stays: since 0.95.0, which gives the Russian layout back after such a word, `docker? ` became `docker, ` at the space, for the key of the Russian comma types `?` in the English layout. The sign waits for the next word again: a small Russian letter or a number after it, or a word that becomes English itself, makes it a comma, and a capital or the end of the text leaves it.

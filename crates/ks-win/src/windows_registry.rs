@@ -7,6 +7,7 @@
 #![cfg_attr(windows, expect(unsafe_code, reason = "calls into Win32"))]
 use ks_cast::To as _;
 use std::io;
+use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
@@ -18,7 +19,7 @@ use windows_sys::Win32::System::Registry::{
 
 use crate::constants::{
     ACCENT_COLOR_VALUE, APP_PATHS_KEY, APPS_USE_LIGHT_THEME_VALUE, COMPATIBILITY_LAYERS_KEY, DWM_KEY, ENABLE_TRANSPARENCY_VALUE, EXPLORER_POLICIES_KEY,
-    IGNORED_RUN_LIST_VALUE, PERSONALIZE_KEY, REGISTRY_KEY_NAME_BUFFER_CHARACTERS,
+    IGNORED_RUN_LIST_VALUE, INSTALLED_COPY_FOLDER_VALUE, INSTALLED_COPY_KEY, PERSONALIZE_KEY, REGISTRY_KEY_NAME_BUFFER_CHARACTERS,
     REGISTRY_VALUE_FIRST_BUFFER_BYTES, RUN_KEY, STARTUP_APPROVED_KEY, SYSTEM_POLICIES_KEY, UAC_VALUE, UNINSTALL_KEY,
 };
 use crate::windows_native::wide;
@@ -107,6 +108,13 @@ fn text_or_none(value: io::Result<RegistryValue>) -> io::Result<Option<String>> 
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// The folder the installer put `KeySwitch` in for this user, and updates it in; None where none is installed.
+#[must_use]
+pub fn installed_folder() -> Option<PathBuf> {
+    let key = open(HKEY_CURRENT_USER, INSTALLED_COPY_KEY, KEY_READ).ok()?;
+    text_or_none(query(&key, INSTALLED_COPY_FOLDER_VALUE)).ok()?.map(PathBuf::from)
 }
 
 fn delete_value(path: &str, name: &str) -> io::Result<()> {

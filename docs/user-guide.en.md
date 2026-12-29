@@ -386,9 +386,28 @@ Thirty seconds after startup and every six hours thereafter, KeySwitch reads
 the latest stable release from
 [`olegius88/keyswitch`](https://github.com/olegius88/keyswitch/releases), then
 validates the exact Setup EXE name, URL, size and GitHub API SHA-256 digest. If
-a newer version exists, the per-user installer runs silently; KeySwitch exits
-and starts minimized again after installation. Automatic checking and
-installation can be disabled independently.
+a newer version exists, KeySwitch first unpacks it beside itself, into the folder
+`KeySwitch-update`, and starts it for a trial while it goes on working. If the trial
+went well, the per-user installer runs silently, KeySwitch exits, and the new version
+starts minimized. Automatic checking and installation can be disabled independently.
+
+An update may fail: an antivirus sometimes removes the new `KeySwitch.exe` by mistake,
+for the file carries no publisher certificate. KeySwitch does not disappear then:
+
+- if the new version did not pass its trial, the old one does not close at all. The notice
+  «KeySwitch не обновился» (KeySwitch was not updated) opens the Updates page, which says
+  what happened;
+- if the new version disappeared or did not start working after it had taken the place of the
+  old one, the installer brings the old one back, starts it and shows a window with the reason
+  and a button that opens the release page.
+
+KeySwitch does not install that version by itself again and tries the next one as usual. To
+install this one, allow KeySwitch in your antivirus (in Windows: Windows Security → Virus &
+threat protection → Protection history) and press «Установить сейчас» (install now), or
+download the installer from the release page.
+
+A copy that runs from another folder than the installer put KeySwitch in (built from the
+sources, copied elsewhere) does not update itself: it shows the new version and opens its page.
 
 ## macOS: permission and updates
 

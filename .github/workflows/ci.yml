@@ -339,9 +339,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the 0.66.2 installer could not be downloaded" }
           Run-Bounded (Join-Path $old "KeySwitch-Setup-0.66.2-${{ matrix.architecture }}.exe") @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") 300000
           if (-not (Test-Path (Join-Path $root "python3*.dll"))) { throw "0.66.2 did not install its Python runtime where this check looks" }
-          $python = Start-Process -FilePath $app -ArgumentList "--hidden" -PassThru
-          $null = $python.Handle
+          Start-Process -FilePath $app -ArgumentList "--hidden"
           Wait-Mutex
+          # An antivirus takes the new program away: 0.66.2 is back and runs, and is updated below as if nothing had been.
+          packaging\windows\test-failed-update.ps1 -Setup $setup
+          $python = Get-Process -Name "KeySwitch" | Where-Object { $_.Path -eq $app } | Select-Object -First 1
+          $null = $python.Handle
           # The arguments of keyswitch.updates in 0.66.2: the program starts the installer and quits.
           $update = Start-Process -FilePath $setup -ArgumentList "/SP-", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/KEYSWITCHUPDATE=1" -PassThru
           $null = $update.Handle

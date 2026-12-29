@@ -16,6 +16,8 @@
 //!   the environment of its parent: a browser a portable copy started to open a page passes them on to an installer
 //!   downloaded in it, and the installer to the program it starts at its end. A copy without the marker gives them up and
 //!   keeps the profile; a portable copy keeps its own folders.
+//! - A copy without the marker that stands elsewhere than the installer put `KeySwitch` keeps the profile and is updated by hand:
+//!   the installer would replace the installed copy and close this one, half a minute after each start.
 //! - Any other portable copy updates itself as an installed one does. The installer is told the folder (`folder_to_update`),
 //!   replaces the program there and makes nothing outside it; `config`, `data` and the marker are not among its files.
 
@@ -49,6 +51,8 @@ pub struct Copied {
 pub enum Placement {
     /// In the profile: an installed copy, or folders the environment gives.
     Profile,
+    /// As `Profile`, for a copy that stands in another folder than the installed one.
+    NotInstalled,
     /// In the program's folder. `updatable`: the program itself can be replaced there too, not only its settings.
     Portable { folder: PathBuf, copied: Copied, updatable: bool },
     /// A portable copy whose folder cannot be written: in the profile.
@@ -61,13 +65,13 @@ impl Placement {
     }
 
     const fn updated_by_hand(&self) -> bool {
-        matches!(self, Placement::Unwritable { .. } | Placement::Portable { updatable: false, .. })
+        matches!(self, Placement::NotInstalled | Placement::Unwritable { .. } | Placement::Portable { updatable: false, .. })
     }
 
     fn folder_to_update(&self) -> Option<&Path> {
         match self {
             Placement::Portable { folder, updatable: true, .. } => Some(folder),
-            Placement::Portable { .. } | Placement::Profile | Placement::Unwritable { .. } => None,
+            Placement::Portable { .. } | Placement::Profile | Placement::NotInstalled | Placement::Unwritable { .. } => None,
         }
     }
 }
@@ -173,10 +177,14 @@ fn copy_tree(from: &Path, to: &Path, skipped: &[PathBuf], copied: &mut Copied) {
 }
 
 /// `place` for this process, once, with its environment and the profile folders it would use; what it found is kept for
-/// [`placement`]. It runs first in `main`: `set` changes the process's environment.
-pub fn start(program_folder: Option<&Path>) {
+/// [`placement`]. It runs first in `main`: `set` changes the process's environment. `installed_folder` is where the installer
+/// put `KeySwitch` and updates it.
+pub fn start(program_folder: Option<&Path>, installed_folder: Option<&Path>) {
     let profile = ProfileFolders { config: ks_config::config::config_dir(), data: ks_config::history::data_dir() };
-    let found = place(program_folder, &|name| std::env::var(name).ok(), &profile, &mut set_environment);
+    let mut found = place(program_folder, &|name| std::env::var(name).ok(), &profile, &mut set_environment);
+    if found == Placement::Profile && program_folder.map(real_path) != installed_folder.map(real_path) {
+        found = Placement::NotInstalled;
+    }
     let _ = PLACEMENT.set(found);
 }
 
@@ -204,8 +212,9 @@ pub fn is_portable() -> bool {
     placement().is_some_and(Placement::is_portable)
 }
 
-/// The installer cannot update this copy: it is a portable one in a folder where the program cannot be replaced. Told of no folder, the installer
-/// would put a second program into the profile and leave this one as it is, to find the same update at its next start.
+/// The installer cannot update this copy: it is a portable one in a folder where the program cannot be replaced, or neither portable nor the
+/// installed one. Told of no folder, the installer would replace the program in the profile, or put one there, and leave this one as it is, to
+/// find the same update at its next start.
 #[must_use]
 pub fn updated_by_hand() -> bool {
     placement().is_some_and(Placement::updated_by_hand)
@@ -221,7 +230,7 @@ pub fn folder_to_update() -> Option<&'static Path> {
 #[must_use]
 pub fn log_line(placement: &Placement) -> Option<(Level, String)> {
     match placement {
-        Placement::Profile => None,
+        Placement::Profile | Placement::NotInstalled => None,
         Placement::Portable { folder, copied, .. } => {
             let mut line = format!("Портативная копия: настройки и данные хранятся в {}", folder.display());
             let mut level = Level::Info;
@@ -388,6 +397,8 @@ mod tests {
         assert_eq!(settings_alone.folder_to_update(), None);
         assert!(!Placement::Profile.updated_by_hand() && !Placement::Profile.is_portable());
         assert_eq!(Placement::Profile.folder_to_update(), None);
+        assert!(Placement::NotInstalled.updated_by_hand() && !Placement::NotInstalled.is_portable());
+        assert_eq!(Placement::NotInstalled.folder_to_update(), None);
         assert!(set.is_empty());
         std::fs::remove_file(root.0.join(PORTABLE_CONFIG_FOLDER_NAME)).unwrap();
         std::fs::write(root.0.join(PORTABLE_DATA_FOLDER_NAME), "").unwrap();
@@ -445,7 +456,7 @@ mod tests {
     #[test]
     fn the_log_says_where_the_copy_keeps_its_files() {
         let folder = PathBuf::from("D:/KeySwitch");
-        assert_eq!(log_line(&Placement::Profile), None);
+        assert_eq!((log_line(&Placement::Profile), log_line(&Placement::NotInstalled)), (None, None));
         let quiet = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied::default(), updatable: true }).unwrap();
         assert!(quiet.0 == Level::Info && quiet.1.contains("D:/KeySwitch") && !quiet.1.contains("скопировано"));
         let copied = log_line(&Placement::Portable { folder: folder.clone(), copied: Copied { files: 4, failures: vec![] }, updatable: true }).unwrap();
@@ -462,15 +473,23 @@ mod tests {
         const CHILD: &str = "KS_TEST_PORTABLE_CHILD";
         const FOLDER: &str = "KS_TEST_PORTABLE_FOLDER";
         const INSTALLED: &str = "KS_TEST_PORTABLE_INSTALLED";
+        const ELSEWHERE: &str = "KS_TEST_PORTABLE_ELSEWHERE";
         if let Some(folder) = std::env::var_os(FOLDER).filter(|_| std::env::var_os(CHILD).is_some()) {
             let folder = PathBuf::from(folder);
             assert_eq!(placement(), None);
             assert!(!updated_by_hand() && !is_portable() && folder_to_update().is_none());
             log_placement();
-            start(Some(&folder));
+            let elsewhere = std::env::var_os(ELSEWHERE).map(PathBuf::from);
+            // The installer names the folder it updates: this one, or another copy's.
+            start(Some(&folder), Some(elsewhere.as_ref().unwrap_or(&folder)));
+            if elsewhere.is_some() {
+                assert_eq!(placement(), Some(&Placement::NotInstalled));
+                assert!(updated_by_hand() && !is_portable() && folder_to_update().is_none());
+                return;
+            }
             if let Some(portable) = std::env::var_os(INSTALLED).map(PathBuf::from) {
                 // The folders a portable copy passed on through the programs it started are given up.
-                assert!(!is_portable() && folder_to_update().is_none());
+                assert!(!is_portable() && !updated_by_hand() && folder_to_update().is_none());
                 assert_eq!(std::env::var_os(CONFIG_FOLDER_VARIABLE), None);
                 assert_eq!(std::env::var_os(DATA_FOLDER_VARIABLE), None);
                 assert!(!ks_config::config::config_dir().starts_with(&portable));
@@ -520,6 +539,17 @@ mod tests {
             .status()
             .expect("started");
         assert!(inherited.success());
+        // A copy that stands beside the installed one, built or unpacked there, is no copy the installer updates.
+        let elsewhere = std::process::Command::new(std::env::current_exe().expect("this test"))
+            .args(["--exact", name])
+            .env(CHILD, "1")
+            .env(FOLDER, &installed.0)
+            .env(ELSEWHERE, &root.0)
+            .env_remove(CONFIG_FOLDER_VARIABLE)
+            .env_remove(DATA_FOLDER_VARIABLE)
+            .status()
+            .expect("started");
+        assert!(elsewhere.success());
     }
 
     /// A child process inherits the environment of its parent. A browser a portable copy started to open a page passes the
