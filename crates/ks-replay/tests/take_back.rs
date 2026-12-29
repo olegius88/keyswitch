@@ -53,6 +53,24 @@ fn a_russian_word_with_a_slip_or_a_rare_one_stays_and_a_latin_one_does_not() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// `cpy` typed with the English layout on, with a stop after its first letter: the engine makes `с` of that letter, and the letters after it come
+/// out Russian too. The word goes back as it was typed, at the next stop and at its space.
+#[test]
+fn a_word_whose_first_letter_a_pause_turned_goes_back_as_typed() {
+    let mut bundle = Bundle::load(None);
+    for (rest, whole) in [("py", "cpy"), ("py ", "cpy ")] {
+        let mut session = bundle.session("Telegram", 0, Vec::new());
+        session.core.settings.write(DETECTION_CONTEXT_READ_FIELD, true, false).expect("in memory");
+        let shown = ["c", rest].map(|keys| {
+            keys.chars().for_each(|character| stroke(&mut session, character, 0));
+            session.idle(1.5);
+            session.backend.text().iter().collect::<String>()
+        });
+        bundle.give_back(session);
+        assert_eq!(shown, ["с", whole]);
+    }
+}
+
 #[test]
 fn a_word_an_early_switch_turned_is_asked_about_as_one_that_goes_back() {
     let mut bundle = Bundle::load(None);

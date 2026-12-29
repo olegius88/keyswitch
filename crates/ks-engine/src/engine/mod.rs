@@ -224,6 +224,8 @@ pub struct EngineCore {
     /// line/field after Enter/Tab, so moving `Right` back to `Some(0)` opens a fresh word instead of joining onto text.
     pub end_is_space: bool,
     pub early_switch_origin: Option<i64>,
+    /// The layout the first letters of the word in progress were typed in, where the engine put them into the other one on a pause.
+    pub paused_from: Option<i64>,
     /// When the engine last switched the layout of the current word: its early switch, or its mid-word return.
     pub early_switch_at: Option<f64>,
     /// Prefix length at which the current word's early switch ran; a mid-word early return waits for at least one
@@ -480,6 +482,7 @@ impl EngineCore {
             caret_right: Some(0),
             end_is_space: false,
             early_switch_origin: None,
+            paused_from: None,
             early_switch_at: None,
             early_switch_length: 0,
             early_switch_returned: false,

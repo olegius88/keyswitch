@@ -1031,6 +1031,7 @@ impl EngineCore {
             self.strokes.clone_from(&plan.strokes);
             self.source_group = plan.target_group;
             self.shared.update(Update { current_word: Some(plan.replacement.clone()), ..Update::default() });
+            self.paused_from = (plan.automatic && self.paused_from != Some(plan.target_group)).then_some(plan.source_group);
             if !plan.automatic {
                 self.manual_layout_group = Some(plan.target_group);
                 self.manual_layout_observed_at = Some(self.monotonic());

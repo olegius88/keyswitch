@@ -37,6 +37,7 @@ impl EngineCore {
             return;
         }
         self.personal_word_settled(true);
+        self.paused_from = None;
         if self.position_unknown {
             self.insertion = self.read_insertion(event);
         }
@@ -671,8 +672,9 @@ impl EngineCore {
         let WordOptions { literal_tail, boundary_text, field_override, inside, .. } = options;
         let mode = self.text_setting("detection.context_policy", "assist");
         let read_field = field_override.is_none() && self.flag("detection.context_read_field", false);
-        // An early switch put the word into the layout it stands in, and the other reading is what its keys were typed as.
-        let returns = self.early_switch_origin == Some(group);
+        // The program itself put the word into the layout it stands in, by an early switch or on a pause after its first letters, and
+        // the other reading is what its keys were typed as.
+        let returns = [self.early_switch_origin, self.paused_from].contains(&Some(group));
         // The keys typed after the word: the window may show them already (context_policy.shown_ahead).
         let result = {
             let ahead = || self.typed_after(original);
