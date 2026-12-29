@@ -429,8 +429,8 @@ impl App {
         }
     }
 
-    /// An update that did not go in is told of whatever the setting for the notices of corrections: the program works on, and
-    /// nothing else would show that it is not the new one. A balloon has no room for the reason and the advice; the page of
+    /// An update that did not go in is told of whatever the setting for the notices of corrections says: the program works on,
+    /// and nothing else would show that it is not the new one. A balloon has no room for the reason and the advice; the page of
     /// the updates says them.
     fn announce_failed_update(&self) {
         if let Some(tray) = self.tray.borrow().as_ref() {

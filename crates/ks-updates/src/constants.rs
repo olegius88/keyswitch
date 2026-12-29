@@ -12,8 +12,9 @@ pub const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(UPDATE_CHECK_INT
 /// in this time.
 pub const UPDATE_TRIAL_SETTLE: Duration = Duration::from_secs(5);
 /// The longest the installer may unpack the new version for its trial, and the longest that version may take to start: the
-/// disk may be slow, and an antivirus reads both first.
-pub const UPDATE_TRIAL_STEP_TIMEOUT: Duration = Duration::from_secs(120);
+/// disk may be slow, and an antivirus reads both first. The old version works meanwhile, so the wait costs the user nothing.
+/// In a virtual machine short of processor time both steps took a minute together.
+pub const UPDATE_TRIAL_STEP_TIMEOUT: Duration = Duration::from_mins(5);
 /// Step at which a program run to its end is looked at again.
 pub const PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(50);
 pub const MAX_RELEASE_JSON_BYTES: usize = 1_000_000;
