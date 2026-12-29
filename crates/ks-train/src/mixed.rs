@@ -503,7 +503,7 @@ impl Tokens {
             Tokens::DigitKeys => features::digit_keys_question(original, alternative, item.source_group, before),
             Tokens::LoneKeys => features::lone_keys_question(original, alternative, item.source_group, before),
             Tokens::FewKeys => features::few_keys_question(original, alternative, item.source_group, [before, &item.field.after], tables) == Ok(true),
-            Tokens::TakeBack => features::take_back_question(item, tables) == Ok(true),
+            Tokens::TakeBack => features::take_back_question(item),
         }
     }
 }

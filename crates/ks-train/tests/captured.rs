@@ -389,9 +389,8 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     assert_eq!(names(framed.get("latinkeys")), BTreeSet::from(["гзч".to_owned(), "теб".to_owned()]));
     assert_eq!((names(framed.get("digitkeys")), names(framed.get("lonekeys"))), (BTreeSet::from(["м2".to_owned()]), BTreeSet::from(["т".to_owned()])));
     assert_eq!(names(framed.get("fewkeys")), BTreeSet::from(["мы".to_owned(), "ру".to_owned(), "ща".to_owned()]));
-    // The head that takes conversions back, fitted onto none, is asked about every word typed with the Russian layout on but the short ones both
-    // languages write: `ру`, `ща`, `да`, `вы` and `мы`.
-    assert_eq!(names(framed.get("takeback")), BTreeSet::from(["гзч", "теб", "привет"].map(str::to_owned)));
+    // The head that takes conversions back, fitted onto none, is asked about every word typed with the Russian layout on.
+    assert_eq!(names(framed.get("takeback")), BTreeSet::from(["ру", "ща", "да", "вы", "гзч", "теб", "привет", "мы"].map(str::to_owned)));
     // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
     // That of the keys of a Latin name frames what it leaves and what a rule would refuse.
     let onto = |entries: Vec<(&'static str, [f64; 4])>, head: &str| {

@@ -3,7 +3,7 @@
 
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::TAKE_BACK_FEATURE_PREFIX;
-use ks_context::context_action_features::take_back_question;
+use ks_context::context_action_features::{learned_both_ways, take_back_question};
 use ks_context::context_model::{AfterOrigin, ContextAction, ContextEvidence, ContextModel, TermTables};
 use ks_context::flat_table::WeightTable;
 use std::collections::BTreeSet;
@@ -42,27 +42,35 @@ fn model(tables: &Arc<TermTables>, rest: [f64; 4], heads: &[(&'static str, [f64;
 
 #[test]
 fn it_is_asked_about_a_word_of_two_letters_or_more() {
-    let tables = tables();
-    let is_asked = |item: &ContextEvidence| take_back_question(item, &tables).expect("whole tables");
     for (original, wanted) in [("РВК", true), ("Шу", true), ("НГЧ-3", true), ("300-кг", true), ("к", false), ("5к", false), ("и и", false), ("12", false), ("ц4и", false), ("ЕТ25", false)] {
-        assert_eq!(is_asked(&asked(original, "", 1, "")), wanted, "{original}");
-    }
-    // Of a short word both languages write, and of words joined by a hyphen, the rest of the model has learned both readings.
-    for (original, alternative) in [("ин", "by"), ("Фе", "At"), ("сс", "cc"), ("пше-ВО", "git-DJ")] {
-        assert!(!is_asked(&asked(original, alternative, 1, "")), "{original}");
-    }
-    // In capitals it is an abbreviation, and one whose Latin reading is rare may be a slip.
-    for (original, alternative) in [("СС", "CC"), ("чем", "xtv")] {
-        assert!(is_asked(&asked(original, alternative, 1, "")), "{original}");
+        assert_eq!(take_back_question(&asked(original, "", 1, "")), wanted, "{original}");
     }
     // Typed with the English layout on, a word is hardly ever converted wrongly.
-    assert!(!is_asked(&asked("Ibn", "Шит", 0, "")));
+    assert!(!take_back_question(&asked("Ibn", "Шит", 0, "")));
     // Nor is a word the program itself had put into the Russian layout, which the conversion gives back as typed.
-    assert!(!is_asked(&ContextEvidence { returns: true, ..asked("Шит", "Ibn", 1, "") }));
+    assert!(!take_back_question(&ContextEvidence { returns: true, ..asked("Шит", "Ibn", 1, "") }));
     // Nor is a conversion that was made, asked about again beside the next word.
-    assert!(!is_asked(&ContextEvidence { revisit: true, ..asked("ТИС", "NBC", 1, "") }));
+    assert!(!take_back_question(&ContextEvidence { revisit: true, ..asked("ТИС", "NBC", 1, "") }));
     // Letters typed inside a word that stood there say nothing of the word.
-    assert!(!is_asked(&ContextEvidence { inside: true, ..asked("РВК", "HDR", 1, "") }));
+    assert!(!take_back_question(&ContextEvidence { inside: true, ..asked("РВК", "HDR", 1, "") }));
+}
+
+#[test]
+fn a_conversion_of_a_token_whose_own_head_learned_both_readings_stands() {
+    let tables = tables();
+    let learned = |original: &str, alternative: &str| learned_both_ways(&asked(original, alternative, 1, ""), &tables).expect("whole tables");
+    // A short word both languages write, and words joined by a hyphen.
+    for (original, alternative) in [("ин", "by"), ("Фе", "At"), ("сс", "cc"), ("пше-ВО", "git-DJ")] {
+        assert!(learned(original, alternative), "{original}");
+    }
+    // In capitals it is an abbreviation, no Russian prose holds `шу`, and one whose Latin reading is rare may be a slip.
+    for (original, alternative) in [("СС", "CC"), ("Шу", "Ie"), ("чем", "xtv"), ("НГЧ-3", "YUX-3"), ("чеез", "xttp")] {
+        assert!(!learned(original, alternative), "{original}");
+    }
+    let keep = model(&tables, CONVERT, &[("takeback|bias:small", KEEP)]);
+    for (original, alternative, action) in [("Цыб", "Ws,", ContextAction::Suggest), ("мы", "vs", ContextAction::Convert)] {
+        assert_eq!(keep.predict(&asked(original, alternative, 1, "")).action, action, "{original}");
+    }
 }
 
 #[test]

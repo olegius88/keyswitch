@@ -46,7 +46,7 @@ use sign_key::{keys_evidence, sign_key_evidence, sign_tail_evidence};
 pub use sign_key::{keys_question, sign_key_question, sign_tail_keys, sign_tail_question};
 use tail::tail_evidence;
 use take_back::take_back_evidence;
-pub use take_back::take_back_question;
+pub use take_back::{learned_both_ways, take_back_question};
 pub use tail::{sign_key_ending, tail_question, word_goes_on};
 
 pub type FeatureMap = IndexMap<String, f64>;

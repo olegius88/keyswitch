@@ -81,9 +81,8 @@ fn a_word_an_early_switch_turned_is_asked_about_as_one_that_goes_back() {
         let asked: Arc<Mutex<Vec<(String, bool, bool)>>> = Arc::default();
         let seen = asked.clone();
         let model = session.core.context_policy.model.as_mut().expect("a model");
-        let tables = model.tables.clone();
         model.answer = Some(Arc::new(move |item| {
-            seen.lock().expect("one thread").push((item.original.clone(), item.returns, take_back_question(item, &tables) == Ok(true)));
+            seen.lock().expect("one thread").push((item.original.clone(), item.returns, take_back_question(item)));
             ContextPrediction { action: ContextAction::Keep, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false, latin_name: false }
         }));
         "ghbdtn ".chars().for_each(|character| stroke(&mut session, character, 0));
