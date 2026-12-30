@@ -5,6 +5,7 @@ All notable changes to KeySwitch are documented in this file.
 ## Unreleased
 
 - Cinnamon on Wayland (Cinnamon 6.8 and later, Linux Mint 27): KeySwitch works there now. Such a session fell through to the generic backend and stopped with «Нужна проверка backend». Cinnamon runs a small script for KeySwitch (`org.Cinnamon.Eval`) that tells the layouts, the window in front the moment it changes, password fields, and when Cinnamon itself has the keyboard: its password prompts, its menu, its lock screen. Nothing is installed for it, and it goes when KeySwitch closes. In Cinnamon 6.6 and older, whose Wayland session is experimental and has no lock screen, KeySwitch says which version it needs; in an X11 session it works with them as before. Thanks to Yuri Rodionov (@RUV64), whose change for Cinnamon this began with.
+- GNOME Shell on Wayland: a password typed into a prompt of the Shell itself, such as the one for an administrator's password, is left alone. Since 0.70.0 such a password typed in the other layout could be corrected, and the word was kept in the history of corrections. The keys of a field the desktop says hides its text no longer reach the part of the program that corrects and remembers words, whatever its settings.
 
 ## 0.96.5 — 2026-12-30
 
