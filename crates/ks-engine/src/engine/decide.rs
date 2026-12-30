@@ -62,6 +62,9 @@ impl EngineCore {
         if snapshot.sensitive || snapshot.selection || snapshot.application != application {
             return None;
         }
+        if let Some(begun) = self.begun_after_sent_text(&snapshot) {
+            return Some(begun);
+        }
         // The key may already have reached the editor, or not yet, and the editor may report its
         // caret short of the key that has (caret_lag): VS Code Insiders put the first letter of
         // every new word after the caret, and each read as typed into the word it began. The keys
@@ -675,6 +678,7 @@ impl EngineCore {
         // The program itself put the word into the layout it stands in, by an early switch or on a pause after its first letters, and
         // the other reading is what its keys were typed as.
         let returns = [self.early_switch_origin, self.paused_from].contains(&Some(group));
+        let field_read = std::mem::take(&mut self.field_read);
         // The keys typed after the word: the window may show them already (context_policy.shown_ahead).
         let result = {
             let ahead = || self.typed_after(original);
@@ -687,6 +691,7 @@ impl EngineCore {
                 returns,
                 placed: self.insertion.is_some(),
                 typed_ahead: Some(&ahead),
+                field_read,
                 ..PolicyOptions::default()
             })?
         };

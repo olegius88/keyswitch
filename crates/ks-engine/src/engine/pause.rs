@@ -211,7 +211,9 @@ impl EngineCore {
             Some("keys_pressed")
         } else if !self.modifier_keycodes.is_empty() {
             Some("modifiers_pressed")
-        } else if self.pending.is_some() {
+        } else if self.pending.is_some() || self.correction_waiting().is_some() {
+            // The one that waits for its field goes first, with the letters after its word (`unread_keys`): judged at the pause as one
+            // word, they took its place, and the word before them stayed.
             Some("correction_pending")
         } else {
             None

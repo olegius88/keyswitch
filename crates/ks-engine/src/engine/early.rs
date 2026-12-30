@@ -87,10 +87,9 @@ impl EngineCore {
         if !self.flag("detection.early_switch", true) || !self.flag("enabled", true) || self.caret_unknown() {
             return Ok(());
         }
-        if self.early_switch_returned
-            || self.pending.is_some()
-            || self.field_wait.as_ref().is_some_and(|wait| matches!(wait.plan.mode, "early"))
-        {
+        // A switch planned now would take the place of a correction that waits for its field: one of these very letters, or that of
+        // the word before them, which is typed over it with these letters after it and leaves the layout they are meant in.
+        if self.early_switch_returned || self.pending.is_some() || self.field_wait.is_some() {
             return Ok(());
         }
         let returning_to = self.early_switch_origin;

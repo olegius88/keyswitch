@@ -114,6 +114,8 @@ mod scenario {
     /// How often a layout not yet taken is asked for again.
     const LAYOUT_ASKED_AGAIN: u64 = 300;
     const PHASE_SETTLE: u64 = 300;
+    /// Lines of a text longer than the engine reads before the caret (`FIELD_CONTEXT_MAX_CHARACTERS`).
+    const LONG_TEXT_LINES: usize = 60;
     /// Two taps of the layout switch key further apart than a double tap (`LAYOUT_DOUBLE_TAP_SECONDS`), as two switches.
     const TAPS_APART: u64 = 700;
     /// The time between the two taps of a double tap made at a person's pace.
@@ -888,6 +890,27 @@ setInterval(() => {
             return Err(format!("Enter submitted an uncorrected or duplicate message: {:?}", editor.text()));
         }
         println!("WINDOWS_CORRECT_BEFORE_ENTER_E2E_OK");
+        Ok(())
+    }
+
+    /// A word typed at the end of a long text of many lines. A line break of a Windows text field is one character and two units of its
+    /// text: read back over the most characters the engine takes, the text before the caret came without its last letters, and no word
+    /// was corrected there.
+    fn correct_in_a_long_text(editor: &Editor) -> Result<(), String> {
+        editor.prepare(0)?;
+        let lines = "строка текста\r\n".repeat(LONG_TEXT_LINES);
+        // SAFETY: the text is NUL-terminated and outlives the call; the control belongs to this thread.
+        unsafe { SetWindowTextW(editor.edit, wide(&lines).as_ptr()) };
+        let key = |pressed: bool, virtual_key: u32, extended: bool| NativeInput { virtual_key, extended, ..user(pressed) };
+        editor.send(&[key(true, VK_CONTROL, false), key(true, VK_END, true), key(false, VK_END, true), key(false, VK_CONTROL, false)])?;
+        editor.pump(PHASE_SETTLE);
+        editor.scans(&PRIVET)?;
+        editor.pump_until(STANDARD, |editor| editor.text().len() > lines.len());
+        editor.pump(PHASE_SETTLE);
+        editor.scans(&[SCAN_SPACE])?;
+        editor.expect(&format!("{lines}привет "), 1, LONG)?;
+        editor.empty();
+        println!("WINDOWS_LONG_TEXT_E2E_OK");
         Ok(())
     }
 
@@ -2525,6 +2548,7 @@ setInterval(() => {
             }
             println!("WINDOWS_LEARNING_PROMPT_E2E_OK");
             pointer_moved_in_a_word(&editor)?;
+            correct_in_a_long_text(&editor)?;
             tray_switches(&editor, child.id())?;
             let _ = child.kill();
             let _ = child.wait();

@@ -9,13 +9,20 @@
 //! So such a key, and every key of text after it, is not read yet. It stands behind the letters of `strokes`, from `unread_from` on, and
 //! goes with the correction as they do: read after it, in the layout it leaves on, the keys are those of a person who types slowly.
 //! Where the correction is given up, or another key than one of text comes first, they are read then, in order.
+//!
+//! An Enter or Tab the hook keeps back is no such key: nothing stands behind it, and it waits as they do. The message of a quick typist
+//! ends before the keys of its words were all up once: read at its Enter, every word dropped the correction of the one before it, and
+//! `rfr ltkf dct ` with Enter went out with `rfr ltkf` in it. The correction is made with those keys behind it, and the Enter is read
+//! again after the last of them.
 
-use super::{is_modifier_key, EngineCore, EngineResult, KeyEvent, PlanRef, Stroke};
+use std::sync::Arc;
+
+use super::{is_modifier_key, EngineCore, EngineResult, KeyEvent, PlanRef, QueueItem, Stroke};
 use crate::constants::{MENTION_HIDDEN_PLAN_MODE, SNIPPET_PLAN_MODE, UNREAD_KEYS_MAX};
 
 impl EngineCore {
     /// The correction of a finished word that waits.
-    fn correction_waiting(&self) -> Option<&PlanRef> {
+    pub(super) fn correction_waiting(&self) -> Option<&PlanRef> {
         let plan = self.pending.as_ref().or_else(|| self.field_wait.as_ref().map(|waiting| &waiting.plan))?;
         let finished = plan.word_is_over();
         (plan.automatic && finished && ![SNIPPET_PLAN_MODE, MENTION_HIDDEN_PLAN_MODE].contains(&plan.mode)).then_some(plan)
@@ -24,7 +31,11 @@ impl EngineCore {
     /// Whether `event` is a key of text typed on in the same layout, which a correction can take along. A window that takes a
     /// correction key by key, with a pause after each (remote control), is given no more of them.
     fn goes_along(&self, event: &KeyEvent) -> bool {
-        let stands = |plan: &PlanRef| i64::from(event.group) == plan.source_group && Self::follows_word(plan, event);
+        // The layout the word ended in: of two words that go together the second may have been switched while it was typed, and what is
+        // typed after it comes in the layout of the correction (`ру wanted to`).
+        let stands = |plan: &PlanRef| {
+            i64::from(event.group) == plan.boundary.as_ref().map_or(plan.source_group, |boundary| i64::from(boundary.group)) && Self::follows_word(plan, event)
+        };
         !event.deferred
             && !event.synthetic
             && (event.character == " " || Self::safe_text_stroke(event))
@@ -55,10 +66,41 @@ impl EngineCore {
 
     /// Before a key that is pressed now: one that is no text, or comes in another layout, finds everything before it read.
     pub(super) fn read_before(&mut self, event: &KeyEvent) -> EngineResult<()> {
-        if self.unread_from.is_some() && event.pressed && !is_modifier_key(&event.key_name) && !self.goes_along(event) {
+        if self.unread_from.is_some() && event.pressed && !is_modifier_key(&event.key_name) && !self.goes_along(event) && !self.waits_for_correction(event) {
             self.read_unread()?;
         }
         Ok(())
+    }
+
+    /// Whether `event` is kept back, an Enter or Tab, behind keys typed after a word whose correction is still to come.
+    pub(super) fn waits_for_correction(&self, event: &KeyEvent) -> bool {
+        event.deferred && !self.strokes.is_empty() && self.correction_waiting().is_some()
+    }
+
+    /// Every key is up: the correction the Enter kept back waits for (`action_behind`). It takes the keys typed after its word along, and
+    /// the Enter behind them (`collect_late_input`). Where it is given up, they are read as they stand, and the Enter after them.
+    pub(super) fn correct_ahead_of_action(&mut self) {
+        if let Some(plan) = self.pending.take() {
+            self.learning_prompt_after = None;
+            self.execute_correction(plan, None);
+        }
+        if self.field_wait.is_none() {
+            self.action_goes_on("read_after_keys");
+        }
+    }
+
+    /// The Enter kept back behind such keys, taken out to be queued behind them, with its key-up if it is up: the engine takes it anew.
+    /// Empty for one that stands behind none.
+    pub(super) fn take_action_behind(&mut self) -> Vec<QueueItem> {
+        let Some(action) = self.deferred_action.take_if(|_| self.action_behind) else {
+            return Vec::new();
+        };
+        self.action_behind = false;
+        self.action_deadline = 0.0;
+        let up = !self.pressed.contains(&action.keycode);
+        self.key_came_up(action.keycode);
+        let released = up.then(|| QueueItem::Key(Arc::new(KeyEvent { pressed: false, deferred: false, ..(*action).clone() })));
+        std::iter::once(QueueItem::Key(action)).chain(released).collect()
     }
 
     /// After a key or a timer: the correction that kept keys unread was given up, and they are read. One they bring is made at once

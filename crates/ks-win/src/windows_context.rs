@@ -44,7 +44,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 use windows_sys::core::{BSTR, GUID, HRESULT};
 
 use crate::constants::{
-    CLSCTX_SERVER, ENDPOINT_END, ENDPOINT_START, FIELD_AFTER_CARET_MAX_CHARACTERS, FIELD_BREAKS_BEFORE_CARET, MILLISECONDS_PER_SECOND,
+    CLSCTX_SERVER, ENDPOINT_END, ENDPOINT_START, FIELD_AFTER_CARET_MAX_CHARACTERS, FIELD_BEFORE_CARET_UNITS, FIELD_BREAKS_BEFORE_CARET, MILLISECONDS_PER_SECOND,
     SELECTION_COMMAND_MAX_CHARACTERS, UIA_AUTOMATION_ID_PROPERTY_ID, UIA_CONNECTION_TIMEOUT_MS, UIA_EDIT_CONTROL_TYPE_ID, UIA_EMBEDDED_OBJECT_CHARACTER,
     UIA_E_ELEMENT_NOT_AVAILABLE, UIA_FOCUS_TRUSTED_FRAMEWORKS, UIA_FRAMEWORK_ID_PROPERTY_ID, UIA_HAS_KEYBOARD_FOCUS_PROPERTY_ID,
     UIA_IS_PASSWORD_PROPERTY_ID, UIA_IS_READ_ONLY_ATTRIBUTE_ID, UIA_JOINED_BLOCKS_FRAMEWORK, UIA_NATIVE_WINDOW_HANDLE_PROPERTY_ID,
@@ -475,34 +475,59 @@ fn get_text(range: &ComPtr, maximum: i32) -> Result<Option<String>, ReaderFailur
     Ok(take_bstr(value))
 }
 
-/// The text of a range as the engine reads it: without the placeholder of an embedded object, its lines broken by `\n`
-/// alone. A rich text field breaks them with a lone `\r`, and the word after one was not taken for the first of its line.
+/// A text as the engine reads it: without the placeholder of an embedded object, its lines broken by `\n` alone. A rich text
+/// field breaks them with a lone `\r`, and the word after one was not taken for the first of its line.
+fn as_read(text: &str) -> String {
+    text.replace(UIA_EMBEDDED_OBJECT_CHARACTER, "").replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// The beginning of a range, `maximum` UTF-16 units at most.
 fn text_without_placeholder(range: &ComPtr, maximum: i32) -> Result<String, ReaderFailure> {
-    let text = get_text(range, maximum)?.ok_or_else(attribute_error)?;
-    Ok(text.replace(UIA_EMBEDDED_OBJECT_CHARACTER, "").replace("\r\n", "\n").replace('\r', "\n"))
+    Ok(as_read(&get_text(range, maximum)?.ok_or_else(attribute_error)?))
+}
+
+/// The text of a range up to its end, the caret; None for one longer than any number of characters it reaches back over makes it.
+///
+/// `GetText` cuts a long text at its end, and counts UTF-16 units where the range was made of characters: a line break of a Windows
+/// text field and an emoji are one character and two units. Asked for as many units as characters, the text of a field with more than
+/// 512 of them came without its last letters, as many as it had such characters, and every word typed there was refused as one typed
+/// into another text: in Notepad of Windows Server, with a word or two on a line, nothing was corrected from the ninetieth line on.
+fn text_to_the_caret(range: &ComPtr) -> Result<Option<String>, ReaderFailure> {
+    for maximum in FIELD_BEFORE_CARET_UNITS {
+        let text = get_text(range, maximum)?.ok_or_else(attribute_error)?;
+        if text.encode_utf16().count().to::<i64>() < i64::from(maximum) {
+            return Ok(Some(as_read(&text)));
+        }
+    }
+    Ok(None)
 }
 
 /// The text before the caret, from a program that joins its paragraphs (`UIA_JOINED_BLOCKS_FRAMEWORK`), with a line break
 /// where each of the last ones begins. Without it a word typed on a new line read as typed on into the last word of the line
 /// above: the first `z` of a line under `docker` was left as it was, and a Russian `я` there was made `z`.
-fn lines_before(before: &ComPtr) -> Result<String, ReaderFailure> {
+fn lines_before(before: &ComPtr) -> Result<Option<String>, ReaderFailure> {
     let rest = before.get_used(RANGE_CLONE)?;
     let line = paragraph_of(before, ENDPOINT_END)?;
     let mut lines = Vec::new();
     while lines.len() < FIELD_BREAKS_BEFORE_CARET && compare_endpoints(&line, ENDPOINT_START, &rest, ENDPOINT_START)? > 0 {
         let piece = rest.get_used(RANGE_CLONE)?;
         move_endpoint_by_range(&piece, ENDPOINT_START, &line, ENDPOINT_START)?;
-        lines.push(text_without_placeholder(&piece, CONTEXT_LIMIT)?);
+        let Some(piece) = text_to_the_caret(&piece)? else {
+            return Ok(None);
+        };
+        lines.push(piece);
         move_endpoint_by_range(&rest, ENDPOINT_END, &line, ENDPOINT_START)?;
         if move_endpoint_by_unit(&line, ENDPOINT_START, UNIT_PARAGRAPH, -1)? == 0 {
             break;
         }
     }
-    let mut text = text_without_placeholder(&rest, CONTEXT_LIMIT)?;
+    let Some(mut text) = text_to_the_caret(&rest)? else {
+        return Ok(None);
+    };
     for line in lines.iter().rev() {
         next_line(&mut text, line);
     }
-    Ok(text)
+    Ok(Some(text))
 }
 
 /// The text after the caret in such a program: the rest of the caret's line, a break, and what follows. Without the break
@@ -740,7 +765,10 @@ impl WindowsFieldReader {
         let (prefix, suffix) = if framework.as_deref() == Some(UIA_JOINED_BLOCKS_FRAMEWORK) {
             (lines_before(&before)?, lines_after(&after)?)
         } else {
-            (text_without_placeholder(&before, CONTEXT_LIMIT)?, text_without_placeholder(&after, FIELD_AFTER_CARET_MAX_CHARACTERS)?)
+            (text_to_the_caret(&before)?, text_without_placeholder(&after, FIELD_AFTER_CARET_MAX_CHARACTERS)?)
+        };
+        let Some(prefix) = prefix else {
+            return Ok(None);
         };
         // Whether the focus stayed in the field read, and whether it is a password field now: a trusted element says it
         // itself, any other is told by a lookup of the focus that finds the same element.

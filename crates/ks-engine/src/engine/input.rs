@@ -79,7 +79,7 @@ impl EngineCore {
         result
     }
 
-    fn key_came_up(&mut self, keycode: u32) {
+    pub(super) fn key_came_up(&mut self, keycode: u32) {
         self.pressed.remove(&keycode);
         self.pressed_since.retain(|entry| entry.0 != keycode);
     }
@@ -501,13 +501,17 @@ impl EngineCore {
                     // goes on now and not when it comes up, and ends the word as an Enter the hook let through does:
                     // a Tab held in a game came once, after it was let go, and one held for two seconds never came.
                     self.complete_deferred_action(true, "application_excluded");
+                } else if self.waits_for_correction(&event) {
+                    // What was typed after the word goes with its correction, and this key after it.
+                    self.action_behind = true;
+                    return Ok(());
                 } else {
                     if self.snippet_key(&event)? {
                         // The abbreviation before it is replaced first, and the key goes on after (maybe_execute_pending).
                         return Ok(());
                     }
                     if !self.strokes.is_empty() && !self.untracked_token {
-                        self.commit_word(&event)?;
+                        self.end_word_at_action(&event)?;
                     } else {
                         self.settle_context_wait_at_action(&event)?;
                         self.russian_signs_at_action(&event, after.as_ref());

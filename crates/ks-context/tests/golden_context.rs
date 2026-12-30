@@ -14,7 +14,7 @@ use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_context::context_action_features::*;
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence, ContextModel, ContextPrediction, TermTables};
 use ks_context::context_policy::{caret_lag, ends_with_typed, quoted_or_scoped, russian_slang, shown_ahead, typed_short_of, word_shaped};
-use ks_context::context_policy::{ContextPolicy, ContextResult, DecideOptions};
+use ks_context::context_policy::{ContextPolicy, ContextResult, DecideOptions, FieldRead};
 use ks_context::input_context::{Clock, InputContext};
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::{features_for_version, VersionedPrefixModel};
@@ -411,6 +411,7 @@ fn policy_decisions() {
             placed: false,
             before_origin: if args["before_origin"] == "planned_previous_reading" { BeforeOrigin::PlannedPreviousReading } else { BeforeOrigin::Field },
             typed_ahead: args["has_typed_ahead"].as_bool().expect("flag").then_some(&typed_ahead),
+            field_read: FieldRead::Anew,
         };
         let result = policy
             .decide(

@@ -391,7 +391,10 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     const TOLD_OF_NONE: [&str; 3] = ["fewkeys", "takeback", "whole"];
     let mut framed = BTreeMap::new();
     for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys", "fewkeys", "takeback", "whole"] {
-        let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
+        let mut options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
+        if head == "whole" {
+            options["other_layout_odds"] = json!([3.0, 0.03]);
+        }
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
         let (frames, report) = own_curriculum(&TOOLS, head, "train", &[], &wanted).expect("the frames");

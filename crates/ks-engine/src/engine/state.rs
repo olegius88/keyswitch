@@ -20,6 +20,8 @@ impl EngineCore {
 
     pub fn complete_deferred_action(&mut self, deliver: bool, reason: &str) {
         let action = self.deferred_action.take();
+        self.action_behind = false;
+        self.action_field_until = None;
         let paste = deliver && action.as_ref().is_some_and(|action| !is_action_boundary_key(&action.key_name));
         if paste {
             self.owe_letters_before_paste();
@@ -43,6 +45,7 @@ impl EngineCore {
                     self.snippet_reset(false);
                     self.forget_caret_right();
                 } else if deliver {
+                    self.note_sent_text();
                     // The window has the Enter now, as it has one the hook let through (`handle_key`): what was typed
                     // before it says nothing of the token typed after it. Left set, a key the engine does not follow
                     // (F5) or a caret move before the Enter kept the first word of the next line as typed.
@@ -86,8 +89,14 @@ impl EngineCore {
     /// drop saved nothing and cost a keystroke (a review of the Windows hook, 11.11.2026). An Enter is still dropped
     /// when a correction failed after it began to type, when the hook lost keys, and when the window in front changed:
     /// there the text is not known to be what the user saw as they pressed it.
+    ///
+    /// One that stands behind keys not read yet is taken again after them: a word among them may have a correction of its own.
     pub fn action_goes_on(&mut self, reason: &str) {
-        if self.deferred_action.is_some() {
+        let behind = self.take_action_behind();
+        if !behind.is_empty() {
+            technical_event!(self.shared, "action_read_again", "reason": reason);
+            self.shared.put_back(behind);
+        } else if self.deferred_action.is_some() {
             self.complete_deferred_action(true, reason);
         }
     }

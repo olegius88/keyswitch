@@ -186,6 +186,8 @@ pub const LATE_KEYS_RETURN_SECONDS: f64 = 0.25;
 /// letter the person types in that time is taken for one of them too, and the word it begins is left as typed.
 pub const LATE_KEYS_OWED_SECONDS: f64 = 0.5;
 pub const LATE_STROKE_GRACE_SECONDS: f64 = 0.5;
+/// How much of the end of a text an Enter was typed after is kept to tell a field that still shows it (`EngineCore::sent_text`).
+pub const SENT_TEXT_CHARACTERS: usize = 32;
 /// The layout switch key (`detection.layout_switch_key`) switches the layout, and the conversion key
 /// (`detection.convert_last_key`) converts, when it comes up at most this long after it went down. Longer, it was held for
 /// something else: a click, a selection, a key the person thought better of. The window of a double press of the
