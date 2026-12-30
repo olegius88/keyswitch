@@ -3,7 +3,7 @@
 use ks_cast::To as _;
 use crate::corpus::{checksum, read_json};
 use crate::physical::{expanded_aliases, translated};
-use ks_context::constants::TAKE_BACK_FEATURE_PREFIX;
+use ks_context::constants::{TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX};
 use ks_context::context_action_features as features;
 use ks_context::context_action_features::FeatureMap;
 use ks_context::context_model::{ContextEvidence, ContextModel, TermTables, term_bucket};
@@ -51,11 +51,11 @@ impl Tools {
     }
 
     /// Those of a frame of the curriculum of a head that speaks last (`head`), as that head reads them. No other frame is the question of the head
-    /// that takes conversions back: it comes after the answer every such frame is scored by, and what it reads would stand in the place of what
+    /// that takes conversions back or of that of a whole message: they come after the answer every such frame is scored by, and what they read would stand in the place of what
     /// that answer is made of (of the conversions of calibration a fit then counted 87 in a hundred, and 97 without it).
     pub fn features_of_a_head(&self, item: &ContextEvidence, head: Option<&str>) -> FeatureMap {
         let onto = |model: &ContextModel| {
-            for class in self.fits_last.iter().filter(|&&class| head.map_or(class != TAKE_BACK_FEATURE_PREFIX, |head| head == class)) {
+            for class in self.fits_last.iter().filter(|&&class| head.map_or(![TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX].contains(&class), |head| head == class)) {
                 if let Some(features) = model.last_features_fitted_onto(item, class)? {
                     return Ok(features);
                 }

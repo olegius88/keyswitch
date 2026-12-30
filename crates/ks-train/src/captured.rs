@@ -8,7 +8,7 @@ use crate::rows::{ActionRow, APPLICATIONS, cyrillic_letter, field_of, has_word, 
 use crate::tools::{Options, Tools};
 use ks_backend::FieldRole;
 use ks_context::context_action_features as features;
-use ks_context::constants::TAKE_BACK_FEATURE_PREFIX;
+use ks_context::constants::{TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX};
 use ks_context::context_model::{ACTIONS, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, SHORT_AFTER_CYRILLIC, SHORT_SMALL, SHORT_TITLE};
 use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
 use ks_text::pystr;
@@ -531,6 +531,8 @@ pub fn last_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> bool {
     framed_question(item).is_some_and(|item| {
         let of_its_class = if prefix == TAKE_BACK_FEATURE_PREFIX {
             features::take_back_question(&item)
+        } else if prefix == WHOLE_FEATURE_PREFIX {
+            features::whole_question(&item)
         } else {
             features::last_class(&item.original, &item.alternative, item.source_group, [&item.field.before, &item.field.after], &tools.tables) == Some(prefix)
         };

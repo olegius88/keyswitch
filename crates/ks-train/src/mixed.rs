@@ -9,7 +9,7 @@ use ks_backend::constants::SHIFT_MASK;
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_config::config::SettingsStore;
 use ks_config::history::HistoryStore;
-use ks_context::constants::{FEW_KEYS_LETTERS, SHORT_HEAD_LETTERS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
+use ks_context::constants::{FEW_KEYS_LETTERS, WHOLE_MOST_LETTERS, SHORT_HEAD_LETTERS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
 use ks_context::context_action_features as features;
 use ks_context::context_model::{AfterOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, BeforeOrigin};
 use ks_context::input_context::InputContext;
@@ -420,6 +420,8 @@ const LONE_KEYS_QUESTIONS: &str = "lonekeys";
 const FEW_KEYS_QUESTIONS: &str = "fewkeys";
 /// Those about a word typed with the Russian layout on that the model converts (`take_back_question`).
 const TAKE_BACK_QUESTIONS: &str = "takeback";
+/// Those about a word that is a whole message (`whole_question`).
+const WHOLE_QUESTIONS: &str = "whole";
 /// The probability from which a word converts while such questions are captured. The model converts from 0.99 up, wrongly
 /// once in thousands of words, and a word it converted wrongly is what these questions are about: from 0.6 up sixty thousand
 /// pieces of English sentences gave 141 of them (cycle v106).
@@ -453,6 +455,8 @@ pub enum Tokens {
     FewKeys,
     /// A word of two letters or more; those typed with the Russian layout on that the model converts are asked about (`take_back_question`).
     TakeBack,
+    /// A word of a few letters that is a whole message, asked about in either layout (`whole_question`).
+    Whole,
 }
 
 impl Tokens {
@@ -470,6 +474,7 @@ impl Tokens {
             Some(LONE_KEYS_QUESTIONS) => Tokens::LoneKeys,
             Some(FEW_KEYS_QUESTIONS) => Tokens::FewKeys,
             Some(TAKE_BACK_QUESTIONS) => Tokens::TakeBack,
+            Some(WHOLE_QUESTIONS) => Tokens::Whole,
             _ => Tokens::LettersAndDigits,
         }
     }
@@ -486,6 +491,7 @@ impl Tokens {
             Tokens::Word | Tokens::Converted => token.chars().filter(|&character| is_alpha(character)).count() > 1,
             Tokens::TakeBack => token.chars().filter(|&character| is_alpha(character)).count() > 1 || pystr::len(token) == 1 && pystr::isupper(token),
             Tokens::LatinKeys => token.chars().any(is_alpha),
+            Tokens::Whole => (1..=WHOLE_MOST_LETTERS).contains(&token.chars().filter(|&character| is_alpha(character)).count()),
         }
     }
 
@@ -505,6 +511,7 @@ impl Tokens {
             Tokens::LoneKeys => features::lone_keys_question(original, alternative, item.source_group, before),
             Tokens::FewKeys => features::few_keys_question(original, alternative, item.source_group, [before, &item.field.after], tables) == Ok(true),
             Tokens::TakeBack => features::take_back_question(item),
+            Tokens::Whole => features::whole_question(item),
         }
     }
 }
@@ -1114,7 +1121,7 @@ pub fn jobs_for(messages: &Path, recipe: &Value, code_path: Option<&Path>) -> Re
     // For the head that takes conversions back it is any Latin word: with every sign after one typed on its key of the English layout, the head
     // took a sign of the Russian one for a mark of a word meant as typed, and `P.S.` stayed `ЗюЫ.`.
     let russian_signs_share = recipe.float_or("russian_signs_share", 0.0);
-    let before_sign = if tokens == Tokens::TakeBack { latin_before_sign } else { name_before_sign };
+    let before_sign = if [Tokens::TakeBack, Tokens::Whole].contains(&tokens) { latin_before_sign } else { name_before_sign };
     // The share of messages holding a Russian unit (`unit_number`) that are typed a second time with the numbers of other
     // units of the recipe's messages: a unit takes any number (`20р`, `3в`), and the messages write each with the few they
     // happened to. Beside the numbers Latin text counts (`20h` and `21h` of assembler questions) the head had next to no
@@ -1306,6 +1313,7 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         SECOND_QUESTIONS => features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         TAKE_BACK_QUESTIONS => true,
+        WHOLE_QUESTIONS => !revisit && features::whole_token(original, alternative, [before, after], trigger),
         SECOND_AGAIN_QUESTIONS => revisit && features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS | DIGIT_KEYS_QUESTIONS | LONE_KEYS_QUESTIONS | FEW_KEYS_QUESTIONS => {
             let group = row[place("source_group").expect("a field of the schema")].as_i64().unwrap_or(1);

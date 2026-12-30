@@ -11,7 +11,7 @@ use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use indexmap::IndexMap;
-use ks_context::constants::{ALNUM_PATTERN_DIGIT, ALNUM_HEAD_MAX_CHARACTERS, OPENING_SHORT_MAX_LETTERS, RESUME_LEADING_SIGNS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
+use ks_context::constants::{ALNUM_PATTERN_DIGIT, ALNUM_HEAD_MAX_CHARACTERS, OPENING_SHORT_MAX_LETTERS, RESUME_LEADING_SIGNS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS, WHOLE_MOST_LETTERS};
 use ks_context::context_action_features::{alnum_pattern, clipped_shape, common_shape, dotted_question, general_pattern, general_token, kept_context_reachable, letter_list, letter_question, letters_and_digits, serial_pattern, serial_token, sign_token_asked, version_term_token, without_trailing_sign, words_of};
 use ks_context::context_model::{TermTables, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_CYRILLIC_PATTERNS, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS, ALNUM_LATIN_PATTERNS, ALNUM_SERIAL_CYRILLIC, ALNUM_SERIAL_LATIN};
 use ks_engine::constants::{DOUBLE_CAPITALS, DOUBLE_CAPITALS_MIN_LETTERS};
@@ -733,10 +733,14 @@ fn leipzig_files(leipzig: &Path, suffix: &str, nested: bool) -> Result<Vec<PathB
 /// letters, Cyrillic or Latin, comes right after a word of Cyrillic letters on a line of Russian technical text
 /// (`after_cyrillic`, the common-reading head's counts: `ру` 291 times, `he` 16); and how often the first of these texts writes
 /// the token in small letters (`small_cyrillic`) and with a capital at its start (`title_cyrillic`), and of a thousand words
-/// right after a Russian one how many the technical text writes in Latin letters (`latin_follows`), the clipped-word head's.
+/// right after a Russian one how many the technical text writes in Latin letters (`latin_follows`), the clipped-word head's. How often
+/// a word of a few letters is said alone in film subtitles (`alone_cyrillic`, `alone_latin`; OpenSubtitles 2018, http://www.opensubtitles.org/)
+/// tells the head of a whole message which reading of one was meant.
 #[derive(Serialize, Debug)]
 pub struct ShortTable {
     pub after_cyrillic: BTreeMap<String, i64>,
+    pub alone_cyrillic: BTreeMap<String, i64>,
+    pub alone_latin: BTreeMap<String, i64>,
     pub cyrillic: BTreeMap<String, i64>,
     pub latin_follows: BTreeMap<String, i64>,
     pub small_cyrillic: BTreeMap<String, i64>,
@@ -785,14 +789,50 @@ impl Following {
     }
 }
 
+/// The signs a line of subtitles opens with before its first word: the dash of a speaker, a quote, the stops of a sentence that goes on.
+const SUBTITLE_OPENING: &[char] = &['-', '–', '—', '_', '"', '«', '“', '\'', '…', '.', ' '];
+/// The signs after which a word that opens a line stands alone. A colon is none: a speaker is named before it.
+const ALONE_BEFORE: &[char] = &[',', '.', '!', '?', ';', '…'];
+
+/// The word a line of subtitles is, or opens with before a sign, if it is one of `WHOLE_MOST_LETTERS` letters at most: casefolded, a hyphen or an
+/// apostrophe inside it (`а-а`, `it's`).
+fn said_alone(line: &str) -> Option<String> {
+    let line = line.trim_start_matches(SUBTITLE_OPENING);
+    let (token, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    if !(rest.trim().is_empty() || token.ends_with(ALONE_BEFORE)) {
+        return None;
+    }
+    let word = pystr::casefold(pystr::strip_chars(token.trim_matches('…'), TERM_EDGE_SIGNS));
+    let letters = word.chars().filter(|&character| !matches!(character, '-' | '\'')).count();
+    let script = |of: fn(char) -> bool| word.chars().all(|character| of(character) || matches!(character, '-' | '\''));
+    ((1..=WHOLE_MOST_LETTERS).contains(&letters) && (script(russian_letter) || script(|character| character.is_ascii_lowercase()))).then_some(word)
+}
+
+/// How often each such word is said alone in the subtitles of one language: the beginning of the file OPUS keeps them in, cut anywhere.
+fn alone_in(subtitles: &Path) -> Result<BTreeMap<String, i64>, String> {
+    let file = std::fs::File::open(subtitles).map_err(|error| format!("{}: {error}", subtitles.display()))?;
+    let mut lines = BufReader::new(MultiGzDecoder::new(file));
+    let (mut counts, mut line): (BTreeMap<String, i64>, Vec<u8>) = Default::default();
+    // The cut ends the stream in the middle of a line, which is no line of the text.
+    while lines.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
+        if let Some(word) = said_alone(&String::from_utf8_lossy(&line)) {
+            *counts.entry(word).or_insert(0) += 1;
+        }
+        line.clear();
+    }
+    Ok(at_least(counts, TERM_FREQUENCY_LEAST))
+}
+
 /// `build_short`: tokens of two or three Russian letters in the Leipzig word lists unpacked under the directory, and the
 /// words of two or three letters that come right after a word of Cyrillic letters on a line of the ru.stackoverflow
 /// training messages, every developer-chat question left out (`members`). The words of a line are its runs of letters
 /// (`words_of`), digits and signs between them aside, as the head reads the last word of the line before a token (`купил 5
 /// шт`); a count under `TERM_FREQUENCY_LEAST` is cut, as in the other tables. What comes after each Russian word is counted
 /// on the same lines without the questions of `later` too: the batches of the developer chat made since the heads that read
-/// `after_cyrillic` were fitted, whose counts stand as they were.
-pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf], later: &[PathBuf]) -> Result<ShortTable, String> {
+/// `after_cyrillic` were fitted, whose counts stand as they were. The words said alone are counted in the subtitles of either language
+/// (`ru.part.gz` and `en.part.gz` of `subtitles`).
+pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf], later: &[PathBuf], subtitles: &Path) -> Result<ShortTable, String> {
+    let [alone_cyrillic, alone_latin] = [alone_in(&subtitles.join("ru.part.gz"))?, alone_in(&subtitles.join("en.part.gz"))?];
     let paths = leipzig_files(leipzig, "-words.txt", true)?;
     let [mut counts, mut small, mut title]: [BTreeMap<String, i64>; 3] = Default::default();
     for path in paths {
@@ -842,7 +882,7 @@ pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf], later: 
         }
     }
     let [cyrillic, small_cyrillic, title_cyrillic] = [counts, small, title].map(|counts| at_least(counts, TERM_FREQUENCY_LEAST));
-    Ok(ShortTable { after_cyrillic: at_least(after, TERM_FREQUENCY_LEAST), cyrillic, latin_follows: following.shares(), small_cyrillic, title_cyrillic })
+    Ok(ShortTable { after_cyrillic: at_least(after, TERM_FREQUENCY_LEAST), alone_cyrillic, alone_latin, cyrillic, latin_follows: following.shares(), small_cyrillic, title_cyrillic })
 }
 
 /// A token the upper-case head may be asked about, spelled as written: `UPPER_HEAD_MIN_LETTERS` to `UPPER_HEAD_MAX_LETTERS`
@@ -2383,9 +2423,9 @@ pub fn command(arguments: &[String], root: &Path, resources: &std::sync::Arc<Res
             Ok(json!(table.iter().map(|(name, counts)| (*name, counts.len())).collect::<BTreeMap<&str, usize>>()))
         }
         Some("short") => {
-            let table = build_short(&required("--leipzig")?, &required("--messages")?, &repeated("--members"), &repeated("--later-members"))?;
+            let table = build_short(&required("--leipzig")?, &required("--messages")?, &repeated("--members"), &repeated("--later-members"), &required("--subtitles")?)?;
             std::fs::write(required("--out")?, ks_text::json::dumps(&table, &indented) + "\n").map_err(|error| error.to_string())?;
-            Ok(json!({"after_cyrillic": table.after_cyrillic.len(), "cyrillic": table.cyrillic.len(), "latin_follows": table.latin_follows.len(), "small_cyrillic": table.small_cyrillic.len(), "title_cyrillic": table.title_cyrillic.len()}))
+            Ok(json!({"after_cyrillic": table.after_cyrillic.len(), "alone_cyrillic": table.alone_cyrillic.len(), "alone_latin": table.alone_latin.len(), "cyrillic": table.cyrillic.len(), "latin_follows": table.latin_follows.len(), "small_cyrillic": table.small_cyrillic.len(), "title_cyrillic": table.title_cyrillic.len()}))
         }
         Some("capitals") => {
             let minimum: i64 = required("--minimum-count")?.to_string_lossy().parse().map_err(|_| "--minimum-count is a number")?;

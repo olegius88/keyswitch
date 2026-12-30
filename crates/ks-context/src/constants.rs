@@ -790,6 +790,15 @@ pub const TAKE_BACK_WORD_VALUE: f64 = 3.0;
 // How common a word one letter away from either reading is, that head reads by bands of so many orders of magnitude.
 pub const TAKE_BACK_NEAR_ORDERS: i64 = 3;
 
+// A word that is a whole message, or stands before its first sign, is asked about last of all by a head under this prefix
+// (context_action_features::whole): of so many letters at most, ended by one of these. At a space the next word says what it was, and at a pause
+// it may go on.
+pub const WHOLE_FEATURE_PREFIX: &str = "whole|";
+pub const WHOLE_MOST_LETTERS: usize = 4;
+pub const WHOLE_TRIGGERS: &[&str] = &["enter", "punctuation"];
+/// By how many orders of two at most that head tells one reading commoner than the other.
+pub const WHOLE_ORDERS_BOUND: i64 = 12;
+
 pub const FEW_KEYS_LETTERS: std::ops::RangeInclusive<usize> = 2..=3;
 
 // Texts write the Latin word at least this many times, and Russian text its keys at most that many times as often as that.

@@ -13,13 +13,13 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
-    TAKE_BACK_CAPITALS_DOUBT, CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    TAKE_BACK_CAPITALS_DOUBT, CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
     SHORT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX,
 };
-use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, last_class, letter_question, letter_question_legacy, resume_question_for, second_question, learned_both_ways, take_back_question, turns, FeatureMap};
+use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, last_class, letter_question, letter_question_legacy, resume_question_for, second_question, learned_both_ways, take_back_question, turns, whole_question, FeatureMap};
 use crate::context_policy::reads_as_a_word;
 use crate::feature_arena::FeatureArena;
 use crate::flat_table::{load_artifact, load_term_frequency, CountTable, CountTables, WeightSpec, WeightTable, ACTION_COUNT};
@@ -154,7 +154,10 @@ pub const SHORT_TITLE: &str = "title_cyrillic";
 /// text, where they are far more or far fewer than after any word (65): 231 after `запусти`, 16 after `пять`. The head of
 /// clipped words reads it.
 pub const SHORT_LATIN_FOLLOWS: &str = "latin_follows";
-pub const SHORT_ALPHABETS: [&str; 5] = [SHORT_AFTER_CYRILLIC, "cyrillic", SHORT_LATIN_FOLLOWS, SHORT_SMALL, SHORT_TITLE];
+/// How often a word of up to `WHOLE_MOST_LETTERS` letters is a line of film subtitles by itself, or opens one before a sign, in Russian and in English.
+pub const ALONE_CYRILLIC: &str = "alone_cyrillic";
+pub const ALONE_LATIN: &str = "alone_latin";
+pub const SHORT_ALPHABETS: [&str; 7] = [SHORT_AFTER_CYRILLIC, ALONE_CYRILLIC, ALONE_LATIN, "cyrillic", SHORT_LATIN_FOLLOWS, SHORT_SMALL, SHORT_TITLE];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContextEvidence {
@@ -783,6 +786,8 @@ pub struct ContextModel {
     pub answers_few_keys: bool,
     /// The head that takes a conversion back has weights here (models since cycle v121).
     pub takes_back: bool,
+    /// The head of a word that is a whole message has weights here (models since cycle v123).
+    pub answers_whole: bool,
     /// Whether the second look has weights here: a word that opens with a capital letter or has a sign of a sentence at its end
     /// (`second_question`) is weighed again with them, unless a head answers it alone or the rest converts it surely (`looks_again`).
     pub looks_twice: bool,
@@ -840,6 +845,7 @@ impl ContextModel {
         let (answers_digit_keys, answers_lone_keys) = (weights.has_prefix(DIGIT_KEYS_FEATURE_PREFIX), weights.has_prefix(LONE_KEYS_FEATURE_PREFIX));
         let answers_few_keys = weights.has_prefix(FEW_KEYS_FEATURE_PREFIX);
         let takes_back = weights.has_prefix(TAKE_BACK_FEATURE_PREFIX);
+        let answers_whole = weights.has_prefix(WHOLE_FEATURE_PREFIX);
         let looks_twice = weights.has_prefix(SECOND_FEATURE_PREFIX);
         ContextModel {
             weights,
@@ -858,6 +864,7 @@ impl ContextModel {
             answers_lone_keys,
             answers_few_keys,
             takes_back,
+            answers_whole,
             looks_twice,
             answers_variables: flags.1,
             answers_alnum: flags.2,
@@ -1039,7 +1046,7 @@ impl ContextModel {
     }
 
     fn heads(&self, own_classes: OwnClasses, second: Option<f64>) -> FittedHeads {
-        FittedHeads { compact_letter: self.compact_letter_head, own_classes, second, last: None, take_back: None }
+        FittedHeads { compact_letter: self.compact_letter_head, own_classes, second, last: None, take_back: None, whole: None }
     }
 
     /// The answer of the model, and after it that of the head that speaks last, of the keys of a Latin name or of letters and digits,
@@ -1082,11 +1089,28 @@ impl ContextModel {
         Ok((if refused { ContextPrediction { action: ContextAction::Keep, ..own } } else { answer }, false))
     }
 
-    /// The answer of the model, and where it converts a word of two letters or more (`take_back_question`) that of the head that takes a
+    /// The answer of the model, and to a word that is a whole message (`whole_question`) that of the head of such words, which reads how far the rest leans
+    /// (models since cycle v123): it converts the word or keeps it, whatever the rest answers, and in a doubt of its the answer of the rest stands.
+    fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
+        let answer = self.answered_in_a_text(item)?;
+        if !(self.answers_whole && whole_question(item)) {
+            return Ok(answer);
+        }
+        let heads = FittedHeads { whole: Some(leaned(&answer)), ..self.heads(OwnClasses::Shared, None) };
+        let (scores, supported) = extract_action_features_for(item, &self.tables, heads, |features| self.weighed(features))?;
+        let own = self.finish_prediction(&scores, supported);
+        Ok(match own.action {
+            ContextAction::Convert => ContextPrediction { latin_name: true, ..own },
+            ContextAction::Keep => ContextPrediction { doubted: true, taken_back: true, ..own },
+            ContextAction::Wait | ContextAction::Suggest => answer,
+        })
+    }
+
+    /// The answer of the model in the middle of a text, and where it converts a word of two letters or more (`take_back_question`) that of the head that takes a
     /// conversion back (models since cycle v121): the word stays as typed where that head is sure it was meant so, for good or till the next word is
     /// typed, and in a doubt of its the conversion stands (of a word in capitals from `TAKE_BACK_CAPITALS_DOUBT` on). So does a conversion of a head fitted beside it, of a letter alone, of letters and digits or
     /// of a short word of both languages in small letters, which learned both readings itself, and one of a token of a class whose head did (`learned_both_ways`).
-    fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
+    fn answered_in_a_text(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let (answer, beside) = self.answered_with_the_last(item)?;
         let Some(lean) = conversion_lean(item, &answer).filter(|_| self.takes_back && (!beside || pystr::isupper(&item.original))) else { return Ok(answer) };
         if learned_both_ways(item, &self.tables)? {
@@ -1247,6 +1271,9 @@ impl ContextModel {
         if class == TAKE_BACK_FEATURE_PREFIX {
             return Ok(conversion_lean(item, &self.answered_with_the_last(item)?.0));
         }
+        if class == WHOLE_FEATURE_PREFIX {
+            return if whole_question(item) { self.answered_in_a_text(item).map(|answer| Some(leaned(&answer))) } else { Ok(None) };
+        }
         if self.asked_last(item) != Some(class) {
             return Ok(None);
         }
@@ -1258,7 +1285,11 @@ impl ContextModel {
     pub fn last_features_fitted_onto(&self, item: &ContextEvidence, class: &str) -> Result<Option<FeatureMap>, FeatureError> {
         let Some(lean) = self.last_lean_fitted_onto(item, class)? else { return Ok(None) };
         let heads = self.heads(OwnClasses::Shared, None);
-        let heads = if class == TAKE_BACK_FEATURE_PREFIX { FittedHeads { take_back: Some(lean), ..heads } } else { FittedHeads { last: Some(lean), ..heads } };
+        let heads = match class {
+            TAKE_BACK_FEATURE_PREFIX => FittedHeads { take_back: Some(lean), ..heads },
+            WHOLE_FEATURE_PREFIX => FittedHeads { whole: Some(lean), ..heads },
+            _ => FittedHeads { last: Some(lean), ..heads },
+        };
         extract_action_features_for(item, &self.tables, heads, FeatureArena::to_index_map).map(Some)
     }
 
@@ -1317,15 +1348,19 @@ fn looks_again(item: &ContextEvidence, answer: &ContextPrediction) -> bool {
 /// (`reads_as_a_word`), or any of a class whose head is asked `whatever` the answer; None in any other.
 fn last_lean(item: &ContextEvidence, answer: &ContextPrediction, whatever: bool) -> Option<f64> {
     let asked = whatever || answer.action != ContextAction::Convert || !reads_as_a_word(&item.original, &item.alternative);
+    asked.then(|| leaned(answer))
+}
+
+/// How far an answer leans to the other reading: converting against keeping, in the exponent.
+fn leaned(answer: &ContextPrediction) -> f64 {
     let part = |place: usize| answer.probabilities[place].max(f64::MIN_POSITIVE).ln();
-    asked.then(|| part(1) - part(0))
+    part(1) - part(0)
 }
 
 /// How far a conversion leans to the other reading that the head that takes one back is asked about (`take_back_question`); None where the
 /// answer is no conversion or the question none of its own.
 fn conversion_lean(item: &ContextEvidence, answer: &ContextPrediction) -> Option<f64> {
-    let part = |place: usize| answer.probabilities[place].max(f64::MIN_POSITIVE).ln();
-    (turns(answer.action, item) && take_back_question(item)).then(|| part(1) - part(0))
+    (turns(answer.action, item) && take_back_question(item)).then(|| leaned(answer))
 }
 
 /// Whether the head that speaks last of a class is asked whatever the rest of the model answers.
@@ -1335,7 +1370,7 @@ fn asked_whatever(class: &str) -> bool {
 
 /// Whether the feature is of a head whose class may hold a reading with no letter the weights know.
 fn reads_no_letters(name: &str) -> bool {
-    [DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, FEW_KEYS_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
+    [DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, FEW_KEYS_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX].iter().any(|prefix| name.starts_with(prefix))
 }
 
 fn integer(value: Option<&Value>) -> Option<i64> {

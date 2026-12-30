@@ -286,9 +286,22 @@ fn the_tables_of_words_count_what_the_pools_hold() {
     let later = sources.folder.join("later.jsonl.gz");
     gz_write(&later, (300..310).map(|qid| format!("{{\"question\": {qid}}}\n")).collect::<String>().as_bytes());
     gz_write(&short_messages.join("so-train.jsonl.gz"), (lines.join("\n") + "\n").as_bytes());
+    // Subtitles: a line that is one word, or opens with one before a sign, after the dash of a speaker or a quote; the beginning of a file, cut in its last line.
+    let subtitles = sources.folder.join("subtitles");
+    std::fs::create_dir_all(&subtitles).expect("a folder");
+    let russian = ["Ну?\n", "- Ну...\n", "Ну, пошли.\n", "\"Ну!\"\n", "НУ\r\n", "Ну да\n", "А-а!\n", "Мама: иду\n", "Привет.\n", "м2\n", "...\n", "\n"].concat();
+    let english = ["It's.\n", "Ok, go.\n", "OK…\n", "- Ok!\n", "ok\n", "Ok; ye.\n", "Ну.\n", "MAN: Hi.\n"].concat();
+    let cut = |name: &str, text: &str| {
+        let path = subtitles.join(name);
+        gz_write(&path, text.as_bytes());
+        let whole = std::fs::read(&path).expect("the file");
+        std::fs::write(&path, &whole[..whole.len() - 9]).expect("a file");
+    };
+    cut("ru.part.gz", &(russian.clone() + &"А-а!\n".repeat(4)));
+    cut("en.part.gz", &(english + &"It's\n".repeat(4)));
     let table = sources.folder.join("short.json");
     let short_arguments = |leipzig: &Path, messages: &Path| -> Vec<std::ffi::OsString> {
-        ["--leipzig".into(), leipzig.into(), "--messages".into(), messages.into(), "--members".into(), members.clone().into(), "--later-members".into(), later.clone().into(), "--out".into(), table.clone().into()].to_vec()
+        ["--leipzig".into(), leipzig.into(), "--messages".into(), messages.into(), "--members".into(), members.clone().into(), "--later-members".into(), later.clone().into(), "--subtitles".into(), subtitles.clone().into(), "--out".into(), table.clone().into()].to_vec()
     };
     let run_short = |arguments: &[std::ffi::OsString]| tool("short", &arguments.iter().map(std::ffi::OsString::as_os_str).collect::<Vec<_>>());
     let output = run_short(&short_arguments(&leipzig, &short_messages));
@@ -298,6 +311,8 @@ fn the_tables_of_words_count_what_the_pools_hold() {
     assert_eq!((short.small_cyrillic, short.title_cyrillic), (BTreeMap::from([("да".to_owned(), 10)]), BTreeMap::from([("да".to_owned(), 5)])));
     assert_eq!(short.after_cyrillic, BTreeMap::from([("git".to_owned(), 210), ("if".to_owned(), 5), ("ptr".to_owned(), 100), ("ёж".to_owned(), 10), ("ру".to_owned(), 6), ("шт".to_owned(), 5)]));
     assert_eq!(short.latin_follows, BTreeMap::from([("зови".to_owned(), 995), ("пять".to_owned(), 5)]));
+    assert_eq!(short.alone_cyrillic, BTreeMap::from([("а-а".to_owned(), 5), ("ну".to_owned(), 5)]));
+    assert_eq!(short.alone_latin, BTreeMap::from([("it's".to_owned(), 5), ("ok".to_owned(), 5)]));
     assert!(!run_short(&short_arguments(&leipzig, Path::new("/nonexistent"))).status.success());
     std::fs::write(inner.join("ru-words.txt"), "1\tда\tmany\n").expect("a file");
     assert!(!run_short(&short_arguments(&leipzig, &short_messages)).status.success());
@@ -307,8 +322,10 @@ fn the_tables_of_words_count_what_the_pools_hold() {
     assert!(!run_short(&short_arguments(&leipzig, &short_messages)).status.success());
     let bad_members = sources.folder.join("bad-members-short.jsonl.gz");
     gz_write(&bad_members, b"{}\n");
-    let output = tool("short", &["--leipzig".as_ref(), leipzig.as_os_str(), "--messages".as_ref(), short_messages.as_os_str(), "--members".as_ref(), bad_members.as_os_str(), "--out".as_ref(), table.as_os_str()]);
+    let output = tool("short", &["--leipzig".as_ref(), leipzig.as_os_str(), "--messages".as_ref(), short_messages.as_os_str(), "--members".as_ref(), bad_members.as_os_str(), "--subtitles".as_ref(), subtitles.as_os_str(), "--out".as_ref(), table.as_os_str()]);
     assert!(!output.status.success());
+    std::fs::remove_file(subtitles.join("en.part.gz")).expect("the file goes");
+    assert!(!run_short(&short_arguments(&leipzig, &short_messages)).status.success());
     assert!(!tool("terms", &["--messages".as_ref(), "/nonexistent".as_ref(), "--out".as_ref(), table.as_os_str()]).status.success());
     assert!(!tool("short", &[]).status.success());
 }
@@ -317,6 +334,8 @@ fn the_tables_of_words_count_what_the_pools_hold() {
 #[derive(serde::Deserialize)]
 struct ShortTable {
     after_cyrillic: BTreeMap<String, i64>,
+    alone_cyrillic: BTreeMap<String, i64>,
+    alone_latin: BTreeMap<String, i64>,
     cyrillic: BTreeMap<String, i64>,
     latin_follows: BTreeMap<String, i64>,
     small_cyrillic: BTreeMap<String, i64>,

@@ -222,6 +222,7 @@ struct Treatment<'a> {
     pause_share: f64,
     number_share: f64,
     russian_signs_share: f64,
+    enter_share: f64,
     stop_share: f64,
     english_signs_share: f64,
     questions: Option<&'a str>,
@@ -537,6 +538,23 @@ fn a_capture_of_short_words_of_both_languages_asks_of_the_russian_ones_too() {
 }
 
 #[test]
+fn a_capture_of_whole_messages_holds_words_sent_alone() {
+    use ks_context::context_model::ACTIONS;
+    // Of a message of more words, and of a word of more than four letters, nothing is asked; an English word is typed with the full stop of either layout.
+    write_messages("whole.jsonl.gz", &["Ну!", "ok.", "ну да", "привет"]);
+    let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
+        let treatment = Treatment { questions: Some("whole"), enter_share: 1.0, russian_signs_share: 1.0, ..Treatment::default() };
+        captured_with(folder, "whole.jsonl.gz", &[mode], treatment).into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
+    };
+    let (other, right) = (asked("capture-whole-other", "start_wrong"), asked("capture-whole", "correct"));
+    for typed in ["Ye", "щл", "щлю"] {
+        assert!(other.contains(&(typed.to_owned(), "convert")), "{typed}: {other:?}");
+    }
+    assert!(right.contains(&("Ну".to_owned(), "keep")) && right.contains(&("ok".to_owned(), "keep")), "{right:?}");
+    assert!(other.iter().chain(&right).all(|(word, _)| word.chars().filter(|letter| letter.is_alphabetic()).count() < 4), "{other:?} {right:?}");
+}
+
+#[test]
 fn a_capture_of_conversions_to_take_back_holds_those_the_model_makes() {
     use ks_context::context_model::ACTIONS;
     // `docker` typed with the switch before it forgotten comes out `вщслук`, which the model converts; of words typed as meant it converts one with a
@@ -617,7 +635,7 @@ fn a_capture_of_the_second_look_stops_after_every_word_and_one_of_words_asked_ag
 fn a_capture_keeps_the_questions_a_recipe_names_and_verifies_against_its_files() {
     let bench = &*BENCH;
     let folder = scratch("capture");
-    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail"), Some("latinkeys"), Some("digitkeys"), Some("lonekeys"), Some("fewkeys")];
+    let classes = [None, Some("variable"), Some("dotted"), Some("alnum"), Some("alnum-general"), Some("numbered"), Some("numbered-general"), Some("hypothesis"), Some("short"), Some("slip"), Some("sign"), Some("resume"), Some("cyrletter"), Some("dash"), Some("digitdot"), Some("quote"), Some("upper"), Some("common"), Some("letter"), Some("serial"), Some("upperru"), Some("signtail"), Some("whole"), Some("latinkeys"), Some("digitkeys"), Some("lonekeys"), Some("fewkeys")];
     let path = manifest(&folder, 2, &classes);
     let results = capture(&bench.resources, &path, &bench.folder, &bench.model, None, false, 2).expect("captured");
     assert_eq!(results.as_object().expect("a table").len(), classes.len());
