@@ -9,4 +9,5 @@ pub mod constants;
 pub mod hints;
 pub mod pointer_aside;
 pub mod tray_model;
+pub mod trouble;
 pub mod windows_ui_model;

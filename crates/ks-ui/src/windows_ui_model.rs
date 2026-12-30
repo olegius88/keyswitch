@@ -51,6 +51,8 @@ use crate::constants::{
 /// calls the system page by its own one.
 pub const AUTOCORRECTION_PAGE_TITLE: &str = "Автокоррекция";
 pub const HOTKEYS_PAGE_TITLE: &str = "Горячие клавиши";
+/// The title of the setting that takes the keys of other programs for typing (`trouble`).
+pub const INJECTED_INPUT_TITLE: &str = "Ввод от других программ";
 pub const SYSTEM_PAGE_TITLE: &str = "Внешний вид и система";
 pub const MAC_SYSTEM_PAGE_TITLE: &str = "Внешний вид";
 
@@ -397,7 +399,7 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
         ),
         spec(
             "detection.injected_input",
-            "Ввод от других программ",
+            INJECTED_INPUT_TITLE,
             "Считать набором нажатия, которые присылают другие программы. Это удалённый доступ \
              (TeamViewer, AnyDesk), макросы, экранная клавиатура. Выключено по умолчанию: такой \
              ввод уже проверен на компьютере, где его набирают, а ожидание его отпусканий \
@@ -1570,6 +1572,8 @@ pub struct DiagnosticsInput {
     pub settings: String,
     pub data: String,
     pub error: String,
+    /// What keeps the words from being corrected now (`Trouble::advice`), nothing when nothing does.
+    pub trouble: String,
 }
 
 /// `_diagnostics`: the report as indented JSON with the Russian text left readable.
@@ -1601,6 +1605,7 @@ pub fn diagnostics_text(input: &DiagnosticsInput, mode: Value, read_field: Value
         "settings": input.settings,
         "data": input.data,
         "error": input.error,
+        "not_correcting": input.trouble,
     });
     let options = ks_text::pyjson::JsonOptions {
         ensure_ascii: false,
@@ -2730,13 +2735,14 @@ mod tests {
             settings: "s".into(),
             data: "d".into(),
             error: String::new(),
+            trouble: String::new(),
         };
         let text = diagnostics_text(&input, json!("assist"), json!(false), "wait", json!(true));
         let keys: Vec<&str> = text.lines().filter(|line| line.starts_with("  \"")).map(|line| line.split('"').nth(1).unwrap()).collect();
         assert_eq!(
             keys,
             ["keyswitch", "available", "session_type", "desktop", "keyboard_hook", "injection", "layouts", "current_group", "current_layout",
-             "intent_model", "context_model", "prefix_model", "autostart", "technical_logging", "technical_log", "log", "settings", "data", "error"]
+             "intent_model", "context_model", "prefix_model", "autostart", "technical_logging", "technical_log", "log", "settings", "data", "error", "not_correcting"]
         );
         assert!(text.contains("\"last_action\": \"wait\""));
     }

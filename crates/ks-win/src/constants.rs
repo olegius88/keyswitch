@@ -77,6 +77,8 @@ pub const ENGINE_HOLD_MAX_MS: i64 = 10_000;
 pub const UNOWNED_HOLD_MAX_MS: i64 = 10_000;
 /// How long `start()` waits for the keyboard hook to confirm it runs.
 pub const KEYBOARD_LISTENER_START_TIMEOUT_SECONDS: f64 = 5.0;
+/// How often a program that found no English or no Russian layout looks whether Windows has them now.
+pub const LAYOUTS_LOOK_INTERVAL_MS: u32 = 2_000;
 /// How long `stop()` waits for the keyboard hook's thread to finish.
 pub const KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS: f64 = 2.0;
 /// Milliseconds UI Automation may take to reach a provider and to finish one request.
@@ -159,6 +161,17 @@ pub const UTF16_CODE_UNIT_BYTES: usize = 2;
 /// Win32 primary language ids of the two supported layouts.
 pub const LANG_ENGLISH: i64 = 0x09;
 pub const LANG_RUSSIAN: i64 = 0x19;
+/// The keyboards «США» and «Русская» themselves, the high word of a layout: Windows adds either to any language, and the
+/// low word names that language. «США» added to «Русский» is 0x04090419 (a probe on Windows 11 26100, 30.12.2026).
+pub const KEYBOARD_US: i64 = 0x0409;
+pub const KEYBOARD_RUSSIAN: i64 = 0x0419;
+/// The key that tells the letters of a layout apart: `f` on the Latin ones, `а` on the Russian ones.
+pub const VK_F: u32 = 0x46;
+pub const SCAN_CODE_F: u32 = 0x21;
+pub const NO_ENGLISH_LAYOUT: &str = "В Windows нет английской раскладки, поэтому KeySwitch не исправляет слова. Добавьте её в параметрах Windows, \
+    раздел «Время и язык». KeySwitch начнёт работать сам";
+pub const NO_RUSSIAN_LAYOUT: &str = "В Windows нет русской раскладки, поэтому KeySwitch не исправляет слова. Добавьте её в параметрах Windows, \
+    раздел «Время и язык». KeySwitch начнёт работать сам";
 /// LOWORD(hkl) & PRIMARYLANGID(lgid), the Win32 macros `primary_language` inlines.
 pub const LOWORD_MASK: i64 = 0xFFFF;
 pub const PRIMARY_LANGID_MASK: i64 = 0x03FF;

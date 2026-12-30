@@ -341,6 +341,22 @@ turns this off. Rules outrank the model's decision; they are listed, added,
 edited and removed on the Maintenance page and switched off by the "Правила
 переключения" setting.
 
+## Windows: why words are not corrected
+
+When KeySwitch is on and cannot correct, it says so: in the tooltip of its icon, on the first line of the
+icon's menu ("Не исправляет: …", not correcting) and in full on the Обзор (overview) page. The reasons:
+
+- **Windows has no English or no Russian layout.** Add it in Windows settings, Time & language;
+  KeySwitch starts working by itself, with no restart. The US or the Russian keyboard added to another
+  language will do;
+- **the layout of the window is neither EN nor RU**, Ukrainian or German for example;
+- **the keys come from another program**, see [input from other programs](#input-from-other-programs);
+- **the window belongs to a program run as administrator**: Windows does not show KeySwitch the keys
+  pressed in it.
+
+The report on the О программе (about) page has the same line (`not_correcting`), and its `layouts` lists
+every layout Windows has.
+
 ## Input from other programs
 
 Keys other programs send on Windows - remote control (TeamViewer, AnyDesk),

@@ -352,6 +352,8 @@ struct State {
     error: String,
     /// Why Windows does not start the program at the logon (`set_start_problem`).
     start_problem: String,
+    /// What keeps the words typed now from being corrected (`Trouble::advice`).
+    trouble: String,
     updates: UpdateView,
     catalog: Vec<(String, String)>,
     rules: Vec<ks_config::learning::LearnedRule>,
@@ -527,6 +529,7 @@ pub fn create(services: Services) -> Option<HWND> {
         last_action: "Ожидание ввода".to_owned(),
         error: String::new(),
         start_problem: String::new(),
+        trouble: String::new(),
         updates,
         catalog: Vec::new(),
         rules: Vec::new(),
@@ -612,9 +615,9 @@ fn unsafe_system_dpi() -> i32 {
 }
 
 impl State {
-    /// What the first page says is wrong: the engine first.
+    /// What the first page says is wrong: the engine first, then what keeps the words from being corrected.
     fn shown_error(&self) -> &String {
-        if self.error.is_empty() { &self.start_problem } else { &self.error }
+        [&self.error, &self.trouble].into_iter().find(|text| !text.is_empty()).unwrap_or(&self.start_problem)
     }
 }
 
@@ -663,6 +666,20 @@ pub fn set_error(text: &str) {
         text.clone_into(&mut ui.state.borrow_mut().error);
         ui.refresh_status_labels();
     });
+}
+
+/// What keeps the words typed now from being corrected (`Trouble::advice`), or nothing: on the first page and in the report.
+/// Whether it is another one than before.
+pub fn set_trouble(text: &str) -> bool {
+    let mut changed = false;
+    with_ui(|ui| {
+        changed = ui.state.borrow().trouble != text;
+        if changed {
+            text.clone_into(&mut ui.state.borrow_mut().trouble);
+            ui.refresh_status_labels();
+        }
+    });
+    changed
 }
 
 /// Why Windows does not start the program at the logon, or nothing when it does: on the first page, and under the setting itself.
@@ -1698,7 +1715,8 @@ impl Ui {
 
     fn page_texts(&self, index: usize) -> (String, String) {
         let (title, subtitle) = match PAGE_NAMES[index].0 {
-            "overview" => ("KeySwitch работает рядом с вами", "Автоматическая замена раскладки выполняется локально после завершения слова."),
+            // No claim that the program works: the lines under it may say why it does not.
+            "overview" => ("Обзор", "Автоматическая замена раскладки выполняется локально после завершения слова."),
             "autocorrection" => ("Автокоррекция", "Настройте точность распознавания, обучение и события завершения слова."),
             "layouts" => ("Раскладки EN / RU", "KeySwitch находит установленные английскую и русскую HKL и сохраняет выбранный пользователем язык."),
             "hotkeys" => ("Горячие клавиши", "Комбинации работают глобально. Нажмите «Задать» и само сочетание или впишите его: Ctrl, Alt, Shift, Super (клавиша Win), Pause, буквы."),
@@ -3349,6 +3367,7 @@ ks_config::learning::LearningError::Value(_)) => format!("Правило не с
             settings: self.settings().path.display().to_string(),
             data: data_dir().display().to_string(),
             error: probe.error,
+            trouble: self.state.borrow().trouble.clone(),
         };
         diagnostics_text(
             &input,

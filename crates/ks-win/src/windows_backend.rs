@@ -50,7 +50,7 @@ use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{
     CHORDS_OF_WINDOWS_WITH_ALT, HOTKEYS_OF_ONE_KEY,
-    ALT_KEYS, CF_UNICODETEXT, CHROMIUM_WINDOW_CLASS, CLIPBOARD_SNAPSHOT_MAX_BYTES, CONSOLE_WINDOW_CLASSES, CONTROL_KEYS, DWORD_MASK,
+    ALT_KEYS, CF_UNICODETEXT, KEYBOARD_RUSSIAN, KEYBOARD_US, NO_ENGLISH_LAYOUT, NO_RUSSIAN_LAYOUT, SCAN_CODE_F, VK_F, CHROMIUM_WINDOW_CLASS, CLIPBOARD_SNAPSHOT_MAX_BYTES, CONSOLE_WINDOW_CLASSES, CONTROL_KEYS, DWORD_MASK,
     ENGINE_HOLD_MAX_MS, HELD_KEY_RETRY_POLL_SECONDS, HELD_KEY_RETRY_SECONDS, HOOK_SILENCE_MS, KEY_IN_FLIGHT_POLL_SECONDS, KEY_IN_FLIGHT_WAIT_SECONDS,
     KEPT_ENTER_CHORD_KEYS, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LANG_ENGLISH, LANG_RUSSIAN,
     LAYOUT_SWITCH_FAST_POLL_SECONDS, LAYOUT_SWITCH_FAST_POLL_WINDOW_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, LAYOUT_SWITCH_WINDOW_FALLBACK_SECONDS, LOWORD_MASK, MILLISECONDS_PER_SECOND, MINTTY_SYNC_CLASS_PREFIX, MINTTY_TABS_CLASS_PREFIX, MINTTY_WINDOW_CLASS, MODIFIER_KEYS, MODIFIER_RECHECK_GAP_MS, PUTTY_WINDOW_CLASSES, REMOTE_INPUT_APPLICATIONS,
@@ -69,6 +69,7 @@ use crate::constants::{
 };
 use crate::log;
 use ks_ui::pointer_aside::{KeyWatcher, watched};
+use ks_ui::trouble::Trouble;
 
 const LOGGER: &str = "keyswitch.windows_backend";
 
@@ -221,6 +222,8 @@ pub trait WindowsAPI: Send + Sync {
     fn foreground_window(&self) -> i64;
     fn focused_control(&self) -> i64;
     fn window_process_id(&self, window: i64) -> i64;
+    /// Whether `window` is of a program with more rights than this one: Windows shows its keys to no hook of this program.
+    fn window_elevated(&self, window: i64) -> bool;
     fn current_process_id(&self) -> i64;
     fn input_anchor(&self) -> Option<ScreenAnchor>;
     fn activate_window(&self, window: i64) -> bool;
@@ -472,15 +475,21 @@ pub fn primary_language(layout: i64) -> i64 {
     (layout & LOWORD_MASK) & PRIMARY_LANGID_MASK
 }
 
-pub fn select_layout_pair(layouts: &[i64]) -> Result<(i64, i64), WindowsBackendError> {
-    let first_of = |language: i64| layouts.iter().copied().find(|&layout| primary_language(layout) == language).unwrap_or(0);
-    let english = first_of(LANG_ENGLISH);
-    let russian = first_of(LANG_RUSSIAN);
-    if english == 0 || russian == 0 {
-        return Err(failed("В Windows должны быть установлены английская и русская раскладки"));
-    }
+/// The English and the Russian layout of `layouts`, `group_of` telling them by what their keys type: the first one of the
+/// language itself, and without one the keyboard as it stands under another language. Someone with the one language
+/// «Русский» and its two keyboards has both layouts, and the program did not start.
+pub fn select_layout_pair(layouts: &[i64], group_of: impl Fn(i64) -> i32) -> Result<(i64, i64), WindowsBackendError> {
+    let first_of = |group: i32, language: i64| {
+        let typing: Vec<i64> = layouts.iter().copied().filter(|&layout| group_of(layout) == group).collect();
+        typing.iter().copied().find(|&layout| primary_language(layout) == language).or_else(|| typing.first().copied())
+    };
+    let english = first_of(0, LANG_ENGLISH).ok_or_else(|| failed(NO_ENGLISH_LAYOUT))?;
+    let russian = first_of(1, LANG_RUSSIAN).ok_or_else(|| failed(NO_RUSSIAN_LAYOUT))?;
     Ok((english, russian))
 }
+
+/// Told what keeps the words typed now from being corrected each time that changes, on the hook's thread or the engine's.
+pub type TroubleWatcher = Arc<dyn Fn(Option<Trouble>) + Send + Sync>;
 
 pub fn key_name(virtual_key: u32) -> String {
     if let Some(name) = named_key(virtual_key) {
@@ -801,6 +810,12 @@ struct Inner {
     key_watcher: Slot<KeyWatcher>,
     /// The settings window waits for a hotkey: the next keys are its (`give_to_picker`).
     hotkey_picker: Slot<HotkeyPicker>,
+    /// Told of `trouble` (`WindowsBackend::watch_trouble`).
+    trouble_watcher: Slot<TroubleWatcher>,
+    /// What keeps the words typed now from being corrected, as last told. The hook's thread and the engine's set it.
+    trouble: Mutex<Option<Trouble>>,
+    /// Atomic: the window in front `note_front` looked at last. The engine's thread only.
+    front_window: AtomicI64,
     thread: Mutex<Option<HookThread>>,
     /// Atomic: set on the hook's thread, read on any.
     running: AtomicBool,
@@ -885,7 +900,10 @@ impl WindowsBackend {
                 listener: Slot::new(),
                 key_filter: Slot::new(),
                 key_watcher: Slot::new(),
-            hotkey_picker: Slot::new(),
+                hotkey_picker: Slot::new(),
+                trouble_watcher: Slot::new(),
+                trouble: Mutex::new(None),
+                front_window: AtomicI64::new(0),
                 thread: Mutex::new(None),
                 running: AtomicBool::new(false),
                 start_error: Mutex::new(None),
@@ -916,6 +934,11 @@ impl WindowsBackend {
     /// None is given here.
     pub fn pick_hotkey(&self, picker: Option<HotkeyPicker>) {
         self.inner.hotkey_picker.set(picker);
+    }
+
+    /// Tells `watcher` what keeps the words typed now from being corrected, each time that changes.
+    pub fn watch_trouble(&self, watcher: TroubleWatcher) {
+        self.inner.trouble_watcher.set(Some(watcher));
     }
 
     /// Tells `watcher` of every key the engine is told of, from the next start on. It is called on the hook's thread.
@@ -1109,7 +1132,7 @@ impl Inner {
         if let Some(layouts) = self.layouts.get() {
             return Ok(*layouts);
         }
-        let layouts = select_layout_pair(&self.api.loaded_layouts()?)?;
+        let layouts = select_layout_pair(&self.api.loaded_layouts()?, |layout| self.group_of_keys(layout))?;
         Ok(*self.layouts.get_or_init(|| layouts))
     }
 
@@ -1117,14 +1140,13 @@ impl Inner {
         let answer = (|| -> Result<BackendProbe, WindowsBackendError> {
             let (english, russian) = self.layouts()?;
             let group = self.group_for_layout(self.api.foreground_layout())?;
-            let layout_names = format!("{:08X},{:08X}", english & DWORD_MASK, russian & DWORD_MASK);
             Ok(BackendProbe {
                 available: true,
                 session_type: "windows".to_owned(),
                 display: "Win32 desktop".to_owned(),
                 record_version: "WH_KEYBOARD_LL".to_owned(),
                 xtest_version: "SendInput".to_owned(),
-                xkb_version: format!("HKL {layout_names}"),
+                xkb_version: format!("HKL {}{}", layout_names(&[english, russian]), self.other_layouts(&[english, russian])),
                 current_group: group,
                 error: String::new(),
             })
@@ -1135,7 +1157,7 @@ impl Inner {
             display: "Win32 desktop".to_owned(),
             record_version: "—".to_owned(),
             xtest_version: "—".to_owned(),
-            xkb_version: "—".to_owned(),
+            xkb_version: format!("—{}", self.other_layouts(&[])),
             current_group: -1,
             error: error.to_string(),
         })
@@ -1319,14 +1341,70 @@ impl Inner {
         if layout == russian {
             return Ok(1);
         }
+        Ok(self.group_of_keys(layout))
+    }
+
+    /// The group of a layout by what its keys type, -1 for one of neither language. The language Windows keeps a layout
+    /// under says it only where the keys do not: a word typed on the keyboard «США» of the language «Русский» was read as
+    /// one typed in Russian, `ghtrhfcyst` on the screen and `прекрасные` in the log, and left as it was (Windows 11 26100,
+    /// 30.12.2026). Under a language of its own a layout is one of the two only when it is that very keyboard.
+    fn group_of_keys(&self, layout: i64) -> i32 {
         let language = primary_language(layout);
-        if primary_language(english) == language {
-            return Ok(0);
+        if language == LANG_ENGLISH || language == LANG_RUSSIAN {
+            return match self.translated(VK_F, SCAN_CODE_F, 0, layout).as_str() {
+                "f" => 0,
+                "а" => 1,
+                _ => i32::from(language == LANG_RUSSIAN),
+            };
         }
-        if primary_language(russian) == language {
-            return Ok(1);
+        match (layout >> 16) & LOWORD_MASK {
+            KEYBOARD_US => 0,
+            KEYBOARD_RUSSIAN => 1,
+            _ => -1,
         }
-        Ok(-1)
+    }
+
+    /// The layouts of Windows besides `pair`, for the report: which there are says why words typed in one of them stay.
+    fn other_layouts(&self, pair: &[i64]) -> String {
+        let loaded = self.api.loaded_layouts().unwrap_or_default();
+        let others: Vec<i64> = loaded.into_iter().filter(|layout| !pair.contains(layout)).collect();
+        if others.is_empty() { String::new() } else { format!("; ещё в Windows: {}", layout_names(&others)) }
+    }
+
+    /// What a letter typed on the keyboard says of the words typed now: whether they can be corrected, or what keeps them
+    /// from it. A shortcut types nothing, and text another program types as characters (`VK_PACKET`) is no typing.
+    fn note_letter(&self, event: &KeyEvent, virtual_key: u32) {
+        if !event.pressed || !(VK_A..=VK_Z).contains(&virtual_key) || event.state & (CONTROL_MASK | ALT_MASK | SUPER_MASK) != 0 {
+            return;
+        }
+        self.tell_trouble(if event.foreign {
+            Some(Trouble::TypedByProgram)
+        } else if event.group < 0 {
+            Some(Trouble::OtherLayout)
+        } else {
+            None
+        });
+    }
+
+    /// The window in front as the engine's thread finds it: one of a program run as administrator, whose keys never come
+    /// to the hook, is told of as it comes to the front.
+    fn note_front(&self, window: i64) {
+        if self.front_window.swap(window, Ordering::Relaxed) != window && self.is_work_window(window) && self.api.window_elevated(window) {
+            self.tell_trouble(Some(Trouble::WindowOfAdministrator(self.api.active_application())));
+        }
+    }
+
+    fn tell_trouble(&self, trouble: Option<Trouble>) {
+        {
+            let mut told = lock(&self.trouble);
+            if *told == trouble {
+                return;
+            }
+            told.clone_from(&trouble);
+        }
+        if let Some(watcher) = self.trouble_watcher.get() {
+            watcher(trouble);
+        }
     }
 
     fn focused_window(&self) -> Option<FocusInfo> {
@@ -1336,6 +1414,7 @@ impl Inner {
         }
         // The engine asks at each key and at each wake of its loop: the window the tray menu switches is followed here.
         self.note_work_window(window);
+        self.note_front(window);
         let process_id = self.api.window_process_id(window);
         let own = process_id != 0 && process_id == self.api.current_process_id();
         let control = self.api.focused_control();
@@ -1920,6 +1999,7 @@ impl Inner {
             // moment.
             window: foreground,
         };
+        self.note_letter(&event, native.virtual_key);
         let repeated_answer = event.pressed && lock(&self.hook).consumed_keys.contains(event.keycode);
         let consumed = self.consumes(&event);
         if consumed != KeyDisposition::Pass && event.pressed && self.alt_or_super_down() {
@@ -3123,6 +3203,11 @@ impl Inner {
         }
         Err(BackendError::LayoutSwitchUnconfirmed { message: unconfirmed_message(&self.api.active_application()), group })
     }
+}
+
+/// Layouts as Windows numbers them.
+fn layout_names(layouts: &[i64]) -> String {
+    layouts.iter().map(|layout| format!("{:08X}", layout & DWORD_MASK)).collect::<Vec<_>>().join(",")
 }
 
 /// The error of a layout the window in front did not take, naming its program: the status line shows it, and a user's

@@ -15,6 +15,16 @@ const ENGLISH_HKL_WITH_DEVICE_FLAGS: i64 = 0xF001_0409;
 const ENGLISH_HKL_WITH_HANDLE: i64 = 0x1234_0409;
 const RUSSIAN_HKL_WITH_HANDLE: i64 = 0x1234_0419;
 const GERMAN_HKL: i64 = 0x0000_0407;
+/// The keyboards as Windows 11 numbers them (`GetKeyboardLayoutList`): each under its own language, the keyboard «США»
+/// under the languages Russian and Romanian, «Русская» under English, and the Romanian and Ukrainian ones of their own.
+const US_KEYBOARD: i64 = 0x0409_0409;
+const RUSSIAN_KEYBOARD: i64 = 0x0419_0419;
+const US_KEYBOARD_OF_RUSSIAN: i64 = 0x0409_0419;
+const US_KEYBOARD_OF_ROMANIAN: i64 = 0x0409_0418;
+const RUSSIAN_KEYBOARD_OF_ENGLISH: i64 = 0x0419_0409;
+const RUSSIAN_KEYBOARD_OF_KAZAKH: i64 = 0x0419_043F;
+const ROMANIAN_KEYBOARD: i64 = 0xF0A5_0418;
+const UKRAINIAN_KEYBOARD: i64 = 0xF0A8_0422;
 const SCAN_CODE_A: u32 = 30;
 const SCAN_CODE_ENTER: u32 = 0x1C;
 const SCAN_CODE_SEMICOLON: u32 = 39;
@@ -106,6 +116,8 @@ struct FakeState {
     foreground: i64,
     window_owners: HashMap<i64, i64>,
     process_id: i64,
+    /// Windows of programs run as administrator.
+    elevated_windows: Vec<i64>,
     ticks: i64,
     last_input: i64,
     input_times: Vec<i64>,
@@ -203,6 +215,7 @@ impl FakeWindowsAPI {
                 foreground: WINDOWS_FAKE_HWND,
                 window_owners: HashMap::from([(WINDOWS_FAKE_HWND, FAKE_FOREGROUND_PROCESS_ID)]),
                 process_id: WINDOWS_OWN_PROCESS_ID,
+                elevated_windows: Vec::new(),
                 ticks: 0,
                 last_input: 0,
                 input_times: Vec::new(),
@@ -383,6 +396,10 @@ impl WindowsAPI for FakeWindowsAPI {
 
     fn window_process_id(&self, window: i64) -> i64 {
         self.state().window_owners.get(&window).copied().unwrap_or(0)
+    }
+
+    fn window_elevated(&self, window: i64) -> bool {
+        self.state().elevated_windows.contains(&window)
     }
 
     fn current_process_id(&self) -> i64 {
@@ -1009,9 +1026,10 @@ fn a_replacement_goes_on_while_the_input_held_is_where_it_was() {
 fn layout_languages_pair_selection_and_key_names() {
     assert_eq!(primary_language(ENGLISH_HKL_WITH_DEVICE_FLAGS), LANG_ENGLISH);
     assert_eq!(primary_language(RUSSIAN_HKL), LANG_RUSSIAN);
-    assert_eq!(select_layout_pair(&[RUSSIAN_HKL, ENGLISH_HKL, ENGLISH_HKL]).unwrap(), (ENGLISH_HKL, RUSSIAN_HKL));
-    for layouts in [[ENGLISH_HKL], [RUSSIAN_HKL]] {
-        assert!(message(&select_layout_pair(&layouts).unwrap_err()).contains("английская и русская"));
+    let of_language = |layout: i64| i32::from(primary_language(layout) == LANG_RUSSIAN);
+    assert_eq!(select_layout_pair(&[RUSSIAN_HKL, ENGLISH_HKL, ENGLISH_HKL], of_language).unwrap(), (ENGLISH_HKL, RUSSIAN_HKL));
+    for (layouts, missing) in [([ENGLISH_HKL], "нет русской раскладки"), ([RUSSIAN_HKL], "нет английской раскладки")] {
+        assert!(message(&select_layout_pair(&layouts, of_language).unwrap_err()).contains(missing));
     }
     assert_eq!(key_name(VK_BACK), "BackSpace");
     assert_eq!(key_name(u32::from(b'A')), "a");
@@ -1076,8 +1094,122 @@ fn the_probe_reports_a_layout_failure() {
     let probe = backend(&api).probe();
     assert!(!probe.available);
     assert_eq!(probe.current_group, -1);
-    assert_eq!((probe.record_version.as_str(), probe.xtest_version.as_str(), probe.xkb_version.as_str()), ("—", "—", "—"));
-    assert!(probe.error.contains("русская"));
+    assert_eq!((probe.record_version.as_str(), probe.xtest_version.as_str()), ("—", "—"));
+    assert_eq!(probe.xkb_version, "—; ещё в Windows: 00000409");
+    assert!(probe.error.contains("русской"));
+}
+
+/// A Windows whose layouts type the letters of their keyboards.
+fn windows_with(layouts: &[i64]) -> Arc<FakeWindowsAPI> {
+    let api = FakeWindowsAPI::plain();
+    {
+        let mut state = api.state();
+        state.layout_values = layouts.to_vec();
+        for (keyboard, letter) in [
+            (US_KEYBOARD, "f"), (US_KEYBOARD_OF_RUSSIAN, "f"), (US_KEYBOARD_OF_ROMANIAN, "f"), (ROMANIAN_KEYBOARD, "f"),
+            (RUSSIAN_KEYBOARD, "а"), (RUSSIAN_KEYBOARD_OF_ENGLISH, "а"), (RUSSIAN_KEYBOARD_OF_KAZAKH, "а"), (UKRAINIAN_KEYBOARD, "а"),
+        ] {
+            state.translation.insert((VK_F, keyboard), letter.to_owned());
+        }
+    }
+    api
+}
+
+/// The language Windows keeps a keyboard under is not what its keys type: the pair is made of the keyboards, those under
+/// their own languages first.
+#[test]
+fn the_pair_is_told_by_what_the_keys_type() {
+    for (layouts, pair) in [
+        (vec![US_KEYBOARD, RUSSIAN_KEYBOARD], (US_KEYBOARD, RUSSIAN_KEYBOARD)),
+        // «США» under «Русский» comes before the Russian keyboard and before the English language.
+        (vec![US_KEYBOARD_OF_RUSSIAN, RUSSIAN_KEYBOARD, US_KEYBOARD], (US_KEYBOARD, RUSSIAN_KEYBOARD)),
+        // One language with both keyboards.
+        (vec![RUSSIAN_KEYBOARD, US_KEYBOARD_OF_RUSSIAN], (US_KEYBOARD_OF_RUSSIAN, RUSSIAN_KEYBOARD)),
+        (vec![US_KEYBOARD, RUSSIAN_KEYBOARD_OF_ENGLISH], (US_KEYBOARD, RUSSIAN_KEYBOARD_OF_ENGLISH)),
+        // A third language with the keyboard «США», with «Русская», and with a keyboard of its own.
+        (vec![US_KEYBOARD_OF_ROMANIAN, RUSSIAN_KEYBOARD], (US_KEYBOARD_OF_ROMANIAN, RUSSIAN_KEYBOARD)),
+        (vec![RUSSIAN_KEYBOARD_OF_KAZAKH, US_KEYBOARD], (US_KEYBOARD, RUSSIAN_KEYBOARD_OF_KAZAKH)),
+        (vec![ROMANIAN_KEYBOARD, UKRAINIAN_KEYBOARD, US_KEYBOARD, RUSSIAN_KEYBOARD], (US_KEYBOARD, RUSSIAN_KEYBOARD)),
+    ] {
+        assert_eq!(backend(&windows_with(&layouts)).layouts().unwrap(), pair, "{layouts:08X?}");
+    }
+    for layouts in [vec![ROMANIAN_KEYBOARD, RUSSIAN_KEYBOARD], vec![US_KEYBOARD, UKRAINIAN_KEYBOARD]] {
+        assert!(backend(&windows_with(&layouts)).layouts().is_err(), "{layouts:08X?}");
+    }
+}
+
+/// A word typed on the keyboard «США» of the language «Русский» is typed in the English layout, and one typed in a layout
+/// of a third language in none: `ghtrhfcyst` was read as `прекрасные` and stayed.
+#[test]
+fn a_window_has_the_layout_its_keys_type() {
+    let api = windows_with(&[US_KEYBOARD, RUSSIAN_KEYBOARD, US_KEYBOARD_OF_RUSSIAN, ROMANIAN_KEYBOARD, UKRAINIAN_KEYBOARD]);
+    let subject = backend(&api);
+    for (layout, group) in [
+        (US_KEYBOARD, 0), (RUSSIAN_KEYBOARD, 1), (US_KEYBOARD_OF_RUSSIAN, 0), (RUSSIAN_KEYBOARD_OF_ENGLISH, 1), (US_KEYBOARD_OF_ROMANIAN, 0),
+        (ROMANIAN_KEYBOARD, -1), (UKRAINIAN_KEYBOARD, -1),
+    ] {
+        api.state().current_layout = layout;
+        assert_eq!(subject.current_group().unwrap(), group, "{layout:08X}");
+    }
+    assert_eq!(subject.probe().xkb_version, "HKL 04090409,04190419; ещё в Windows: 04090419,F0A50418,F0A80422");
+    // The layout is switched from that keyboard as from the English one.
+    api.state().current_layout = US_KEYBOARD_OF_RUSSIAN;
+    subject.switch_group(1).unwrap();
+    assert_eq!(api.requests(), [RUSSIAN_KEYBOARD]);
+}
+
+/// What keeps the words from being corrected is told as it changes: by the letters typed and by the window in front.
+#[test]
+fn what_keeps_the_words_from_being_corrected_is_told() {
+    let api = windows_with(&[US_KEYBOARD, RUSSIAN_KEYBOARD, ROMANIAN_KEYBOARD]);
+    api.state().current_layout = US_KEYBOARD;
+    let subject = backend(&api);
+    let told: Arc<Mutex<Vec<Option<Trouble>>>> = Arc::default();
+    let heard = Arc::clone(&told);
+    let told = || std::mem::take(&mut *told.lock().unwrap());
+    // Before a watcher is there it goes nowhere.
+    subject.inner.tell_trouble(Some(Trouble::OtherLayout));
+    subject.inner.tell_trouble(None);
+    subject.watch_trouble(Arc::new(move |trouble| heard.lock().unwrap().push(trouble)));
+    let letter = |foreign: bool| {
+        for pressed in [true, false] {
+            let _ = subject.handle_native(NativeKeyEvent { foreign, ..native(pressed, VK_D, HELD_KEY_SCAN_CODE, false, 1) });
+        }
+    };
+    letter(false);
+    assert_eq!(told(), []);
+    letter(true);
+    letter(true);
+    assert_eq!(told(), [Some(Trouble::TypedByProgram)]);
+    letter(false);
+    assert_eq!(told(), [None]);
+    // Ctrl+V another program sends, and characters it types, say nothing of the typing.
+    for key in [CTRL, VK_V] {
+        let _ = subject.handle_native(NativeKeyEvent { foreign: true, ..native(true, key, key, false, 1) });
+    }
+    for key in [VK_V, CTRL] {
+        let _ = subject.handle_native(NativeKeyEvent { foreign: true, ..native(false, key, key, false, 1) });
+    }
+    let _ = subject.handle_native(NativeKeyEvent { foreign: true, ..native(true, VK_PACKET, PACKET_CHARACTER_CODE, false, 1) });
+    assert_eq!(told(), []);
+    api.state().current_layout = ROMANIAN_KEYBOARD;
+    letter(false);
+    api.state().current_layout = US_KEYBOARD;
+    letter(false);
+    assert_eq!(told(), [Some(Trouble::OtherLayout), None]);
+    // A window of a program run as administrator, told of once as it comes to the front; this program's own is no such one.
+    {
+        let mut state = api.state();
+        state.window_owners.insert(WINDOWS_OTHER_HWND, EXPLORER_PROCESS_ID);
+        state.window_owners.insert(KEYSWITCH_WINDOW_HWND, WINDOWS_OWN_PROCESS_ID);
+        state.elevated_windows = vec![WINDOWS_OTHER_HWND, KEYSWITCH_WINDOW_HWND];
+        state.application = "Taskmgr".to_owned();
+    }
+    for window in [WINDOWS_FAKE_HWND, KEYSWITCH_WINDOW_HWND, WINDOWS_OTHER_HWND, WINDOWS_OTHER_HWND] {
+        api.state().foreground = window;
+        assert!(subject.focused_window().is_some());
+    }
+    assert_eq!(told(), [Some(Trouble::WindowOfAdministrator("Taskmgr".to_owned()))]);
 }
 
 #[test]

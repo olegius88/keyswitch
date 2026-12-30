@@ -137,6 +137,7 @@ fn tray_state(app: &App) -> TrayState {
         notifications_enabled: setting_bool(&services.settings, "general.notifications", true),
         indicator_style: normalize_indicator_style(&services.settings.get("appearance.indicator_style").unwrap_or_else(|| Value::String("letters".into()))),
         awaiting_permission: awaiting_permission(),
+        trouble: None,
     }
 }
 
@@ -282,7 +283,8 @@ fn tray_action(action: TrayAction) {
     run_on_main(Box::new(move || {
         let Some(services) = with_app(|app| app.services.clone()) else { return };
         match action {
-            TrayAction::ShowSettings => settings_window::show(None),
+            // `ShowTrouble` is of Windows: the menu of macOS says what the program waits for by itself.
+            TrayAction::ShowSettings | TrayAction::ShowTrouble => settings_window::show(None),
             TrayAction::ShowHistory => settings_window::show(Some("history")),
             TrayAction::ShowExclusions => settings_window::show(Some("exclusions")),
             TrayAction::ShowAbout => settings_window::show(Some("about")),

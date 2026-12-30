@@ -4,6 +4,10 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: words typed on the US keyboard of another language are corrected (#100). Windows lets a keyboard be added to any language, and KeySwitch went by the language alone: with the US keyboard under Russian, `ghbdtn` was taken for a word typed in Russian and stayed as it was, and with no English language beside it the program did not start to work at all. A layout is told now by what its keys type.
+- Windows: when KeySwitch is on and cannot correct, it says why (#100): in the tooltip of the icon, on the first line of its menu, on «Обзор», in the log and in the report of «О программе». Windows has no English or no Russian layout, the layout of the window is neither, the keys come from another program, the window belongs to a program run as administrator. The icon looked the same in all of these as in a program that works.
+- Windows: a layout added while KeySwitch runs is enough for it to start working; before, it had to be started again (#100).
+
 ## 0.96.5 — 2026-12-30
 
 - Windows: an update that fails no longer leaves the computer without KeySwitch (#99). The program started the silent installer and quit at once, so when an antivirus took the new `KeySwitch.exe` for a virus and removed it, neither version was there and nothing said why. Now the new version is unpacked beside the program and has to start there while the old one goes on working; if it does not, the old one does not quit, and the page «Обновления» says what happened and what to do. The installer keeps the previous version until the new one runs and brings it back if it does not, with a window that says so and opens the release page: this holds for an update from any earlier version too. A version that did not go in is not tried again by itself, and the next one is.
