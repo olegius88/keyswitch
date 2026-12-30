@@ -796,6 +796,9 @@ pub const TAKE_BACK_NEAR_ORDERS: i64 = 3;
 pub const WHOLE_FEATURE_PREFIX: &str = "whole|";
 pub const WHOLE_MOST_LETTERS: usize = 4;
 pub const WHOLE_TRIGGERS: &[&str] = &["enter", "punctuation"];
+/// The signs that end such a word: those a sentence or a part of it ends with, and the keys of the Russian ones in the English layout (`/` is the full stop,
+/// `?` the comma, `&` the question mark, `^` the colon, `$` the semicolon). An opening bracket, an equals sign or a hyphen goes on with it (`Ln(x)`).
+pub const WHOLE_SIGNS: &str = ".,!?;:)…/&^$";
 /// By how many orders of two at most that head tells one reading commoner than the other.
 pub const WHOLE_ORDERS_BOUND: i64 = 12;
 /// Terminals of the three systems (`terminals::terminal_application`): a part of the name of the program (`xterm` in `uxterm`, `terminal` in

@@ -52,6 +52,11 @@ fn the_class_is_a_short_word_sent_alone_or_before_its_first_sign() {
         }
         assert!(!asked(&ContextEvidence { inside: true, ..item.clone() }) && !asked(&ContextEvidence { revisit: true, ..item }), "{original}");
     }
+    // A bracket or a hyphen goes on with the word.
+    for (sign, wanted) in [("!", true), ("&", true), ("/", true), (")", true), ("\n", true), ("(", false), ("-", false), ("=", false)] {
+        let item = ContextEvidence { trigger: "punctuation".to_owned(), boundary_text: sign.to_owned(), ..sent("ln", "дт", 0) };
+        assert_eq!(asked(&item), wanted, "{sign}");
+    }
     // In a terminal a word alone is a command.
     for (application, wanted) in [("WindowsTerminal", false), ("cmd.exe", false), ("Xfce4-terminal", false), ("Терминал (Terminal)", false), ("Warp", false), ("warpinator", true), ("Telegram", true)] {
         let mut item = sent("jq", "ой", 0);
