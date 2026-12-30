@@ -461,6 +461,7 @@ struct CapitalsTable {
     iso4217: Vec<String>,
     lexicon_capitals: Vec<String>,
     documents: BTreeMap<String, i64>,
+    topics: BTreeMap<String, i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     extra: Option<i64>,
 }
@@ -488,6 +489,7 @@ fn capitals_table(change: impl FnOnce(&mut CapitalsTable)) -> PathBuf {
         iso4217: listed(&["USD", "KZT"]),
         lexicon_capitals: listed(&["СССР"]),
         documents: counted(&[("Щ-213", 7), ("Шу", 906), ("GD", 490)]),
+        topics: counted(&[("советских", -6), ("файл", 6), ("сервер", 5)]),
         extra: None,
     };
     change(&mut table);
@@ -501,6 +503,14 @@ fn a_table_of_capitals_answers_by_source_and_refuses_another_shape() {
     assert_eq!(counts.currencies(), ["KZT", "USD"]);
     // Documents are counted by the very spelling: of a name with a small letter, of an abbreviation with its number.
     assert_eq!([counts.documents("Щ-213"), counts.documents("Шу"), counts.documents("ШУ"), counts.documents("GD")], [7, 906, 0, 490]);
+    // The topic of a text is the mean of what its last words tell, whatever their case and the signs between; short words, unknown ones and those before the
+    // last six tell nothing.
+    for (before, topic) in [
+        ("Файл (сервер) ", Some(6)), ("файл, советских ", Some(0)), ("больше чем советских ", Some(-6)), ("", None), ("в file ", None),
+        ("файл один два три четыре пять шесть ", None), ("файл один два три четыре пять ", Some(6)),
+    ] {
+        assert_eq!(counts.topic(before), topic, "{before}");
+    }
     assert!(counts.currency("KZT") && !counts.currency("ЛЯЕ") && counts.lexicon("СССР") && !counts.lexicon("CCCH"));
     let refused = |change: fn(&mut CapitalsTable)| CapitalCounts::load(&capitals_table(change)).err().expect("refused").message;
     assert_eq!(refused(|table| table.web_latin = counted(&[("usd", 467)])), "invalid capitals frequency table");
@@ -513,6 +523,10 @@ fn a_table_of_capitals_answers_by_source_and_refuses_another_shape() {
     for documents in [&[("ПВ", 4)], &[("ПB", 9)], &[("213", 9)]] {
         let table = capitals_table(|table| table.documents = counted(documents));
         assert_eq!(CapitalCounts::load(&table).err().expect("refused").message, "invalid capitals frequency table", "{documents:?}");
+    }
+    for topics in [("file", 3), ("код", 0), ("код", 7), ("код", -7), ("к2", 3)] {
+        let table = capitals_table(|table| table.topics = counted(&[topics]));
+        assert_eq!(CapitalCounts::load(&table).err().expect("refused").message, "invalid capitals frequency table", "{topics:?}");
     }
     assert!(refused(|table| table.extra = Some(1)).contains("unknown field"));
     assert!(refused(|table| table.web_latin = counted(&[("USD", -1)])).contains("invalid value"));

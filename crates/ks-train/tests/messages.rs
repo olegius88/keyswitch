@@ -582,10 +582,11 @@ fn leipzig_folder(name: &str, words: [&str; 2], sentences: [&str; 2]) -> PathBuf
 fn the_table_of_capitals_counts_each_source_apart() {
     use ks_train::messages::{CapitalsRequest, build_capitals};
     let sources = &*SOURCES;
-    let leipzig = leipzig_folder("capitals-leipzig", ["1\tUSD\t7\n2\tСША\t9\n3\tusd\t100\n4\tНЕ\t1\n5\tU2\t9\n6\tΑΒΓ\t9\n7\tWINDOWS\t9\nкороткая\n", "1\tUSD\t3\n2\tНЕ\t1\n"], ["", ""]);
+    let leipzig = leipzig_folder("capitals-leipzig", ["1\tUSD\t7\n2\tСША\t9\n3\tusd\t100\n4\tНЕ\t1\n5\tU2\t9\n6\tΑΒΓ\t9\n7\tWINDOWS\t9\nкороткая\n8\tсоветский\t900\n9\tКод\t20\n10\tили\t1000\n11\tбыл\t1000\n", "1\tUSD\t3\n2\tНЕ\t1\n"], ["", ""]);
     let messages = sources.folder.join("capitals-messages");
     std::fs::create_dir_all(&messages).expect("a folder");
-    gz_write(&messages.join("so-train.jsonl.gz"), "{\"qid\": 1, \"text\": \"курс USD и (США), API API.\"}\n{\"qid\": 2, \"text\": \"API SQL\"}\n".as_bytes());
+    let words = format!("{}{}", "код, ".repeat(600), "или ".repeat(300));
+    gz_write(&messages.join("so-train.jsonl.gz"), format!("{{\"qid\": 1, \"text\": \"курс USD и (США), API API.\"}}\n{{\"qid\": 2, \"text\": \"API SQL\"}}\n{{\"qid\": 3, \"text\": \"{words}\"}}\n").as_bytes());
     let members = sources.folder.join("capitals-members.jsonl.gz");
     gz_write(&members, b"{\"question\": 2}\n");
     let list = sources.folder.join("capitals-iso.xml");
@@ -609,6 +610,8 @@ fn the_table_of_capitals_counts_each_source_apart() {
     assert_eq!(table.iso4217, ["KZT", "USD"]);
     assert_eq!(table.lexicon_capitals, ["СССР", "США"]);
     assert_eq!((table.documents, table.sources.documents.documents), (counted(&[("ПВ", 7), ("Шу", 3)]), 10));
+    // The topic of a text is told by its common words that the messages or the word lists write far oftener: `или` is as common in both, `курс` is rare.
+    assert_eq!(table.topics, counted(&[("был", -6), ("код", 6), ("советский", -6)]));
     assert_eq!(table.sources.iso4217.published, "2026-01-01");
     assert_eq!((table.sources.technical.questions_left_out, table.sources.web.word_lists_sha256.len()), (1, 2));
     assert!(table.scope.contains("under 2 is cut"));
@@ -616,7 +619,7 @@ fn the_table_of_capitals_counts_each_source_apart() {
     // how many tokens each section holds.
     let (written, double) = (sources.folder.join("capitals-written.json"), sources.folder.join("capitals-double.json"));
     let counts = ks_train::messages::write_capitals(&request, &written, &double).expect("a table written");
-    let expected = ks_train::messages::CapitalsWritten { web_cyrillic: 2, web_latin: 1, technical_cyrillic: 0, technical_latin: 1, iso4217: 2, lexicon_capitals: 2, documents: 2, double_capitals: 0 };
+    let expected = ks_train::messages::CapitalsWritten { web_cyrillic: 2, web_latin: 1, technical_cyrillic: 0, technical_latin: 1, iso4217: 2, lexicon_capitals: 2, documents: 2, topics: 3, double_capitals: 0 };
     assert_eq!(counts, expected);
     let text = std::fs::read_to_string(&written).expect("the table");
     assert!(text.ends_with("}\n") && text.contains("\n  \"iso4217\": [\n    \"KZT\",") && text.contains("США"), "{text}");

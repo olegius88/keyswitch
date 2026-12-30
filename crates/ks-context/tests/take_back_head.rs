@@ -85,6 +85,9 @@ fn a_conversion_of_a_token_whose_own_head_learned_both_readings_stands() {
     for (original, alternative, wanted) in [("ВУМ", "DEV", true), ("ОЗН.", "JPY/", true), ("ПВ", "GD", false), ("УКСС", "ERCC", false), ("НГЧ-3", "YUX-3", false)] {
         assert_eq!(learned_both_ways(&asked(original, alternative, 1, "отдел "), &tables).expect("whole tables"), wanted, "{original}");
     }
+    for (before, wanted) in [("", true), ("Точка. ", true), ("сместило Армина ", false)] {
+        assert_eq!(learned_both_ways(&asked("Фе", "At", 1, before), &tables).expect("whole tables"), wanted, "{before}Фе");
+    }
     for (before, wanted) in [("С XI-XII ", false), ("в 1941-1945, ", false), ("в наших ", true)] {
         assert_eq!(learned_both_ways(&asked("вв", "dd", 1, before), &tables).expect("whole tables"), wanted, "{before}");
     }
@@ -166,6 +169,9 @@ fn it_reads_the_word_its_letters_and_how_often_texts_write_either_reading() {
     let (sign, name) = (asked(",HR", "БРК", 0, "завод "), asked("HR", "РК", 0, "отдел "));
     assert!(order(&sign, "own", "latin") == 0 && order(&name, "own", "latin") > 8, "{:?}", head(&sign));
     assert!(head(&sign).contains("signs:1:latin") && head(&name).contains("signs:0:latin"));
+    // The words before a token say whether the text is a technical one.
+    let topic = |before: &str| head(&asked("ПВ", "GD", 1, before)).into_iter().find(|fact| fact.starts_with("topic:") && fact.matches(':').count() == 2);
+    assert_eq!(["файл сервер ", "больше чем советских ", ""].map(topic).map(|fact| fact.expect("a topic")), ["topic:6:capitals", "topic:-6:capitals", "topic:none:capitals"]);
     // Of a name with a number the letters are looked up as well, but for one alone.
     assert!(order(&asked("ГТД-9999", "UNL-9999", 1, ""), "own", "capitals") > 3 && order(&asked("Щ-9999", "O-9999", 1, "лодка в "), "own", "capitals") == 0);
     // The comma of the Latin reading is a letter of the Russian one.

@@ -778,6 +778,11 @@ pub const FEW_KEYS_FEATURE_PREFIX: &str = "fewkeys|";
 pub const TAKE_BACK_FEATURE_PREFIX: &str = "takeback|";
 
 pub const TAKE_BACK_MIN_LETTERS: usize = 2;
+/// The fewest letters of a word the topic of a text is told by (`CapitalCounts::topic`), how many such words before a token are asked, and the most orders of
+/// two one of them weighs.
+pub const TOPIC_MIN_LETTERS: usize = 3;
+pub const TOPIC_WORDS: usize = 6;
+pub const TOPIC_MOST: i64 = 6;
 /// The likelihood of the other reading from which the head leaves the conversion of a word in capitals; of any other word it is
 /// `CONTEXT_DOUBTFUL_KEEP_PROBABILITY`. Between the two the head was wrong about capitals as often as right: `МЫ`, `DEV` and `VND` typed in the other
 /// layout stayed so, which the rest of the model converts.

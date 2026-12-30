@@ -64,10 +64,10 @@ pub fn turns(answer: ContextAction, item: &ContextEvidence) -> bool {
 /// tokens among all others and took them for slips: words joined by hyphens (`joined_question`: `пше-ВО` for `git-DJ`), and a short word both languages write,
 /// a token of `SHORT_HEAD_LETTERS` letters, not all capitals, that Russian prose holds while English prose or Russian technical text use its other reading above
 /// bucket `SHORT_HEAD_MAX_LATIN_BUCKET` (`ин` for `by`, `сс` for `cc`; `Шу` and `ещ` no Russian prose holds). After a number, a Roman one too, it is no such word but
-/// a Russian unit or `вв.`, which came out `dd.`. Of a token in capitals the upper-case head has learned them where texts write the other reading in capitals and never
+/// a Russian unit or `вв.`, which came out `dd.`; and with a capital inside a Russian sentence it is a name (`Армина Фе`, which came out `At`). Of a token in capitals the upper-case head has learned them where texts write the other reading in capitals and never
 /// the token as typed (`upper_question`): `DEV` for `ВУМ`, `JPY` for `ОЗН`.
 pub fn learned_both_ways(item: &ContextEvidence, tables: &TermTables) -> Checked<bool> {
-    let held = SHORT_HEAD_LETTERS.contains(&pystr::len(&item.original)) && !after_a_number(&item.field.before) && tables.term("russian").count(&pystr::casefold(&item.original)) > 0;
+    let held = SHORT_HEAD_LETTERS.contains(&pystr::len(&item.original)) && !after_a_number(&item.field.before) && !(short_case(&item.original) == "title" && inside_a_russian_sentence(&item.field.before)) && tables.term("russian").count(&pystr::casefold(&item.original)) > 0;
     if pystr::isupper(&item.original) {
         let table = tables.capitals().map_err(|_| FeatureError("invalid capitals frequency table"))?;
         let (typed, read) = without_shared_signs(&item.original, &item.alternative, &ucd::isalpha);
@@ -125,7 +125,8 @@ fn capitals_inside(typed: &str) -> &'static str {
 /// All the head reads, for words in capitals apart from the rest, abbreviations as they are and no slips of common words: how often prose and technical text write the keys as typed, by the run of letters written
 /// most, and the other reading, by the one written least; by how many orders the one is commoner; how common a word one letter
 /// away from either is (`чеез` is `через` with a slip); the same of a token in capitals as texts
-/// spell it so; the case, the letters and the digits of the token, the capitals inside it (`capitals_inside`), and whether a letter of it is a sign in the other reading; its letters and pairs of them (`spelling`); what stands
+/// spell it so; whether the words before it are those of technical text or of any other (`CapitalCounts::topic`): `GD` is a library in the one, and `ПВ` a kiln in the
+/// other; the case, the letters and the digits of the token, the capitals inside it (`capitals_inside`), and whether a letter of it is a sign in the other reading; its letters and pairs of them (`spelling`); what stands
 /// around it (`around`), whether it opens the field and what ended it; the word itself in its case (`СМУ` is a firm, `сму` no word); and how far the rest of the model leans to the other
 /// reading (`lean`). Each fact is read alone, beside each other and beside the lean.
 pub(super) fn take_back_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
@@ -172,6 +173,7 @@ pub(super) fn take_back_evidence(item: &ContextEvidence, tables: &TermTables, le
         format!("letters:{}", letters.min(SIGN_KEY_LETTERS_CAP)),
         format!("signs:{}", signs.min(2)),
         format!("documents:{}", documents[0] - documents[1]),
+        table.topic(&item.field.before).map_or_else(|| "topic:none".to_owned(), |topic| format!("topic:{topic}")),
         if capitals { format!("spelled:{}:{}", spelled[0].1 - spelled[0].0, spelled[1].1 - spelled[1].0) } else { "spelled:small".to_owned() },
         format!("ended:{}:{}", item.trigger, flag(item.revisit)),
         format!("opens:{}", flag(item.field.before.trim().is_empty())),

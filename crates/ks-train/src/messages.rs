@@ -11,13 +11,13 @@ use flate2::Compression;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use indexmap::IndexMap;
-use ks_context::constants::{ALNUM_PATTERN_DIGIT, ALNUM_HEAD_MAX_CHARACTERS, OPENING_SHORT_MAX_LETTERS, RESUME_LEADING_SIGNS, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
+use ks_context::constants::{ALNUM_PATTERN_DIGIT, ALNUM_HEAD_MAX_CHARACTERS, OPENING_SHORT_MAX_LETTERS, RESUME_LEADING_SIGNS, TOPIC_MIN_LETTERS, TOPIC_MOST, UPPER_HEAD_MAX_LETTERS, UPPER_HEAD_MIN_LETTERS};
 use ks_context::context_action_features::{alnum_pattern, clipped_shape, common_shape, dotted_question, general_pattern, general_token, kept_context_reachable, letter_list, letter_question, letters_and_digits, serial_pattern, serial_token, sign_token_asked, version_term_token, without_trailing_sign, words_of};
 use ks_context::context_model::{TermTables, ALNUM_APART_CYRILLIC, ALNUM_APART_LATIN, ALNUM_CYRILLIC_PATTERNS, ALNUM_GENERAL_CYRILLIC, ALNUM_GENERAL_CYRILLIC_PATTERNS, ALNUM_GENERAL_LATIN, ALNUM_GENERAL_LATIN_PATTERNS, ALNUM_LATIN_PATTERNS, ALNUM_SERIAL_CYRILLIC, ALNUM_SERIAL_LATIN};
 use ks_engine::constants::{DOUBLE_CAPITALS, DOUBLE_CAPITALS_MIN_LETTERS};
 use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
 use ks_lang::Resources;
-use ks_text::{Indent, JsonOptions, json_dumps, pystr};
+use ks_text::{Indent, JsonOptions, json_dumps, pystr, ucd};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use serde::{Deserialize, Serialize};
@@ -845,6 +845,11 @@ pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf], later: 
     Ok(ShortTable { after_cyrillic: at_least(after, TERM_FREQUENCY_LEAST), cyrillic, latin_follows: following.shares(), small_cyrillic, title_cyrillic })
 }
 
+/// How often a word is met in the word lists and the messages together before a topic is told by it, and by how many orders of two it has to be commoner in
+/// either.
+const TOPIC_MIN_COUNT: i64 = 500;
+const TOPIC_LEAST: i64 = 2;
+
 /// A token the upper-case head may be asked about, spelled as written: `UPPER_HEAD_MIN_LETTERS` to `UPPER_HEAD_MAX_LETTERS`
 /// letters, all capitals, all Latin or all Cyrillic.
 fn capital_token(token: &str) -> bool {
@@ -873,6 +878,8 @@ pub struct CapitalsTable {
     pub lexicon_capitals: Vec<String>,
     /// How many documents of a large collection hold a token as it is spelled (`DocumentCounts`).
     pub documents: BTreeMap<String, i64>,
+    /// By how many orders of two technical text writes a word oftener than the word lists do (`topics`).
+    pub topics: BTreeMap<String, i64>,
 }
 
 /// Where each section of the capitals table comes from.
@@ -976,16 +983,22 @@ pub struct CapitalsRequest<'a> {
 pub fn build_capitals(request: &CapitalsRequest<'_>) -> Result<CapitalsTable, String> {
     let words = leipzig_files(request.leipzig, "-words.txt", false)?;
     let (mut web_latin, mut web_cyrillic): (BTreeMap<String, i64>, BTreeMap<String, i64>) = Default::default();
+    let (mut prose, mut technical): (BTreeMap<String, i64>, BTreeMap<String, i64>) = Default::default();
     let mut word_files = BTreeMap::new();
     for path in &words {
         let text = String::from_utf8_lossy(&std::fs::read(path).map_err(|error| error.to_string())?).into_owned();
         for line in universal_lines(&text) {
             let parts: Vec<&str> = line.split('\t').collect();
-            if parts.len() < LEIPZIG_WORDS_COLUMNS || !capital_token(parts[1]) {
+            if parts.len() < LEIPZIG_WORDS_COLUMNS || !capital_token(parts[1]) && !topic_word(parts[1]) {
                 continue;
             }
             let count = parts[2].trim().parse::<i64>().map_err(|_| "a count")?;
-            *(if pystr::isascii(parts[1]) { &mut web_latin } else { &mut web_cyrillic }).entry(parts[1].to_owned()).or_insert(0) += count;
+            if topic_word(parts[1]) {
+                *prose.entry(pystr::casefold(parts[1])).or_insert(0) += count;
+            }
+            if capital_token(parts[1]) {
+                *(if pystr::isascii(parts[1]) { &mut web_latin } else { &mut web_cyrillic }).entry(parts[1].to_owned()).or_insert(0) += count;
+            }
         }
         word_files.insert(path.file_name().map_or_default(|name| name.to_string_lossy().into_owned()), checksum(path)?);
     }
@@ -996,6 +1009,9 @@ pub fn build_capitals(request: &CapitalsRequest<'_>) -> Result<CapitalsTable, St
         let row: QuestionText = ks_text::json::loads(line).map_err(|error| error.to_string())?;
         if left_out.contains(&row.qid) {
             continue;
+        }
+        for word in row.text.split(|character: char| !ucd::isalpha(character)).filter(|word| topic_word(word)) {
+            *technical.entry(pystr::casefold(word)).or_insert(0) += 1;
         }
         for token in pystr::split(&row.text) {
             let core = pystr::strip_chars(token, TERM_EDGE_SIGNS);
@@ -1023,7 +1039,9 @@ pub fn build_capitals(request: &CapitalsRequest<'_>) -> Result<CapitalsTable, St
          A count under {minimum} is cut: below it a spelling is chance (`ВШМ` 2, `DIV` 4). iso4217: the alphabetic codes of ISO 4217 list one. \
          lexicon_capitals: the forms the Russian lexicon of the intent model writes in capitals. The upper-case head reads each section apart \
          (ks-train capitals). documents: how many documents of a large collection of Russian pages hold a token as it is spelled, which the head \
-         that takes conversions back reads."
+         that takes conversions back reads. topics: by how many orders of two the training messages write a word of {TOPIC_MIN_LETTERS} letters or more oftener than \
+         the word lists do, {TOPIC_LEAST} at least and {TOPIC_MOST} at most, of the words met {TOPIC_MIN_COUNT} times or more in both: the same head reads whether \
+         the words before a token are those of technical text."
     );
     Ok(CapitalsTable {
         scope,
@@ -1048,7 +1066,31 @@ pub fn build_capitals(request: &CapitalsRequest<'_>) -> Result<CapitalsTable, St
         iso4217: currencies.into_iter().collect(),
         lexicon_capitals: lexicon.into_iter().collect(),
         documents: at_least(documents.counts, minimum),
+        topics: topics(&prose, &technical),
     })
+}
+
+/// A word a topic is told by: letters of the Russian alphabet alone, `TOPIC_MIN_LETTERS` of them or more.
+fn topic_word(word: &str) -> bool {
+    pystr::len(word) >= TOPIC_MIN_LETTERS && word.chars().all(|letter| matches!(letter, 'А'..='я' | 'Ё' | 'ё'))
+}
+
+/// By how many orders of two technical text writes each word oftener than the word lists do, by the share of the words of either: the words met
+/// `TOPIC_MIN_COUNT` times or more in both together that differ by `TOPIC_LEAST` orders at least, `TOPIC_MOST` at most.
+fn topics(prose: &BTreeMap<String, i64>, technical: &BTreeMap<String, i64>) -> BTreeMap<String, i64> {
+    let all = [prose, technical].map(|counts| counts.values().sum::<i64>().max(1).to::<f64>());
+    let of = |counts: &BTreeMap<String, i64>, word: &str| counts.get(word).copied().unwrap_or(0);
+    let words: BTreeSet<&String> = prose.keys().chain(technical.keys()).collect();
+    words
+        .into_iter()
+        .map(|word| (word, [of(prose, word), of(technical, word)]))
+        .filter(|(_, [prose, technical])| prose + technical >= TOPIC_MIN_COUNT)
+        .map(|(word, counts)| {
+            let [prose, technical] = [0, 1].map(|place| (counts[place] + 1).to::<f64>() / all[place]);
+            (word.clone(), ks_text::py_round((technical / prose).log2()).to::<i64>().clamp(-TOPIC_MOST, TOPIC_MOST))
+        })
+        .filter(|(_, orders)| orders.abs() >= TOPIC_LEAST)
+        .collect()
 }
 
 /// How the tables of the command are written: sorted, indented, letters as they are.
@@ -1066,6 +1108,7 @@ pub struct CapitalsWritten {
     pub iso4217: usize,
     pub lexicon_capitals: usize,
     pub documents: usize,
+    pub topics: usize,
     /// How many words the table of two capitals at a word's start holds.
     pub double_capitals: usize,
 }
@@ -1086,6 +1129,7 @@ pub fn write_capitals(request: &CapitalsRequest<'_>, out: &Path, double_out: &Pa
         iso4217: table.iso4217.len(),
         lexicon_capitals: table.lexicon_capitals.len(),
         documents: table.documents.len(),
+        topics: table.topics.len(),
         double_capitals: double.tokens.len(),
     })
 }

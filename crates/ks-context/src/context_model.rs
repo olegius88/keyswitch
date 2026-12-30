@@ -13,7 +13,7 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
-    TAKE_BACK_CAPITALS_DOUBT, CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    TAKE_BACK_CAPITALS_DOUBT, TOPIC_MIN_LETTERS, TOPIC_MOST, TOPIC_WORDS, CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
@@ -411,6 +411,9 @@ struct CapitalsFile {
     /// How many documents of a large collection of Russian pages hold a token as it is spelled here; none in a file of before cycle v122.
     #[serde(default)]
     documents: BTreeMap<String, u64>,
+    /// By how many orders of two technical text writes a word oftener than other text does.
+    #[serde(default)]
+    topics: BTreeMap<String, i64>,
 }
 
 /// How often a token is spelled in capitals: in Russian web and news text (the Leipzig word lists) and in Russian
@@ -425,9 +428,10 @@ pub struct CapitalCounts {
     currencies: WordList,
     lexicon: WordList,
     documents: WordTable,
+    topics: WordTable,
 }
 
-stored!(struct CapitalCounts { web, technical, currencies, lexicon, documents });
+stored!(struct CapitalCounts { web, technical, currencies, lexicon, documents, topics });
 
 impl CapitalCounts {
     /// How often Russian web and news text spells the token so.
@@ -465,6 +469,16 @@ impl CapitalCounts {
     #[must_use]
     pub fn documents(&self, spelled: &str) -> u64 {
         self.documents.get(spelled).map_or(0, ks_cast::To::to::<u64>)
+    }
+
+    /// How technical the text before a token is: by how many orders of two technical text writes its last words oftener than news, web pages and the
+    /// encyclopedia do, their mean (`подключи библиотеку` 3, `советских локомотивов` -5); None where the table holds none of them.
+    #[must_use]
+    pub fn topic(&self, before: &str) -> Option<i64> {
+        let before = pystr::casefold(before);
+        let words = before.rsplit(|character: char| !ucd::isalpha(character)).filter(|word| pystr::len(word) >= TOPIC_MIN_LETTERS);
+        let weights: Vec<i64> = words.take(TOPIC_WORDS).filter_map(|word| self.topics.get(word)).collect();
+        (!weights.is_empty()).then(|| ks_text::py_round(weights.iter().sum::<i64>().to::<f64>() / weights.len().to::<f64>()).to::<i64>())
     }
 
     /// The file read and checked: every token letters of one script in capitals, every count at least the file's
@@ -506,8 +520,11 @@ impl CapitalCounts {
             }
             documents.push((token.as_str(), count.to::<i64>()));
         }
+        if file.topics.iter().any(|(word, orders)| !pystr::isalpha(word) || word.is_ascii() || *orders == 0 || orders.abs() > TOPIC_MOST) {
+            return Err(invalid());
+        }
         // A token given twice keeps its last count, as the map it was inserted into did (`from_pairs`).
-        Ok(CapitalCounts { web: WordTable::from_pairs(web), technical: WordTable::from_pairs(technical), currencies: currencies.sorted_unique(), lexicon: lexicon.sorted_unique(), documents: WordTable::from_pairs(documents) })
+        Ok(CapitalCounts { web: WordTable::from_pairs(web), technical: WordTable::from_pairs(technical), currencies: currencies.sorted_unique(), lexicon: lexicon.sorted_unique(), documents: WordTable::from_pairs(documents), topics: WordTable::from_pairs(file.topics) })
     }
 }
 
