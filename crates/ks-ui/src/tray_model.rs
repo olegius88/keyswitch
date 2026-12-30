@@ -4,8 +4,11 @@
 use ks_config::indicator::{alternate_layout_action_label, alternate_layout_group, layout_label};
 
 use crate::constants::{INDICATOR_STYLE_FLAGS, LAYOUT_FLAGS};
+use crate::trouble::Trouble;
 
 pub const CURRENT_LAYOUT_PREFIX: &str = "Текущая раскладка";
+/// The first line of the menu, and the tooltip, while something keeps the words from being corrected.
+pub const TROUBLE_PREFIX: &str = "Не исправляет";
 pub const SETTINGS_LABEL: &str = "Настройки KeySwitch…";
 pub const AUTO_SWITCH_LABEL: &str = "Автопереключение";
 pub const SOUND_LABEL: &str = "Звуковые эффекты";
@@ -22,6 +25,8 @@ pub const PERMISSION_SETTINGS_LABEL: &str = "Открыть «Универсал
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayAction {
     ShowSettings,
+    /// The first page of the settings, which says why nothing is corrected.
+    ShowTrouble,
     SwitchLayout,
     ToggleEngine,
     ToggleSound,
@@ -43,11 +48,13 @@ pub struct TrayState {
     pub indicator_style: &'static str,
     /// macOS: the program has no permission to watch the keyboard yet and waits for it.
     pub awaiting_permission: bool,
+    /// What keeps the words typed now from being corrected.
+    pub trouble: Option<Trouble>,
 }
 
 impl Default for TrayState {
     fn default() -> Self {
-        TrayState { group: -1, enabled: true, sound_enabled: false, notifications_enabled: true, indicator_style: "letters", awaiting_permission: false }
+        TrayState { group: -1, enabled: true, sound_enabled: false, notifications_enabled: true, indicator_style: "letters", awaiting_permission: false, trouble: None }
     }
 }
 
@@ -75,10 +82,18 @@ impl TrayState {
         flag.map_or_else(|| self.label(), |(_, flag)| *flag)
     }
 
+    /// Why nothing is corrected, in a few words: only while the user has not switched the corrections off, which the menu
+    /// shows by itself.
+    #[must_use]
+    pub fn trouble_line(&self) -> Option<String> {
+        self.trouble.as_ref().filter(|_| self.enabled).map(|trouble| format!("{TROUBLE_PREFIX}: {}", trouble.short()))
+    }
+
     /// The tooltip of the icon.
     #[must_use]
     pub fn title(&self) -> String {
-        format!("KeySwitch — {}", self.label())
+        let title = format!("KeySwitch — {}", self.label());
+        self.trouble_line().map_or_else(|| title.clone(), |line| format!("{title}. {line}"))
     }
 }
 
@@ -106,7 +121,7 @@ fn separator() -> MenuEntry {
 /// it says so and offers the way to the switch, and a way out.
 #[must_use]
 pub fn menu_entries(state: &TrayState) -> Vec<MenuEntry> {
-    use TrayAction::{SwitchLayout, ShowSettings, ToggleEngine, ToggleSound, ToggleNotifications, ShowHistory, ShowExclusions, ShowAbout, OpenPermissionSettings, QuitApplication};
+    use TrayAction::{SwitchLayout, ShowSettings, ToggleEngine, ToggleSound, ToggleNotifications, ShowHistory, ShowExclusions, ShowAbout, OpenPermissionSettings, QuitApplication, ShowTrouble};
     if state.awaiting_permission {
         return vec![
             line(PERMISSION_WAIT_LABEL, None, None, false, false),
@@ -115,7 +130,8 @@ pub fn menu_entries(state: &TrayState) -> Vec<MenuEntry> {
             line(QUIT_LABEL, Some(QuitApplication), None, true, false),
         ];
     }
-    vec![
+    let trouble = state.trouble_line().map(|text| line(&text, Some(ShowTrouble), None, true, false));
+    let entries = vec![
         line(&format!("{CURRENT_LAYOUT_PREFIX}: {}", state.label()), None, None, false, false),
         line(&state.alternate_layout_label(), Some(SwitchLayout), None, state.can_switch_layout(), false),
         line(SETTINGS_LABEL, Some(ShowSettings), None, true, true),
@@ -129,7 +145,8 @@ pub fn menu_entries(state: &TrayState) -> Vec<MenuEntry> {
         line(ABOUT_LABEL, Some(ShowAbout), None, true, false),
         separator(),
         line(QUIT_LABEL, Some(QuitApplication), None, true, false),
-    ]
+    ];
+    trouble.into_iter().flat_map(|line| [line, separator()]).chain(entries).collect()
 }
 
 /// `menu_activation_message`: a primary click opens the same menu as the secondary one.
@@ -169,6 +186,20 @@ mod tests {
         let unknown = menu_entries(&TrayState::default());
         assert!(!unknown[1].enabled);
         assert_eq!(unknown[1].label, "Переключить язык");
+    }
+
+    /// The icon looked the same whether the program worked or could not: the menu and the tooltip say it, unless the user
+    /// has switched the corrections off.
+    #[test]
+    fn a_program_that_cannot_correct_says_so_first() {
+        let state = TrayState { group: 0, trouble: Some(Trouble::TypedByProgram), ..TrayState::default() };
+        let entries = menu_entries(&state);
+        assert_eq!(entries.len(), 15);
+        assert_eq!((entries[0].label.as_str(), entries[0].action), ("Не исправляет: клавиши присылает другая программа", Some(TrayAction::ShowTrouble)));
+        assert!(entries[0].enabled && entries[1].separator && entries[2].label.starts_with(CURRENT_LAYOUT_PREFIX));
+        assert_eq!(state.title(), "KeySwitch — EN. Не исправляет: клавиши присылает другая программа");
+        let paused = TrayState { enabled: false, ..state };
+        assert_eq!((menu_entries(&paused).len(), paused.title().as_str()), (13, "KeySwitch — EN"));
     }
 
     #[test]

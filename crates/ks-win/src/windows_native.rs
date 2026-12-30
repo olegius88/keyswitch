@@ -240,9 +240,10 @@ mod win32 {
 
     use ks_backend::ScreenAnchor;
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, POINT, WPARAM,
+        CloseHandle, ERROR_ACCESS_DENIED, GetLastError, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, POINT, WPARAM,
     };
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+    use windows_sys::Win32::Security::{GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel};
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner, GetClipboardSequenceNumber,
         OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
@@ -251,7 +252,7 @@ mod win32 {
     use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::System::Threading::{
-        AttachThreadInput, GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId, OpenProcess,
+        AttachThreadInput, GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId, OpenProcess, OpenProcessToken,
         QueryFullProcessImageNameW, SetThreadPriority,
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -338,6 +339,30 @@ mod win32 {
             let mut info: GUITHREADINFO = zeroed();
             info.cbSize = (size_of::<GUITHREADINFO>()).low::<u32>();
             (GetGUIThreadInfo(thread_id, &raw mut info) != 0).then_some(info)
+        }
+    }
+
+    /// The integrity level of `process`, or the error that kept it from being read.
+    fn integrity_of(process: HANDLE) -> Result<u32, u32> {
+        // SAFETY: `process` is open for the length of the call. The label is read into a buffer aligned for its pointer and
+        // as large as the largest label (`TOKEN_MANDATORY_LABEL` and a SID of 68 bytes), and its SID lies in that buffer. The
+        // token is closed once.
+        unsafe {
+            let mut token: HANDLE = null_mut();
+            if OpenProcessToken(process, TOKEN_QUERY, &raw mut token) == 0 {
+                return Err(last_error_code());
+            }
+            let mut label = [0u64; 16];
+            let mut length = 0u32;
+            let read = GetTokenInformation(token, TokenIntegrityLevel, label.as_mut_ptr().cast(), size_of_val(&label).low::<u32>(), &raw mut length);
+            let failure = last_error_code();
+            CloseHandle(token);
+            if read == 0 {
+                return Err(failure);
+            }
+            let sid = (*label.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+            let last = u32::from(*GetSidSubAuthorityCount(sid)).saturating_sub(1);
+            Ok(*GetSidSubAuthority(sid, last))
         }
     }
 
@@ -706,6 +731,25 @@ mod win32 {
                 return 0;
             }
             i64::from(process_id)
+        }
+
+        fn window_elevated(&self, window: i64) -> bool {
+            let Ok(process_id) = u32::try_from(self.window_process_id(window)) else { return false };
+            // SAFETY: OpenProcess takes its arguments by value and returns a handle or null, closed below.
+            let process: HANDLE = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id) };
+            if process.is_null() {
+                return last_error_code() == ERROR_ACCESS_DENIED;
+            }
+            let theirs = integrity_of(process);
+            // SAFETY: `process` is open and closed once.
+            unsafe { CloseHandle(process) };
+            // SAFETY: GetCurrentProcess returns a pseudo handle that is always valid.
+            let ours = integrity_of(unsafe { GetCurrentProcess() });
+            match (theirs, ours) {
+                (Ok(theirs), Ok(ours)) => theirs > ours,
+                (Err(error), _) => error == ERROR_ACCESS_DENIED,
+                (Ok(_), Err(_)) => false,
+            }
         }
 
         fn current_process_id(&self) -> i64 {

@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use ks_config::config::SettingsStore;
-use ks_config::constants::GENERAL_SOUND_FILE;
+use ks_config::constants::{DETECTION_INJECTED_INPUT, GENERAL_SOUND_FILE};
 use ks_config::history::{HistoryStore, data_dir, history_limit};
 use ks_config::indicator::normalize_indicator_style;
 use ks_config::logsetup::{self, LocalTime};
@@ -30,6 +30,7 @@ use ks_engine::{CorrectionPlan, EngineSnapshot, KeySwitchEngine, LearningPrompt,
 use ks_ui::constants::HINT_TICK_INTERVAL_MS;
 use ks_ui::hints::{Click, EngineInput, HintPresenter, HintView, Hints, Moment, Opens, RUNNING_PLATFORM, SettingsPage, subscribe as subscribe_hints};
 use ks_ui::pointer_aside::PointerAside;
+use ks_ui::trouble::Trouble;
 use ks_ui::windows_ui_model::ShownStatus;
 use serde_json::Value;
 use windows_sys::Win32::Foundation::{GENERIC_WRITE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, WPARAM};
@@ -47,7 +48,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::constants::{
-    BACKEND_LABEL, ENGINE_STOP_WAIT_SECONDS, LEARNING_PROMPT_SHOW_DELAY_MS, SMOKE_UI_QUIT_AFTER_MS, UPDATE_CHECK_INITIAL_DELAY_MS,
+    BACKEND_LABEL, ENGINE_STOP_WAIT_SECONDS, LAYOUTS_LOOK_INTERVAL_MS, LEARNING_PROMPT_SHOW_DELAY_MS, SMOKE_UI_QUIT_AFTER_MS, UPDATE_CHECK_INITIAL_DELAY_MS,
     UPDATE_CHECK_INTERVAL_MS, UPDATES_FOLDER_NAME, WM_APP, WM_TRAY,
 };
 use crate::hint_card;
@@ -57,7 +58,7 @@ use crate::pointer_win;
 use crate::settings_window::{self, HintCards, Services};
 use crate::windows_ui_model::{NoUpdates, UpdateController, UpdatePhase, UpdateSnapshot};
 use crate::tray::Tray;
-use crate::tray_model::TrayAction;
+use crate::tray_model::{TrayAction, TrayState};
 use crate::windows_app::{Arguments, VERSION, resource_dir};
 use crate::windows_context::WindowsFieldReader;
 use crate::windows_backend::WindowsBackend;
@@ -72,6 +73,7 @@ const PROMPT_TIMER_ID: usize = 2;
 const UPDATE_TIMER_ID: usize = 3;
 /// The settings window's own timer is the next number, 4.
 const HINT_TIMER_ID: usize = 5;
+const LAYOUTS_TIMER_ID: usize = 6;
 
 type Posted = Box<dyn FnOnce() + Send>;
 
@@ -257,6 +259,8 @@ struct App {
     hint_timer_on: Cell<bool>,
     /// What a click on the icon's last balloon opens, until another balloon replaces it.
     balloon: Cell<Option<BalloonClick>>,
+    /// What the backend last told keeps the words typed now from being corrected (`WindowsBackend::watch_trouble`).
+    typing_trouble: RefCell<Option<Trouble>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -350,6 +354,33 @@ impl App {
             tray.set_state(state);
         }
         settings_window::apply_snapshot(&snapshot);
+        self.sync_trouble();
+    }
+
+    /// Why nothing is corrected now, on the icon, on the first page of the settings and in the log: the icon alone looked the
+    /// same whether the program worked or could not.
+    fn sync_trouble(&self) {
+        let snapshot = self.engine.snapshot();
+        let trouble = if !snapshot.running && !snapshot.last_error.is_empty() {
+            Some(Trouble::NotStarted(snapshot.last_error))
+        } else {
+            // The keys of other programs are typing once the user has said so.
+            let taken = self.settings.read(DETECTION_INJECTED_INPUT) == Some(true);
+            self.typing_trouble.borrow().clone().filter(|trouble| !(taken && *trouble == Trouble::TypedByProgram))
+        };
+        let tray = self.tray.borrow().clone();
+        if let Some(tray) = tray {
+            tray.set_state(TrayState { trouble: trouble.clone(), ..tray.state() });
+        }
+        let advice = trouble.as_ref().map_or_default(Trouble::advice);
+        if settings_window::set_trouble(&advice) && !advice.is_empty() {
+            logsetup::info(LOGGER, &format!("Слова не исправляются: {advice}"));
+        }
+    }
+
+    fn typing_trouble_changed(&self, trouble: Option<Trouble>) {
+        *self.typing_trouble.borrow_mut() = trouble;
+        self.sync_trouble();
     }
 
     fn show_page_and_present(&self, name: &str) {
@@ -519,6 +550,7 @@ impl App {
         if requested && !exists {
             *self.tray.borrow_mut() = Some(Rc::new(Tray::new(self.window, WM_TRAY)));
             self.sync_tray_state();
+            self.sync_trouble();
         } else if !requested && exists {
             if let Some(tray) = self.tray.take() {
                 tray.close();
@@ -544,6 +576,7 @@ impl App {
             "appearance.show_indicator" => self.sync_tray(),
             "appearance.indicator_style" | "enabled" | "general.sound" | "general.notifications" => self.sync_tray_state(),
             "history.limit" => self.history.set_limit(history_limit(value)),
+            "detection.injected_input" => self.sync_trouble(),
             _ => {}
         }
     }
@@ -558,6 +591,7 @@ impl App {
     fn tray_action(&self, action: TrayAction) {
         match action {
             TrayAction::ShowSettings => self.present(),
+            TrayAction::ShowTrouble => self.show_page_and_present("overview"),
             TrayAction::ShowHistory => self.show_page_and_present("history"),
             TrayAction::ShowExclusions => self.show_page_and_present("exclusions"),
             TrayAction::ShowAbout => self.show_page_and_present("about"),
@@ -672,10 +706,32 @@ impl App {
         }
     }
 
+    /// Started once its models are loaded; until then the window says so.
+    fn start_engine(&self) {
+        let _ = self.engine.start(Arc::new(|error: &str| {
+            let error = error.to_owned();
+            post(Box::new(move || with_app(|app| app.engine_start_failed(&error))));
+        }));
+    }
+
     fn engine_start_failed(&self, error: &str) {
         logsetup::error(LOGGER, &format!("Не удалось запустить клавиатурный слой\n{error}"));
         self.set_error(error);
+        self.sync_trouble();
         self.present();
+        if self.backend.layouts().is_err() {
+            // SAFETY: the timer belongs to the window made by this thread; setting it again restarts it.
+            unsafe { SetTimer(self.window, LAYOUTS_TIMER_ID, LAYOUTS_LOOK_INTERVAL_MS, None) };
+        }
+    }
+
+    /// The engine did not start for want of a layout: it starts once Windows has it, with no restart of the program.
+    fn look_for_layouts(&self) {
+        if self.backend.layouts().is_ok() {
+            // SAFETY: as above.
+            unsafe { KillTimer(self.window, LAYOUTS_TIMER_ID) };
+            self.start_engine();
+        }
     }
 
     /// `shutdown`: stop the engine (waiting a bounded time for it), take the icon away, close the window.
@@ -745,6 +801,10 @@ fn host_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
         }
         WM_TIMER if wparam == HINT_TIMER_ID => {
             with_app(|app| app.hint_tick());
+            Some(0)
+        }
+        WM_TIMER if wparam == LAYOUTS_TIMER_ID => {
+            with_app(|app| app.look_for_layouts());
             Some(0)
         }
         WM_CLOSE => {
@@ -977,6 +1037,7 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
     // Before the engine starts the backend: a watcher given later would not be told of the keys.
     let pointer = PointerAside::start(settings.clone(), pointer_win::maker());
     backend.watch_keys(pointer.watcher());
+    backend.watch_trouble(Arc::new(|trouble| post(Box::new(move || with_app(|app| app.typing_trouble_changed(trouble))))));
     let app = Rc::new(App {
         window,
         backend,
@@ -997,6 +1058,7 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
         hint_presses: Arc::new(OnceLock::new()),
         hint_timer_on: Cell::new(false),
         balloon: Cell::new(None),
+        typing_trouble: RefCell::new(None),
     });
     APP.with(|slot| *slot.borrow_mut() = Some(app.clone()));
     WINDOW.store(window.to::<isize>(), Ordering::SeqCst);
@@ -1063,11 +1125,7 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
     app.sync_tray();
     app.sync_update_schedule(true);
     if !no_engine {
-        // Started once its models are loaded; until then the window says so.
-        let _ = engine.start(Arc::new(|error: &str| {
-            let error = error.to_owned();
-            post(Box::new(move || with_app(|app| app.engine_start_failed(&error))));
-        }));
+        app.start_engine();
     }
     if let Some(milliseconds) = quit_after_ms {
         // SAFETY: the timer belongs to the window made above.

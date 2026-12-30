@@ -25,14 +25,15 @@ mod scenario {
     use std::time::{Duration, Instant};
 
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONTEXT_AWARE, DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
+    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONTEXT_AWARE, DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
     use ks_config::history::HistoryStore;
     use ks_config::learning::LearningStore;
     use ks_config::snippets::SnippetStore;
     use ks_ui::constants::{HINT_TYPING_SETTLE_SECONDS, WINDOW_SCALE_PERCENTS};
     use ks_ui::hints::catalogue::LAYOUT_SWITCH_KEY_TITLE;
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
-    use ks_ui::tray_model::SETTINGS_LABEL;
+    use ks_ui::tray_model::{SETTINGS_LABEL, TROUBLE_PREFIX};
+    use ks_ui::trouble::Trouble;
     use ks_win::constants::{BAR_CLASS, BASE_DPI, CF_UNICODETEXT, CLIPBOARD_SNAPSHOT_MAX_BYTES, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
@@ -2319,6 +2320,47 @@ setInterval(() => {
         outcome.map_err(|error| format!("{}: {error}", if shared { "one combination for both" } else { "Pause on a selection" }))
     }
 
+    /// A program that cannot correct says why: with the keys of other programs left alone, as by default, the word this test
+    /// types stays, and the first line of the tray menu names the reason and opens the page that tells what to do.
+    fn says_why(editor: &Editor, binary: &Path) -> Result<(), String> {
+        let root = std::env::temp_dir().join(format!("keyswitch-e2e-why-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        editor.empty();
+        std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
+        configure(&root, &[])?;
+        SettingsStore::new(Some(root.join("config/config.json"))).write(DETECTION_INJECTED_INPUT, false, true).map_err(|error| format!("{error:?}"))?;
+        let mut child = start(binary, &root)?;
+        let outcome = (|| -> Result<(), String> {
+            if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
+                return Err("the program never brought its engine up".to_owned());
+            }
+            editor.pump(WINDOW_OPENS);
+            editor.prepare(0)?;
+            editor.word(&PRIVET)?;
+            editor.expect("ghbdtn ", 0, LONG)?;
+            let window = *windows_of(child.id(), SETTINGS_WINDOW_CLASS).first().ok_or("the program has no settings window")?;
+            // SAFETY: takes the process id by value.
+            unsafe { AllowSetForegroundWindow(child.id()) };
+            let (menu, index, line) = tray_menu_line(editor, window, child.id(), TROUBLE_PREFIX)?;
+            if index != 0 || !line.ends_with(&Trouble::TypedByProgram.short()) {
+                return Err(format!("the line {index} of the tray menu says {line:?}"));
+            }
+            click_menu_line(menu, index)?;
+            let advice = Trouble::TypedByProgram.advice();
+            // SAFETY: a plain query.
+            if editor.pump_until(LONG, |_| unsafe { IsWindowVisible(window) } != 0 && !children_saying(window, &advice).is_empty()) {
+                Ok(())
+            } else {
+                Err("the settings window does not say why".to_owned())
+            }
+        })();
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&root);
+        editor.activate();
+        outcome.map_err(|error| format!("the reason why nothing is corrected: {error}"))
+    }
+
     /// The window of the page Firefox shows (`FIREFOX_PAGE`), null while there is none.
     fn firefox_window() -> HWND {
         let class = wide("MozillaWindowClass");
@@ -2488,7 +2530,7 @@ setInterval(() => {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| capitals_under_shift(&editor, binary)).inspect(|()| println!("WINDOWS_CAPITALS_UNDER_SHIFT_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| settings_held(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
+        let outcome = outcome.and_then(|()| capitals_under_shift(&editor, binary)).inspect(|()| println!("WINDOWS_CAPITALS_UNDER_SHIFT_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| says_why(&editor, binary)).inspect(|()| println!("WINDOWS_SAYS_WHY_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| settings_held(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {
