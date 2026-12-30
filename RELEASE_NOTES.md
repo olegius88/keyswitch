@@ -12,7 +12,7 @@
 - `KeySwitch-0.97.0-windows-arm64.zip` — переносимый архив для Windows на ARM.
 - `KeySwitch-Setup-0.97.0-x86.exe` — установщик для 32-битной Windows 10. Тоже не подписан сертификатом издателя.
 - `KeySwitch-0.97.0-windows-x86.zip` — переносимый архив для 32-битной Windows.
-- `keyswitch_0.97.0_amd64.deb` — Ubuntu/Xubuntu и Linux Mint 22 (Cinnamon), сеанс X11 или Wayland (GNOME, KDE Plasma 6, sway). Если стоит 0.28.0 или новее, эта версия придёт через обычное обновление системы.
+- `keyswitch_0.97.0_amd64.deb` — Ubuntu/Xubuntu и Linux Mint 22 (Cinnamon), сеанс X11 или Wayland (GNOME, KDE Plasma 6, Cinnamon 6.8, sway). Если стоит 0.28.0 или новее, эта версия придёт через обычное обновление системы.
 - `KeySwitch-0.97.0-macos-arm64.zip` — Mac на Apple Silicon (M1 и новее), macOS 13 и новее.
 - `KeySwitch-0.97.0-macos-x86_64.zip` — Mac на процессоре Intel, macOS 13 и новее.
 - `SHA256SUMS` — контрольные суммы всех файлов; сверьте их перед установкой.
@@ -28,10 +28,13 @@
 - Windows: слова, набранные на клавиатуре «США», которую добавили к русскому или другому языку, теперь исправляются. Раньше программа судила о раскладке по языку, к которому та добавлена, и без английского языка в системе не начинала работать вовсе.
 - Windows: если KeySwitch включён, но исправлять не может, он говорит почему: в подсказке значка, в первой строке его меню, на странице «Обзор» и в журнале. Например, в системе нет английской раскладки или окно принадлежит программе, запущенной от имени администратора.
 - Первое слово в новом окне исправляется, даже если в прежнем только что нажали стрелку или Escape. Раньше короткое слово в поле, которое программа не читает (например, в поиске Windows), оставалось как набрано.
+- Linux, GNOME 45–51 и Cinnamon: пароль, набранный в запросе самого рабочего стола (например, пароль администратора), программа больше не трогает. Раньше набранное там в чужой раскладке могло исправиться и попасть в историю замен. В GNOME после обновления нужно один раз выйти из учётной записи и войти снова.
+- Linux: KeySwitch работает в сеансе Cinnamon на Wayland (Cinnamon 6.8 и новее, Linux Mint 27).
 
 ### Спасибо
 
 - @VDanchAI — сообщил в #100, что слова не исправляются, хотя значок в трее есть.
+- Yuri Rodionov (@RUV64) — поддержка Cinnamon на Wayland началась с его правки.
 
 ### Если нужно вернуться на 0.96.5
 
@@ -58,7 +61,7 @@ A Russian word typed right turns into Latin letters half as often, even with a s
 - `KeySwitch-0.97.0-windows-arm64.zip` — the portable archive for Windows on ARM.
 - `KeySwitch-Setup-0.97.0-x86.exe` — the installer for 32-bit Windows 10. It carries no publisher certificate either.
 - `KeySwitch-0.97.0-windows-x86.zip` — the portable archive for 32-bit Windows.
-- `keyswitch_0.97.0_amd64.deb` — Ubuntu/Xubuntu and Linux Mint 22 (Cinnamon), an X11 or Wayland session (GNOME, KDE Plasma 6, sway). With 0.28.0 or newer installed, this version arrives through the usual system update.
+- `keyswitch_0.97.0_amd64.deb` — Ubuntu/Xubuntu and Linux Mint 22 (Cinnamon), an X11 or Wayland session (GNOME, KDE Plasma 6, Cinnamon 6.8, sway). With 0.28.0 or newer installed, this version arrives through the usual system update.
 - `KeySwitch-0.97.0-macos-arm64.zip` — a Mac on Apple Silicon (M1 and newer), macOS 13 and newer.
 - `KeySwitch-0.97.0-macos-x86_64.zip` — a Mac on an Intel processor, macOS 13 and newer.
 - `SHA256SUMS` — the checksums of every file; check them before installing.
@@ -74,10 +77,13 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - Windows: words typed on the US keyboard added to Russian or to another language are corrected now. The program went by the language a layout is added to, and with no English language in the system it did not start to work at all.
 - Windows: when KeySwitch is on and cannot correct, it says why: in the tooltip of the icon, on the first line of its menu, on the page «Обзор» (Overview) and in the log. The system has no English layout, for example, or the window belongs to a program run as administrator.
 - The first word in a new window is corrected even if an arrow or Escape was pressed in the one before. A short word in a field the program cannot read, such as the search of Windows, used to stay as typed.
+- Linux, GNOME 45–51 and Cinnamon: a password typed into a prompt of the desktop itself, such as the one for an administrator's password, is left alone. Typed in the other layout, it could be corrected there and kept in the history of corrections. In GNOME log out and back in once after the update.
+- Linux: KeySwitch works in a Cinnamon session on Wayland (Cinnamon 6.8 and later, Linux Mint 27).
 
 ### Thanks
 
 - @VDanchAI, who told in #100 that words were not corrected though the icon was there.
+- Yuri Rodionov (@RUV64), with whose change the support of Cinnamon on Wayland began.
 
 ### Going back to 0.96.5
 
