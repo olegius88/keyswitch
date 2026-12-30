@@ -64,7 +64,7 @@ fn it_is_asked_about_a_word_of_two_letters_or_more() {
     // A quote that closes what none opened says that the first letter is one: `"l"` typed for a command, and no name in quotes.
     let quoted = |original: &str, alternative: &str, boundary: &str, before: &str| take_back_question(&ContextEvidence { boundary_text: boundary.to_owned(), ..asked(original, alternative, 1, before) });
     assert_eq!([quoted("Эд", "\"l", "\"", "команды "), quoted("Эд\"", "\"l@", "", "команды ")], [false; 2]);
-    assert_eq!([quoted("Эд", "\"l", "\"", "фильм \""), quoted("Эд", "\"l", ",", "это "), quoted("Шу", "Ie", "\"", "это ")], [true; 3]);
+    assert_eq!([quoted("Эд", "\"l", "\"", "фильм \""), quoted("Эд", "\"l", ",", "это "), quoted("Шу", "Ie", "\"", "это "), quoted("\"Эд", "\"\"l", "\"", "фильм ")], [true; 4]);
     // Nor is a word the program itself had put into the Russian layout, which the conversion gives back as typed.
     assert!(!take_back_question(&ContextEvidence { returns: true, ..asked("Шит", "Ibn", 1, "") }));
     // Nor is a conversion that was made, asked about again beside the next word.
