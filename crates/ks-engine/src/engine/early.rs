@@ -12,8 +12,7 @@ use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
 use ks_context::prefix_terms::PrefixTerms;
 use ks_context::constants::{PREFIX_PAIR_CHARACTERS, TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUNT};
-use ks_context::typo_correction::{corrected_keys, known_elsewhere, written_section, Reason, ShiftDirection};
-use ks_lang::constants::{SYNTHETIC_FREQUENCY_DIVISOR, SYNTHETIC_FREQUENCY_FLOOR};
+use ks_context::typo_correction::{corrected_keys, in_own_vocabulary, known_elsewhere, written_section, Reason, ShiftDirection};
 use ks_lang::early_switch::{early_switch_decision, EarlySwitchDecision, EarlySwitchPolicy, PrefixEvidence, PrefixScorer};
 use ks_lang::yo::YoTable;
 use serde_json::json;
@@ -737,23 +736,14 @@ impl EngineCore {
         let locale = self.model(group).locale.clone();
         let section = written_section(&locale);
         let written = |form: &str| section.map_or(0, |section| terms.term(section).count(form));
+        let own = &*self.model(group).frequencies;
         let mut judgement = corrector.judge(
             &word, &locale, &reading_refs, capital_allowed,
             &|text| known_elsewhere(text, &lexicons, &terms, identifiers, &protected, &|lower| excluded.contains(lower)),
             &written,
         );
         if judgement.reason == Reason::Shape && locale == TYPO_RUSSIAN_LOCALE {
-            let russian_lexicon = &*self.model(group).frequencies;
-            let synthetic = russian_lexicon
-                .max_value()
-                .unwrap_or(0)
-                .div_euclid(SYNTHETIC_FREQUENCY_DIVISOR)
-                .max(SYNTHETIC_FREQUENCY_FLOOR);
-            let in_base_russian = |form: &str| {
-                let plain: String = form.chars().map(|c| if c == 'ё' { 'е' } else { c }).collect();
-                let spellings = [LanguageModel::normalize(form), LanguageModel::normalize(&plain)];
-                spellings.iter().any(|spelling| russian_lexicon.get(spelling).is_some_and(|freq| freq != synthetic))
-            };
+            let in_base_russian = |form: &str| in_own_vocabulary(own, &locale, form);
             let known_short_core = |text: &str| {
                 let lower = pystr::casefold(text);
                 in_base_russian(text) || excluded.contains(&lower)
@@ -787,7 +777,14 @@ impl EngineCore {
         };
         let mut reason = reason_name;
         let typed: Vec<KeyEvent> = keys.iter().map(|key| (**key).clone()).collect();
-        let mut strokes = if reason == "corrected" { corrected_keys(&typed, group.to::<i32>(), choice, &self.typo_keys) } else { None };
+        let mut strokes = None;
+        if reason == "corrected" {
+            for letter in choice.word.chars() {
+                // The letter left out may be one not pressed since the program started: the backend names its key.
+                let _ = self.letter_key(group.to::<i32>(), letter, typed[0].group);
+            }
+            strokes = corrected_keys(&typed, group.to::<i32>(), choice, &self.typo_keys);
+        }
         if reason == "corrected" && strokes.is_none() {
             reason = "no_key";
         } else if strokes.as_ref().is_some_and(|strokes| strokes.len() != keys.len()) && !self.backend.erases_any_length() {

@@ -963,3 +963,43 @@ fn a_right_word_no_list_counts_stays_as_typed() {
     }
     bundle.clean();
 }
+
+/// A letter left out is put back: `е`, which may be put back as `ё` too and so stood against itself, and a letter of one of
+/// the commonest words, which the language model names itself.
+#[test]
+fn a_letter_left_out_is_put_back() {
+    let mut bundle = Bundle::load(None);
+    for (typed, expected) in [
+        ("дйствительно устал ", "он действительно устал "),
+        ("скоро дойдт ", "он скоро дойдет "),
+        ("ему нжно спать ", "он ему нужно спать "),
+    ] {
+        let mut session = russian(&mut bundle);
+        type_text(&mut session, typed);
+        session.idle(1.0);
+        assert_eq!(shown(&session), expected);
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
+/// The letter left out may be one no one has pressed since the program started: its key is the one the keyboard has for it.
+#[test]
+fn a_letter_left_out_that_was_not_pressed_yet_is_put_back_too() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("app", 1, Vec::new());
+    session.core.settings.set("detection.correct_typos", true.into(), false).expect("in memory");
+    type_text(&mut session, "првым ");
+    session.idle(1.0);
+    assert_eq!(shown(&session), "первым ");
+    bundle.give_back(session);
+    // A keyboard with no key for it leaves the word as typed.
+    let mut session = bundle.session("app", 1, Vec::new());
+    session.core.settings.set("detection.correct_typos", true.into(), false).expect("in memory");
+    session.backend.set_untyped_letter(Some('е'));
+    type_text(&mut session, "првым ");
+    session.idle(1.0);
+    assert_eq!(shown(&session), "првым ");
+    bundle.give_back(session);
+    bundle.clean();
+}

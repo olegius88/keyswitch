@@ -4,6 +4,13 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- A Russian word with a letter left out is put right more often:
+  - a word whose `е` was left out was never corrected at all (`дйствительно`, `првым`): the letter can be put back as `ё` too, and the two spellings of the same word stood against each other as rivals;
+  - `нужно`, `очень`, `можно`, `когда` and `будет` were not among the words a slip of four letters may become: `нжно` is `нужно` now;
+  - a letter not pressed yet since the program started can be put back too: its key is the one the system names.
+- A slip is not corrected when the word may be misspelt by ear and not mistyped: `пробавали` became `продавали` and `операться` `опереться`, where `пробовали` and `опираться` were meant. The word a letter `а` for `о`, `е` for `и` or `и` for `й` away stands against the correction now.
+- For developers: the editor of the replays (`ks_replay::harness::Backend`) types a correction of another length than the word on screen, as the systems' backends do. No replay could put back a letter left out before.
+
 ## 0.97.0 — 2026-12-30
 
 - A Russian word typed right stays as typed where the model used to turn it into Latin letters: one with a slip (`чеез` for `через` came out `xttp`), the beginning of a word, a rare name or abbreviation (`ГТД-1250` came out `UNL-1250`, `УКСС` `ERCC`). The model was sure of such conversions, for it had learned such keys as words typed in the other layout, and no part of it could object. In 19,759 Russian messages with slips, typed in the right layout, 135 words are spoiled now and 268 were before.

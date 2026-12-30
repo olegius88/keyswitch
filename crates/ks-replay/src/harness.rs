@@ -690,7 +690,8 @@ impl InputBackend for Backend {
             return Err(BackendError::Failed("signs of two layouts in one correction".to_owned()));
         }
         let word = injection.strokes;
-        let count = word.len() + injection.trailing.len() + usize::from(injection.boundary.is_some()) + injection.late.len();
+        // A typo correction types another number of keys than the word on screen has characters.
+        let count = injection.erased.unwrap_or(word.len()) + injection.trailing.len() + usize::from(injection.boundary.is_some()) + injection.late.len();
         if state.caret < count {
             return Err(BackendError::Failed("Correction attempted to erase text outside the word".to_owned()));
         }
@@ -741,10 +742,6 @@ impl InputBackend for Backend {
             });
         }
         Ok(0)
-    }
-
-    fn erases_any_length(&self) -> bool {
-        false
     }
 
     fn read_clipboard_text(&self, limit: usize) -> Result<String, BackendError> {
