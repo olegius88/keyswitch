@@ -1372,15 +1372,16 @@ impl Inner {
     }
 
     /// What a letter typed on the keyboard says of the words typed now: whether they can be corrected, or what keeps them
-    /// from it. A shortcut types nothing, and text another program types as characters (`VK_PACKET`) is no typing.
+    /// from it. A shortcut types nothing, and text another program types as characters (`VK_PACKET`) is no typing. The layout
+    /// comes first: it stands in the way of the keys of other programs too, once the user has them taken for typing.
     fn note_letter(&self, event: &KeyEvent, virtual_key: u32) {
         if !event.pressed || !(VK_A..=VK_Z).contains(&virtual_key) || event.state & (CONTROL_MASK | ALT_MASK | SUPER_MASK) != 0 {
             return;
         }
-        self.tell_trouble(if event.foreign {
-            Some(Trouble::TypedByProgram)
-        } else if event.group < 0 {
+        self.tell_trouble(if event.group < 0 {
             Some(Trouble::OtherLayout)
+        } else if event.foreign {
+            Some(Trouble::TypedByProgram)
         } else {
             None
         });

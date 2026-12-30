@@ -1192,7 +1192,9 @@ fn what_keeps_the_words_from_being_corrected_is_told() {
     }
     let _ = subject.handle_native(NativeKeyEvent { foreign: true, ..native(true, VK_PACKET, PACKET_CHARACTER_CODE, false, 1) });
     assert_eq!(told(), []);
+    // The layout is named for the keys of another program too.
     api.state().current_layout = ROMANIAN_KEYBOARD;
+    letter(true);
     letter(false);
     api.state().current_layout = US_KEYBOARD;
     letter(false);

@@ -169,9 +169,9 @@ pub const KEYBOARD_RUSSIAN: i64 = 0x0419;
 pub const VK_F: u32 = 0x46;
 pub const SCAN_CODE_F: u32 = 0x21;
 pub const NO_ENGLISH_LAYOUT: &str = "В Windows нет английской раскладки, поэтому KeySwitch не исправляет слова. Добавьте её в параметрах Windows, \
-    раздел «Время и язык». KeySwitch начнёт работать сам";
+    раздел «Время и язык». KeySwitch начнёт работать сам.";
 pub const NO_RUSSIAN_LAYOUT: &str = "В Windows нет русской раскладки, поэтому KeySwitch не исправляет слова. Добавьте её в параметрах Windows, \
-    раздел «Время и язык». KeySwitch начнёт работать сам";
+    раздел «Время и язык». KeySwitch начнёт работать сам.";
 /// LOWORD(hkl) & PRIMARYLANGID(lgid), the Win32 macros `primary_language` inlines.
 pub const LOWORD_MASK: i64 = 0xFFFF;
 pub const PRIMARY_LANGID_MASK: i64 = 0x03FF;

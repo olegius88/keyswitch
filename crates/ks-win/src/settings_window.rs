@@ -670,6 +670,7 @@ pub fn set_error(text: &str) {
 
 /// What keeps the words typed now from being corrected (`Trouble::advice`), or nothing: on the first page and in the report.
 /// Whether it is another one than before.
+#[must_use]
 pub fn set_trouble(text: &str) -> bool {
     let mut changed = false;
     with_ui(|ui| {

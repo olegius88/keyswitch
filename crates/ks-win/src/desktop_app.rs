@@ -372,7 +372,7 @@ impl App {
         if let Some(tray) = tray {
             tray.set_state(TrayState { trouble: trouble.clone(), ..tray.state() });
         }
-        let advice = trouble.as_ref().map(Trouble::advice).unwrap_or_default();
+        let advice = trouble.as_ref().map_or_default(Trouble::advice);
         if settings_window::set_trouble(&advice) && !advice.is_empty() {
             logsetup::info(LOGGER, &format!("Слова не исправляются: {advice}"));
         }
