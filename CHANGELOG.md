@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.97.0 — 2026-12-30
+
 - A Russian word typed right stays as typed where the model used to turn it into Latin letters: one with a slip (`чеез` for `через` came out `xttp`), the beginning of a word, a rare name or abbreviation (`ГТД-1250` came out `UNL-1250`, `УКСС` `ERCC`). The model was sure of such conversions, for it had learned such keys as words typed in the other layout, and no part of it could object. In 19,759 Russian messages with slips, typed in the right layout, 135 words are spoiled now and 268 were before.
 - A Latin name in capitals in a Russian text stays Latin more often: `F-19` at its start came out `А-19`, and where a layout chosen by hand is not respected (`detection.respect_manual_layout` off) `ITG` came out `ШЕП`.
 - Where the two parts of the model disagree about a word at its space, it waits for the next one.
