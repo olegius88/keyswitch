@@ -4,7 +4,7 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
-- Windows: `Pause` converts text selected in Notepad++, SciTE and other programs with the Scintilla editor. The editor tells UI Automation nothing of its text, so the press only switched the layout and left the word as it was. KeySwitch now asks the editor by its own messages.
+- Windows: `Pause` converts text selected in Notepad++ and other programs with the Scintilla editor. The editor tells UI Automation nothing of its text, so the press only switched the layout and left the word as it was. KeySwitch now asks the editor by its own messages. A line selected as a whole, by a click beside its number or three clicks on it, is converted too, for `Shift+Pause` as well: its line break, which is selected with it, stays in its place.
 - Windows: with nothing typed and nothing selected in such an editor, two taps of `Shift`, or `Pause` given to the selection too, switch the layout as they do elsewhere. KeySwitch read the selection by copying it, and Notepad++ copies the whole line when nothing is selected: the press was refused as for several lines, and the layout stayed.
 
 ## 0.97.0 — 2026-12-30

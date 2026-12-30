@@ -434,7 +434,7 @@ pub const WM_GETTEXTLENGTH: u32 = 0x000E;
 pub const EM_GETSEL: u32 = 0x00B0;
 pub const EM_SETSEL: u32 = 0x00B1;
 pub const EM_REPLACESEL: u32 = 0x00C2;
-/// The class of the window of Scintilla, the editor of Notepad++, SciTE and other programs. It has no accessibility
+/// The class of the window of Scintilla, the editor of Notepad++, Notepad4 and other programs. It has no accessibility
 /// interface on Windows (nothing in win32/ScintillaWin.cxx answers `WM_GETOBJECT`), so UI Automation finds a pane without
 /// text there; it answers messages of its own (Scintilla.h, scintilla.org/ScintillaDoc.html). Those below take and give
 /// numbers alone, which reach the window of another process as they are; its messages with a text take an address in its
@@ -447,10 +447,14 @@ pub const SCI_GETREADONLY: u32 = 2140;
 pub const SCI_GETSELECTIONSTART: u32 = 2143;
 pub const SCI_GETSELECTIONEND: u32 = 2145;
 pub const SCI_GETSELECTIONS: u32 = 2570;
+/// Takes the end of the selection the caret stands at, then the other one.
+pub const SCI_SETSELECTION: u32 = 2572;
 pub const SCI_GETSELECTIONEMPTY: u32 = 2650;
 /// The bytes of a selection read from Scintilla at most: those of one character past `SELECTION_COMMAND_MAX_CHARACTERS`,
 /// so that a longer selection is told apart, each of four bytes, the longest in UTF-8.
 pub const SCINTILLA_SELECTION_MAX_BYTES: usize = 4 * (SELECTION_COMMAND_MAX_CHARACTERS + 1);
+/// The bytes of the longest line break, CR-LF.
+pub const LINE_BREAK_MAX_BYTES: usize = 2;
 /// What the log names a selection read by the messages of Scintilla.
 pub const SOURCE_SCINTILLA: &str = "scintilla";
 /// `SendMessageTimeout` returns at once for a window that does not answer at all (winuser.h).

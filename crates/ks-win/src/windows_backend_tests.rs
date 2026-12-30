@@ -607,7 +607,7 @@ impl WindowsSelectionAPI for FakeWindowsAPI {
         state.field_answers.pop_front().unwrap_or(true)
     }
 
-    fn field_number(&self, window: i64, message: u32, argument: usize) -> Option<usize> {
+    fn field_number(&self, window: i64, message: u32, first: usize, second: usize) -> Option<usize> {
         let mut state = self.state();
         assert_eq!(window, EDITOR_HWND, "only the editor is asked");
         let editor = state.editor.as_mut().unwrap();
@@ -625,7 +625,11 @@ impl WindowsSelectionAPI for FakeWindowsAPI {
             SCI_GETCHARAT => {
                 editor.asked += 1;
                 // As the editor gives it: a signed character.
-                editor.bytes[argument].bits::<i8>().to::<isize>().bits::<usize>()
+                editor.bytes[first].bits::<i8>().to::<isize>().bits::<usize>()
+            }
+            SCI_SETSELECTION => {
+                editor.selection = (second, first);
+                0
             }
             other => panic!("the message {other}"),
         })
@@ -3386,6 +3390,36 @@ fn a_long_selection_in_scintilla_is_read_up_to_the_bound() {
     assert!(reported.unwrap().selected.text.chars().count() > SELECTION_COMMAND_MAX_CHARACTERS);
     // Once for Pause, once for the hotkey of the selection.
     assert_eq!(api.state().editor.as_ref().unwrap().asked, 2 * SCINTILLA_SELECTION_MAX_BYTES);
+}
+
+/// A line selected by a click beside its number has its line break selected too: the line is converted, and the break stays.
+#[test]
+fn a_line_selected_in_scintilla_with_its_line_break_is_replaced_without_it() {
+    let line = "ghbdtn".len();
+    for (text, end, left) in [("ghbdtn\r\nx", line + 2, line), ("ghbdtn\nx", line + 1, line), ("ghbdtn\rx", line + 1, line), ("ghbdtn", line, line), ("\n", 1, 0)] {
+        let api = FakeWindowsAPI::with_editor(FakeEditor::holding(text, (0, end)));
+        let subject = reading_backend(&api, &script(|_| {}));
+        let read = subject.read_reported_selection("notepad++", EDITOR_HWND).unwrap().selected;
+        assert_eq!(Some(read.text.as_str()), text.get(..left));
+        assert_eq!(api.state().editor.as_ref().unwrap().selection, (0, end), "reading moves nothing");
+        assert!(subject.replace_selection(&read, "привет", None).unwrap());
+        assert_eq!(api.state().editor.as_ref().unwrap().selection, (0, left));
+        assert_eq!(api.sent().len(), 1);
+    }
+    // Two lines are two lines, whatever their end.
+    let two = FakeWindowsAPI::with_editor(FakeEditor::holding("a\r\nb\r\n", (0, 6)));
+    assert_eq!(editor_selection(&two).1.unwrap().text, "a\r\nb");
+}
+
+/// Nothing is typed over a selection whose end is not known: its line break would go with it.
+#[test]
+fn a_scintilla_that_stops_answering_is_left_alone() {
+    for silent in [SCI_GETSELECTIONSTART, SCI_GETSELECTIONEND, SCI_GETCHARAT, SCI_SETSELECTION] {
+        let api = FakeWindowsAPI::with_editor(FakeEditor { silent: Some(silent), ..FakeEditor::holding("ghbdtn\n", (0, 7)) });
+        let subject = reading_backend(&api, &script(|_| {}));
+        assert_eq!(subject.replace_selection(&selected_by(SOURCE_SCINTILLA, "ghbdtn"), "привет", None).unwrap_err(), refusing(RefusalReason::NotSettable));
+        assert!(api.sent().is_empty());
+    }
 }
 
 #[test]

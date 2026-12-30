@@ -1090,8 +1090,8 @@ mod win32 {
             .is_some()
         }
 
-        fn field_number(&self, window: i64, message: u32, argument: usize) -> Option<usize> {
-            field_answer(window, message, argument, 0, FIELD_TEXT_TIMEOUT_MS)
+        fn field_number(&self, window: i64, message: u32, first: usize, second: usize) -> Option<usize> {
+            field_answer(window, message, first, second.to::<LPARAM>(), FIELD_TEXT_TIMEOUT_MS)
         }
 
         /// A byte that is no character of the code page comes as the character put in its place (no
