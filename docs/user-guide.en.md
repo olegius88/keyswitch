@@ -495,9 +495,12 @@ corrections. The desktop reports the layout and the active window:
   application window and in the Shell's own dialogs (password prompts), so
   that KeySwitch leaves it alone;
 - **KDE Plasma 6**: the `org.kde.keyboard` layout service and a KWin script;
-- **Cinnamon 6.x**: the `org.Cinnamon` layout service (the one Cinnamon uses on
-  X11 too) and Muffin's window list (`org.cinnamon.Muffin.Debug`); this covers a
-  Cinnamon Wayland session as well;
+- **Cinnamon 6.8 or newer** (verified on Linux Mint 27, Cinnamon 6.8.7): a small script KeySwitch hands to
+  Cinnamon when it starts (`org.Cinnamon.Eval`). There is nothing to install or enable, and the script takes
+  itself away once KeySwitch is closed. It also reports a password field in an application window, the
+  password prompts of Cinnamon itself and the lock screen, so that KeySwitch leaves them alone. There may be
+  three layouts at most. In Cinnamon 6.6 and older the Wayland session is experimental and has no lock screen,
+  and KeySwitch does not start in it; in an X11 session it works with them too;
 - **sway**: its IPC (`SWAYSOCK`).
 
 Other compositors (Hyprland, labwc, Wayfire and others) give a program no way

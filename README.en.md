@@ -182,8 +182,8 @@ How the source and the key work and how to turn these updates off is in the
 
 ### Wayland
 
-In a Wayland session GNOME Shell 45–51, KDE Plasma 6, Cinnamon 6.x and sway are supported. KeySwitch does not take access to the
-keyboards itself, and the package does not grant it: an administrator enables it once.
+In a Wayland session GNOME Shell 45–51, KDE Plasma 6, Cinnamon 6.8 or newer (Linux Mint 27) and sway are supported.
+KeySwitch does not take access to the keyboards itself, and the package does not grant it: an administrator enables it once.
 
 ```bash
 sudo keyswitch --enable-wayland-input
@@ -208,7 +208,7 @@ The Linux commands and data paths are also in the `man keyswitch` page.
 
 ## Limitations
 
-- On Wayland, GNOME Shell, KDE Plasma 6, Cinnamon 6.x and sway are supported (see [Wayland](#wayland));
+- On Wayland, GNOME Shell, KDE Plasma 6, Cinnamon 6.8 or newer and sway are supported (see [Wayland](#wayland));
   KeySwitch does not start in other compositors. It does not work on Wayland
   together with programs that grab the keyboard themselves (keyd, kanata,
   xremap, input-remapper): only one program can grab a keyboard.

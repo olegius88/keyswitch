@@ -4,7 +4,7 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
-- Cinnamon on Wayland: KeySwitch now recognises a Cinnamon session and reads its layouts and windows through `org.Cinnamon` and Muffin's `org.cinnamon.Muffin.Debug`, the same D-Bus services Cinnamon exposes on X11. Before, a Cinnamon Wayland session fell through to the generic backend and stopped with «Нужна проверка backend».
+- Cinnamon on Wayland (Cinnamon 6.8 and later, Linux Mint 27): KeySwitch works there now. Such a session fell through to the generic backend and stopped with «Нужна проверка backend». Cinnamon runs a small script for KeySwitch (`org.Cinnamon.Eval`) that tells the layouts, the window in front the moment it changes, password fields, and when Cinnamon itself has the keyboard: its password prompts, its menu, its lock screen. Nothing is installed for it, and it goes when KeySwitch closes. In Cinnamon 6.6 and older, whose Wayland session is experimental and has no lock screen, KeySwitch says which version it needs; in an X11 session it works with them as before. Thanks to Yuri Rodionov (@RUV64), whose change for Cinnamon this began with.
 
 ## 0.96.5 — 2026-12-30
 
