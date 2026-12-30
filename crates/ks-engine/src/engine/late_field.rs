@@ -22,6 +22,12 @@ impl EngineCore {
         if self.waits_for_shown_word() {
             return Ok(());
         }
+        self.commit_word_with_field(action)
+    }
+
+    /// The question about the word an Enter or Tab ends, with the field as it was read a moment ago (`word_shown`). That read is for no
+    /// other word: left there by a wait a click or another window ended, it was taken for the field of the next one.
+    fn commit_word_with_field(&mut self, action: &Stroke) -> EngineResult<()> {
         let ended = self.commit_word(action);
         self.field_read = FieldRead::Anew;
         ended
@@ -44,6 +50,8 @@ impl EngineCore {
                 self.field_wait = None;
                 technical_event!(self.shared, "action_awaiting_field", "typed_characters": self.strokes.len(), "catch_up_ms": super::ms(catch_up));
                 self.action_field_until = Some(now + catch_up);
+                self.action_waited_until = self.action_field_until;
+                self.field_read = FieldRead::Anew;
                 true
             }
             Some((true, _)) => {
@@ -63,14 +71,13 @@ impl EngineCore {
         let read = self.word_shown();
         let shown = read.as_ref().is_some_and(|(shown, _)| *shown);
         if !shown && read.is_some() && self.monotonic() < until {
+            self.field_read = FieldRead::Anew;
             return Ok(());
         }
         technical_event!(self.shared, "action_field_read", "shown": shown);
         self.action_field_until = None;
         self.late_field = read.filter(|_| !shown).map(|(_, field)| field);
-        let ended = self.commit_word(&action);
-        self.field_read = FieldRead::Anew;
-        ended?;
+        self.commit_word_with_field(&action)?;
         self.maybe_execute_pending(&action)
     }
 

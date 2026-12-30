@@ -189,7 +189,8 @@ impl EngineCore {
                 self.shared, "correction_awaiting_field", "mode": plan.mode, "application": plan.application,
                 "catch_up_ms": ms(catch_up),
             );
-            now + catch_up
+            // An Enter that waited for the field to show its word is not kept that long once more.
+            self.action_waited_until.unwrap_or(now + catch_up)
         };
         if now >= deadline {
             technical_event!(self.shared, "field_wait_expired", "mode": plan.mode, "application": plan.application);
@@ -714,6 +715,7 @@ impl EngineCore {
         // Letters of the next word the engine has taken already, and so the observed text too.
         let begun: Strokes = self.strokes.iter().filter(|stroke| !is_planned(&planned, stroke)).cloned().collect();
         let rolled: String = begun.iter().map(|stroke| stroke.character.as_str()).collect();
+        let action_behind = self.action_behind;
         let (late, typed) = self.type_with_late(&plan, &begun);
         match typed {
             Ok(count) => held = i64::from(count),
@@ -766,6 +768,11 @@ impl EngineCore {
                 "text_verified": false,
                 "error": error.to_string(),
             );
+            // The Enter kept back for this correction goes no further (`clear_word`), put behind the letters after the word or not: what
+            // stands before it may be typed by half.
+            if action_behind && self.deferred_action.is_none() {
+                self.deferred_action = self.shared.take_action_behind();
+            }
             // The keys that waited for letters typed again wait no more: what the correction did type has come back or
             // is owed (`owed_late_letter`).
             self.release_behind_late("correction_failed");

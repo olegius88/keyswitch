@@ -64,14 +64,15 @@ impl EngineCore {
             // X11: the keyboards wait with this Enter, and no key comes up for the engine before it is answered.
             if withheld && self.enter_waits_for_no_key() { self.maybe_execute_pending(&event) } else { Ok(()) }
         });
-        self.withheld_in_hand = None;
+        // Taken out to be read again behind the letters typed after its word (`take_action_behind`), it is answered then.
+        let unanswered = self.withheld_in_hand.take().is_some() && self.deferred_action.is_none() && self.actions_completed == completed;
         self.sync_paste_kept();
         if withheld && is_enter_key(&event.key_name) {
             // The backend that takes an Enter when asked (`InputBackend::want_enter`) has taken the one it was asked for.
             self.enter_kept = false;
         }
         self.sync_enter_kept();
-        if withheld && self.deferred_action.is_none() && self.actions_completed == completed {
+        if unanswered {
             self.actions_completed += 1;
             technical_event!(self.shared, "action_unclaimed", "text_verified": false);
             self.backend.complete_action(true)?;

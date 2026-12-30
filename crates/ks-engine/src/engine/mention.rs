@@ -25,11 +25,18 @@ impl EngineCore {
     ///
     /// No name of Telegram holds a hyphen: the quote before `PHP-код` is one, at the hyphen already.
     pub fn mention_head(&self, application: &str) -> Strokes {
-        if self.symbol_strokes.len() != 1 || self.strokes.is_empty() || self.part_ending || self.strokes.iter().any(|stroke| PART_HYPHENS.contains(&stroke.character.as_str())) {
+        let signs = self.signs_before_word();
+        if signs.len() != 1 || self.strokes.is_empty() || self.part_ending || self.strokes.iter().any(|stroke| PART_HYPHENS.contains(&stroke.character.as_str())) {
             return Vec::new();
         }
-        let stroke = &self.symbol_strokes[0];
+        let stroke = &signs[0];
         if self.mention_convention(stroke, application) { vec![stroke.clone()] } else { Vec::new() }
+    }
+
+    /// The signs typed right before the word in progress: none for the part of a token that is a word of its own (`parted_sign`).
+    pub(super) fn signs_before_word(&self) -> &[Stroke] {
+        let parted = self.symbol_strokes.first().zip(self.parted_sign.as_ref()).is_some_and(|(sign, parted)| Arc::ptr_eq(sign, parted));
+        if parted { &[] } else { &self.symbol_strokes }
     }
 
     /// Whether this application reads the symbol on this key as the start of a mention.

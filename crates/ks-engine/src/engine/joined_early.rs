@@ -434,7 +434,10 @@ impl EngineCore {
         } else if planned.is_none() {
             self.strokes = whole;
         } else {
-            // The part is a word of its own from here on; the one before the hyphen stays as it was typed.
+            // The part is a word of its own from here on; the one before the hyphen stays as it was typed, and the signs before the token
+            // stand before that one. Taken for the part's where its switch gave way to an Enter, the quote before `"Когда-addr` had the
+            // hyphen erased in its place and `@` typed there.
+            self.parted_sign = self.symbol_strokes.first().cloned();
             let application = self.backend.active_application();
             let begun_in = self.early_switch_origin;
             self.finish_early_switch(whole[..start - 1].to_vec(), Some(whole[start - 1].clone()), &application, self.source_group, Vec::new());

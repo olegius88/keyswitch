@@ -441,6 +441,7 @@ impl EngineCore {
         self.deferred_action = None;
         self.action_behind = false;
         self.action_field_until = None;
+        self.action_waited_until = None;
         self.late_field = None;
         self.sent_text = None;
         self.behind_late_until = None;

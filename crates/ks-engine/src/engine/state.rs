@@ -22,6 +22,7 @@ impl EngineCore {
         let action = self.deferred_action.take();
         self.action_behind = false;
         self.action_field_until = None;
+        self.action_waited_until = None;
         let paste = deliver && action.as_ref().is_some_and(|action| !is_action_boundary_key(&action.key_name));
         if paste {
             self.owe_letters_before_paste();

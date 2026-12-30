@@ -711,6 +711,14 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         inbox.parked = Some(parked);
     }
 
+    /// The Enter or Tab that waits behind such letters, taken out: the correction it was kept back for failed.
+    pub fn take_action_behind(&self) -> Option<Stroke> {
+        let mut inbox = locked(&self.inbox);
+        let behind = &mut inbox.parked.as_mut()?.behind;
+        let place = behind.iter().position(|item| matches!(item, QueueItem::Key(key) if key.deferred && key.pressed))?;
+        if let QueueItem::Key(action) = behind.remove(place) { Some(action) } else { None }
+    }
+
     /// Whether keys wait for letters a correction types again.
     pub fn waits_behind(&self) -> bool {
         locked(&self.inbox).parked.is_some()

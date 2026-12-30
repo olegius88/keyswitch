@@ -165,9 +165,11 @@ pub struct EngineCore {
     pub action_behind: bool,
     /// Until when the Enter or Tab in `deferred_action` waits for the field to show the word it ends (`waits_for_shown_word`).
     pub action_field_until: Option<f64>,
+    /// The same once that wait is over, for as long as the Enter or Tab is there: the correction before it waits for its field no longer.
+    pub action_waited_until: Option<f64>,
     /// The field that did not show such a word in its time.
     pub late_field: Option<String>,
-    /// The field as it was read to see whether it shows the word an Enter ends, for the question about that word.
+    /// The field as it was read to see whether it shows the word an Enter ends, for the question about that word alone.
     pub field_read: FieldRead,
     /// The end of the text the last Enter passed on was typed after, and when it went (`begun_after_sent_text`).
     pub sent_text: Option<(String, f64)>,
@@ -249,6 +251,9 @@ pub struct EngineCore {
     /// The first key of a word whose part before the hyphen stays as typed: the part after it is
     /// asked about from its first letters (`part_in_progress`).
     pub head_kept: Option<Stroke>,
+    /// The first sign before a token whose part after a hyphen has become a word of its own while it was typed (`maybe_early_switch`): the
+    /// signs stand before the part ahead of that hyphen.
+    pub parted_sign: Option<Stroke>,
     /// Whether the word being ended is the part before a hyphen (`end_part`): it waits for no next word, and its spelling is left alone.
     pub part_ending: bool,
     /// The part last ended at a hyphen, with the hyphen, typed in the Russian layout: a part after it that neither the list nor the
@@ -462,6 +467,7 @@ impl EngineCore {
             deferred_action: None,
             action_behind: false,
             action_field_until: None,
+            action_waited_until: None,
             late_field: None,
             field_read: FieldRead::Anew,
             sent_text: None,
@@ -505,6 +511,7 @@ impl EngineCore {
             early_switch_length: 0,
             early_switch_returned: false,
             head_kept: None,
+            parted_sign: None,
             part_ending: false,
             ended_part: Vec::new(),
             part_listed: false,

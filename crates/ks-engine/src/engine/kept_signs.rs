@@ -270,7 +270,7 @@ impl EngineCore {
     /// The sign typed in the Russian layout right before a word that is English (`SIGNS_BEFORE_A_NAME`), which goes with it.
     pub(super) fn sign_before_name(&self, source_group: i64, target_group: i64) -> Strokes {
         let sign = |stroke: &Stroke| i64::from(stroke.group) == source_group && SIGNS_BEFORE_A_NAME.contains(&typed_and_read(stroke, target_group));
-        match self.symbol_strokes.as_slice() {
+        match self.signs_before_word() {
             [stroke] if sign(stroke) => vec![stroke.clone()],
             // `$(npm` and `$(this)`: the bracket is the same key in either layout.
             [stroke, bracket] if sign(stroke) && typed_and_read(bracket, target_group) == ("(", "(") => vec![stroke.clone(), bracket.clone()],

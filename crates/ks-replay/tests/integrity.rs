@@ -1243,12 +1243,18 @@ struct Typist {
     /// The key that is still down and comes up after the next press (rollover typing).
     lingering: Option<Raw>,
     shift: bool,
+    /// `Walk::gapless`.
+    gapless: bool,
 }
 
 impl Typist {
     fn press(&mut self, dice: &mut Dice, keycode: u32, name: &'static str) {
         let down = Raw { pressed: true, keycode, name };
         let up = Raw { pressed: false, ..down };
+        if self.lingering.is_some_and(|lingering| lingering.keycode == keycode) {
+            // The same key again: it comes up first.
+            self.settle();
+        }
         self.acts.push(Act::Key(down));
         if let Some(lingering) = self.lingering.take() {
             self.acts.push(Act::Key(lingering));
@@ -1259,7 +1265,7 @@ impl Typist {
                 self.acts.push(Act::Key(down));
             }
         }
-        if name.is_empty() && dice.one_in(4) {
+        if name.is_empty() && dice.one_in(if self.gapless { 1 } else { 4 }) {
             self.lingering = Some(up);
         } else {
             self.acts.push(Act::Key(up));
@@ -1309,7 +1315,9 @@ impl Typist {
     }
 
     fn named(&mut self, dice: &mut Dice, keycode: u32, name: &'static str) {
-        self.settle();
+        if !self.gapless {
+            self.settle();
+        }
         self.press(dice, keycode, name);
     }
 
@@ -1332,8 +1340,8 @@ fn capitalised(word: &str) -> String {
 }
 
 /// One walk of the person: sentences in two languages with what people do between the words.
-fn script(dice: &mut Dice) -> Vec<Act> {
-    let mut typist = Typist { acts: Vec::new(), lingering: None, shift: false };
+fn script(dice: &mut Dice, gapless: bool) -> Vec<Act> {
+    let mut typist = Typist { acts: Vec::new(), lingering: None, shift: false, gapless };
     let mut language = dice.below(2);
     for _ in 0..3 + dice.below(4) {
         let words = 1 + dice.below(7);
@@ -1490,12 +1498,17 @@ struct Walk {
     overtaken: bool,
     /// A correction may be typed while letters are held (`allows_pressed_letters_during_early_switch`), as on Windows.
     rolls: bool,
+    /// Every letter comes up after the next key went down, an Enter and a Backspace among those keys.
+    gapless: bool,
 }
+
+/// A watching hook, and a person who mostly lets a key go before the next.
+const PLAIN: Walk = Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false, gapless: false };
 
 fn walk(bundle: &mut Bundle, seed: u64, mode: Walk, verbose: bool) -> Outcome {
     let mut dice = Dice(0x9e37_79b9_7f4a_7c15 ^ seed.wrapping_mul(0xd6e8_feb8_6659_fd93));
     let clock = FakeClock::new();
-    let acts = if mode.wide { wide_script(&mut dice) } else { script(&mut dice) };
+    let acts = if mode.wide { wide_script(&mut dice, mode.gapless) } else { script(&mut dice, mode.gapless) };
     let group = i32::try_from(dice.below(2)).expect("small");
     let desk = Desk::new(mode, group, acts, dice.next() | 1, &clock, verbose);
     let mut core = engine_over(bundle, &desk, mode, &clock);
@@ -1738,8 +1751,8 @@ fn widen(core: &mut EngineCore, desk: &Arc<Desk>) {
 }
 
 /// A walk with what `script` leaves out.
-fn wide_script(dice: &mut Dice) -> Vec<Act> {
-    let mut typist = Typist { acts: Vec::new(), lingering: None, shift: false };
+fn wide_script(dice: &mut Dice, gapless: bool) -> Vec<Act> {
+    let mut typist = Typist { acts: Vec::new(), lingering: None, shift: false, gapless };
     let mut language = dice.below(2);
     if dice.one_in(2) {
         typist.acts.push(Act::Program("Telegram Desktop"));
@@ -1965,7 +1978,7 @@ fn walks(mode: Walk, name: &str) {
 
 /// `KS_INTEGRITY_WALK=<mode letters>:<seed>` walks one seed with every key in the journal and prints it; the letters are
 /// h (the hook keeps keys back), f (the field is read), t (typo corrections), s (the engine may stall anywhere), u (the
-/// hook names no window for a key), w (`Walk::wide`), o (`Walk::overtaken`), r (`Walk::rolls`).
+/// hook names no window for a key), w (`Walk::wide`), o (`Walk::overtaken`), r (`Walk::rolls`), g (`Walk::gapless`).
 /// With `KS_INTEGRITY_LOG=<file>` the engine's technical log goes to that file.
 #[test]
 fn one_walk_looked_at_closely() {
@@ -1974,7 +1987,7 @@ fn one_walk_looked_at_closely() {
     };
     let asked = asked.to_string_lossy().into_owned();
     let (letters, seed) = asked.split_once(':').expect("<mode letters>:<seed>");
-    let mode = Walk { holds: letters.contains('h'), reads_field: letters.contains('f'), typos: letters.contains('t'), stalls: letters.contains('s'), unnamed: letters.contains('u'), wide: letters.contains('w'), overtaken: letters.contains('o'), rolls: letters.contains('r') };
+    let mode = Walk { holds: letters.contains('h'), reads_field: letters.contains('f'), typos: letters.contains('t'), stalls: letters.contains('s'), unnamed: letters.contains('u'), wide: letters.contains('w'), overtaken: letters.contains('o'), rolls: letters.contains('r'), gapless: letters.contains('g') };
     let log = std::env::var_os("KS_INTEGRITY_LOG").map(std::path::PathBuf::from);
     let mut bundle = Bundle::load(log.as_deref());
     let outcome = walk(&mut bundle, seed.parse().expect("a seed"), mode, true);
@@ -1991,7 +2004,7 @@ fn one_walk_looked_at_closely() {
 #[test]
 fn naming_the_window_of_a_key_changes_nothing_while_the_engine_keeps_up() {
     let mut bundle = Bundle::load(None);
-    let named = Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false };
+    let named = Walk { holds: true, reads_field: true, typos: true, ..PLAIN };
     for seed in 1..=NAMED_WALKS {
         let with = walk(&mut bundle, seed, named, false);
         let without = walk(&mut bundle, seed, Walk { unnamed: true, ..named }, false);
@@ -2005,53 +2018,78 @@ const NAMED_WALKS: u64 = 80;
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_only_watches() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false }, "watching hook");
+    walks(PLAIN, "watching hook");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_only_watches_and_the_field_is_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false }, "watching hook, field read, typos");
+    walks(Walk { reads_field: true, typos: true, ..PLAIN }, "watching hook, field read, typos");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_keeps_keys_back() {
-    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false }, "holding hook");
+    walks(Walk { holds: true, ..PLAIN }, "holding hook");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_keeps_keys_back_and_the_field_is_read() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false }, "holding hook, field read, typos");
+    walks(Walk { holds: true, reads_field: true, typos: true, ..PLAIN }, "holding hook, field read, typos");
 }
 
 #[test]
 fn wide_holding_hook() {
-    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, holding hook");
+    walks(Walk { holds: true, wide: true, ..PLAIN }, "wide, holding hook");
 }
 
 #[test]
 fn wide_holding_hook_field_read() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, holding hook, field read, typos");
+    walks(Walk { holds: true, reads_field: true, typos: true, wide: true, ..PLAIN }, "wide, holding hook, field read, typos");
 }
 
 /// Windows types a correction while the letters of the next word are held.
 #[test]
 fn wide_holding_hook_over_held_letters() {
-    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: true }, "wide, holding hook, over held letters");
+    walks(Walk { holds: true, wide: true, rolls: true, ..PLAIN }, "wide, holding hook, over held letters");
 }
 
 #[test]
 fn the_text_stays_the_users_where_a_correction_is_typed_over_held_letters_and_the_field_is_read() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, unnamed: false, wide: false, overtaken: false, rolls: true }, "over held letters, field read, typos, a stalling engine");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, rolls: true, ..PLAIN }, "over held letters, field read, typos, a stalling engine");
 }
 
 #[test]
 fn wide_watching_hook() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, watching hook");
+    walks(Walk { wide: true, ..PLAIN }, "wide, watching hook");
 }
 
 #[test]
 fn wide_watching_hook_field_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, watching hook, field read, typos");
+    walks(Walk { reads_field: true, typos: true, wide: true, ..PLAIN }, "wide, watching hook, field read, typos");
+}
+
+/// The words of a quick typist overlap, and so does the Enter behind the last of them: on X11 it went on ahead of the words read after the
+/// first correction, and the corrections of those came behind it, into the next line (a review, 31.12.2026).
+#[test]
+fn the_text_stays_the_users_where_every_key_overlaps_the_next() {
+    for (mode, name) in [
+        (PLAIN, "no gap, watching hook"),
+        (Walk { reads_field: true, typos: true, ..PLAIN }, "no gap, watching hook, field read, typos"),
+        (Walk { holds: true, reads_field: true, ..PLAIN }, "no gap, holding hook, field read"),
+        (Walk { holds: true, reads_field: true, typos: true, rolls: true, ..PLAIN }, "no gap, over held letters, field read, typos"),
+    ] {
+        walks(Walk { gapless: true, ..mode }, name);
+    }
+}
+
+#[test]
+fn wide_every_key_overlaps_the_next() {
+    for (mode, name) in [
+        (Walk { reads_field: true, ..PLAIN }, "wide, no gap, watching hook, field read"),
+        (Walk { holds: true, stalls: true, ..PLAIN }, "wide, no gap, holding hook, a stalling engine"),
+        (Walk { holds: true, reads_field: true, rolls: true, ..PLAIN }, "wide, no gap, over held letters, field read"),
+    ] {
+        walks(Walk { wide: true, gapless: true, ..mode }, name);
+    }
 }
 
 /// Nothing keeps a key back on X11, and one pressed in the milliseconds between the engine's look at the keys typed and the
@@ -2059,22 +2097,22 @@ fn wide_watching_hook_field_read() {
 /// for `hello слово`.
 #[test]
 fn the_text_stays_the_users_where_keys_come_ahead_of_a_correction() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: true, rolls: false }, "keys ahead of a correction");
+    walks(Walk { overtaken: true, ..PLAIN }, "keys ahead of a correction");
 }
 
 #[test]
 fn wide_keys_ahead_of_a_correction_field_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: true, rolls: false }, "wide, keys ahead of a correction, field read, typos");
+    walks(Walk { reads_field: true, typos: true, wide: true, overtaken: true, ..PLAIN }, "wide, keys ahead of a correction, field read, typos");
 }
 
 #[test]
 fn wide_stalling() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, holding hook, field read, a stalling engine");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, wide: true, ..PLAIN }, "wide, holding hook, field read, a stalling engine");
 }
 
 #[test]
 fn the_text_stays_the_users_when_the_engine_stalls() {
-    walks(Walk { holds: true, reads_field: true, typos: false, stalls: true, unnamed: false, wide: false, overtaken: false, rolls: false }, "holding hook, field read, a stalling engine");
+    walks(Walk { holds: true, reads_field: true, stalls: true, ..PLAIN }, "holding hook, field read, a stalling engine");
 }
 
 /// One desk and its engine for a scene typed by hand: every key finds the engine caught up, unless the scene says otherwise.
@@ -2087,7 +2125,7 @@ struct Scene {
 impl Scene {
     fn new(bundle: &mut Bundle, holds: bool, reads_field: bool) -> Scene {
         let clock = FakeClock::new();
-        let mode = Walk { holds, reads_field, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false };
+        let mode = Walk { holds, reads_field, ..PLAIN };
         let desk = Desk::new(mode, 0, Vec::new(), 1, &clock, true);
         let core = engine_over(bundle, &desk, mode, &clock);
         Scene { desk, core, clock }
@@ -2470,21 +2508,31 @@ fn an_enter_behind_quick_words_waits_for_the_correction_before_them() {
     let mut bundle = Bundle::load(None);
     // The field is read, shows an input buffer alone, or is not read at all.
     for (holds, reads_field, buffer) in [(true, true, false), (true, true, true), (true, false, false), (false, true, false), (false, false, false)] {
-        for (group, layout, text) in [(0, 1, "где он её взял"), (0, 1, "как дела"), (0, 1, "я уже тут"), (1, 0, "we have to go")] {
+        for (group, layout, text) in [
+            (0, 1, "где он её взял"),
+            (0, 1, "как дела"),
+            (0, 1, "я уже тут"),
+            (1, 0, "we have to go"),
+            // The words after the first one are of the layout that was on, and have a correction of their own behind the first.
+            (0, 1, "привет docker"),
+            (0, 1, "как docker дела"),
+        ] {
             let mut scene = Scene::new(&mut bundle, holds, reads_field);
             scene.desk.lock().group = group;
             scene.desk.lock().reader_shows = buffer.then_some("");
             typed_without_a_gap(&mut scene, text, layout, true);
             scene.raw(RETURN_DOWN);
-            let last = key_for(text.chars().last().expect("a letter"), layout).expect("a key of the keyboard").keycode;
+            let last = text.chars().last().expect("a letter");
+            let last = key_for(last, layout).or_else(|| key_for(last, 1 - layout)).expect("a key of the keyboard").keycode;
             scene.raw(Raw { pressed: false, keycode: last, name: "" });
             scene.raw(RETURN_UP);
             scene.idle(1.0);
             assert_eq!(scene.desk.lock().submitted, [text], "holds {holds}, the field read {reads_field}, a buffer {buffer}");
             assert_eq!(scene.desk.lock().dropped_actions, 0);
             // The line after it is the engine's as it is the window's.
-            scene.text(text, layout);
-            assert_eq!(scene.shown(), format!("{text}|"), "holds {holds}, the field read {reads_field}, a buffer {buffer}");
+            let next = if layout == 1 { "где он" } else { "we have" };
+            scene.text(next, layout);
+            assert_eq!(scene.shown(), format!("{next}|"), "after «{text}», holds {holds}, the field read {reads_field}, a buffer {buffer}");
             scene.ends_clean(&mut bundle);
         }
     }
@@ -2530,6 +2578,78 @@ fn a_finished_word_is_corrected_under_held_letters() {
         assert_eq!(scene.shown(), "где о|");
         scene.raw(Raw { pressed: false, keycode: letter, name: "" });
         scene.ends_clean(&mut bundle);
+    }
+    bundle.clean();
+}
+
+/// A correction that fails may have typed half of its word: the Enter kept back for it goes no further, put behind the letters after that word
+/// as well. Sent, the message went out as the failure left it.
+#[test]
+fn an_enter_behind_a_failed_correction_goes_no_further() {
+    let mut bundle = Bundle::load(None);
+    let last = key_for('а', 1).expect("a key of the keyboard").keycode;
+    for (holds, rolls) in [(true, false), (true, true), (false, false)] {
+        let mut scene = Scene::new(&mut bundle, holds, true);
+        typed_without_a_gap(&mut scene, "как дела", 1, true);
+        scene.desk.lock().failing = true;
+        scene.raw(RETURN_DOWN);
+        scene.desk.lock().rolls = rolls;
+        scene.raw(Raw { pressed: false, keycode: last, name: "" });
+        scene.raw(RETURN_UP);
+        scene.idle(3.0);
+        let state = scene.desk.lock();
+        assert!(state.submitted.is_empty(), "holds {holds}, rolls {rolls}: {:?}", state.submitted);
+        assert_eq!(state.dropped_actions, 1, "holds {holds}, rolls {rolls}");
+        drop(state);
+        bundle.take_back(scene.core);
+    }
+    bundle.clean();
+}
+
+/// An Enter waits for its field once: for the field to show the word, and what is left of that time for the correction to find it so.
+/// Each had a wait of its own, and in a field that stays a letter behind the Enter was kept twice as long as the setting allows.
+#[test]
+fn an_enter_waits_for_its_field_once() {
+    let mut bundle = Bundle::load(None);
+    for (catch_up, seconds) in [("300", 0.3), ("1000", 1.0)] {
+        for lag in [1, 2, 9] {
+            let mut scene = Scene::new(&mut bundle, true, true);
+            scene.core.settings.set("detection.field_catch_up", catch_up.into(), false).expect("in memory");
+            scene.core.apply_commands();
+            scene.desk.lock().reader_lag = lag;
+            scene.text("привет", 1);
+            scene.tap(RETURN_KEYCODE, "Return");
+            scene.idle(seconds + 0.1);
+            // Of a field that shows nothing of the word nothing is known, and the word is decided by its letters.
+            let sent = if lag < 6 { "ghbdtn" } else { "привет" };
+            assert_eq!(scene.desk.lock().submitted, [sent], "a field {lag} behind, {catch_up} ms");
+            scene.ends_clean(&mut bundle);
+        }
+    }
+    bundle.clean();
+}
+
+/// The field read for the word before an Enter says nothing of the next word, where another window ended the wait for it.
+#[test]
+fn a_field_read_for_an_enter_is_for_its_word_alone() {
+    let mut bundle = Bundle::load(None);
+    for shown in ["", "сообщение"] {
+        let mut scene = Scene::new(&mut bundle, true, true);
+        scene.desk.lock().group = 1;
+        scene.desk.lock().reader_shows = Some(shown);
+        scene.text("the", 0);
+        scene.raw(RETURN_DOWN);
+        assert!(scene.core.action_field_until.is_some(), "the Enter waits for the field");
+        scene.another_window("");
+        scene.idle(0.05);
+        scene.raw(RETURN_UP);
+        scene.desk.lock().reader_shows = None;
+        scene.idle(1.0);
+        scene.desk.lock().group = 1;
+        scene.text("the ", 0);
+        scene.idle(1.0);
+        assert_eq!(scene.shown(), "the |", "the field showed «{shown}»");
+        bundle.take_back(scene.core);
     }
     bundle.clean();
 }
@@ -3586,6 +3706,40 @@ fn an_enter_nobody_claims_does_not_keep_the_keyboard() {
         scene.core.recover_from_error(&ks_engine::engine::EngineError("the backend failed".to_owned()));
         scene.raw(Raw { pressed: false, keycode: RETURN_KEYCODE, name: "Return" });
         scene.ends_clean(&mut bundle);
+    }
+    bundle.clean();
+}
+
+/// The quote before a token of parts stands before its first part: a part converted at an Enter that came over its last letter takes no `@`
+/// with it. The quote was taken for the part's own, the hyphen was erased in its place, and `"Когда-addr` went out as `"Когда@addr`.
+#[test]
+fn a_quote_goes_with_the_part_it_stands_before() {
+    let mut bundle = Bundle::load(None);
+    for (part, sent) in [("addr", "\"Когда-addr"), ("addr\"", "\"Когда-addr\"")] {
+        for overlapping in [true, false] {
+            let mut scene = Scene::new(&mut bundle, true, false);
+            {
+                let mut state = scene.desk.lock();
+                state.application = "Telegram Desktop";
+                state.group = 1;
+            }
+            scene.text("\"Когда-", 1);
+            let last = part.chars().last().expect("a character");
+            if overlapping {
+                typed_without_a_gap(&mut scene, part, 1, true);
+                scene.raw(RETURN_DOWN);
+                scene.raw(Raw { pressed: false, keycode: key_for(last, usize::from(last == '"')).expect("a key of the keyboard").keycode, name: "" });
+                scene.raw(RETURN_UP);
+            } else {
+                for character in part.chars() {
+                    scene.text(&character.to_string(), usize::from(!character.is_ascii_alphabetic()));
+                }
+                scene.tap(RETURN_KEYCODE, "Return");
+            }
+            scene.idle(1.0);
+            assert_eq!(scene.desk.lock().submitted, [sent], "overlapping {overlapping}");
+            scene.ends_clean(&mut bundle);
+        }
     }
     bundle.clean();
 }

@@ -97,6 +97,7 @@ impl EngineCore {
         };
         self.action_behind = false;
         self.action_deadline = 0.0;
+        self.withheld_in_hand = None;
         let up = !self.pressed.contains(&action.keycode);
         self.key_came_up(action.keycode);
         let released = up.then(|| QueueItem::Key(Arc::new(KeyEvent { pressed: false, deferred: false, ..(*action).clone() })));
