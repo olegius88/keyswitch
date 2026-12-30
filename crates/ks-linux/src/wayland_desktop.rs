@@ -29,6 +29,9 @@ pub const KDE_KEYBOARD_INTERFACE: &str = "org.kde.KeyboardLayouts";
 const CINNAMON_WATCHER_PATH: &str = "/io/github/olegius88/KeySwitch/Cinnamon";
 pub const CINNAMON_WATCHER_INTERFACE: &str = "io.github.olegius88.KeySwitch.Cinnamon";
 const CINNAMON_WATCHER: &str = include_str!("../resources/cinnamon/watcher.js");
+const CINNAMON_PROMPT_PATH: &str = "/io/github/olegius88/KeySwitch/CinnamonPrompt";
+pub const CINNAMON_PROMPT_INTERFACE: &str = "io.github.olegius88.KeySwitch.CinnamonPrompt";
+const CINNAMON_PROMPT: &str = include_str!("../resources/cinnamon/prompt.js");
 const CINNAMON_WATCHING: &str = "\"watching\"";
 const CINNAMON_TOO_OLD: &str = "\"old\"";
 /// The script tells no layouts where Cinnamon has more of them than one keymap holds.
@@ -605,14 +608,41 @@ pub fn build_kwin_action_script(action: &KwinAction<'_>) -> String {
 /// Where Cinnamon tells its state to the `KeySwitch` with this name on the bus: every one that runs has its own script there.
 #[must_use]
 pub fn cinnamon_watcher_path(owner: &str) -> String {
+    path_of_owner(CINNAMON_WATCHER_PATH, owner)
+}
+
+/// The same of the script for an X11 session.
+#[must_use]
+pub fn cinnamon_prompt_path(owner: &str) -> String {
+    path_of_owner(CINNAMON_PROMPT_PATH, owner)
+}
+
+fn path_of_owner(path: &str, owner: &str) -> String {
     let name: String = owner.chars().map(|letter| if letter.is_ascii_alphanumeric() { letter } else { '_' }).collect();
-    format!("{CINNAMON_WATCHER_PATH}/{name}")
+    format!("{path}/{name}")
 }
 
 /// The script Cinnamon runs for the `KeySwitch` with this name on the bus (`resources/cinnamon/watcher.js`).
 #[must_use]
 pub fn build_cinnamon_watcher(owner: &str) -> String {
-    format!("{}({}, {})", CINNAMON_WATCHER.trim_end(), js_string(owner), js_string(&cinnamon_watcher_path(owner)))
+    call_with_owner(CINNAMON_WATCHER, owner, &cinnamon_watcher_path(owner))
+}
+
+/// The script Cinnamon runs in an X11 session: whether the keyboard is in a password prompt of its own
+/// (`resources/cinnamon/prompt.js`).
+#[must_use]
+pub fn build_cinnamon_prompt_script(owner: &str) -> String {
+    call_with_owner(CINNAMON_PROMPT, owner, &cinnamon_prompt_path(owner))
+}
+
+fn call_with_owner(script: &str, owner: &str, path: &str) -> String {
+    format!("{}({}, {})", script.trim_end(), js_string(owner), js_string(path))
+}
+
+/// Whether the keyboard is in a field that hides its text, by a state the GNOME extension told.
+#[must_use]
+pub fn gnome_hides_text(raw_json: &str) -> bool {
+    parse_gnome_state(raw_json).is_ok_and(|state| state.window.is_some_and(|window| window.password))
 }
 
 /// Why `KeySwitch` cannot work in this Cinnamon, from its answer to the script (`org.Cinnamon.Eval`); empty once it watches.
@@ -714,6 +744,9 @@ mod tests {
         for told in [CINNAMON_WATCHER_INTERFACE, "return 'watching';", "return 'old';"] {
             assert!(script.contains(told), "{told}");
         }
+        let prompt = build_cinnamon_prompt_script(":1.42");
+        assert!(prompt.ends_with("\n})(\":1.42\", \"/io/github/olegius88/KeySwitch/CinnamonPrompt/_1_42\")"));
+        assert!(prompt.contains(CINNAMON_PROMPT_INTERFACE) && prompt.contains("return 'watching';"));
         assert_eq!(cinnamon_watcher_error(true, "\"watching\""), "");
         assert!(cinnamon_watcher_error(true, "\"old\"").contains("Cinnamon 6.8"));
         assert!(cinnamon_watcher_error(false, "{}").contains("не выполнил сценарий KeySwitch: {}"));
@@ -827,6 +860,9 @@ mod tests {
         // GNOME Shell's own password prompt has the keyboard: the window says so.
         let prompt = parse_gnome_state(&json!({"window": {"id": 42, "app_id": "org.gnome.Shell", "password": true}}).to_string()).unwrap();
         assert!(prompt.window.is_some_and(|window| window.password));
+        for (told, hides) in [(r#"{"window": {"id": 42, "password": true}}"#, true), (r#"{"window": {"id": 42}}"#, false), (r#"{"window": null}"#, false), ("", false)] {
+            assert_eq!(gnome_hides_text(told), hides, "{told}");
+        }
     }
 
     #[test]

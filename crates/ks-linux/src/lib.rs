@@ -15,6 +15,7 @@ pub mod x11_clipboard_native;
 pub mod cinnamon_native;
 pub mod gnome_x11_native;
 pub mod lock_screen_native;
+pub mod shell_prompt_native;
 pub mod xkb_keymap;
 pub mod atspi_bus;
 pub mod atspi_context;

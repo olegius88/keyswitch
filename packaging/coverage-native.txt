@@ -7,6 +7,7 @@ crates/ks-linux/src/gnome_x11_native.rs
 crates/ks-linux/src/lock_screen_native.rs
 crates/ks-linux/src/platform.rs
 crates/ks-linux/src/pointer_x11.rs
+crates/ks-linux/src/shell_prompt_native.rs
 crates/ks-linux/src/system_keys_native.rs
 crates/ks-linux/src/wayland_access.rs
 crates/ks-linux/src/wayland_native.rs
