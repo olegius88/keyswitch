@@ -275,6 +275,11 @@ impl EngineCore {
             waiting.plan
         };
         let action_waits = self.deferred_action.is_some();
+        if self.action_behind {
+            self.pending = Some(plan);
+            self.correct_ahead_of_action();
+            return Ok(());
+        }
         let takes_action = plan.takes_action;
         let made = self.execute_correction(plan, waiting.learning_prompt);
         if action_waits && self.field_wait.is_none() {
@@ -350,6 +355,11 @@ impl EngineCore {
         if !usable || late.is_empty() {
             self.shared.put_back(queued);
             return if usable { Some(Vec::new()) } else { None };
+        }
+        let behind = self.take_action_behind();
+        if !behind.is_empty() {
+            // The hook holds every key pressed after that Enter: what is queued are key-ups, and they follow it.
+            self.shared.put_behind(late.len(), behind.into_iter().chain(kept.drain(..)).collect());
         }
         let action = kept.iter().enumerate().find_map(|(place, item)| match item {
             QueueItem::Key(key) if key.deferred => Some((place, key.clone())),
@@ -441,6 +451,10 @@ impl EngineCore {
         if goes {
             if self.pending.is_none() && self.field_wait.is_some() {
                 // The Enter waits with its correction for the field (below): a key coming up meanwhile changes nothing.
+                return Ok(());
+            }
+            if self.action_behind {
+                self.correct_ahead_of_action();
                 return Ok(());
             }
             let mut plan = self.pending.take();

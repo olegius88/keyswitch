@@ -439,6 +439,7 @@ impl EngineCore {
         self.modifier_keycodes.clear();
         self.selection_pending = None;
         self.deferred_action = None;
+        self.action_behind = false;
         self.action_field_until = None;
         self.late_field = None;
         self.sent_text = None;

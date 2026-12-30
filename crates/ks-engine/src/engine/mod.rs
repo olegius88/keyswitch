@@ -160,6 +160,9 @@ pub struct EngineCore {
     pub reading_unread: bool,
     pub deferred_action: Option<Stroke>,
     pub action_deadline: f64,
+    /// The Enter or Tab in `deferred_action` stands behind keys typed after a word whose correction waits: the correction is made
+    /// first, and the Enter is read again after those keys (`correct_ahead_of_action`).
+    pub action_behind: bool,
     /// Until when the Enter or Tab in `deferred_action` waits for the field to show the word it ends (`waits_for_shown_word`).
     pub action_field_until: Option<f64>,
     /// The field that did not show such a word in its time.
@@ -457,6 +460,7 @@ impl EngineCore {
             unread_from: None,
             reading_unread: false,
             deferred_action: None,
+            action_behind: false,
             action_field_until: None,
             late_field: None,
             field_read: FieldRead::Anew,

@@ -2462,6 +2462,35 @@ fn what_is_typed_while_a_correction_waits_goes_with_it() {
     bundle.clean();
 }
 
+/// The Enter of a message whose words were typed without a gap between the keys comes before the correction of its first word was made. It
+/// waits for that correction with the words after it, and is read after them. Read at once, every word dropped the correction of the one
+/// before it, and the message went out with the last word alone put right.
+#[test]
+fn an_enter_behind_quick_words_waits_for_the_correction_before_them() {
+    let mut bundle = Bundle::load(None);
+    // The field is read, shows an input buffer alone, or is not read at all.
+    for (holds, reads_field, buffer) in [(true, true, false), (true, true, true), (true, false, false), (false, true, false), (false, false, false)] {
+        for (group, layout, text) in [(0, 1, "где он её взял"), (0, 1, "как дела"), (0, 1, "я уже тут"), (1, 0, "we have to go")] {
+            let mut scene = Scene::new(&mut bundle, holds, reads_field);
+            scene.desk.lock().group = group;
+            scene.desk.lock().reader_shows = buffer.then_some("");
+            typed_without_a_gap(&mut scene, text, layout, true);
+            scene.raw(RETURN_DOWN);
+            let last = key_for(text.chars().last().expect("a letter"), layout).expect("a key of the keyboard").keycode;
+            scene.raw(Raw { pressed: false, keycode: last, name: "" });
+            scene.raw(RETURN_UP);
+            scene.idle(1.0);
+            assert_eq!(scene.desk.lock().submitted, [text], "holds {holds}, the field read {reads_field}, a buffer {buffer}");
+            assert_eq!(scene.desk.lock().dropped_actions, 0);
+            // The line after it is the engine's as it is the window's.
+            scene.text(text, layout);
+            assert_eq!(scene.shown(), format!("{text}|"), "holds {holds}, the field read {reads_field}, a buffer {buffer}");
+            scene.ends_clean(&mut bundle);
+        }
+    }
+    bundle.clean();
+}
+
 /// Where a correction may be typed while letters are held (Windows), a finished word is put right as soon as the key after it is up: whoever
 /// types without a gap sees it at once, and a message of any length goes out right.
 #[test]
@@ -2502,6 +2531,61 @@ fn a_finished_word_is_corrected_under_held_letters() {
         scene.raw(Raw { pressed: false, keycode: letter, name: "" });
         scene.ends_clean(&mut bundle);
     }
+    bundle.clean();
+}
+
+/// The same where the correction is given up after the Enter came: the window does not take it, or its field never shows the word. The
+/// words after it are read then, and the Enter after them.
+#[test]
+fn an_enter_behind_quick_words_goes_on_when_the_correction_does_not() {
+    let mut bundle = Bundle::load(None);
+    let last = key_for('а', 1).expect("a key of the keyboard").keycode;
+    for lag in [0, 40] {
+        let mut scene = Scene::new(&mut bundle, true, true);
+        scene.core.settings.set("diagnostics.technical_logging", true.into(), false).expect("in memory");
+        scene.core.apply_commands();
+        typed_without_a_gap(&mut scene, "как дела", 1, true);
+        scene.desk.lock().reader_lag = lag;
+        scene.raw(RETURN_DOWN);
+        scene.desk.lock().reader_shows = (lag == 0).then_some("совсем другой текст");
+        scene.raw(Raw { pressed: false, keycode: last, name: "" });
+        scene.raw(RETURN_UP);
+        scene.idle(1.5);
+        assert_eq!(scene.desk.lock().submitted, ["rfr ltkf"], "the field is behind by {lag}");
+        assert_eq!(scene.desk.lock().dropped_actions, 0);
+        scene.ends_clean(&mut bundle);
+    }
+    // The correction finds its field behind only once every key is up: the Enter waits on with it.
+    let letter = key_for('о', 1).expect("a key of the keyboard").keycode;
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.text("где", 1);
+    typed_without_a_gap(&mut scene, " о", 1, true);
+    scene.desk.lock().reader_lag = 3;
+    scene.raw(RETURN_DOWN);
+    scene.raw(Raw { pressed: false, keycode: letter, name: "" });
+    scene.raw(RETURN_UP);
+    assert!(scene.core.field_wait.is_some() && scene.desk.lock().submitted.is_empty());
+    scene.desk.lock().reader_lag = 0;
+    scene.idle(0.1);
+    assert_eq!(scene.desk.lock().submitted, ["где о"]);
+    scene.ends_clean(&mut bundle);
+    // A bracket stands between the word and the letter typed after it: the correction that waited for the field is given up, and the
+    // Enter with what is typed goes on.
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().reader_lag = 2;
+    scene.text("где ", 1);
+    assert!(scene.core.field_wait.is_some());
+    scene.core.symbol_strokes = vec![Arc::new(scene.desk.lock().event(Raw { pressed: true, keycode: letter, name: "" }).0)];
+    scene.core.presses_handled += 1;
+    scene.desk.key(Raw { pressed: true, keycode: letter, name: "" });
+    scene.desk.key(Raw { pressed: false, keycode: letter, name: "" });
+    scene.desk.key(RETURN_DOWN);
+    scene.desk.key(RETURN_UP);
+    drain(&mut scene.core);
+    scene.idle(1.0);
+    assert_eq!(scene.desk.lock().submitted.len(), 1);
+    assert_eq!(scene.desk.lock().dropped_actions, 0);
+    scene.ends_clean(&mut bundle);
     bundle.clean();
 }
 
@@ -2657,6 +2741,54 @@ fn a_key_pressed_during_a_switch_leaves_the_word_before_it_waiting() {
     scene.text("i can", 0);
     scene.idle(1.0);
     assert_eq!(scene.shown(), "at least i can|");
+    scene.ends_clean(&mut bundle);
+    bundle.clean();
+}
+
+/// A correction that waits for its field keeps its place: the letters after its word plan no switch of their own, nor does a pause take
+/// them for one word, and what follows two words that go together goes along in the layout of the second.
+#[test]
+fn a_correction_that_waits_is_not_given_up_for_the_words_after_it() {
+    let mut bundle = Bundle::load(None);
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().reader_lag = 2;
+    scene.text("операция ", 1);
+    assert!(scene.core.field_wait.is_some());
+    scene.text("дли", 1);
+    assert!(scene.core.pending.is_none());
+    scene.desk.lock().reader_lag = 0;
+    scene.idle(0.2);
+    assert_eq!(scene.shown(), "операция дли|");
+    scene.ends_clean(&mut bundle);
+    // The person switches the layout meanwhile: what is typed in the new one is no part of what waits.
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().reader_lag = 2;
+    scene.text("где (", 1);
+    assert!(scene.core.field_wait.is_some() && scene.core.unread_from.is_some());
+    scene.desk.lock().group = 1;
+    scene.text("он", 1);
+    scene.desk.lock().reader_lag = 0;
+    scene.idle(1.0);
+    assert_eq!(scene.shown(), "ult (он|");
+    scene.ends_clean(&mut bundle);
+    // The keys are not all up until long after the pause a word is judged at.
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().reader_lag = 2;
+    scene.text("том ", 1);
+    typed_without_a_gap(&mut scene, "был тяжело болен", 1, true);
+    scene.idle(1.0);
+    scene.desk.lock().reader_lag = 0;
+    scene.raw(Raw { pressed: false, keycode: key_for('н', 1).expect("a key of the keyboard").keycode, name: "" });
+    scene.idle(0.3);
+    assert_eq!(scene.shown(), "том был тяжело болен|");
+    scene.ends_clean(&mut bundle);
+    // The second of two words that go together was switched while it was typed.
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().group = 1;
+    scene.text("he want", 0);
+    assert_eq!(scene.shown(), "ру want|");
+    typed_without_a_gap(&mut scene, "ed to be ", 0, false);
+    assert_eq!(scene.shown(), "he wanted to be |");
     scene.ends_clean(&mut bundle);
     bundle.clean();
 }
@@ -2933,12 +3065,12 @@ fn an_enter_is_answered_when_the_wait_of_an_earlier_word_ends() {
     scene.idle(0.5);
     assert_eq!(scene.desk.lock().submitted, ["так "]);
     scene.ends_clean(&mut bundle);
-    // A word typed on that the engine keeps: the wait is given up, and the Enter goes on at once.
+    // A word typed on: the correction is made with it, and the Enter follows both.
     let mut scene = Scene::new(&mut bundle, true, true);
     scene.desk.lock().reader_lag = 2;
     scene.text("так ", 1);
     assert!(scene.core.field_wait.is_some());
-    // Typed without a gap: the engine is behind, and the wait is not tried again meanwhile.
+    // Typed without a gap: the engine is behind.
     for (pressed, keycode, name) in [(true, key_for('o', 0), ""), (false, key_for('o', 0), ""), (true, key_for('k', 0), ""), (false, key_for('k', 0), "")] {
         scene.desk.key(Raw { pressed, keycode: keycode.expect("a key of the keyboard").keycode, name });
     }
@@ -2947,7 +3079,7 @@ fn an_enter_is_answered_when_the_wait_of_an_earlier_word_ends() {
     scene.desk.lock().reader_lag = 0;
     drain(&mut scene.core);
     scene.idle(0.5);
-    assert_eq!(scene.desk.lock().submitted, ["nfr ok"]);
+    assert_eq!(scene.desk.lock().submitted, ["так ok"]);
     scene.ends_clean(&mut bundle);
     bundle.clean();
 }
