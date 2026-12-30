@@ -21,8 +21,8 @@
       "sha256": "8ae3f9d850fb712b78d00aaed1a04d22037a6dd8405909fed0bb4472ea587066"
     },
     "forms_counted": {
-      "en_US": 154154,
-      "ru_RU": 326082
+      "en_US": 171304,
+      "ru_RU": 333941
     }
   },
   "dictionary": {
@@ -31,6 +31,27 @@
     "affix_sha256": "38ce7d4af78e211e9bafe4bf7e3d6a2c420591136cb738ec6648f8fdf6524cd7",
     "words_sha256": "f6047416a0204adbecf3a451b874ec8a97ee37e2cbc714466ef04d8dbcc0d6fc"
   },
+  "terms": {
+    "path": "resources/models/context-term-frequency.json",
+    "sha256": "4d3afe98dc9382bc6d6e541c613eecd9645f989cd51850e3218479aabbbd6db1"
+  },
+  "extracts": [
+    {
+      "file": "missing-letter/extracts/web-words.tsv.gz",
+      "sha256": "e44f7dca141386bf3a926cef84df184928a388ddbe313ea3a9f3f50d41982af4",
+      "attribution": "FineWeb2, subset rus_Cyrl (Hugging Face HuggingFaceFW/fineweb-2, ODC-By 1.0), parts 000_00000, 000_00003 and 001_00000: the documents of Russian text (language_score 0.9 and more) that write a word in small letters, and that write it with a capital inside a sentence"
+    },
+    {
+      "file": "missing-letter/extracts/web-together.tsv.gz",
+      "sha256": "9eb342cbebb3e94326c23af0d9e61ca881f24b1fd0d92cd18e34a3bfc44dab7c",
+      "attribution": "part 000_00000 of the same: for a listed form made of two words of a dictionary, the documents that write the two apart in small letters"
+    },
+    {
+      "file": "missing-letter/extracts/opencorpora-forms.txt.gz",
+      "sha256": "747e5ed6a04b7dd7a0977d372d2a7ff77033b18fd9999317b0585b55a5f9388c",
+      "attribution": "the word forms of the OpenCorpora dictionary, revision 417150 (opencorpora.org, CC BY-SA 3.0), as pymorphy3-dicts-ru 2.4.417150.4580142 packs them"
+    }
+  ],
   "locales": {
     "ru_RU": {
       "source": {
@@ -44,26 +65,29 @@
       "selection": {
         "list_entries": 1423050,
         "letter_forms": 1050622,
-        "stored": 342104,
-        "seen_items": 711179,
-        "vocabulary_forms": 5358,
-        "dictionary_forms": 22621
+        "stored": 340002,
+        "seen_items": 760756,
+        "vocabulary_forms": 5416,
+        "slips": 46354,
+        "listed_forms": 18940,
+        "dictionary_forms": 61283,
+        "web_forms": 25394
       },
       "seen": {
-        "bits": 6816693,
+        "bits": 7291891,
         "hashes": 7,
-        "items": 711179,
-        "false_positive_rate": 0.010039212281527052
+        "items": 760756,
+        "false_positive_rate": 0.010039215505373287
       },
       "sections_sha256": {
-        "forms": "18084119f3144c29f66f9a1c52faa648981f0169a9e9222761f8d6dc801f7c8e",
-        "seen": "a5ad5f52ae989e55f8e539bffaaa3b4149e023e62a1dffdf910b0e60974e20ee",
-        "weights": "a14ceae385f4feb753b1db79b9729e9de67ef8d3ba1020e03a778878679cb4fa"
+        "forms": "4725d1a737f9fc3d7cfdb97d01ff8f33a2ea6163a952a85e6f7fb9e4f0127d40",
+        "seen": "a722041b5f92580a8bb2e850b6cc93012d4e25950f7e7943527b00f1abaffec5",
+        "weights": "3bcdc78f0790319b478d683daf4a968f7c891027c8b00257cd4bd79673449989"
       },
       "file": {
         "path": "resources/typo-frequency-ru_RU.bin",
-        "bytes": 1984503,
-        "sha256": "f54249acb4ff21ebc47b6ac26ffccf02e25d5f78f77b258329ab30d455ed4e56"
+        "bytes": 2038400,
+        "sha256": "93688f4d767321db4a416c6ddcfcd4822a938709decdaa2cfb13ac73a3e279de"
       }
     },
     "en_US": {

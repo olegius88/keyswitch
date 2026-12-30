@@ -90,7 +90,7 @@ fn a_word_whose_ye_was_left_out_is_corrected() {
         ("дойдт", "дойдет"),
         ("пойдт", "пойдет"),
     ] {
-        let judged = corrector.judge(typed, "ru_RU", &[], false, &|_| false, &written);
+        let judged = corrector.judge(typed, "ru_RU", &[], false, &|_| false, &|_| false, &written);
         assert_eq!((judged.reason, judged.choice.map(|choice| choice.word)), (Reason::Corrected, Some(meant.to_owned())), "{typed}");
     }
     let both = corrector.candidates("пойдт", "ru_RU");
@@ -108,12 +108,12 @@ fn a_word_is_judged_by_the_subtitle_list_and_then_by_written_text() {
     let terms = TermTables::load(&root.join("models")).expect("the term tables");
     let written = |form: &str| terms.term("russian").count(form);
     let known = |_: &str| false;
-    let judge = |word: &str| corrector.judge(word, "ru_RU", &[], false, &known, &written);
+    let judge = |word: &str| corrector.judge(word, "ru_RU", &[], false, &known, &known, &written);
     assert_eq!(judge("мржно").reason, Reason::Corrected);
     assert_eq!(judge("формар").reason, Reason::Unwritten, "`форман` is a name films say");
     assert_eq!(judge("сьрока").reason, Reason::Contested, "written text says `строка`, films `сорока`");
     assert_eq!(judge("можно").reason, Reason::Occurs, "a word the subtitle list holds is left before written text is asked");
-    assert_eq!(corrector.judge_counted("формар", "ru_RU", &[], false, &known).reason, Reason::Corrected);
+    assert_eq!(corrector.judge_counted("формар", "ru_RU", &[], false, &known, &known).reason, Reason::Corrected);
 }
 
 /// A word misspelt by ear is no slip of the fingers. The word meant is not the one a slip away, and stands against it.
@@ -125,7 +125,7 @@ fn a_word_misspelt_by_ear_is_not_corrected_to_the_word_a_slip_away() {
     let written = |form: &str| terms.term("russian").count(form);
     // `пробовали` and `опираться`; the slips would be `продавали` and `опереться`.
     for typed in ["пробавали", "операться"] {
-        let judged = corrector.judge(typed, "ru_RU", &[], false, &|_| false, &written);
+        let judged = corrector.judge(typed, "ru_RU", &[], false, &|_| false, &|_| false, &written);
         assert_eq!(judged.reason, Reason::Contested, "{typed}");
     }
     let rivals = corrector.written_candidates("выглядет", "ru_RU", &written);

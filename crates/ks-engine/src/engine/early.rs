@@ -12,7 +12,7 @@ use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
 use ks_context::prefix_terms::PrefixTerms;
 use ks_context::constants::{PREFIX_PAIR_CHARACTERS, TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUNT};
-use ks_context::typo_correction::{corrected_keys, in_own_vocabulary, known_elsewhere, written_section, Reason, ShiftDirection};
+use ks_context::typo_correction::{corrected_keys, in_own_vocabulary, known_elsewhere, known_word, written_section, Reason, ShiftDirection};
 use ks_lang::early_switch::{early_switch_decision, EarlySwitchDecision, EarlySwitchPolicy, PrefixEvidence, PrefixScorer};
 use ks_lang::yo::YoTable;
 use serde_json::json;
@@ -739,6 +739,7 @@ impl EngineCore {
         let own = &*self.model(group).frequencies;
         let mut judgement = corrector.judge(
             &word, &locale, &reading_refs, capital_allowed,
+            &|text| known_word(text, &locale, own, &lexicons, &terms, identifiers, &protected, &|lower| excluded.contains(lower)),
             &|text| known_elsewhere(text, &lexicons, &terms, identifiers, &protected, &|lower| excluded.contains(lower)),
             &written,
         );

@@ -4,6 +4,7 @@ mod support;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use ks_context::typo_correction::TypoLexicon;
 use ks_train::typo_frequency::{Paths, command};
 use serde_json::{Value, json};
 use std::io::Write as _;
@@ -135,16 +136,21 @@ fn inputs_that_are_not_there_stop_a_measurement() {
 /// A word list of the shape the tool reads, and the training texts that give the vocabulary.
 fn sources(folder: &Path) -> Paths {
     std::fs::create_dir_all(folder).expect("a folder");
-    let list = |words: &[&str]| -> String { words.iter().enumerate().map(|(index, word)| format!("{word} {}", 5000 - index * 100)).chain(["редкоеслово 3".to_owned(), "rareword 3".to_owned(), "смесьmix 10".to_owned(), "без_числа".to_owned(), " 5".to_owned()]).collect::<Vec<_>>().join("\n") + "\n" };
+    let list = |words: &[&str]| -> String { words.iter().enumerate().map(|(index, word)| format!("{word} {}", 5000 - index * 100)).chain(["редкоеслово 3".to_owned(), "сегодн 7".to_owned(), "ввремя 2".to_owned(), "проетк 1".to_owned(), "rareword 3".to_owned(), "смесьmix 10".to_owned(), "без_числа".to_owned(), " 5".to_owned()]).collect::<Vec<_>>().join("\n") + "\n" };
     let (ru, en, messages, code) = (folder.join("ru.txt"), folder.join("en.txt"), folder.join("so-train.jsonl.gz"), folder.join("code-train.txt.gz"));
     std::fs::write(&ru, list(&RUSSIAN)).expect("a file");
     std::fs::write(&en, list(&ENGLISH)).expect("a file");
     let lines: Vec<String> = (0..60).map(|index| json!({"qid": index, "text": "вебсокет через docker контейнер запустил rareword редкоеслово", "kind": "x", "mix": "y"}).to_string()).collect();
     std::fs::write(&messages, gz(&(lines.join("\n") + "\n"))).expect("a file");
     std::fs::write(&code, gz(&"docker kubectl вебсокет\n".repeat(30))).expect("a file");
+    // Web pages: slips of words of the list, a word no list holds, one too rare to say, and two words typed together.
+    let (documents, together, forms) = (folder.join("web-words.tsv.gz"), folder.join("web-together.tsv.gz"), folder.join("forms.txt.gz"));
+    std::fs::write(&documents, gz("сегодня\t90000\t10\nсегодн\t20\t0\nпроект\t70000\t9\nпроетк\t2\t0\nпогода\t5000\t1\nпогодда\t400\t0\nпогоад\t9\t0\nвремя\t90000\t3\nввремя\t9\t0\n")).expect("a file");
+    std::fs::write(&together, gz("ввремя\t20000\n")).expect("a file");
+    std::fs::write(&forms, gz("дорог\nэхолотчица\n")).expect("a file");
     let pin = |path: &Path| digest(&std::fs::read(path).expect("a file"));
-    let pins = [pin(&ru), pin(&en), pin(&messages), pin(&code)];
-    Paths { ru, en, messages, code, pins }
+    let pins = [pin(&ru), pin(&en), pin(&messages), pin(&code), pin(&documents), pin(&together), pin(&forms)];
+    Paths { ru, en, messages, code, documents, together, forms, pins }
 }
 
 #[test]
@@ -154,6 +160,20 @@ fn the_tables_of_word_counts_are_built_and_verified() {
     let paths = sources(&folder);
     assert!(command(&small, &paths, false).expect("built"));
     assert!(command(&small, &paths, true).expect("verified"), "the same sources give the same tables");
+    // The slips the list holds are no words any more, and the words it does not count are, where a correction could take them for a slip.
+    let list = TypoLexicon::load(&small.join("resources/typo-frequency-ru_RU.bin"), "ru_RU").expect("the list");
+    for (form, a_word) in [
+        ("сегодня", true), ("сегодн", false), ("проетк", false), ("редкоеслово", true),
+        // Two words typed together, a word pages write, too few pages to say, and a form of a dictionary.
+        ("ввремя", true), ("погодда", true), ("погоад", false), ("дорог", true),
+        // A word of the dictionary far from every counted one: it could be corrected to none.
+        ("эхолотчица", false),
+    ] {
+        assert_eq!(list.occurs(form), a_word, "{form}");
+    }
+    let selection = read(&small.join("resources/typo-frequency.receipt.json"))["locales"]["ru_RU"]["selection"].clone();
+    assert!(selection["slips"].as_i64() >= Some(2) && selection["listed_forms"].as_i64() > Some(0) && selection["dictionary_forms"].as_i64() > Some(0), "{selection}");
+    assert_eq!(selection["web_forms"], json!(1));
     // A table or a receipt that differs.
     let receipt = small.join("resources/typo-frequency.receipt.json");
     let good = read(&receipt);
@@ -194,11 +214,25 @@ fn the_tables_of_word_counts_are_built_and_verified() {
     std::fs::write(&bad_messages.messages, &packed).expect("a file");
     bad_messages.pins[2] = digest(&packed);
     assert!(command(&small, &bad_messages, true).is_err());
+    // A line of pages without its counts.
+    let mut bad_documents = sources(&folder.join("bad-documents"));
+    let packed = gz("слово\t5\n");
+    std::fs::write(&bad_documents.documents, &packed).expect("a file");
+    bad_documents.pins[4] = digest(&packed);
+    assert!(command(&small, &bad_documents, true).unwrap_err().contains("without its counts"));
     // As a person runs it, with the sources of the repository not there.
     let answer = trainer().arg("typo-frequency").arg("--tree").arg(&small).arg("--private").arg(&folder).arg("--verify").output().expect("the trainer starts");
     assert!(!answer.status.success());
     let answer = trainer().arg("typo-frequency").arg("--tree").arg(&small).output().expect("the trainer starts");
     assert!(!answer.status.success());
+}
+
+/// The Russian list answers for the term tables too (`known_word`): made beside others, it would take their new words for slips.
+#[test]
+fn the_russian_list_of_the_tree_was_made_beside_its_term_tables() {
+    let receipt = read(&tree().join("resources/typo-frequency.receipt.json"));
+    let tables = tree().join(receipt["terms"]["path"].as_str().expect("the tables"));
+    assert_eq!(receipt["terms"]["sha256"], json!(digest(&std::fs::read(tables).expect("the tables"))), "run `ks-train typo-frequency` after `ks-train terms`");
 }
 
 #[test]
@@ -255,7 +289,7 @@ fn a_table_of_other_words_or_other_counts_or_another_selection_does_not_verify()
         std::fs::write(&en, &changed).expect("a list");
         let mut pins = paths.pins.clone();
         pins[1] = digest(changed.as_bytes());
-        let other = Paths { ru: paths.ru.clone(), en, messages: paths.messages.clone(), code: paths.code.clone(), pins };
+        let other = Paths { en, pins, ..paths.clone() };
         assert!(!command(&small, &other, true).expect("compared"));
     }
     let receipt = small.join("resources/typo-frequency.receipt.json");

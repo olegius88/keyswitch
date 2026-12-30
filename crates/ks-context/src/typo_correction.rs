@@ -3,7 +3,9 @@
 //! A word is corrected only when nothing reads it as a word: its form never occurs in the counted list of its language
 //! (`OpenSubtitles` 2018 via `FrequencyWords`, every form down to one occurrence, so a rare inflected form survives), its
 //! other layout's reading occurs in neither list, and the engine knows it from nowhere else (its lexicons, the term
-//! tables, the identifier index, the user's exclusions). The candidates are the words one slip away: two neighbouring
+//! tables, the identifier index, the user's exclusions). The Russian list has the words of the term tables too, of two
+//! dictionaries and of web pages, and none of the slips that stand in all such lists beside their words (`known_word`,
+//! `ks-train typo-frequency`). The candidates are the words one slip away: two neighbouring
 //! letters swapped, a letter left out, a letter typed in excess, a letter typed with a neighbouring key. Each is scored as
 //! a noisy channel, the logarithm of its count plus that of its slip, and the best one is taken only when it is frequent
 //! enough and far more likely than every other candidate together. The decision reads nothing a platform provides (no
@@ -995,14 +997,15 @@ impl TypoCorrector {
     /// Whether to correct `word`, typed in the layout of `locale`, and to what.
     ///
     /// `readings` are the same keys read in the other layouts, by locale; `capital_allowed` says whether a capital may open
-    /// the word here (the start of a message or of a sentence; a capital in the middle of one is a name); `known` says
-    /// whether the engine knows a reading from elsewhere; `written` is how often the written list of `locale` counts a
-    /// lowercase form (`written_section`), 0 for one it does not count. The subtitle list chooses (`judge_counted`) and
-    /// written text confirms the choice (`confirm_in_writing`).
+    /// the word here (the start of a message or of a sentence; a capital in the middle of one is a name); `known_word` says
+    /// whether the engine knows the word itself from elsewhere (`known_word`), `known` whether it knows a reading of it;
+    /// `written` is how often the written list of `locale` counts a lowercase form (`written_section`), 0 for one it does
+    /// not count. The subtitle list chooses (`judge_counted`) and written text confirms the choice (`confirm_in_writing`).
     pub fn judge(
-        &self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known: &dyn Fn(&str) -> bool, written: &dyn Fn(&str) -> u64,
+        &self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool,
+        written: &dyn Fn(&str) -> u64,
     ) -> TypoJudgement {
-        let judgement = self.judge_counted(word, locale, readings, capital_allowed, known);
+        let judgement = self.judge_counted(word, locale, readings, capital_allowed, known_word, known);
         if judgement.reason != Reason::Corrected {
             return judgement;
         }
@@ -1011,7 +1014,9 @@ impl TypoCorrector {
     }
 
     /// The choice of the subtitle list alone: `judge` before written text confirms it.
-    pub fn judge_counted(&self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known: &dyn Fn(&str) -> bool) -> TypoJudgement {
+    pub fn judge_counted(
+        &self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool,
+    ) -> TypoJudgement {
         let Some(lexicon) = self.lexicon(locale).filter(|lexicon| word_shape(word, &lexicon.alphabet)) else {
             return TypoJudgement::bare(Reason::Shape);
         };
@@ -1028,7 +1033,7 @@ impl TypoCorrector {
                 return TypoJudgement::bare(Reason::OtherReading);
             }
         }
-        if known(word) || readings.iter().any(|(_, reading)| known(reading)) {
+        if known_word(word) || readings.iter().any(|(_, reading)| known(reading)) {
             return TypoJudgement::bare(Reason::Known);
         }
         self.decide(&self.candidates(&lower, locale), capital)
@@ -1094,7 +1099,7 @@ impl TypoCorrector {
     ///    `блыо` -> `было`, `андо` -> `надо`), where the typed form is absent from the core lexicons and
     ///    negligibly rare in written text compared to the target word.
     /// 2. Single missing-letter insertions in 4-letter words (`бдут` -> `будут`, `тгда` -> `тогда`), where the
-    ///    typed form occurs in neither the subtitle list nor written text.
+    ///    typed form is no word of the counted list, which holds the words of written text too.
     ///
     /// Every candidate must dominate all competing one-edit written words by at least `TYPO_SHORT_RIVAL_RATIO`.
     pub fn judge_short_russian(
@@ -1166,7 +1171,7 @@ impl TypoCorrector {
                 }
             }
         }
-        if best.is_none() && length == TYPO_FOUR_LETTER_MIN_LETTERS && typed_written == 0 && !lexicon.occurs(&lower) {
+        if best.is_none() && length == TYPO_FOUR_LETTER_MIN_LETTERS && !lexicon.occurs(&lower) {
             for position in 0..=chars.len() {
                 for letter in lexicon.alphabet.chars() {
                     let edit = Edit { operation: Operation::Insertion, position, letter: Some(letter) };
@@ -1320,7 +1325,8 @@ fn written_count(form: &str, written: &dyn Fn(&str) -> u64) -> u64 {
 }
 
 /// A form as it is printed with `е` for `ё`: the name of a word its two spellings share.
-fn plain_spelling(form: &str) -> String {
+#[must_use]
+pub fn plain_spelling(form: &str) -> String {
     form.chars().map(plain_letter).collect()
 }
 
@@ -1454,6 +1460,23 @@ pub fn in_own_vocabulary(lexicon: &WordTable, locale: &str, form: &str) -> bool 
     [LanguageModel::normalize(form), LanguageModel::normalize(&plain_spelling(form))]
         .iter()
         .any(|spelling| lexicon.get(spelling).is_some_and(|count| count != synthetic) || locale_fallbacks(locale).contains(&spelling.as_str()))
+}
+
+/// Whether the engine knows the word it judges in the language of `locale` from anything but that language's counted list.
+///
+/// The Russian list has read the other lists of the program: it holds what they count and leaves out the slips they hold
+/// (`ks-train typo-frequency`). Asked again, each of them would name its slips words, so of Russian only what counts no
+/// texts is asked: the vocabulary of the language model (`own`), the identifiers, the code guard and the user's exclusions.
+/// A word of another language is asked about everywhere (`known_elsewhere`).
+pub fn known_word(
+    text: &str, locale: &str, own: &WordTable, lexicons: &[&WordTable], terms: &TermTables, identifiers: Option<&IdentifierLexicon>,
+    protected: &ProtectedTokens, excluded: &dyn Fn(&str) -> bool,
+) -> bool {
+    if locale == TYPO_RUSSIAN_LOCALE {
+        in_own_vocabulary(own, locale, text) || known_in_core(text, &[], identifiers, protected, excluded)
+    } else {
+        known_elsewhere(text, lexicons, terms, identifiers, protected, excluded)
+    }
 }
 
 /// Whether the engine knows a reading from its core lexicons (spelt with `ё` or `е`), the identifier index,

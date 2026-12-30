@@ -964,20 +964,40 @@ fn a_right_word_no_list_counts_stays_as_typed() {
     bundle.clean();
 }
 
-/// A letter left out is put back: `е`, which may be put back as `ё` too and so stood against itself, and a letter of one of
-/// the commonest words, which the language model names itself.
+/// A letter left out is put back: `е`, which may be put back as `ё` too and so stood against itself; and a letter of a word
+/// whose slip the subtitles and forums hold beside it, so often is it made.
 #[test]
 fn a_letter_left_out_is_put_back() {
     let mut bundle = Bundle::load(None);
     for (typed, expected) in [
         ("дйствительно устал ", "он действительно устал "),
         ("скоро дойдт ", "он скоро дойдет "),
-        ("ему нжно спать ", "он ему нужно спать "),
+        ("сегдня занят ", "он сегодня занят "),
+        ("вобще не знает ", "он вообще не знает "),
+        ("читал програму ", "он читал программу "),
+        // Words the language model names itself, the commonest of all.
+        ("очнь устал ", "он очень устал "),
+        ("ему нужо спать ", "он ему нужно спать "),
     ] {
         let mut session = russian(&mut bundle);
         type_text(&mut session, typed);
         session.idle(1.0);
         assert_eq!(shown(&session), expected);
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
+/// What stands beside a frequent word and is no slip of it: a rare form, a name, a word of its own the lists hardly count,
+/// and two words typed together, of which a correction would lose the first.
+#[test]
+fn a_word_of_its_own_beside_a_frequent_one_stays_as_typed() {
+    let mut bundle = Bundle::load(None);
+    for typed in ["решение кабмина ", "вошёл в состав причта ", "читал новую темку ", "был вконце очереди ", "ввиде исключения "] {
+        let mut session = russian(&mut bundle);
+        type_text(&mut session, typed);
+        session.idle(1.0);
+        assert_eq!(shown(&session), format!("он {typed}"));
         bundle.give_back(session);
     }
     bundle.clean();
