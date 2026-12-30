@@ -3585,6 +3585,14 @@ fn keys_parked_behind_letters_keep_their_order() {
     assert_eq!(shared.release_behind(), Some(1));
     assert_eq!(shared.release_behind(), None);
     assert_eq!(order(), [(true, "Tab".to_owned())]);
+    // A correction that failed takes its Enter out from among them, and the rest goes on.
+    let up = QueueItem::Key(Arc::new(key(false, 38, "a")));
+    shared.put_behind(1, std::iter::once(up).chain(parked("Return")).collect());
+    assert_eq!(shared.take_action_behind().map(|action| action.key_name.clone()), Some("Return".to_owned()));
+    assert!(shared.take_action_behind().is_none(), "one Enter waits there at most");
+    assert_eq!(shared.release_behind(), Some(1));
+    assert_eq!(order(), [(false, "a".to_owned())]);
+    assert!(shared.take_action_behind().is_none(), "nothing waits");
     scene.ends_clean(&mut bundle);
     bundle.clean();
 }

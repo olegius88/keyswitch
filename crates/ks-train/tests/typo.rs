@@ -50,7 +50,7 @@ struct MadeBeside {
 }
 
 fn receipt_of(root: &Path) -> Receipt {
-    ks_text::json::loads(&std::fs::read_to_string(root.join("resources/typo-frequency.receipt.json")).expect("the receipt")).expect("the shape of a receipt")
+    ks_text::json::loads(std::fs::read_to_string(root.join("resources/typo-frequency.receipt.json")).expect("the receipt")).expect("the shape of a receipt")
 }
 
 fn gz(text: &str) -> Vec<u8> {
@@ -179,10 +179,10 @@ fn sources(folder: &Path) -> Paths {
     std::fs::write(&en, list(&ENGLISH)).expect("a file");
     let lines: Vec<String> = (0..60).map(|index| json!({"qid": index, "text": "вебсокет через docker контейнер запустил rareword редкоеслово", "kind": "x", "mix": "y"}).to_string()).collect();
     std::fs::write(&messages, gz(&(lines.join("\n") + "\n"))).expect("a file");
-    std::fs::write(&code, gz(&"docker kubectl вебсокет\n".repeat(30))).expect("a file");
-    // Web pages: slips of words of the list, a word no list holds, one too rare to say, and two words typed together.
+    std::fs::write(&code, gz(&"docker kubectl unix вебсокет\n".repeat(30))).expect("a file");
+    // Web pages: slips of words of the list, a word no list holds, one too rare to say, a word of the messages, and two words typed together.
     let (documents, together, forms) = (folder.join("web-words.tsv.gz"), folder.join("web-together.tsv.gz"), folder.join("forms.txt.gz"));
-    std::fs::write(&documents, gz("сегодня\t90000\t10\nсегодн\t20\t0\nпроект\t70000\t9\nпроетк\t2\t0\nпогода\t5000\t1\nпогодда\t400\t0\nпогоад\t9\t0\nвремя\t90000\t3\nввремя\t9\t0\n")).expect("a file");
+    std::fs::write(&documents, gz("сегодня\t90000\t10\nсегодн\t20\t0\nпроект\t70000\t9\nпроетк\t2\t0\nпогода\t5000\t1\nпогодда\t400\t0\nпогоад\t9\t0\nвремя\t90000\t3\nввремя\t9\t0\nвебсокет\t900\t0\n")).expect("a file");
     std::fs::write(&together, gz("ввремя\t20000\n")).expect("a file");
     std::fs::write(&forms, gz("дорог\nэхолотчица\n")).expect("a file");
     let pin = |path: &Path| digest(&std::fs::read(path).expect("a file"));

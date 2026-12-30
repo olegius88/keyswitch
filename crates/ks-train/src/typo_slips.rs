@@ -114,12 +114,9 @@ impl<'a> Usage<'a> {
         for slip in edits(plain, &self.letters, &self.near) {
             let word = slip.apply(plain);
             let documents = self.documents.get(&word).map_or(0, |documents| documents.small);
-            if documents > 0 && word != plain {
-                let entry = found.entry(word).or_insert((0.0, slip));
-                entry.0 += self.chance(&slip) * documents.to::<f64>();
-                if self.chance(&slip) > self.chance(&entry.1) {
-                    entry.1 = slip;
-                }
+            // Two slips that make one word of another are of one kind, a letter doubled at either place: the first stands for both.
+            if documents > 0 {
+                found.entry(word).or_insert((0.0, slip)).0 += self.chance(&slip) * documents.to::<f64>();
             }
         }
         let (word, (_, slip)) = found.into_iter().max_by(|one, other| one.1.0.total_cmp(&other.1.0).then_with(|| other.0.cmp(&one.0)))?;

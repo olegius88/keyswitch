@@ -770,8 +770,8 @@ impl EngineCore {
             );
             // The Enter kept back for this correction goes no further (`clear_word`), put behind the letters after the word or not: what
             // stands before it may be typed by half.
-            if action_behind && self.deferred_action.is_none() {
-                self.deferred_action = self.shared.take_action_behind();
+            if action_behind {
+                self.deferred_action = self.deferred_action.take().or_else(|| self.shared.take_action_behind());
             }
             // The keys that waited for letters typed again wait no more: what the correction did type has come back or
             // is owed (`owed_late_letter`).

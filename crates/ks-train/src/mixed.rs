@@ -1313,7 +1313,8 @@ fn captured_question(name: &str, row: &[Value], fields: &[&'static str], tables:
         CLIPPED_QUESTIONS => features::clipped_question(original, alternative, before, tables).map_err(|error| format!("{error:?}"))?,
         SECOND_QUESTIONS => features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         TAKE_BACK_QUESTIONS => true,
-        WHOLE_QUESTIONS => !revisit && features::whole_token(original, alternative, [before, after], trigger, [at("literal_tail"), at("boundary_text")]),
+        // A word asked about again has the next one after it, and is no whole message.
+        WHOLE_QUESTIONS => features::whole_token(original, alternative, [before, after], trigger, [at("literal_tail"), at("boundary_text")]),
         SECOND_AGAIN_QUESTIONS => revisit && features::second_question(original, alternative, before, at("literal_tail"), after, origin, revisit),
         SIGN_TAIL_QUESTIONS | LATIN_KEYS_QUESTIONS | DIGIT_KEYS_QUESTIONS | LONE_KEYS_QUESTIONS | FEW_KEYS_QUESTIONS => {
             let group = row[place("source_group").expect("a field of the schema")].as_i64().unwrap_or(1);

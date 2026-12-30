@@ -715,8 +715,12 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
     pub fn take_action_behind(&self) -> Option<Stroke> {
         let mut inbox = locked(&self.inbox);
         let behind = &mut inbox.parked.as_mut()?.behind;
-        let place = behind.iter().position(|item| matches!(item, QueueItem::Key(key) if key.deferred && key.pressed))?;
-        if let QueueItem::Key(action) = behind.remove(place) { Some(action) } else { None }
+        let (place, action) = behind.iter().enumerate().find_map(|(place, item)| match item {
+            QueueItem::Key(key) if key.deferred => Some((place, key.clone())),
+            QueueItem::Key(_) | QueueItem::LayoutSelection(_) | QueueItem::Stop => None,
+        })?;
+        behind.remove(place);
+        Some(action)
     }
 
     /// Whether keys wait for letters a correction types again.
