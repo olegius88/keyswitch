@@ -47,9 +47,9 @@ fn it_is_asked_about_a_word_of_two_letters_or_more() {
     for (original, wanted) in [("РВК", true), ("Шу", true), ("НГЧ-3", true), ("300-кг", true), ("Щ-213", true), ("к", false), ("5к", false), ("и и", false), ("12", false), ("ц4и", false), ("ЕТ25", false)] {
         assert_eq!(take_back_question(&asked(original, "", 1, "")), wanted, "{original}");
     }
-    // Of one letter alone a capital inside a Russian sentence.
-    for (original, before, wanted) in [("Щ", "подлодка ", true), ("Щ", "", false), ("В", "Точка. ", false), ("в", "мы ", false)] {
-        assert_eq!(take_back_question(&asked(original, "", 1, before)), wanted, "{before}{original}");
+    // And no letter alone: `Т` is a variable `N` far oftener than an initial.
+    for (original, before) in [("Т", "прошло "), ("С№", "язык "), ("Щ", ""), ("в", "мы ")] {
+        assert!(!take_back_question(&asked(original, "", 1, before)), "{before}{original}");
     }
     // Typed with the English layout on it is asked about capitals: a name, one with a number, and one letter alone inside a Russian sentence.
     for (original, before, wanted) in [
@@ -61,6 +61,10 @@ fn it_is_asked_about_a_word_of_two_letters_or_more() {
     assert!(!take_back_question(&asked("ITG", "", 2, "десятка в ")));
     // Nor about one letter where the caret was put before it: a name it is asked about there as well.
     assert_eq!(["B", "ITG"].map(|original| take_back_question(&ContextEvidence { placed: true, ..asked(original, "", 0, "в здании Конкорса ") })), [false, true]);
+    // A quote that closes what none opened says that the first letter is one: `"l"` typed for a command, and no name in quotes.
+    let quoted = |original: &str, alternative: &str, boundary: &str, before: &str| take_back_question(&ContextEvidence { boundary_text: boundary.to_owned(), ..asked(original, alternative, 1, before) });
+    assert_eq!([quoted("Эд", "\"l", "\"", "команды "), quoted("Эд\"", "\"l@", "", "команды ")], [false; 2]);
+    assert_eq!([quoted("Эд", "\"l", "\"", "фильм \""), quoted("Эд", "\"l", ",", "это "), quoted("Шу", "Ie", "\"", "это ")], [true; 3]);
     // Nor is a word the program itself had put into the Russian layout, which the conversion gives back as typed.
     assert!(!take_back_question(&ContextEvidence { returns: true, ..asked("Шит", "Ibn", 1, "") }));
     // Nor is a conversion that was made, asked about again beside the next word.
@@ -76,6 +80,10 @@ fn a_conversion_of_a_token_whose_own_head_learned_both_readings_stands() {
     // A short word both languages write, and words joined by a hyphen.
     for (original, alternative) in [("ин", "by"), ("Фе", "At"), ("сс", "cc"), ("пше-ВО", "git-DJ")] {
         assert!(learned(original, alternative), "{original}");
+    }
+    // In capitals where texts write the other reading so and never this one.
+    for (original, alternative, wanted) in [("ВУМ", "DEV", true), ("ОЗН.", "JPY/", true), ("ПВ", "GD", false), ("УКСС", "ERCC", false), ("НГЧ-3", "YUX-3", false)] {
+        assert_eq!(learned_both_ways(&asked(original, alternative, 1, "отдел "), &tables).expect("whole tables"), wanted, "{original}");
     }
     for (before, wanted) in [("С XI-XII ", false), ("в 1941-1945, ", false), ("в наших ", true)] {
         assert_eq!(learned_both_ways(&asked("вв", "dd", 1, before), &tables).expect("whole tables"), wanted, "{before}");

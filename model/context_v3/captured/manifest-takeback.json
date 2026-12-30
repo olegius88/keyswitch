@@ -2580,7 +2580,7 @@
   },
   {
    "file": "takeback-russian-abbreviations-slipped-train.jsonl.xz",
-   "weight": 0.35,
+   "weight": 0.55,
    "license": "CC BY 4.0",
    "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019, web pages of 2019 and Wikipedia of 2021",
    "typing": "pieces of Russian sentences around a Russian abbreviation or one letter alone, that word typed with the English layout on, and those that open with one, typed from the start with that layout",

@@ -16,9 +16,12 @@ use std::collections::BTreeSet;
 /// switch had made `Шит`, is no Russian word meant so. And a conversion that was made is not asked about again beside the next word (`ContextEvidence::revisit`):
 /// that is for the rest of the model, as it was before the head. Asked then, it took back what it had let pass: `NBC` before `не` became `ТИС`.
 ///
-/// One capital letter alone it is asked about after a word of a Russian sentence (`в здании Конкорса B`, and `подлодка Щ` of `Щ-213`, whose part before the hyphen is decided first),
-/// typed just now: after a click or another window (`ContextEvidence::placed`) the layout may be the one left there, and `F` is `А`, which opens the next sentence.
 /// Of what is typed with the English layout on it is asked about capitals alone, a name or an abbreviation inside Russian text (`ITG`, `F-19`): the rest of the model reads them as Russian words, surely, and the small ones are Russian far oftener.
+/// One capital letter alone it is asked about after a word of a Russian sentence (`в здании Конкорса B`), typed just now: after a click or another window
+/// (`ContextEvidence::placed`) the layout may be the one left there, and `F` is `А`, which opens the next sentence. Typed with the Russian layout on it is a variable
+/// far oftener than an initial (`прошло N` came out `прошло Т`), and not asked about.
+///
+/// A quotation settles its first word itself (`opens_a_quotation`), and the head is not asked.
 #[must_use]
 pub fn take_back_question(item: &ContextEvidence) -> bool {
     let letters = item.original.chars().filter(|&character| ucd::isalpha(character)).count();
@@ -26,11 +29,18 @@ pub fn take_back_question(item: &ContextEvidence) -> bool {
     let name = letters >= TAKE_BACK_MIN_LETTERS || letters == 1 && item.original.contains(ucd::isdigit);
     let one_capital = letters == 1 && !item.placed && pystr::isupper(&item.original) && inside_a_russian_sentence(&item.field.before);
     let of_the_layout = match item.source_group {
-        1 => name || one_capital,
+        1 => name,
         0 => pystr::isupper(&item.original) && (name || one_capital),
         _ => false,
     };
-    of_the_layout && !item.inside && !item.returns && !item.revisit && !item.original.contains(char::is_whitespace) && !letters_and_digits(pystr::strip_chars(&item.original, TERM_EDGE_SIGNS))
+    of_the_layout && !opens_a_quotation(item) && !item.inside && !item.returns && !item.revisit && !item.original.contains(char::is_whitespace) && !letters_and_digits(pystr::strip_chars(&item.original, TERM_EDGE_SIGNS))
+}
+
+/// Whether the first letter of a token is the quote that opens a quotation, typed in the other layout: a quote closes it and none opened it (`команды Эд"` is `команды "l"`,
+/// where `"Эд"` is a name).
+fn opens_a_quotation(item: &ContextEvidence) -> bool {
+    let closed = [&item.original, &item.literal_tail, &item.boundary_text].iter().any(|text| text.contains('"'));
+    closed && item.alternative.starts_with('"') && !item.original.starts_with('"') && !item.field.before.ends_with('"')
 }
 
 /// Whether the last word before a token is a number, in digits or Roman (`XI-XII `).
@@ -54,9 +64,16 @@ pub fn turns(answer: ContextAction, item: &ContextEvidence) -> bool {
 /// tokens among all others and took them for slips: words joined by hyphens (`joined_question`: `пше-ВО` for `git-DJ`), and a short word both languages write,
 /// a token of `SHORT_HEAD_LETTERS` letters, not all capitals, that Russian prose holds while English prose or Russian technical text use its other reading above
 /// bucket `SHORT_HEAD_MAX_LATIN_BUCKET` (`ин` for `by`, `сс` for `cc`; `Шу` and `ещ` no Russian prose holds). After a number, a Roman one too, it is no such word but
-/// a Russian unit or `вв.`, which came out `dd.`.
+/// a Russian unit or `вв.`, which came out `dd.`. Of a token in capitals the upper-case head has learned them where texts write the other reading in capitals and never
+/// the token as typed (`upper_question`): `DEV` for `ВУМ`, `JPY` for `ОЗН`.
 pub fn learned_both_ways(item: &ContextEvidence, tables: &TermTables) -> Checked<bool> {
-    let held = SHORT_HEAD_LETTERS.contains(&pystr::len(&item.original)) && !pystr::isupper(&item.original) && !after_a_number(&item.field.before) && tables.term("russian").count(&pystr::casefold(&item.original)) > 0;
+    let held = SHORT_HEAD_LETTERS.contains(&pystr::len(&item.original)) && !after_a_number(&item.field.before) && tables.term("russian").count(&pystr::casefold(&item.original)) > 0;
+    if pystr::isupper(&item.original) {
+        let table = tables.capitals().map_err(|_| FeatureError("invalid capitals frequency table"))?;
+        let (typed, read) = without_shared_signs(&item.original, &item.alternative, &ucd::isalpha);
+        let [typed, read] = [typed, read].map(|reading| table.web(&reading).max(table.technical(&reading)));
+        return Ok(joined_question(&item.original) || typed == 0 && read > 0);
+    }
     Ok(joined_question(&item.original) || held && bucket_of(short_counts(&item.original, &item.alternative, tables)?.1) > SHORT_HEAD_MAX_LATIN_BUCKET)
 }
 
