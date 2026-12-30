@@ -52,6 +52,7 @@ const RECEIPT: &str = "resources/typo-frequency.receipt.json";
 const TOOL: &str = "crates/ks-train/src/typo_frequency.rs";
 
 /// A file made beforehand of a collection too large to be read here, or of a dictionary kept in a form of its own.
+#[derive(serde::Serialize)]
 struct Extract {
     file: &'static str,
     sha256: &'static str,
@@ -280,7 +281,7 @@ pub(crate) struct Words {
 /// The forms a list holds beside those the subtitles count, and how many of each kind there are.
 struct Beside {
     forms: BTreeSet<String>,
-    selection: Map<String, Value>,
+    selection: Vec<(&'static str, usize)>,
 }
 
 /// Leaves the slips out of `counts`, and gathers what the subtitles do not count: the words of the other lists, and the words of the
@@ -297,10 +298,10 @@ fn told_from_slips(words: &Words, counts: &mut HashMap<String, i64>, vocabulary:
     let written = words.documents.iter().filter(|(form, documents)| documents.all() >= WORD_MIN_DOCUMENTS && !slips.contains(*form) && !forms.contains(*form) && !spelled.contains(*form));
     let written = at_risk(written.map(|(form, _)| form), counts, TYPO_RUSSIAN_LOCALE)?;
     let web: Vec<String> = chosen(&written.iter().collect::<Vec<_>>(), |form| !usage.is_slip(form)).into_iter().cloned().collect();
-    let selection = [("slips", slips.len()), ("listed_forms", listed), ("dictionary_forms", spelled.len()), ("web_forms", web.len())].map(|(name, count)| (name.to_owned(), json!(count)));
+    let selection = vec![("slips", slips.len()), ("listed_forms", listed), ("dictionary_forms", spelled.len()), ("web_forms", web.len())];
     forms.extend(spelled);
     forms.extend(web);
-    Ok(Beside { forms, selection: selection.into_iter().collect() })
+    Ok(Beside { forms, selection })
 }
 
 /// `build`: the file of one locale. `words` is what is known of the words of Russian.
@@ -314,7 +315,7 @@ pub(crate) fn build(source: &Source, text: &str, vocabulary: &HashMap<String, i6
     let technical: BTreeSet<String> = vocabulary.iter().filter(|(form, count)| **count >= VOCABULARY_MIN_COUNT && form.chars().count() >= least && counts.get(*form).copied().unwrap_or(0) < OCCURRENCE_MIN_COUNT).map(|(form, _)| form.clone()).collect();
     let beside = match words {
         Some(words) => told_from_slips(words, &mut counts, vocabulary, &technical)?,
-        None => Beside { forms: technical.clone(), selection: Map::new() },
+        None => Beside { forms: technical.clone(), selection: Vec::new() },
     };
     let mut stored: Vec<(Vec<u8>, i64)> = counts.iter().filter(|(form, count)| **count >= STORED_MIN_COUNT && form.chars().count() >= STORED_MIN_LETTERS).map(|(form, count)| (form.chars().map(|letter| codes[&letter]).collect(), *count)).collect();
     stored.sort();
@@ -334,7 +335,7 @@ pub(crate) fn build(source: &Source, text: &str, vocabulary: &HashMap<String, i6
     payload.extend_from_slice(&filter);
     let mut selection = json!({"list_entries": total, "letter_forms": letter_forms, "stored": stored.len(), "seen_items": rare.len(), "vocabulary_forms": technical.len()});
     for (name, count) in beside.selection {
-        selection[name] = count;
+        selection[name] = count.into();
     }
     let rate = (1.0 - (-hashes.to::<f64>() * rare.len().to::<f64>() / bits.to::<f64>()).exp()).powf(hashes.to::<f64>());
     let seen = json!({"bits": bits, "hashes": hashes, "items": rare.len(), "false_positive_rate": rate});
@@ -347,9 +348,9 @@ pub(crate) fn build(source: &Source, text: &str, vocabulary: &HashMap<String, i6
     });
     if words.is_some() {
         header["dictionary"] = json!({"attribution": DICTIONARY_ATTRIBUTION, "path": DICTIONARY});
-        header["forms"] = json!(FORMS.attribution);
-        header["documents"] = json!(DOCUMENTS.attribution);
-        header["together"] = json!(TOGETHER.attribution);
+        for (name, extract) in [("forms", &FORMS), ("documents", &DOCUMENTS), ("together", &TOGETHER)] {
+            header[name] = extract.attribution.into();
+        }
     }
     let mut file = json_dumps(&header, &compact()).into_bytes();
     file.push(b'\n');
@@ -426,9 +427,9 @@ fn words_of(root: &Path, paths: &Paths) -> Result<Words, String> {
     let read_text = |path: &Path| std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()));
     let mut dictionary = inflected(&read_text(&root.join(format!("{DICTIONARY}.aff")))?, &read_text(&root.join(format!("{DICTIONARY}.dic")))?)?;
     dictionary.extend(gz_text(&pinned_text(&paths.forms, &paths.pins[6])?)?.lines().map(str::to_owned));
-    let terms = read_json(&root.join(TERMS))?;
+    let terms: HashMap<String, HashMap<String, u64>> = serde_json::from_str(&read_text(&root.join(TERMS))?).map_err(|error| format!("the term tables: {error}"))?;
     let letters = alphabet(TYPO_RUSSIAN_LOCALE);
-    let listed = terms.as_object().ok_or("the term tables")?.values().filter_map(Value::as_object).flat_map(Map::keys).filter(|form| form.chars().all(|letter| letters.contains(letter))).cloned().collect();
+    let listed = terms.values().flat_map(HashMap::keys).filter(|form| form.chars().all(|letter| letters.contains(letter))).cloned().collect();
     let documents = table(&gz_text(&pinned_text(&paths.documents, &paths.pins[4])?)?)?.into_iter().map(|(form, [small, capital])| (form, Documents { small, capital })).collect();
     let together = table(&gz_text(&pinned_text(&paths.together, &paths.pins[5])?)?)?.into_iter().map(|(form, [documents])| (form, documents)).collect();
     Ok(Words { dictionary, listed, documents, together })
@@ -485,14 +486,13 @@ pub fn command(root: &Path, paths: &Paths, verify: bool) -> Result<bool, String>
         return Ok(failures.is_empty());
     }
     let forms_counted: BTreeMap<&str, usize> = vocabulary.iter().map(|(locale, table)| (*locale, table.len())).collect();
-    let extracts = [&DOCUMENTS, &TOGETHER, &FORMS].map(|extract| json!({"file": extract.file, "sha256": extract.sha256, "attribution": extract.attribution}));
     let receipt = json!({
         "schema_version": SCHEMA_VERSION, "tool": TOOL,
         "parameters": {"stored_min_count": STORED_MIN_COUNT, "occurrence_min_count": OCCURRENCE_MIN_COUNT, "min_letters": MIN_LETTERS, "count_log_scale": COUNT_LOG_SCALE_STORED, "occurrence_false_positive_rate": FALSE_POSITIVE_RATE, "zlib_level": ZLIB_LEVEL, "vocabulary_min_count": VOCABULARY_MIN_COUNT},
         "vocabulary": {"attribution": VOCABULARY_ATTRIBUTION, "messages": {"file": "so-train.jsonl.gz", "sha256": MESSAGES_SHA256}, "code": {"file": "code-train.txt.gz", "sha256": CODE_SHA256}, "forms_counted": forms_counted},
         "dictionary": {"attribution": DICTIONARY_ATTRIBUTION, "path": DICTIONARY, "affix_sha256": checksum(&root.join(format!("{DICTIONARY}.aff")))?, "words_sha256": checksum(&root.join(format!("{DICTIONARY}.dic")))?},
         "terms": {"path": TERMS, "sha256": checksum(&root.join(TERMS))?},
-        "extracts": extracts,
+        "extracts": [&DOCUMENTS, &TOGETHER, &FORMS],
         "locales": entries,
     });
     std::fs::write(&receipt_path, json_dumps(&receipt, &JsonOptions { ensure_ascii: false, indent: Some(Indent::Spaces(2)), ..JsonOptions::default() }) + "\n").map_err(|error| error.to_string())?;

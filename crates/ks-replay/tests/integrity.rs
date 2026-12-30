@@ -2791,7 +2791,6 @@ fn an_enter_does_not_wait_for_a_field_that_says_nothing_of_the_word() {
         ("detection.field_catch_up", "off".into()),
     ] {
         let mut scene = Scene::new(&mut bundle, true, true);
-        let value: serde_json::Value = value;
         scene.core.settings.set(setting, value, false).expect("in memory");
         scene.core.apply_commands();
         scene.desk.lock().reader_shows = Some("");

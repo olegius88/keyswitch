@@ -586,11 +586,12 @@ fn typo_correction() {
     let tables = TermTables::load(&models).expect("tables");
     let identifiers = resources.identifier_lexicon().0;
     let protected = resources.protected_tokens();
-    let known = |text: &str| known_elsewhere(text, &[&en.frequencies, &ru.frequencies], &tables, identifiers.as_deref(), &protected, &|lower| lower == "zzzz");
+    let excluded = |lower: &str| lower == "zzzz";
+    let known = |text: &str| known_elsewhere(text, &[&en.frequencies, &ru.frequencies], &tables, identifiers.as_deref(), &protected, &excluded);
     let _: Option<&LanguageModel> = None;
     let locales = ["en_US", "ru_RU"];
     let lexicons = [&*en.frequencies, &*ru.frequencies];
-    let own = |group: usize, text: &str| known_word(text, locales[group], lexicons[group], &lexicons, &tables, identifiers.as_deref(), &protected, &|lower| lower == "zzzz");
+    let own = |group: usize, text: &str| known_word(text, locales[group], lexicons[group], &lexicons, &tables, identifiers.as_deref(), &protected, &excluded);
     if let Some(rows) = rows("typo_judge.jsonl.gz") {
         for (index, row) in rows.iter().enumerate().step_by(STEP) {
             let group = (row["group"].as_u64().expect("group")).to::<usize>();

@@ -391,10 +391,8 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     const TOLD_OF_NONE: [&str; 3] = ["fewkeys", "takeback", "whole"];
     let mut framed = BTreeMap::new();
     for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys", "fewkeys", "takeback", "whole"] {
-        let mut options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held});
-        if head == "whole" {
-            options["other_layout_odds"] = json!([3.0, 0.03]);
-        }
+        // The odds are of the head of a whole message alone; the rest pass them by.
+        let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held, "other_layout_odds": [3.0, 0.03]});
         let name = format!("{head}_curriculum");
         wanted[name.as_str()] = options.clone();
         let (frames, report) = own_curriculum(&TOOLS, head, "train", &[], &wanted).expect("the frames");
@@ -626,10 +624,11 @@ fn a_curated_letter_alone_in_a_field_keeps_its_answer() {
 #[test]
 fn a_whole_message_weighs_by_how_often_it_is_sent() {
     let sent = |original: &str, alternative: &str, label: &str| question(2, original, alternative, 0, &[("label", label.into()), ("before", "".into()), ("trigger", "enter".into())]);
-    let rows: Vec<Value> = [("ye", "ну"), ("z", "я"), ("v", "м")].iter().flat_map(|(typed, read)| [sent(typed, read, "convert"), sent(typed, read, "keep")]).collect();
+    let rows: Vec<_> = [("ye", "ну"), ("z", "я"), ("v", "м")].iter().flat_map(|(typed, read)| [sent(typed, read, "convert"), sent(typed, read, "keep")]).collect();
     let manifest = manifest_of("whole.jsonl.xz", 2, &rows);
     let mut wanted = recipe();
-    wanted["whole_curriculum"] = json!({"captured": {"train": [[manifest, "whole.jsonl.xz"]]}, "sample_weight": 1.0, "other_layout_odds": [3.0, 0.03]});
+    let options = format!(r#"{{"captured": {{"train": [["{}", "whole.jsonl.xz"]]}}, "sample_weight": 1.0, "other_layout_odds": [3.0, 0.03]}}"#, manifest.display());
+    wanted.as_object_mut().expect("a recipe").insert("whole_curriculum".to_owned(), ks_text::json::loads(&options).expect("the options"));
     let (frames, report) = own_curriculum(&TOOLS, "whole", "train", &[], &wanted).expect("the frames");
     let weight = |typed: &str, action: ContextAction| frames.iter().find(|frame| frame.original == typed && frame.action == action).map(|frame| frame.sample_weight / SOURCE_WEIGHT).expect("a frame");
     let converted = ["ye", "z", "v"].map(|typed| weight(typed, ContextAction::Convert));

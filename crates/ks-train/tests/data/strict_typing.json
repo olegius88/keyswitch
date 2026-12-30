@@ -685,7 +685,7 @@
     },
     "src/typo_frequency.rs": {
      "literal_compares": 1,
-     "string_key_index": 12,
+     "string_key_index": 11,
      "value_tokens": 18
     },
     "tests/captured.rs": {
@@ -880,7 +880,7 @@
     }
    },
    "literal_compares": 250,
-   "string_key_index": 2813,
+   "string_key_index": 2812,
    "value_tokens": 3708
   },
   "ks-ui": {

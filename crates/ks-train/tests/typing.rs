@@ -540,14 +540,15 @@ fn a_capture_of_short_words_of_both_languages_asks_of_the_russian_ones_too() {
 #[test]
 fn a_capture_of_whole_messages_holds_words_sent_alone() {
     use ks_context::context_model::ACTIONS;
-    // Of a message of more words, and of a word of more than four letters, nothing is asked; an English word is typed with the full stop of either layout.
-    write_messages("whole.jsonl.gz", &["Ну!", "ok.", "ну да", "привет"]);
+    // Of a message of more words, and of a word of more than four letters, nothing is asked; an English word is typed with the full stop of either layout, and one the
+    // program has not switched by then is asked about with the letter that key types (`Еню` for `Ty.`).
+    write_messages("whole.jsonl.gz", &["Ну!", "ok.", "Ty.", "ну да", "привет"]);
     let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
         let treatment = Treatment { questions: Some("whole"), enter_share: 1.0, russian_signs_share: 1.0, ..Treatment::default() };
         captured_with(folder, "whole.jsonl.gz", &[mode], treatment).into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
     };
     let (other, right) = (asked("capture-whole-other", "start_wrong"), asked("capture-whole", "correct"));
-    for typed in ["Ye", "щл", "щлю"] {
+    for typed in ["Ye", "щл", "Ен", "Еню"] {
         assert!(other.contains(&(typed.to_owned(), "convert")), "{typed}: {other:?}");
     }
     assert!(right.contains(&("Ну".to_owned(), "keep")) && right.contains(&("ok".to_owned(), "keep")), "{right:?}");

@@ -94,10 +94,11 @@ fn a_word_whose_ye_was_left_out_is_corrected() {
         assert_eq!((judged.reason, judged.choice.map(|choice| choice.word)), (Reason::Corrected, Some(meant.to_owned())), "{typed}");
     }
     let both = corrector.candidates("пойдт", "ru_RU");
-    let word = both.iter().find(|candidate| candidate.word == "пойдет").expect("the word");
-    let apart = [corrector.lexicon("ru_RU").expect("the list").weight("пойдет"), corrector.lexicon("ru_RU").expect("the list").weight("пойдёт")];
+    let of = |spelling: &str| both.iter().find(|candidate| candidate.word == spelling);
+    let word = of("пойдет").expect("the word");
+    let apart = ["пойдет", "пойдёт"].map(|spelling| corrector.lexicon("ru_RU").expect("the list").weight(spelling));
     assert!(apart.iter().all(|weight| weight.is_some_and(|weight| weight < word.weight)), "the counts of both spellings together: {apart:?}, {}", word.weight);
-    assert!(!both.iter().any(|candidate| candidate.word == "пойдёт"));
+    assert!(of("пойдёт").is_none());
     assert_eq!(word.edits.len(), 1);
 }
 
@@ -129,11 +130,13 @@ fn a_word_misspelt_by_ear_is_not_corrected_to_the_word_a_slip_away() {
         assert_eq!(judged.reason, Reason::Contested, "{typed}");
     }
     let rivals = corrector.written_candidates("выглядет", "ru_RU", &written);
-    let misspelt = rivals.iter().find(|rival| rival.word == "выглядит").expect("the word meant");
+    let meant = "выглядит";
+    let misspelt = rivals.iter().find(|rival| rival.word == meant).expect("the word meant");
     assert_eq!(misspelt.edits, [Edit { operation: Operation::Substitution, position: 6, letter: Some('и') }]);
     // English has no such letters here.
     let corrector = TypoCorrector::packaged(&root, &["en_US"]).expect("the packaged list");
-    assert!(corrector.written_candidates("definately", "en_US", &|form| u64::from(form == "definitely")).is_empty());
+    let meant = "definitely";
+    assert!(corrector.written_candidates("definately", "en_US", &|form| u64::from(form == meant)).is_empty());
 }
 
 /// The words the language model names itself are of its vocabulary, though they carry the count of the words added to it.

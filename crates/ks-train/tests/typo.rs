@@ -16,6 +16,43 @@ use support::{digest, recipe, scratch, small_tree, trainer, tree};
 const RUSSIAN: [&str; 30] = ["сегодня", "хорошая", "погода", "работа", "проект", "человек", "большой", "маленький", "говорить", "думать", "вопрос", "ответить", "время", "город", "страна", "дорога", "письмо", "машина", "компьютер", "программа", "система", "решение", "задача", "результат", "начать", "закончить", "первый", "второй", "последний", "новый"];
 const ENGLISH: [&str; 30] = ["today", "weather", "people", "working", "project", "question", "answer", "system", "program", "computer", "number", "letter", "second", "little", "think", "should", "because", "through", "before", "after", "could", "would", "where", "there", "their", "other", "water", "house", "world", "place"];
 
+/// What these tests read of the receipt of the counted lists.
+#[derive(serde::Deserialize)]
+struct Receipt {
+    locales: MadeLists,
+    terms: MadeBeside,
+}
+
+#[derive(serde::Deserialize)]
+struct MadeLists {
+    #[serde(rename = "ru_RU")]
+    russian: MadeList,
+}
+
+#[derive(serde::Deserialize)]
+struct MadeList {
+    selection: Selection,
+}
+
+/// The forms the list holds beside those the subtitles count, and the slips it leaves out.
+#[derive(Debug, serde::Deserialize)]
+struct Selection {
+    slips: u64,
+    listed_forms: u64,
+    dictionary_forms: u64,
+    web_forms: u64,
+}
+
+#[derive(serde::Deserialize)]
+struct MadeBeside {
+    path: String,
+    sha256: String,
+}
+
+fn receipt_of(root: &Path) -> Receipt {
+    ks_text::json::loads(&std::fs::read_to_string(root.join("resources/typo-frequency.receipt.json")).expect("the receipt")).expect("the shape of a receipt")
+}
+
 fn gz(text: &str) -> Vec<u8> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(text.as_bytes()).expect("in memory");
@@ -171,9 +208,9 @@ fn the_tables_of_word_counts_are_built_and_verified() {
     ] {
         assert_eq!(list.occurs(form), a_word, "{form}");
     }
-    let selection = read(&small.join("resources/typo-frequency.receipt.json"))["locales"]["ru_RU"]["selection"].clone();
-    assert!(selection["slips"].as_i64() >= Some(2) && selection["listed_forms"].as_i64() > Some(0) && selection["dictionary_forms"].as_i64() > Some(0), "{selection}");
-    assert_eq!(selection["web_forms"], json!(1));
+    let made = receipt_of(&small).locales.russian.selection;
+    assert!(made.slips >= 2 && made.listed_forms > 0 && made.dictionary_forms > 0, "{made:?}");
+    assert_eq!(made.web_forms, 1);
     // A table or a receipt that differs.
     let receipt = small.join("resources/typo-frequency.receipt.json");
     let good = read(&receipt);
@@ -230,9 +267,8 @@ fn the_tables_of_word_counts_are_built_and_verified() {
 /// The Russian list answers for the term tables too (`known_word`): made beside others, it would take their new words for slips.
 #[test]
 fn the_russian_list_of_the_tree_was_made_beside_its_term_tables() {
-    let receipt = read(&tree().join("resources/typo-frequency.receipt.json"));
-    let tables = tree().join(receipt["terms"]["path"].as_str().expect("the tables"));
-    assert_eq!(receipt["terms"]["sha256"], json!(digest(&std::fs::read(tables).expect("the tables"))), "run `ks-train typo-frequency` after `ks-train terms`");
+    let made_beside = receipt_of(&tree()).terms;
+    assert_eq!(made_beside.sha256, digest(&std::fs::read(tree().join(made_beside.path)).expect("the tables")), "run `ks-train typo-frequency` after `ks-train terms`");
 }
 
 #[test]
