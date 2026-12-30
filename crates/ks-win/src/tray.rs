@@ -317,7 +317,7 @@ impl Tray {
             let current = self.state.borrow();
             (current.group, current.enabled, current.indicator_style) != (state.group, state.enabled, state.indicator_style)
         };
-        let tip_changed = self.state.borrow().label() != state.label();
+        let tip_changed = self.state.borrow().title() != state.title();
         *self.state.borrow_mut() = state;
         if picture_changed {
             self.replace_icon();

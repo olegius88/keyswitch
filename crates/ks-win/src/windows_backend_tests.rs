@@ -1771,6 +1771,8 @@ fn keyswitch_own_keys_pass_at_once_keeping_only_the_keys_down() {
     let delivered = collected();
     subject.start(collecting(&delivered)).unwrap();
     let hook = api.hook();
+    // Those the start asked for, to tell the layouts apart.
+    let translated = lock(&subject.inner.translations).len();
     assert!(!hook(native(true, VK_LSHIFT, SCAN_CODE_LEFT_SHIFT, true, 1)));
     assert!(subject.inner.hook.lock().unwrap().pressed.contains(VK_LSHIFT));
     assert!(!hook(native(true, u32::from(b'A'), SCAN_CODE_A, true, 2)));
@@ -1783,7 +1785,7 @@ fn keyswitch_own_keys_pass_at_once_keeping_only_the_keys_down() {
     assert!(!subject.inner.hook.lock().unwrap().pressed.contains(VK_PACKET));
     assert!(!subject.inner.hook.lock().unwrap().pressed.contains(VK_MENU_MASK));
     assert!(delivered.lock().unwrap().is_empty());
-    assert!(lock(&subject.inner.translations).is_empty());
+    assert_eq!(lock(&subject.inner.translations).len(), translated);
     subject.stop();
 }
 
