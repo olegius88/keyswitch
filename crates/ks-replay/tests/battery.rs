@@ -103,6 +103,8 @@
 //! streams of random words, whose label keeps it and whose keys are a version (`v67`).
 //! Written again the same day with the head that takes conversions back: 8 rows differ in either, two right that were wrong and three wrong that
 //! were right, scraps whose keys are a short English word (`ещ` for `to`).
+//! Written again on 30.12.2026, in cycle v122, when that head came to know how many pages spell a word so: 8 rows differ in either, three right that were
+//! wrong and three wrong that were right, scraps again (`иу!` for `be!`).
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
