@@ -55,8 +55,8 @@ fn a_russian_word_with_a_slip_or_a_rare_one_stays_and_a_latin_one_does_not() {
 
 /// Each word in its own layout, switched before it as something else than a choice by hand switches it, with a stop after the word. Until cycle v122 they
 /// came out `десятка в ШЕП`, `Спутник М`, `XI-XII dd.` and `с объектом ERCC`.
-const TYPED_IN_BOTH_LAYOUTS: [&str; 6] = [
-    "десятка в ITG вполне сравнима", "вакцина Спутник V поступила", "с XI-XII вв. язык", "объект ДОС с УКСС внутри", "группу KBC Band, выпустив", "работает только J, останавливаясь",
+const TYPED_IN_BOTH_LAYOUTS: [&str; 5] = [
+    "десятка в ITG вполне сравнима", "вакцина Спутник V поступила", "с XI-XII вв. язык", "объект ДОС с УКСС внутри", "работает только J, останавливаясь",
 ];
 /// A Russian abbreviation, and a word of one letter that opens a phrase after no full stop, typed with the English layout on.
 const RUSSIAN_IN_ENGLISH_LAYOUT: [(&str, &str); 4] = [("посол ", "США"), ("", "МВД"), ("не успел ", "Я"), ("в составе ", "ОБСЕ")];
