@@ -40,6 +40,9 @@ const VK_D: u32 = 0x44;
 const VK_X: u32 = 0x58;
 const WINDOWS_FAKE_HWND: i64 = 300;
 const WINDOWS_OTHER_HWND: i64 = 301;
+const EDITOR_HWND: i64 = 302;
+/// `CP_UTF8`, which Scintilla gives for a document of UTF-8 (`SC_CP_UTF8`).
+const UTF8_CODE_PAGE: usize = 65001;
 const WINDOWS_FOREGROUND_HWND: i64 = 0x5150;
 const WINDOWS_INACTIVE_HWND: i64 = 55;
 const KEYSWITCH_WINDOW_HWND: i64 = 302;
@@ -169,6 +172,28 @@ struct FakeState {
     /// The messages sent to a field, with the field, and whether it takes the next ones (it does once none are left).
     field_messages: Vec<(i64, FieldMessage)>,
     field_answers: VecDeque<bool>,
+    /// The editor of Scintilla that has the keys (`with_editor`).
+    editor: Option<FakeEditor>,
+}
+
+/// An editor of Scintilla as its own messages show it.
+#[derive(Clone)]
+struct FakeEditor {
+    bytes: Vec<u8>,
+    selection: (usize, usize),
+    ranges: usize,
+    read_only: bool,
+    code_page: usize,
+    /// The message it does not answer in time.
+    silent: Option<u32>,
+    /// How many bytes were asked for.
+    asked: usize,
+}
+
+impl FakeEditor {
+    fn holding(text: &str, selection: (usize, usize)) -> Self {
+        FakeEditor { bytes: text.as_bytes().to_vec(), selection, ranges: 1, read_only: false, code_page: UTF8_CODE_PAGE, silent: None, asked: 0 }
+    }
 }
 
 impl FakeState {
@@ -254,6 +279,7 @@ impl FakeWindowsAPI {
                 field_length: Some(0),
                 field_messages: Vec::new(),
                 field_answers: VecDeque::new(),
+                editor: None,
             }),
             stop_event: Condvar::new(),
             clipboard,
@@ -266,6 +292,18 @@ impl FakeWindowsAPI {
 
     fn with_clipboard() -> Arc<Self> {
         Self::new(true)
+    }
+
+    /// The editor of Scintilla `editor` in the window in front, with the keys.
+    fn with_editor(editor: FakeEditor) -> Arc<Self> {
+        let api = Self::with_clipboard();
+        {
+            let mut state = api.state();
+            state.control = Some(EDITOR_HWND);
+            state.window_classes.insert(EDITOR_HWND, "Scintilla".to_owned());
+            state.editor = Some(editor);
+        }
+        api
     }
 
     fn state(&self) -> MutexGuard<'_, FakeState> {
@@ -567,6 +605,35 @@ impl WindowsSelectionAPI for FakeWindowsAPI {
         let mut state = self.state();
         state.field_messages.push((window, message.clone()));
         state.field_answers.pop_front().unwrap_or(true)
+    }
+
+    fn field_number(&self, window: i64, message: u32, argument: usize) -> Option<usize> {
+        let mut state = self.state();
+        assert_eq!(window, EDITOR_HWND, "only the editor is asked");
+        let editor = state.editor.as_mut().unwrap();
+        if editor.silent == Some(message) {
+            return None;
+        }
+        Some(match message {
+            SCI_GETSELECTIONEMPTY => usize::from(editor.selection.0 == editor.selection.1),
+            SCI_GETSELECTIONS => editor.ranges,
+            SCI_GETREADONLY => usize::from(editor.read_only),
+            SCI_GETSELECTIONSTART => editor.selection.0,
+            SCI_GETSELECTIONEND => editor.selection.1,
+            SCI_GETLENGTH => editor.bytes.len(),
+            SCI_GETCODEPAGE => editor.code_page,
+            SCI_GETCHARAT => {
+                editor.asked += 1;
+                // As the editor gives it: a signed character.
+                editor.bytes[argument].bits::<i8>().to::<isize>().bits::<usize>()
+            }
+            other => panic!("the message {other}"),
+        })
+    }
+
+    /// Any code page but UTF-8 as Latin-1.
+    fn text_of_bytes(&self, bytes: &[u8], code_page: u32) -> String {
+        if code_page.to::<usize>() == UTF8_CODE_PAGE { String::from_utf8_lossy(bytes).into_owned() } else { bytes.iter().map(|byte| char::from(*byte)).collect() }
     }
 }
 
@@ -3270,6 +3337,69 @@ fn a_reported_selection_is_what_ui_automation_says_and_nothing_is_copied() {
     assert_eq!(reported_refusal(&reading_backend(&api, &reader)), RefusalReason::Terminal);
     assert!(reader.lock().unwrap().windows.is_empty(), "a console is not asked");
     assert!(api.sent().is_empty());
+}
+
+/// The selection of `api`'s editor as Pause reads it and as the hotkey of the selection does, UI Automation knowing nothing.
+fn editor_selection(api: &Arc<FakeWindowsAPI>) -> (Result<ReportedSelection, SelectionError>, Result<SelectedText, SelectionError>) {
+    let subject = reading_backend(api, &script(|_| {}));
+    let read = (subject.read_reported_selection("notepad++", EDITOR_HWND), subject.read_selection("notepad++", EDITOR_HWND));
+    assert!(api.sent().is_empty() && api.state().written.is_empty(), "no copy, and the clipboard is left alone");
+    read
+}
+
+/// A word selected in Notepad++ was not converted by Pause: its editor tells UI Automation nothing.
+#[test]
+fn a_selection_in_scintilla_is_read_by_its_own_messages() {
+    let text = "привет ghbdtn";
+    let word = "привет ".len();
+    for (selection, selected, whole) in [((word, text.len()), "ghbdtn", false), ((0, word - 1), "привет", false), ((0, text.len()), text, true)] {
+        let (reported, read) = editor_selection(&FakeWindowsAPI::with_editor(FakeEditor::holding(text, selection)));
+        let expected = selected_by(SOURCE_SCINTILLA, selected);
+        assert_eq!(reported.unwrap(), ReportedSelection { selected: expected.clone(), whole_field: whole });
+        assert_eq!(read.unwrap(), expected);
+    }
+    // A document of a code page of its own is read in that code page.
+    let ansi = FakeEditor { bytes: vec![0xEF, b'a'], code_page: 0, ..FakeEditor::holding("", (0, 2)) };
+    assert_eq!(editor_selection(&FakeWindowsAPI::with_editor(ansi)).1.unwrap().text, "\u{EF}a");
+}
+
+#[test]
+fn a_selection_in_scintilla_that_cannot_be_typed_over_says_why() {
+    let word = FakeEditor::holding("ghbdtn", (0, 6));
+    for (editor, reason) in [
+        // A copy would have taken the whole line of the caret here.
+        (FakeEditor::holding("ghbdtn", (3, 3)), RefusalReason::NoSelection),
+        (FakeEditor { ranges: 2, ..word.clone() }, RefusalReason::MultipleSelection),
+        (FakeEditor { read_only: true, ..word.clone() }, RefusalReason::ReadOnly),
+    ] {
+        let (reported, read) = editor_selection(&FakeWindowsAPI::with_editor(editor));
+        assert_eq!(reported.unwrap_err(), refusing(reason));
+        assert_eq!(read.unwrap_err(), refusing(reason));
+    }
+}
+
+#[test]
+fn a_long_selection_in_scintilla_is_read_up_to_the_bound() {
+    let text = "ы".repeat(SELECTION_COMMAND_MAX_CHARACTERS * 4);
+    let api = FakeWindowsAPI::with_editor(FakeEditor::holding(&text, (0, text.len())));
+    let (reported, _) = editor_selection(&api);
+    assert!(reported.unwrap().selected.text.chars().count() > SELECTION_COMMAND_MAX_CHARACTERS);
+    // Once for Pause, once for the hotkey of the selection.
+    assert_eq!(api.state().editor.as_ref().unwrap().asked, 2 * SCINTILLA_SELECTION_MAX_BYTES);
+}
+
+#[test]
+fn a_scintilla_that_does_not_answer_is_copied_from() {
+    for silent in [
+        SCI_GETSELECTIONEMPTY, SCI_GETSELECTIONS, SCI_GETREADONLY, SCI_GETSELECTIONSTART,
+        SCI_GETSELECTIONEND, SCI_GETLENGTH, SCI_GETCODEPAGE, SCI_GETCHARAT,
+    ] {
+        let api = FakeWindowsAPI::with_editor(FakeEditor { silent: Some(silent), ..FakeEditor::holding("ghbdtn", (0, 6)) });
+        let subject = reading_backend(&api, &script(|_| {}));
+        assert_eq!(reported_refusal(&subject), RefusalReason::Unsupported);
+        assert!(api.sent().is_empty());
+        assert_eq!(subject.read_selection("notepad++", EDITOR_HWND).unwrap().source, SOURCE_CLIPBOARD);
+    }
 }
 
 #[test]

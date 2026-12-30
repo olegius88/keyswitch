@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: `Pause` converts text selected in Notepad++, SciTE and other programs with the Scintilla editor. The editor tells UI Automation nothing of its text, so the press only switched the layout and left the word as it was. KeySwitch now asks the editor by its own messages.
+- Windows: with nothing typed and nothing selected in such an editor, two taps of `Shift`, or `Pause` given to the selection too, switch the layout as they do elsewhere. KeySwitch read the selection by copying it, and Notepad++ copies the whole line when nothing is selected: the press was refused as for several lines, and the layout stayed.
+
 ## 0.97.0 — 2026-12-30
 
 - A Russian word typed right stays as typed where the model used to turn it into Latin letters: one with a slip (`чеез` for `через` came out `xttp`), the beginning of a word, a rare name or abbreviation (`ГТД-1250` came out `UNL-1250`, `УКСС` `ERCC`). The model was sure of such conversions, for it had learned such keys as words typed in the other layout, and no part of it could object. In 19,759 Russian messages with slips, typed in the right layout, 135 words are spoiled now and 268 were before.

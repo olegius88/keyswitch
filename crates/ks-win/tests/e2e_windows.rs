@@ -20,7 +20,7 @@ mod scenario {
 
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
@@ -34,7 +34,7 @@ mod scenario {
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::{SETTINGS_LABEL, TROUBLE_PREFIX};
     use ks_ui::trouble::Trouble;
-    use ks_win::constants::{BAR_CLASS, BASE_DPI, CF_UNICODETEXT, CLIPBOARD_SNAPSHOT_MAX_BYTES, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
+    use ks_win::constants::{BAR_CLASS, BASE_DPI, CF_UNICODETEXT, CLIPBOARD_SNAPSHOT_MAX_BYTES, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SCI_GETCHARAT, SCI_GETCODEPAGE, SCI_GETLENGTH, SCI_GETSELECTIONEMPTY, SCI_GETSELECTIONEND, SCI_GETSELECTIONS, SCINTILLA_WINDOW_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::pointer_win;
@@ -49,6 +49,7 @@ mod scenario {
     use ks_win::windows_ui_model::{HINTS_SETTING_TITLE, PAGE_NAMES, RESET_BUTTON_LABEL, autocorrection_settings, window_scaled_dpi, windows_accent_setting, windows_backdrop_setting};
     use serde_json::{Value, json};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
+    use windows_sys::Win32::Globalization::CP_UTF8;
     use windows_sys::Win32::Graphics::Gdi::{
         BITMAPINFO, BITMAPINFOHEADER, BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, DCX_CACHE, GetDC, GetDCEx, GetDIBits, PatBlt, RDW_ALLCHILDREN,
         RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow, ReleaseDC, SRCCOPY, SelectObject, WHITENESS,
@@ -2008,8 +2009,11 @@ setInterval(() => {
     }
 
     /// A field with a caret that shows its text to nobody, as in programs that draw their own: its text, all of it selected or
-    /// none. Ctrl+Insert copies it.
+    /// none. Ctrl+Insert copies it. It answers the messages of Scintilla too, in UTF-8, of which `KeySwitch` asks a field of
+    /// that class alone.
     static OWN_FIELD: Mutex<(String, bool)> = Mutex::new((String::new(), false));
+    /// How many times Ctrl+Insert was pressed in it.
+    static OWN_FIELD_COPIES: AtomicUsize = AtomicUsize::new(0);
 
     extern "system" fn own_field_procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         let mut field = OWN_FIELD.lock().expect("the field");
@@ -2024,6 +2028,7 @@ setInterval(() => {
             },
             // SAFETY: takes a key by value.
             WM_KEYDOWN if wparam == VK_INSERT.to::<usize>() && unsafe { GetKeyState(VK_CONTROL.to::<i32>()) } < 0 => {
+                OWN_FIELD_COPIES.fetch_add(1, Ordering::Relaxed);
                 if field.1 {
                     set_clipboard_text(window, &field.0);
                 }
@@ -2037,8 +2042,15 @@ setInterval(() => {
                     field.0.push(character);
                 }
             }
+            SCI_GETSELECTIONEMPTY => return LRESULT::from(!field.1),
+            SCI_GETSELECTIONS => return 1,
+            SCI_GETSELECTIONEND | SCI_GETLENGTH => return field.0.len().to::<LRESULT>(),
+            SCI_GETCODEPAGE => return CP_UTF8.to::<LRESULT>(),
+            // A signed character, as Scintilla gives it.
+            SCI_GETCHARAT => return field.0.as_bytes().get(wparam).map_or(0, |byte| LRESULT::from(byte.bits::<i8>())),
             _ => {
-                // The default handling may send a message back to this procedure.
+                // The default handling may send a message back to this procedure; it answers 0 to the start of the selection
+                // and to whether the text can only be read.
                 drop(field);
                 // SAFETY: the arguments are the ones this window procedure was given.
                 return unsafe { DefWindowProcW(window, message, wparam, lparam) };
@@ -2047,9 +2059,10 @@ setInterval(() => {
         0
     }
 
-    /// The field of `own_field_procedure` over the edit of the editor, with the keyboard and `text` in it, all selected.
-    fn own_field(editor: &Editor, text: &str) -> Result<HWND, String> {
-        let class = wide("KeySwitchE2EField");
+    /// The field of `own_field_procedure`, of the class `class`, over the edit of the editor, with the keyboard and `text` in
+    /// it, all selected.
+    fn own_field(editor: &Editor, class: &str, text: &str) -> Result<HWND, String> {
+        let class = wide(class);
         *OWN_FIELD.lock().expect("the field") = (text.to_owned(), true);
         // SAFETY: every pointer stays alive for its call; the window is of this thread, and the handle returned is checked.
         unsafe {
@@ -2067,6 +2080,37 @@ setInterval(() => {
             SetFocus(field);
             Ok(field)
         }
+    }
+
+    /// The own field goes, and the edit of the editor is in its place again.
+    fn end_own_field(editor: &Editor, field: HWND) {
+        // SAFETY: both windows are of this thread.
+        unsafe {
+            DestroyWindow(field);
+            ShowWindow(editor.edit, SW_SHOW);
+        }
+    }
+
+    /// The editor of Scintilla (Notepad++), whose text UI Automation does not see: its selection is read by its own messages
+    /// and converted, and with nothing selected the press switches the layout. Nothing is copied either time.
+    fn scintilla_selection(editor: &Editor) -> Result<(), String> {
+        editor.prepare(1)?;
+        let copies = OWN_FIELD_COPIES.load(Ordering::Relaxed);
+        let field = own_field(editor, SCINTILLA_WINDOW_CLASS, "привет")?;
+        let outcome = (|| -> Result<(), String> {
+            for (what, group) in [("the selection", 0), ("nothing selected", 1)] {
+                editor.pump(TAPS_APART);
+                editor.virtual_key(VK_PAUSE)?;
+                if !editor.pump_until(LONG, |editor| OWN_FIELD.lock().expect("the field").0 == "ghbdtn" && editor.group() == group) {
+                    let shown = OWN_FIELD.lock().expect("the field").clone();
+                    return Err(format!("{what} in Scintilla: the field holds {shown:?} with the layout {}", editor.group()));
+                }
+            }
+            Ok(())
+        })();
+        end_own_field(editor, field);
+        outcome?;
+        if OWN_FIELD_COPIES.load(Ordering::Relaxed) == copies { Ok(()) } else { Err("the selection in Scintilla was copied".to_owned()) }
     }
 
     /// The program borrows the clipboard twice: for the text of an abbreviation it pastes, and for a selection only a copy can
@@ -2116,21 +2160,19 @@ setInterval(() => {
             println!("WINDOWS_ABBREVIATION_PASTED_E2E_OK");
             editor.empty();
             editor.prepare(0)?;
-            let field = own_field(editor, "ghbdtn")?;
+            let field = own_field(editor, "KeySwitchE2EField", "ghbdtn")?;
             editor.pump(TAPS_APART);
             editor.virtual_key(VK_PAUSE)?;
             let converted = editor.pump_until(LONG, |editor| OWN_FIELD.lock().expect("the field").0 == "привет" && editor.group() == 1);
             let shown = OWN_FIELD.lock().expect("the field").clone();
-            // SAFETY: both windows are of this thread.
-            unsafe {
-                DestroyWindow(field);
-                ShowWindow(editor.edit, SW_SHOW);
-            }
+            end_own_field(editor, field);
             if !converted {
                 return Err(format!("the selection only a copy can read: the field holds {shown:?} with the layout {}", editor.group()));
             }
             given_back("after the selection")?;
             println!("WINDOWS_COPIED_SELECTION_E2E_OK");
+            scintilla_selection(editor)?;
+            println!("WINDOWS_SCINTILLA_SELECTION_E2E_OK");
             Ok(())
         })();
         let _ = child.kill();
