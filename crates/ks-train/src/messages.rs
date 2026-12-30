@@ -791,31 +791,30 @@ impl Following {
 
 /// The signs a line of subtitles opens with before its first word: the dash of a speaker, a quote, the stops of a sentence that goes on.
 const SUBTITLE_OPENING: &[char] = &['-', '–', '—', '_', '"', '«', '“', '\'', '…', '.', ' '];
-/// The signs after which a word that opens a line stands alone. A colon is none: a speaker is named before it.
-const ALONE_BEFORE: &[char] = &[',', '.', '!', '?', ';', '…'];
+/// The signs after which a word that opens a line stands alone. A colon is none: a speaker is named before it. Nor is one full stop: `Dr.` stands before a name.
+const ALONE_BEFORE: &[char] = &[',', '!', '?', ';', '…'];
 
 /// The word a line of subtitles is, or opens with before a sign, if it is one of `WHOLE_MOST_LETTERS` letters at most: casefolded, a hyphen or an
-/// apostrophe inside it (`а-а`, `it's`).
-fn said_alone(line: &str) -> Option<String> {
+/// apostrophe inside it (`а-а`, `it's`), its letters of the language of the file.
+fn said_alone(line: &str, letter: fn(char) -> bool) -> Option<String> {
     let line = line.trim_start_matches(SUBTITLE_OPENING);
     let (token, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
-    if !(rest.trim().is_empty() || token.ends_with(ALONE_BEFORE)) {
+    if !(rest.trim().is_empty() || token.ends_with(ALONE_BEFORE) || token.ends_with("..")) {
         return None;
     }
     let word = pystr::casefold(pystr::strip_chars(token.trim_matches('…'), TERM_EDGE_SIGNS));
-    let letters = word.chars().filter(|&character| !matches!(character, '-' | '\'')).count();
-    let script = |of: fn(char) -> bool| word.chars().all(|character| of(character) || matches!(character, '-' | '\''));
-    ((1..=WHOLE_MOST_LETTERS).contains(&letters) && (script(russian_letter) || script(|character| character.is_ascii_lowercase()))).then_some(word)
+    let letters = word.chars().filter(|&character| letter(character)).count();
+    ((1..=WHOLE_MOST_LETTERS).contains(&letters) && word.chars().all(|character| letter(character) || matches!(character, '-' | '\''))).then_some(word)
 }
 
 /// How often each such word is said alone in the subtitles of one language: the beginning of the file OPUS keeps them in, cut anywhere.
-fn alone_in(subtitles: &Path) -> Result<BTreeMap<String, i64>, String> {
+fn alone_in(subtitles: &Path, letter: fn(char) -> bool) -> Result<BTreeMap<String, i64>, String> {
     let file = std::fs::File::open(subtitles).map_err(|error| format!("{}: {error}", subtitles.display()))?;
     let mut lines = BufReader::new(MultiGzDecoder::new(file));
     let (mut counts, mut line): (BTreeMap<String, i64>, Vec<u8>) = Default::default();
     // The cut ends the stream in the middle of a line, which is no line of the text.
     while lines.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
-        if let Some(word) = said_alone(&String::from_utf8_lossy(&line)) {
+        if let Some(word) = said_alone(&String::from_utf8_lossy(&line), letter) {
             *counts.entry(word).or_insert(0) += 1;
         }
         line.clear();
@@ -832,7 +831,7 @@ fn alone_in(subtitles: &Path) -> Result<BTreeMap<String, i64>, String> {
 /// `after_cyrillic` were fitted, whose counts stand as they were. The words said alone are counted in the subtitles of either language
 /// (`ru.part.gz` and `en.part.gz` of `subtitles`).
 pub fn build_short(leipzig: &Path, messages: &Path, members: &[PathBuf], later: &[PathBuf], subtitles: &Path) -> Result<ShortTable, String> {
-    let [alone_cyrillic, alone_latin] = [alone_in(&subtitles.join("ru.part.gz"))?, alone_in(&subtitles.join("en.part.gz"))?];
+    let [alone_cyrillic, alone_latin] = [alone_in(&subtitles.join("ru.part.gz"), russian_letter)?, alone_in(&subtitles.join("en.part.gz"), |character| character.is_ascii_lowercase())?];
     let paths = leipzig_files(leipzig, "-words.txt", true)?;
     let [mut counts, mut small, mut title]: [BTreeMap<String, i64>; 3] = Default::default();
     for path in paths {

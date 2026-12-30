@@ -57,13 +57,14 @@ use crate::constants::{
     INJECTION_SECONDS_PER_EVENT, TAB_KEYSYM, TAB_KEY_NAME, X11_LOCK_MODIFIER, X11_MODIFIER_BITS, X11_NUM_LOCK_MODIFIER,
     X11_ENTER_MODIFIERS, X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, X11_SHIFT_MODIFIER, INPUT_METHOD_ENTER_SETTLE_MS, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
     KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, KP_ENTER_KEYSYM, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
-    MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, RETURN_KEYSYM, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM, TERMINAL_APPLICATION_NAMES,
-    TERMINAL_APPLICATION_PARTS, TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
+    MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, RETURN_KEYSYM, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM,
+    TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
     X11_KEY_PRESS, X11_KEY_RELEASE, X11_KEYS_TYPED_MEANWHILE, X11_MAX_KEYCODE, X11_MIN_KEYCODE, X11_NO_OPERATION_OPCODE,
     X11_REQUEST_HEADER_BYTES, X11_REQUEST_UNIT_BYTES, X11_WHEEL_BUTTONS, XKB_GROUP_STATE_MASK, XKB_GROUP_STATE_SHIFT,
     XMODIFIERS_INPUT_METHOD_PREFIX, XMODIFIERS_VARIABLE, XRECORD_EVENT_SIZE_BYTES, XRECORD_EVENT_TYPE_MASK, XRECORD_FROM_CLIENT,
     XRECORD_FROM_SERVER, XRECORD_START_OF_DATA,
 };
+pub use ks_context::terminals::terminal_application;
 use crate::keysym_table::keysym_to_utf32;
 use crate::x11_clipboard::{SavedClipboard, SelectionConnector, X11Clipboard};
 
@@ -84,14 +85,6 @@ fn refused(message: impl Into<String>) -> X11Error {
 /// Nothing was done: input reached the window first. The engine takes it along and asks again.
 fn overtaken(message: impl Into<String>) -> X11Error {
     BackendError::Overtaken(message.into())
-}
-
-/// Whether the window of `application` (the class of its window, `active_application`) is a terminal's: by the names of
-/// `TERMINAL_APPLICATION_PARTS` inside the class and of `TERMINAL_APPLICATION_NAMES` as the whole of it, in any case.
-#[must_use]
-pub fn terminal_application(application: &str) -> bool {
-    let class = application.to_lowercase();
-    TERMINAL_APPLICATION_NAMES.contains(&class.as_str()) || TERMINAL_APPLICATION_PARTS.iter().any(|part| class.contains(part))
 }
 
 /// The keys around the text of an abbreviation: the Backspaces that erase it with the boundary and the keys after it, and

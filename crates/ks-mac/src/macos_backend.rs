@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
+use ks_context::terminals::terminal_application;
 use ks_backend::constants::{
     CONTROL_MASK, LAYOUT_GROUP_COUNT, LOCK_MASK, POINTER_EVENT_GROUP, SHIFT_MASK, SUPER_MASK,
 };
@@ -45,7 +46,7 @@ use crate::constants::{
     MAC_VK_FUNCTION, MAC_VK_HELP, MAC_VK_HOME, MAC_VK_KEYPAD_ENTER, MAC_VK_LEFT_ARROW, MAC_VK_OPTION, MAC_VK_PAGE_DOWN,
     MAC_VK_PAGE_UP, MAC_VK_RETURN, MAC_VK_RIGHT_ARROW, MAC_VK_RIGHT_COMMAND, MAC_VK_RIGHT_CONTROL, MAC_VK_RIGHT_OPTION,
     MAC_VK_RIGHT_SHIFT, MAC_VK_SHIFT, MAC_VK_SPACE, MAC_VK_TAB, MAC_VK_UP_ARROW, MACOS_PASTE_RESTORE_DELAY_SECONDS,
-    MAC_TERMINAL_APPLICATIONS, MOVING_RUSSIAN_LETTER, SELECTION_CLIPBOARD_POLL_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS,
+    MOVING_RUSSIAN_LETTER, SELECTION_CLIPBOARD_POLL_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS,
     SELECTION_WRITE_CONFIRM_SECONDS,
 };
 use crate::constants::{
@@ -69,12 +70,6 @@ fn not_expanded(message: impl Into<String>) -> MacBackendError {
 
 fn refused(reason: RefusalReason) -> SelectionError {
     SelectionRefused::new(reason).into()
-}
-
-/// Whether the window of `application` (`macos_system::application_name`) is a terminal's (`MAC_TERMINAL_APPLICATIONS`).
-fn terminal_application(application: &str) -> bool {
-    let application = pystr::casefold(application);
-    MAC_TERMINAL_APPLICATIONS.iter().any(|name| application.contains(name))
 }
 
 /// Command held and `keycode` pressed under it: Cmd+C, Cmd+V.
@@ -1480,7 +1475,7 @@ impl Inner {
     }
 
     /// The selected text: through the accessibility tree where the program tells it, through the pasteboard where it does
-    /// not. A terminal keeps out of both (`MAC_TERMINAL_APPLICATIONS`).
+    /// not. A terminal (`terminal_application`) keeps out of both.
     fn read_selection(&self, application: &str) -> Result<SelectedText, SelectionError> {
         if terminal_application(application) {
             return Err(refused(RefusalReason::Terminal));

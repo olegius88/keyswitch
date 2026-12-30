@@ -798,6 +798,15 @@ pub const WHOLE_MOST_LETTERS: usize = 4;
 pub const WHOLE_TRIGGERS: &[&str] = &["enter", "punctuation"];
 /// By how many orders of two at most that head tells one reading commoner than the other.
 pub const WHOLE_ORDERS_BOUND: i64 = 12;
+/// Terminals of the three systems (`terminals::terminal_application`): a part of the name of the program (`xterm` in `uxterm`, `terminal` in
+/// `gnome-terminal` and `WindowsTerminal`, `wezterm` in `org.wezfurlong.wezterm`), and names too short for that, taken whole.
+pub const TERMINAL_APPLICATION_PARTS: [&str; 22] = [
+    "terminal", "терминал", "konsole", "xterm", "kitty", "alacritty", "tilix", "terminator", "wezterm", "rxvt", "terminology", "ptyxis", "kgx",
+    "org.gnome.console", "ghostty", "tabby", "dev.warp", "iterm", "powershell", "mintty", "putty", "openconsole",
+];
+pub const TERMINAL_APPLICATION_NAMES: [&str; 9] = ["st", "st-256color", "foot", "footclient", "warp", "hyper", "cmd", "pwsh", "conhost"];
+/// How many of its facts, the first ones, that head reads beside every other.
+pub const WHOLE_WEIGHING_FACTS: usize = 5;
 
 pub const FEW_KEYS_LETTERS: std::ops::RangeInclusive<usize> = 2..=3;
 
@@ -1163,8 +1172,8 @@ pub const MAX_CONTEXT_MODEL_FEATURES: usize = 50000;
 // Raised from 100 000 with the unknown-token head (the 0.54.0 pair holds 98 498), and from 110 000 with the hypothesis
 // and short-token heads: the 0.61.0 pair holds 107 808, about 8.6 MB written one feature to a line, and
 // MAX_CONTEXT_ACTION_MODEL_BYTES bounds the file. From 150 000 with the head of a letter alone: the pair before it holds 145 049;
-// from 175 000 with the head that takes a conversion back: 173 049 before it and 189 049 with it.
-pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 190_000;
+// from 175 000 with the head that takes a conversion back: 173 049 before it and 189 049 with it; from 190 000 with the head of a whole message.
+pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 200_000;
 
 pub const MAX_CONTEXT_FEATURE_NAME_CHARACTERS: usize = 512;
 

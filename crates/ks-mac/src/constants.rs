@@ -29,12 +29,6 @@ pub const SELECTION_CLIPBOARD_POLL_SECONDS: f64 = 0.02;
 pub const SELECTION_WRITE_CONFIRM_SECONDS: f64 = 0.3;
 /// The user's pasteboard is given back this long after the paste keys.
 pub const MACOS_PASTE_RESTORE_DELAY_SECONDS: f64 = 0.5;
-/// The programs whose window is a terminal, as `localizedName` names them (part of the name, case ignored): Terminal (in
-/// English and Russian), iTerm2, Alacritty, kitty, WezTerm, Ghostty, Warp, Hyper and Tabby. A line feed pasted there runs
-/// the line before it as a command, so the text of an abbreviation of several lines is not put in; and a selection there is
-/// of text already printed, so its replacement would be pasted into the command line and replace nothing.
-pub const MAC_TERMINAL_APPLICATIONS: [&str; 10] =
-    ["terminal", "терминал", "iterm", "alacritty", "kitty", "wezterm", "ghostty", "warp", "hyper", "tabby"];
 /// The type Chromium and Electron keep a page's own data of a copy under, and what VS Code and the editors made of it write
 /// there when nothing was selected and the whole line of the caret was copied instead (`editor.emptySelectionClipboard`).
 /// The data is UTF-16, low byte first.

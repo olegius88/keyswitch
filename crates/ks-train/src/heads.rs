@@ -1,6 +1,6 @@
 //! The heads a model carries beside its word-at-a-boundary weights: their feature prefixes, their curricula, and which
 //! frames ask a question of one (`HEAD_PREFIXES`, `OWN_EPOCH_HEADS`, `head_question`).
-use crate::captured::{ClippedOptions, SecondOptions, captured_head_curriculum, clipped_curriculum, last_asked, own_class_asked, second_curriculum};
+use crate::captured::{ClippedOptions, SecondOptions, captured_head_curriculum, clipped_curriculum, last_asked, own_class_asked, second_curriculum, whole_curriculum, WholeOptions};
 use crate::corpus::CorpusRow;
 use crate::curricula::{self, Curriculum};
 use crate::physical::reading;
@@ -174,7 +174,7 @@ pub fn own_curriculum(tools: &Tools, label: &str, split: &str, source_rows: &[Co
         "fewkeys" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, FEW_KEYS_FEATURE_PREFIX), "fewkeys"),
         // The head that takes a conversion back is asked about those of the model it is fitted onto.
         "takeback" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, TAKE_BACK_FEATURE_PREFIX), "takeback"),
-        "whole" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, WHOLE_FEATURE_PREFIX), "whole"),
+        "whole" => whole_curriculum(tools, split, &WholeOptions::deserialize(options).map_err(|error| format!("the recipe's whole_curriculum: {error}"))?, &|item| last_asked(tools, item, WHOLE_FEATURE_PREFIX), "whole"),
         "upperru" => {
             let held = options.held_out();
             let free = |text: &str| !held.contains(&pystr::casefold(text));

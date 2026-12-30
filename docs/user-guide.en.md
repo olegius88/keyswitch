@@ -94,7 +94,8 @@ short overview are in the [README](../README.en.md).
   that has it. `Pause` with no word (`Control+Option+K` on macOS) converts the
   selected text too, as `Shift+Pause` does, when you have just selected it with
   the mouse or the keys (`Shift` with the arrows, `Home`, `End`, `Ctrl+A`, `Cmd+A` on macOS) and
-  the program itself reports the selection: through UI Automation on Windows,
+  the program itself reports the selection: through UI Automation on Windows
+  or, in the Scintilla editor (Notepad++), by its own messages,
   the accessibility interface on macOS and AT-SPI on Linux. Nothing is copied
   for it, so `Pause` with nothing selected switches the layout as quickly as
   before. Where the program does not report its selection (Chrome, Firefox and

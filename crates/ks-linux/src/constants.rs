@@ -175,16 +175,6 @@ pub const STRING_TARGET: &str = "STRING";
 pub const CLIPBOARD_SERVICE_TARGETS: [&str; 7] =
     ["TARGETS", "TIMESTAMP", "MULTIPLE", "SAVE_TARGETS", "DELETE", "INSERT_SELECTION", "INSERT_PROPERTY"];
 pub const CLIPBOARD_THREAD_NAME: &str = "keyswitch-clipboard";
-/// Terminals, by the class of their window (`WM_CLASS`) casefolded: Ctrl+V pastes nothing there, and a line typed with
-/// its Enter runs as a command. A name is found inside the class (`xterm` in `uxterm`, `wezterm` in
-/// `org.wezfurlong.wezterm`); the names in `TERMINAL_APPLICATION_NAMES` are too short for that and are taken whole.
-pub const TERMINAL_APPLICATION_PARTS: [&str; 21] = [
-    "gnome-terminal", "konsole", "xterm", "kitty", "alacritty", "tilix", "terminator", "xfce4-terminal", "mate-terminal",
-    "lxterminal", "qterminal", "wezterm", "rxvt", "terminology", "ptyxis", "kgx", "org.gnome.console", "ghostty", "tabby",
-    "dev.warp", "deepin-terminal",
-];
-pub const TERMINAL_APPLICATION_NAMES: [&str; 5] = ["st", "st-256color", "foot", "footclient", "warp"];
-
 /// What the lock screen of a desktop says on the session bus as it comes up and goes (`org.xfce.ScreenSaver`,
 /// `org.gnome.ScreenSaver`, `org.kde.screensaver` and the like: the last part of the interface, its case aside).
 pub const LOCK_SCREEN_SIGNAL: &str = "ActiveChanged";

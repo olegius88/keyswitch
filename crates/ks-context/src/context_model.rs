@@ -19,7 +19,7 @@ use crate::constants::{
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
     SHORT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX,
 };
-use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, last_class, letter_question, letter_question_legacy, resume_question_for, second_question, learned_both_ways, take_back_question, turns, whole_question, FeatureMap};
+use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, last_class, letter_question, letter_question_legacy, resume_question_for, second_question, learned_both_ways, take_back_question, turns, typed_reading_is_held, whole_question, FeatureMap};
 use crate::context_policy::reads_as_a_word;
 use crate::feature_arena::FeatureArena;
 use crate::flat_table::{load_artifact, load_term_frequency, CountTable, CountTables, WeightSpec, WeightTable, ACTION_COUNT};
@@ -1090,10 +1090,11 @@ impl ContextModel {
     }
 
     /// The answer of the model, and to a word that is a whole message (`whole_question`) that of the head of such words, which reads how far the rest leans
-    /// (models since cycle v123): it converts the word or keeps it, whatever the rest answers, and in a doubt of its the answer of the rest stands.
+    /// (models since cycle v123): it converts the word or keeps it, whatever the rest answers, and in a doubt of its the answer of the rest stands, as it does of a word typed
+    /// that no text holds (`typed_reading_is_held`).
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let answer = self.answered_in_a_text(item)?;
-        if !(self.answers_whole && whole_question(item)) {
+        if !(self.answers_whole && whole_question(item, &self.tables)?) {
             return Ok(answer);
         }
         let heads = FittedHeads { whole: Some(leaned(&answer)), ..self.heads(OwnClasses::Shared, None) };
@@ -1101,8 +1102,8 @@ impl ContextModel {
         let own = self.finish_prediction(&scores, supported);
         Ok(match own.action {
             ContextAction::Convert => ContextPrediction { latin_name: true, ..own },
-            ContextAction::Keep => ContextPrediction { doubted: true, taken_back: true, ..own },
-            ContextAction::Wait | ContextAction::Suggest => answer,
+            ContextAction::Keep if typed_reading_is_held(item, &self.tables)? => ContextPrediction { doubted: true, taken_back: true, ..own },
+            ContextAction::Keep | ContextAction::Wait | ContextAction::Suggest => answer,
         })
     }
 
@@ -1272,7 +1273,7 @@ impl ContextModel {
             return Ok(conversion_lean(item, &self.answered_with_the_last(item)?.0));
         }
         if class == WHOLE_FEATURE_PREFIX {
-            return if whole_question(item) { self.answered_in_a_text(item).map(|answer| Some(leaned(&answer))) } else { Ok(None) };
+            return if whole_question(item, &self.tables)? { self.answered_in_a_text(item).map(|answer| Some(leaned(&answer))) } else { Ok(None) };
         }
         if self.asked_last(item) != Some(class) {
             return Ok(None);

@@ -6,20 +6,26 @@
 //! alone (`ALONE_CYRILLIC`, `ALONE_LATIN`): `Ну?` and `Мы?` are lines of their own, `Ye` and `Vs` are not. This head reads that, after all the rest of
 //! the model, and answers for it.
 use super::{Checked, ContextEvidence, FeatureError, Pairs, TermTables, clamp_int, flag, head_pairs, lean_evidence, magnitude, measures, short_case};
-use crate::constants::{UPPER_MAGNITUDE_MAX, WHOLE_FEATURE_PREFIX, WHOLE_MOST_LETTERS, WHOLE_ORDERS_BOUND, WHOLE_TRIGGERS};
+use crate::constants::{UPPER_MAGNITUDE_MAX, WHOLE_FEATURE_PREFIX, WHOLE_MOST_LETTERS, WHOLE_ORDERS_BOUND, WHOLE_TRIGGERS, WHOLE_WEIGHING_FACTS};
+use crate::terminals::terminal_application;
 use crate::context_model::{ALONE_CYRILLIC, ALONE_LATIN, TERM_EDGE_SIGNS};
 use ks_cast::To as _;
 use ks_text::{pystr, ucd};
 
 /// Whether a token is a whole message of one short word or the word before its first sign: nothing stands in the field before or after it, Enter or a sign
-/// ended it, and it is `WHOLE_MOST_LETTERS` letters at most in the reading that has more of them. Letters typed inside a word that stood there are none, nor
-/// is a word asked about again beside the next one.
-#[must_use]
-pub fn whole_question(item: &ContextEvidence) -> bool {
-    !item.inside && !item.revisit && whole_token(&item.original, &item.alternative, [&item.field.before, &item.field.after], &item.trigger)
+/// ended it, it opens with a key that types a letter in either layout (`_x` and `$x` are code), and it is `WHOLE_MOST_LETTERS` letters at most in the reading
+/// that has more of them. Letters typed inside a word that stood there are none, nor is a word asked about again beside the next one, nor one typed in a
+/// terminal: a word alone there is a command (`jq`, `fd`), which nobody says, and the rest of the model answers it. So it does where no text holds either
+/// reading (`пшер` for the beginning of `github`): the head has nothing to read there, and the letters say more.
+pub fn whole_question(item: &ContextEvidence, tables: &TermTables) -> Checked<bool> {
+    Ok(!item.inside
+        && !item.revisit
+        && !terminal_application(&item.field.application)
+        && whole_token(&item.original, &item.alternative, [&item.field.before, &item.field.after], &item.trigger)
+        && lettered(item).0.into_iter().map(|reading| said(reading, tables)).collect::<Checked<Vec<_>>>()?.concat().iter().any(|&count| count > 0))
 }
 
-/// `whole_question` of a recorded question, by its columns.
+/// What `whole_question` asks of the token itself, as a recorded question holds it.
 #[must_use]
 pub fn whole_token(original: &str, alternative: &str, [before, after]: [&str; 2], trigger: &str) -> bool {
     let letters = |text: &str| text.chars().filter(|&character| ucd::isalpha(character)).count();
@@ -28,6 +34,7 @@ pub fn whole_token(original: &str, alternative: &str, [before, after]: [&str; 2]
         && after.trim().is_empty()
         && !original.contains(char::is_whitespace)
         && !original.contains(ucd::isdigit)
+        && [original, alternative].iter().any(|reading| reading.starts_with(ucd::isalpha))
         && (1..=WHOLE_MOST_LETTERS).contains(&letters(original).max(letters(alternative)))
 }
 
@@ -52,10 +59,17 @@ fn said(reading: &str, tables: &TermTables) -> Checked<[u64; 2]> {
     ])
 }
 
+/// Whether some text holds the reading typed. The head keeps no other: what nobody says or writes (`шьщ` for `imo`) is no word somebody meant,
+/// and where the rest of the model converts it, that stands.
+pub fn typed_reading_is_held(item: &ContextEvidence, tables: &TermTables) -> Checked<bool> {
+    Ok(said(lettered(item).0[0], tables)?.iter().any(|&count| count > 0))
+}
+
 /// All the head reads: by how many orders of two the other reading is said alone oftener than the one typed (`over`), and each by itself; the same of how
 /// often texts write them (`written`); the layout it was typed in; its letters, its case and how many keys of either reading are signs (`"q` for `эй`,
 /// `ok.` for `щлю`); whether a lexicon knows each; what ended it and the sign typed after it; and how far the rest of the model leans to the other
-/// reading (`lean`). Each fact is read alone, beside each other and beside the lean.
+/// reading (`lean`). Each fact is read alone, beside the first four, which weigh the two readings, beside the layout and beside the lean: read beside
+/// every other one, the head knew its words by heart after one epoch, and `Ye!` for `Ну!` stayed in doubt.
 pub(super) fn whole_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
     let ([typed, read], tail) = lettered(item);
     let ([typed_alone, typed_written], [read_alone, read_written]) = (said(typed, tables)?, said(read, tables)?);
@@ -65,9 +79,9 @@ pub(super) fn whole_evidence(item: &ContextEvidence, tables: &TermTables, lean: 
     let sign = tail.chars().chain(item.literal_tail.chars()).chain(item.boundary_text.chars()).find(|character| !character.is_whitespace());
     let facts = [
         format!("over:{over}"),
-        format!("typed:{}", order(typed_alone)),
-        format!("read:{}", order(read_alone)),
         format!("written:{written}"),
+        format!("alone:{}:{}", order(typed_alone).div_euclid(2), order(read_alone).div_euclid(2)),
+        format!("texts:{}:{}", order(typed_written).div_euclid(2), order(read_written).div_euclid(2)),
         format!("layout:{}", item.source_group),
         format!("letters:{}", pystr::len(typed)),
         format!("case:{}", short_case(if ucd::isalpha(typed.chars().next().unwrap_or_default()) { typed } else { read })),
@@ -76,7 +90,7 @@ pub(super) fn whole_evidence(item: &ContextEvidence, tables: &TermTables, lean: 
         format!("ended:{}:{}", item.trigger, sign.map_or_else(|| "none".to_owned(), String::from)),
     ];
     let mut names = vec!["bias".to_owned()];
-    for (place, fact) in facts.iter().enumerate() {
+    for (place, fact) in facts.iter().enumerate().take(WHOLE_WEIGHING_FACTS) {
         names.extend(facts.iter().skip(place + 1).map(|other| format!("{fact}:{other}")));
     }
     let mut pairs = lean_evidence(WHOLE_FEATURE_PREFIX, "", lean, &facts.iter().collect::<Vec<_>>())?;

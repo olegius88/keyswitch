@@ -9,12 +9,12 @@ use crate::tools::{Options, Tools};
 use ks_backend::FieldRole;
 use ks_context::context_action_features as features;
 use ks_context::constants::{TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX};
-use ks_context::context_model::{ACTIONS, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, SHORT_AFTER_CYRILLIC, SHORT_SMALL, SHORT_TITLE};
+use ks_context::context_model::{ACTIONS, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ALONE_CYRILLIC, ALONE_LATIN, SHORT_AFTER_CYRILLIC, SHORT_SMALL, SHORT_TITLE};
 use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
 use ks_text::pystr;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufRead, Read};
 use std::path::{Path, PathBuf};
 use ContextAction::{Convert, Keep, Suggest, Wait};
@@ -398,6 +398,47 @@ fn natural_weights(tools: &Tools, rows: &mut [ActionRow]) -> Result<(), String> 
     Ok(())
 }
 
+/// What the head of a whole message is fitted on beside the options of every captured curriculum.
+#[derive(serde::Deserialize)]
+pub struct WholeOptions {
+    #[serde(flatten)]
+    captured: CapturedOptions,
+    /// How many messages are typed in the other layout for one typed as meant, with the English layout on and with the Russian one: a person who writes Russian
+    /// has the first on by mistake, and hardly ever means English with the second.
+    other_layout_odds: [f64; 2],
+}
+
+/// The words said alone in the subtitles of either language (`alone_cyrillic`, `alone_latin`), in millions, how many times a word is written for what one time said
+/// alone tells of a message, and the least a frame is weighed by.
+const SAID_MILLIONS: [f64; 2] = [3.4, 1.4];
+const WRITTEN_FOR_SAID: f64 = 100.0;
+const WHOLE_LEAST_WEIGHT: f64 = 0.02;
+
+/// The frames of the head of a whole message. A token typed both ways weighs what either answer is worth in life: how often the one reading and the other are said
+/// alone, or written, times the odds of the layout. `ye` was typed as meant in as many messages as for `ну`, which is said six hundred times as often, and
+/// with each frame weighed alike the head left it in doubt. A reading typed that nobody says or writes is no word: `щьп` is `omg`, however
+/// rarely that is said. A token never typed in the other layout, a rare word or a scrap (`uf`), weighs one.
+pub fn whole_curriculum(tools: &Tools, split: &str, options: &WholeOptions, question: Question<'_>, category: &str) -> Result<Curriculum, String> {
+    let (mut rows, report) = captured_head_frames(tools, split, &options.captured, question, category, &|_, label| matches!(label, Keep | Convert).then_some((label, 1.0)))?;
+    let table = tools.tables.short().map_err(|error| error.message)?;
+    let share = |reading: &str, group: usize| {
+        let word = pystr::casefold(reading.trim_end_matches(|character: char| !character.is_alphabetic()));
+        let (alone, texts) = [(ALONE_LATIN, ["english", "latin"]), (ALONE_CYRILLIC, ["russian", "cyrillic"])][group];
+        let written = texts.map(|alphabet| tools.count(alphabet, &word)).into_iter().max().unwrap_or(0);
+        (table.alphabet(alone).count(&word).to::<f64>() + written.to::<f64>() / WRITTEN_FOR_SAID) / SAID_MILLIONS[group]
+    };
+    let mut converted: BTreeSet<(String, i64)> = BTreeSet::new();
+    converted.extend(rows.iter().filter(|row| row.action == Convert).map(|row| (pystr::casefold(&row.original), row.group)));
+    for row in rows.iter_mut().filter(|row| converted.contains(&(pystr::casefold(&row.original), row.group))) {
+        let typed = row.group.to::<usize>();
+        let read = crate::physical::translated(&row.original, row.group)?;
+        let (other, meant) = (options.other_layout_odds[typed] * (share(&read, 1 - typed) + NATURAL_ADDED), share(&row.original, typed));
+        let other = other / (other + meant);
+        row.sample_weight *= (if row.action == Convert { other } else { 1.0 - other }).max(WHOLE_LEAST_WEIGHT);
+    }
+    Ok((rows, report))
+}
+
 /// Whether a word of one letter with no sign after it waits for the next word, whatever was meant. At its space or on a
 /// pause: typed in English letters, the other reading a Russian word of one letter (`c` is `с`), unless it is kept after
 /// another letter and a comma (`a, b`, `letter_list`), the name it looks like at once. On a pause alone: a letter to be
@@ -532,7 +573,7 @@ pub fn last_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> bool {
         let of_its_class = if prefix == TAKE_BACK_FEATURE_PREFIX {
             features::take_back_question(&item)
         } else if prefix == WHOLE_FEATURE_PREFIX {
-            features::whole_question(&item)
+            features::whole_question(&item, &tools.tables) == Ok(true)
         } else {
             features::last_class(&item.original, &item.alternative, item.source_group, [&item.field.before, &item.field.after], &tools.tables) == Some(prefix)
         };

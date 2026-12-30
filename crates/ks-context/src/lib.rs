@@ -21,6 +21,7 @@ pub mod prefix_model;
 pub mod prefix_schema;
 pub mod prefix_terms;
 pub mod context_policy;
+pub mod terminals;
 pub mod typo_correction;
 
 pub use context_action_features::{extract_action_features, FeatureError, FeatureMap};

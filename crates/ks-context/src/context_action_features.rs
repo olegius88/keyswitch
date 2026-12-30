@@ -49,7 +49,7 @@ use tail::tail_evidence;
 use take_back::take_back_evidence;
 pub use take_back::{learned_both_ways, take_back_question, turns};
 use whole::whole_evidence;
-pub use whole::{whole_question, whole_token};
+pub use whole::{typed_reading_is_held, whole_question, whole_token};
 pub use tail::{sign_key_ending, tail_question, word_goes_on};
 
 pub type FeatureMap = IndexMap<String, f64>;

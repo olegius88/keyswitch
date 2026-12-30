@@ -289,8 +289,8 @@ fn the_tables_of_words_count_what_the_pools_hold() {
     // Subtitles: a line that is one word, or opens with one before a sign, after the dash of a speaker or a quote; the beginning of a file, cut in its last line.
     let subtitles = sources.folder.join("subtitles");
     std::fs::create_dir_all(&subtitles).expect("a folder");
-    let russian = ["Ну?\n", "- Ну...\n", "Ну, пошли.\n", "\"Ну!\"\n", "НУ\r\n", "Ну да\n", "А-а!\n", "Мама: иду\n", "Привет.\n", "м2\n", "...\n", "\n"].concat();
-    let english = ["It's.\n", "Ok, go.\n", "OK…\n", "- Ok!\n", "ok\n", "Ok; ye.\n", "Ну.\n", "MAN: Hi.\n"].concat();
+    let russian = ["Ну?\n", "- Ну...\n", "Ну, пошли.\n", "\"Ну!\"\n", "НУ\r\n", "Ну да\n", "А-а!\n", "Мама: иду\n", "Привет.\n", "ok\n", "м2\n", "...\n", "\n"].concat();
+    let english = ["It's.\n", "Ok, go.\n", "OK…\n", "- Ok!\n", "ok\n", "Ok; ye.\n", "Ok. Go.\n", "Ну.\n", "MAN: Hi.\n"].concat();
     let cut = |name: &str, text: &str| {
         let path = subtitles.join(name);
         gz_write(&path, text.as_bytes());
