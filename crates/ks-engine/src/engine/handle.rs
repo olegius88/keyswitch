@@ -439,6 +439,9 @@ impl EngineCore {
         self.modifier_keycodes.clear();
         self.selection_pending = None;
         self.deferred_action = None;
+        self.action_field_until = None;
+        self.late_field = None;
+        self.sent_text = None;
         self.behind_late_until = None;
         self.late_letters_owed = 0;
         self.snippet_reset(false);
@@ -492,12 +495,14 @@ impl EngineCore {
         self.context_policy
     }
 
-    /// `run_timers`: the nine timers of the live loop. The harness pumps its own five, one by one.
+    /// `run_timers`: the timers of the live loop. The harness pumps its own five, one by one.
     pub fn run_timers(&mut self) -> EngineResult<()> {
         self.expire_behind_late();
         self.expire_deferred_action()?;
         self.expire_manual_correction();
         self.poll_current_group()?;
+        // After the look at the window in front: a word of one left behind is asked about no more.
+        self.ask_word_at_action()?;
         self.maybe_correct_after_pause(None)?;
         self.retry_field_wait()?;
         self.read_left_behind()?;
@@ -582,7 +587,7 @@ impl EngineCore {
 
     /// Wake exactly when the pause delay elapses, at most every 0.5 s.
     pub fn loop_timeout(&self) -> f64 {
-        if self.field_wait.is_some() || self.behind_late_until.is_some() {
+        if self.field_wait.is_some() || self.behind_late_until.is_some() || self.action_field_until.is_some() {
             return FIELD_CATCH_UP_RETRY_SECONDS;
         }
         let Some(last_input) = self.last_word_input_at.filter(|_| self.pause_correction_pending) else {

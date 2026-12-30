@@ -22,6 +22,7 @@ mod pause;
 mod retyped;
 mod joined_early;
 mod kept_signs;
+mod late_field;
 mod layout_back;
 mod russian_signs;
 mod selection;
@@ -54,6 +55,7 @@ use ks_config::personal_words::PersonalWords;
 use ks_config::constants::MAX_WORD_STROKES;
 use ks_config::snippets::SnippetStore;
 use ks_config::pycompat::truthy;
+use ks_context::context_policy::FieldRead;
 use ks_context::{ContextPolicy, ContextResult, KeyTemplates, TermTables, TypoCorrector, VersionedPrefixModel};
 use ks_lang::boundary_policy::BoundaryPolicy;
 use ks_lang::detector::{DetectionDecision, IntentClassifier, LanguageDetector, LanguageScorer, ProtectedTokens};
@@ -158,6 +160,14 @@ pub struct EngineCore {
     pub reading_unread: bool,
     pub deferred_action: Option<Stroke>,
     pub action_deadline: f64,
+    /// Until when the Enter or Tab in `deferred_action` waits for the field to show the word it ends (`waits_for_shown_word`).
+    pub action_field_until: Option<f64>,
+    /// The field that did not show such a word in its time.
+    pub late_field: Option<String>,
+    /// The field as it was read to see whether it shows the word an Enter ends, for the question about that word.
+    pub field_read: FieldRead,
+    /// The end of the text the last Enter passed on was typed after, and when it went (`begun_after_sent_text`).
+    pub sent_text: Option<(String, f64)>,
     pub strokes: Strokes,
     /// The program the word in progress was begun in: once another window is in front, the word is still that program's
     /// (`clear_word`).
@@ -447,6 +457,10 @@ impl EngineCore {
             unread_from: None,
             reading_unread: false,
             deferred_action: None,
+            action_field_until: None,
+            late_field: None,
+            field_read: FieldRead::Anew,
+            sent_text: None,
             action_deadline: 0.0,
             strokes: Vec::new(),
             word_application: String::new(),

@@ -145,7 +145,7 @@ impl EngineCore {
     }
 
     /// How long a correction may wait for its field (`detection.field_catch_up`); a value not offered is the default.
-    fn field_catch_up_seconds(&self) -> f64 {
+    pub(super) fn field_catch_up_seconds(&self) -> f64 {
         let mut value = self.text_setting("detection.field_catch_up", DEFAULT_FIELD_CATCH_UP);
         if !FIELD_CATCH_UP_CHOICES.contains(&value.as_str()) {
             DEFAULT_FIELD_CATCH_UP.clone_into(&mut value);
@@ -232,7 +232,7 @@ impl EngineCore {
             return Ok(());
         };
         let early_wait = matches!(waiting.plan.mode, "early");
-        let letters_allowed = early_wait && self.backend.allows_pressed_letters_during_early_switch();
+        let letters_allowed = (early_wait || self.correction_waiting().is_some()) && self.backend.allows_pressed_letters_during_early_switch();
         let keys_down = !self.modifier_keycodes.is_empty() || (!self.pressed.is_empty() && !letters_allowed);
         if keys_down && !self.enter_waits_for_no_key() {
             return Ok(());
@@ -429,6 +429,10 @@ impl EngineCore {
             self.advance_selection_command();
             return Ok(());
         }
+        if self.action_field_until.is_some() {
+            // The word is decided once the field shows it (`waits_for_shown_word`), whatever was planned at its first letters.
+            return Ok(());
+        }
         let goes = self.enter_waits_for_no_key()
             || self
                 .deferred_action
@@ -484,11 +488,13 @@ impl EngineCore {
         if i64::from(event.keycode) == self.pending_trigger_keycode && !event.pressed {
             self.pending_trigger_keycode = -1;
         }
-        let early_rollover = self.pending.as_ref().is_some_and(|plan| matches!(plan.mode, "early" | "late_stroke"))
+        // The letters typed on go with the correction of a finished word too (`collect_late_input`): waiting for every key to come up, it
+        // waited to the end of what a quick typist types without a gap, and the words stood in the other layout until then.
+        let rollover = (self.pending.as_ref().is_some_and(|plan| matches!(plan.mode, "early" | "late_stroke")) || self.correction_waiting().is_some())
             && self.backend.allows_pressed_letters_during_early_switch();
         let under_shift = self.goes_under_shift(event);
         let modifiers = !self.modifier_keycodes.is_empty() && !under_shift;
-        let keys = !early_rollover && self.pressed.iter().any(|keycode| !(under_shift && self.modifier_keycodes.contains(keycode)));
+        let keys = !rollover && self.pressed.iter().any(|keycode| !(under_shift && self.modifier_keycodes.contains(keycode)));
         if self.pending_trigger_keycode != -1 || modifiers || keys {
             return Ok(());
         }
@@ -805,10 +811,12 @@ impl EngineCore {
         // let go once the keyboard was free (taken for a click, it took `для ipv6` from the `b` typed
         // during that correction), and a click, which clears the text itself when the engine takes it.
         let mut context_reset_reason = if late.is_empty() { "" } else { "late_input" };
-        if (replayed_only_releases || held == 0) && self.context_policy.stream.withdraw(&rolled) && context_reset_reason == "late_input" {
+        if self.context_policy.stream.withdraw(&rolled) && context_reset_reason == "late_input" {
             // The late keys come back typed again and are observed then: the text before them
             // stays the context of the next word. Cleared, it left the word after `nats` with
             // nothing before it, and the model declined `b redis` as `и redis` (rollover typing).
+            // So with a key pressed while the correction was typed: it follows the late ones. Cleared
+            // for it, a word that waited for this one was let go, and `фе` stayed before `least`.
             context_reset_reason = "";
         }
         if context_reset_reason.is_empty() {

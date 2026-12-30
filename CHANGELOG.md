@@ -4,6 +4,12 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows: words typed without a gap between the keys, each pressed before the one before it came up, are put right. A correction waited until every key was up, and in quick typing no such moment came before Enter: `ну да ладно` went out as `ye lf ладно`, `где он её взял` as `ult jy её взял`. A word is corrected now as soon as the key after it is up, whatever letters are held. Of 640 messages of one to six words typed at four paces into a Windows text field, 306 went out with a word in the wrong layout, and none does now; the same in Edge, in a rich text field and in a Qt program.
+- Windows: words are corrected at the end of a long text again. Where more than 512 characters with line breaks or emoji stood before the caret, the text read from the field came without its last letters, and every word was left as typed: in the Notepad of Windows Server, with a word or two on a line, nothing was corrected from about the ninetieth line on.
+- A short word with Enter right behind it is corrected in a program that shows its text late (a long chat in a browser, a slow computer). Read at once, the field still held the message before it, or nothing, and the word was left as typed: 53 of 880 short messages on a page that takes a tenth of a second over a key, and 4 now. The Enter waits for the field to show the word, up to the time set in «Ждать отстающее поле» (`detection.field_catch_up`), and no longer than before where the field keeps up.
+- A word that waits for the next one is no longer let go because a key was pressed while that next word was being switched: `at least` came out as `фе least`.
+- For developers: `InputBackend::allows_pressed_letters_during_early_switch` covers the correction of a finished word too; the integrity stand types over held letters (`Walk::rolls`), and the live test of Windows types at the end of a long text.
+
 ## 0.97.0 — 2026-12-30
 
 - A Russian word typed right stays as typed where the model used to turn it into Latin letters: one with a slip (`чеез` for `через` came out `xttp`), the beginning of a word, a rare name or abbreviation (`ГТД-1250` came out `UNL-1250`, `УКСС` `ERCC`). The model was sure of such conversions, for it had learned such keys as words typed in the other layout, and no part of it could object. In 19,759 Russian messages with slips, typed in the right layout, 135 words are spoiled now and 268 were before.

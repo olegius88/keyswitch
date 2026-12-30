@@ -185,6 +185,8 @@ struct DeskState {
     holds: bool,
     /// The person's next keys may reach the window while a correction is made ready, ahead of its first Backspace.
     overtaken: bool,
+    /// A correction may be typed while letters are held.
+    rolls: bool,
     /// The keys pressed so far that edit, and how many they were as the correction under way began (`X11Backend`, `hold`).
     edits: usize,
     edits_at_hold: usize,
@@ -214,6 +216,8 @@ struct DeskState {
     reader_lag: usize,
     /// The field gives no answer at all, as UI Automation does at times.
     reader_silent: bool,
+    /// The field still shows this text, which an Enter has taken away already (a message sent from a page).
+    reader_shows: Option<&'static str>,
     failing: bool,
     /// The letters a correction types again do not reach the hook while it is typed: the engine hears of them when
     /// `return_lost` says so, as an event tap that reports them late does, or never.
@@ -646,6 +650,7 @@ impl Desk {
                 caret: 0,
                 wide: mode.wide,
                 overtaken: mode.overtaken,
+                rolls: mode.rolls,
                 edits: 0,
                 edits_at_hold: 0,
                 // The seeds are odd.
@@ -689,6 +694,7 @@ impl Desk {
                 typos: mode.typos,
                 reader_lag: 0,
                 reader_silent: false,
+                reader_shows: None,
                 failing: false,
                 late_lost: false,
                 lost_late: Vec::new(),
@@ -1004,6 +1010,10 @@ impl InputBackend for Desk {
         Ok(state.release_held())
     }
 
+    fn allows_pressed_letters_during_early_switch(&self) -> bool {
+        self.lock().rolls
+    }
+
     fn types_again(&self, stroke: &KeyEvent) -> bool {
         self.lock().untypable != Some(stroke.keycode)
     }
@@ -1183,6 +1193,11 @@ impl FieldReader for DeskReader {
         if state.masked {
             field.role = FieldRole::Password;
             field.sensitive = true;
+            return Some(field);
+        }
+        if let Some(shown) = state.reader_shows {
+            shown.clone_into(&mut field.before);
+            field.role = FieldRole::Text;
             return Some(field);
         }
         let seen = state.caret.saturating_sub(state.reader_lag);
@@ -1473,6 +1488,8 @@ struct Walk {
     wide: bool,
     /// Keys may reach the window between the engine's look at the keys typed and its correction.
     overtaken: bool,
+    /// A correction may be typed while letters are held (`allows_pressed_letters_during_early_switch`), as on Windows.
+    rolls: bool,
 }
 
 fn walk(bundle: &mut Bundle, seed: u64, mode: Walk, verbose: bool) -> Outcome {
@@ -1948,8 +1965,8 @@ fn walks(mode: Walk, name: &str) {
 
 /// `KS_INTEGRITY_WALK=<mode letters>:<seed>` walks one seed with every key in the journal and prints it; the letters are
 /// h (the hook keeps keys back), f (the field is read), t (typo corrections), s (the engine may stall anywhere), u (the
-/// hook names no window for a key), w (`Walk::wide`), o (`Walk::overtaken`). With
-/// `KS_INTEGRITY_LOG=<file>` the engine's technical log goes to that file.
+/// hook names no window for a key), w (`Walk::wide`), o (`Walk::overtaken`), r (`Walk::rolls`).
+/// With `KS_INTEGRITY_LOG=<file>` the engine's technical log goes to that file.
 #[test]
 fn one_walk_looked_at_closely() {
     let Some(asked) = std::env::var_os("KS_INTEGRITY_WALK") else {
@@ -1957,7 +1974,7 @@ fn one_walk_looked_at_closely() {
     };
     let asked = asked.to_string_lossy().into_owned();
     let (letters, seed) = asked.split_once(':').expect("<mode letters>:<seed>");
-    let mode = Walk { holds: letters.contains('h'), reads_field: letters.contains('f'), typos: letters.contains('t'), stalls: letters.contains('s'), unnamed: letters.contains('u'), wide: letters.contains('w'), overtaken: letters.contains('o') };
+    let mode = Walk { holds: letters.contains('h'), reads_field: letters.contains('f'), typos: letters.contains('t'), stalls: letters.contains('s'), unnamed: letters.contains('u'), wide: letters.contains('w'), overtaken: letters.contains('o'), rolls: letters.contains('r') };
     let log = std::env::var_os("KS_INTEGRITY_LOG").map(std::path::PathBuf::from);
     let mut bundle = Bundle::load(log.as_deref());
     let outcome = walk(&mut bundle, seed.parse().expect("a seed"), mode, true);
@@ -1974,7 +1991,7 @@ fn one_walk_looked_at_closely() {
 #[test]
 fn naming_the_window_of_a_key_changes_nothing_while_the_engine_keeps_up() {
     let mut bundle = Bundle::load(None);
-    let named = Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false };
+    let named = Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false };
     for seed in 1..=NAMED_WALKS {
         let with = walk(&mut bundle, seed, named, false);
         let without = walk(&mut bundle, seed, Walk { unnamed: true, ..named }, false);
@@ -1988,42 +2005,53 @@ const NAMED_WALKS: u64 = 80;
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_only_watches() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false }, "watching hook");
+    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false }, "watching hook");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_only_watches_and_the_field_is_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false }, "watching hook, field read, typos");
+    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false }, "watching hook, field read, typos");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_keeps_keys_back() {
-    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false }, "holding hook");
+    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false }, "holding hook");
 }
 
 #[test]
 fn the_text_stays_the_users_where_the_hook_keeps_keys_back_and_the_field_is_read() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false }, "holding hook, field read, typos");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false }, "holding hook, field read, typos");
 }
 
 #[test]
 fn wide_holding_hook() {
-    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false }, "wide, holding hook");
+    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, holding hook");
 }
 
 #[test]
 fn wide_holding_hook_field_read() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: false }, "wide, holding hook, field read, typos");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, holding hook, field read, typos");
+}
+
+/// Windows types a correction while the letters of the next word are held.
+#[test]
+fn wide_holding_hook_over_held_letters() {
+    walks(Walk { holds: true, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: true }, "wide, holding hook, over held letters");
+}
+
+#[test]
+fn the_text_stays_the_users_where_a_correction_is_typed_over_held_letters_and_the_field_is_read() {
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, unnamed: false, wide: false, overtaken: false, rolls: true }, "over held letters, field read, typos, a stalling engine");
 }
 
 #[test]
 fn wide_watching_hook() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false }, "wide, watching hook");
+    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, watching hook");
 }
 
 #[test]
 fn wide_watching_hook_field_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: false }, "wide, watching hook, field read, typos");
+    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, watching hook, field read, typos");
 }
 
 /// Nothing keeps a key back on X11, and one pressed in the milliseconds between the engine's look at the keys typed and the
@@ -2031,22 +2059,22 @@ fn wide_watching_hook_field_read() {
 /// for `hello слово`.
 #[test]
 fn the_text_stays_the_users_where_keys_come_ahead_of_a_correction() {
-    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: true }, "keys ahead of a correction");
+    walks(Walk { holds: false, reads_field: false, typos: false, stalls: false, unnamed: false, wide: false, overtaken: true, rolls: false }, "keys ahead of a correction");
 }
 
 #[test]
 fn wide_keys_ahead_of_a_correction_field_read() {
-    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: true }, "wide, keys ahead of a correction, field read, typos");
+    walks(Walk { holds: false, reads_field: true, typos: true, stalls: false, unnamed: false, wide: true, overtaken: true, rolls: false }, "wide, keys ahead of a correction, field read, typos");
 }
 
 #[test]
 fn wide_stalling() {
-    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, unnamed: false, wide: true, overtaken: false }, "wide, holding hook, field read, a stalling engine");
+    walks(Walk { holds: true, reads_field: true, typos: true, stalls: true, unnamed: false, wide: true, overtaken: false, rolls: false }, "wide, holding hook, field read, a stalling engine");
 }
 
 #[test]
 fn the_text_stays_the_users_when_the_engine_stalls() {
-    walks(Walk { holds: true, reads_field: true, typos: false, stalls: true, unnamed: false, wide: false, overtaken: false }, "holding hook, field read, a stalling engine");
+    walks(Walk { holds: true, reads_field: true, typos: false, stalls: true, unnamed: false, wide: false, overtaken: false, rolls: false }, "holding hook, field read, a stalling engine");
 }
 
 /// One desk and its engine for a scene typed by hand: every key finds the engine caught up, unless the scene says otherwise.
@@ -2059,7 +2087,7 @@ struct Scene {
 impl Scene {
     fn new(bundle: &mut Bundle, holds: bool, reads_field: bool) -> Scene {
         let clock = FakeClock::new();
-        let mode = Walk { holds, reads_field, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false };
+        let mode = Walk { holds, reads_field, typos: false, stalls: false, unnamed: false, wide: false, overtaken: false, rolls: false };
         let desk = Desk::new(mode, 0, Vec::new(), 1, &clock, true);
         let core = engine_over(bundle, &desk, mode, &clock);
         Scene { desk, core, clock }
@@ -2431,6 +2459,205 @@ fn what_is_typed_while_a_correction_waits_goes_with_it() {
             scene.ends_clean(&mut bundle);
         }
     }
+    bundle.clean();
+}
+
+/// Where a correction may be typed while letters are held (Windows), a finished word is put right as soon as the key after it is up: whoever
+/// types without a gap sees it at once, and a message of any length goes out right.
+#[test]
+fn a_finished_word_is_corrected_under_held_letters() {
+    let mut bundle = Bundle::load(None);
+    let [space, letter] = [' ', 'о'].map(|character| key_for(character, 1).expect("a key of the keyboard").keycode);
+    for reads_field in [true, false] {
+        let mut scene = Scene::new(&mut bundle, true, reads_field);
+        scene.desk.lock().rolls = true;
+        scene.text("где", 1);
+        scene.raw(Raw { pressed: true, keycode: space, name: "" });
+        scene.raw(Raw { pressed: true, keycode: letter, name: "" });
+        assert_eq!(scene.shown(), "ult j|", "the space is down");
+        scene.raw(Raw { pressed: false, keycode: space, name: "" });
+        assert_eq!(scene.shown(), "где о|");
+        scene.raw(Raw { pressed: false, keycode: letter, name: "" });
+        scene.ends_clean(&mut bundle);
+        let mut scene = Scene::new(&mut bundle, true, reads_field);
+        scene.desk.lock().rolls = true;
+        let text = "где он её взял и куда потом положил всё это";
+        typed_without_a_gap(&mut scene, text, 1, true);
+        scene.raw(RETURN_DOWN);
+        scene.raw(Raw { pressed: false, keycode: letter, name: "" });
+        scene.raw(RETURN_UP);
+        scene.idle(1.0);
+        assert_eq!(scene.desk.lock().submitted, [text], "the field read {reads_field}");
+        scene.ends_clean(&mut bundle);
+        // The field is behind: the correction waits for it, and is made with the letters held then.
+        let mut scene = Scene::new(&mut bundle, true, true);
+        scene.desk.lock().rolls = true;
+        scene.desk.lock().reader_lag = 2;
+        scene.text("где ", 1);
+        assert_eq!(scene.shown(), "ult |");
+        scene.raw(Raw { pressed: true, keycode: letter, name: "" });
+        scene.desk.lock().reader_lag = 0;
+        scene.idle(0.1);
+        assert_eq!(scene.shown(), "где о|");
+        scene.raw(Raw { pressed: false, keycode: letter, name: "" });
+        scene.ends_clean(&mut bundle);
+    }
+    bundle.clean();
+}
+
+/// A short word and Enter typed before the field shows any of it: the word is asked about once the field does, and the Enter follows. A
+/// field that never shows it is waited for once.
+#[test]
+fn an_enter_waits_for_the_field_to_show_its_word() {
+    let mut bundle = Bundle::load(None);
+    for (text, sent) in [("Ты", None), ("Да", Some("ок")), ("не", Some("привет"))] {
+        let mut scene = Scene::new(&mut bundle, true, true);
+        if let Some(sent) = sent {
+            // A message before it, which the field still shows when the word begins.
+            scene.desk.lock().group = 1;
+            scene.text(sent, 1);
+            scene.tap(RETURN_KEYCODE, "Return");
+            assert_eq!(scene.desk.lock().submitted, [sent]);
+            scene.core.settings.set("detection.respect_manual_layout", false.into(), false).expect("in memory");
+            scene.core.apply_commands();
+            scene.desk.lock().group = 0;
+        }
+        let messages = scene.desk.lock().submitted.len();
+        scene.desk.lock().reader_shows = Some(sent.unwrap_or_default());
+        scene.text(text, 1);
+        scene.tap(RETURN_KEYCODE, "Return");
+        assert_eq!(scene.desk.lock().submitted.len(), messages, "{text}: the Enter waits for the field");
+        // A key-up meanwhile sends nothing ahead.
+        scene.raw(Raw { pressed: false, keycode: CONTROL_KEYCODE, name: "Control_L" });
+        assert_eq!(scene.desk.lock().submitted.len(), messages, "{text}: the Enter waits for the field");
+        scene.desk.lock().reader_shows = None;
+        scene.idle(0.1);
+        assert_eq!(scene.desk.lock().submitted.last().map(String::as_str), Some(text));
+        scene.ends_clean(&mut bundle);
+    }
+    // An input buffer that never shows the word: the Enter goes on with what the keys tell, late the first time alone.
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().reader_shows = Some("");
+    for (messages, waits) in [(1, true), (2, false)] {
+        scene.text("так", 1);
+        scene.tap(RETURN_KEYCODE, "Return");
+        assert_eq!(scene.core.action_field_until.is_some(), waits, "message {messages}");
+        scene.idle(0.5);
+        assert_eq!(scene.desk.lock().submitted.len(), messages);
+        assert_eq!(scene.desk.lock().submitted.last().map(String::as_str), Some("так"));
+        scene.desk.lock().group = 0;
+        scene.core.settings.set("detection.respect_manual_layout", false.into(), false).expect("in memory");
+        scene.core.apply_commands();
+    }
+    // It shows one again: the field is waited for as before.
+    scene.desk.lock().reader_shows = None;
+    scene.text("так", 1);
+    scene.tap(RETURN_KEYCODE, "Return");
+    assert!(scene.core.late_field.is_none());
+    scene.ends_clean(&mut bundle);
+    // A word its own layout knows and the other does not is not waited for.
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().group = 1;
+    scene.desk.lock().reader_shows = Some("");
+    scene.text("привет", 1);
+    scene.tap(RETURN_KEYCODE, "Return");
+    assert_eq!(scene.desk.lock().submitted, ["привет"]);
+    scene.ends_clean(&mut bundle);
+    bundle.clean();
+}
+
+/// Where the field is not asked, or has nothing to say of the word, an Enter does not wait for it.
+#[test]
+fn an_enter_does_not_wait_for_a_field_that_says_nothing_of_the_word() {
+    struct Told(FieldContext);
+    impl FieldReader for Told {
+        fn read(&self, _application: &str, _window: i64) -> Option<FieldContext> {
+            Some(self.0.clone())
+        }
+
+        fn status(&self) -> String {
+            "available".to_owned()
+        }
+    }
+    let mut bundle = Bundle::load(None);
+    for (setting, value) in [
+        ("detection.context_aware", false.into()),
+        ("detection.context_policy", "off".into()),
+        ("detection.context_read_field", false.into()),
+        ("detection.field_catch_up", "off".into()),
+    ] {
+        let mut scene = Scene::new(&mut bundle, true, true);
+        let value: serde_json::Value = value;
+        scene.core.settings.set(setting, value, false).expect("in memory");
+        scene.core.apply_commands();
+        scene.desk.lock().reader_shows = Some("");
+        scene.text("так", 1);
+        scene.tap(RETURN_KEYCODE, "Return");
+        assert_eq!(scene.desk.lock().submitted.len(), 1, "{setting}");
+        scene.ends_clean(&mut bundle);
+    }
+    // The field stops answering while the Enter waits.
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().reader_shows = Some("");
+    scene.text("так", 1);
+    scene.tap(RETURN_KEYCODE, "Return");
+    assert!(scene.desk.lock().submitted.is_empty());
+    assert!(scene.core.loop_timeout() < TIMER_STEP_SECONDS, "the field is asked again soon");
+    scene.desk.lock().reader_silent = true;
+    scene.idle(0.05);
+    assert_eq!(scene.desk.lock().submitted.len(), 1);
+    scene.ends_clean(&mut bundle);
+    // A field that hides its text, one with a selection (an address bar that completes what is typed), and one whose text goes on after
+    // the caret, though it ends before it as the message sent last did.
+    let field = FieldContext { source: "uia".to_owned(), ..FieldContext::new("editor", "1".to_owned()) };
+    for (told, waits) in [
+        (FieldContext { sensitive: true, ..field.clone() }, false),
+        (FieldContext { selection: true, ..field.clone() }, false),
+        (FieldContext { before: "привет".to_owned(), after: " и дальше".to_owned(), ..field }, true),
+    ] {
+        let mut scene = Scene::new(&mut bundle, true, true);
+        scene.desk.lock().group = 1;
+        scene.text("привет", 1);
+        scene.tap(RETURN_KEYCODE, "Return");
+        scene.desk.lock().group = 0;
+        scene.core.settings.set("detection.respect_manual_layout", false.into(), false).expect("in memory");
+        scene.core.apply_commands();
+        let told_reader: Arc<dyn FieldReader> = Arc::new(Told(told.clone()));
+        if waits {
+            scene.core.context_policy.reader = Some(told_reader.clone());
+        }
+        scene.text("так", 1);
+        scene.core.context_policy.reader = Some(told_reader);
+        scene.tap(RETURN_KEYCODE, "Return");
+        assert_eq!(scene.desk.lock().submitted.len(), if waits { 1 } else { 2 }, "{told:?}");
+        scene.idle(1.0);
+        assert_eq!(scene.desk.lock().submitted.len(), 2);
+        scene.ends_clean(&mut bundle);
+    }
+    bundle.clean();
+}
+
+/// A key pressed while the switch of a word is typed, with a letter of that word typed again after it: the word before, which waited for
+/// this one, goes with it all the same.
+#[test]
+fn a_key_pressed_during_a_switch_leaves_the_word_before_it_waiting() {
+    let mut bundle = Bundle::load(None);
+    let mut scene = Scene::new(&mut bundle, true, true);
+    scene.desk.lock().group = 1;
+    scene.text("at ", 0);
+    scene.text("lea", 0);
+    let [s, t, space] = ['s', 't', ' '].map(|character| key_for(character, 0).expect("a key of the keyboard").keycode);
+    // `t` goes down as the key the switch was planned at comes up, and the space while the switch is typed.
+    scene.raw(Raw { pressed: true, keycode: s, name: "" });
+    scene.desk.key(Raw { pressed: false, keycode: s, name: "" });
+    scene.desk.key(Raw { pressed: true, keycode: t, name: "" });
+    scene.desk.lock().during_correction.extend([Raw { pressed: false, keycode: t, name: "" }, Raw { pressed: true, keycode: space, name: "" }]);
+    drain(&mut scene.core);
+    scene.raw(Raw { pressed: false, keycode: space, name: "" });
+    scene.text("i can", 0);
+    scene.idle(1.0);
+    assert_eq!(scene.shown(), "at least i can|");
+    scene.ends_clean(&mut bundle);
     bundle.clean();
 }
 

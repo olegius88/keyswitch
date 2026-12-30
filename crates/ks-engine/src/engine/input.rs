@@ -507,7 +507,7 @@ impl EngineCore {
                         return Ok(());
                     }
                     if !self.strokes.is_empty() && !self.untracked_token {
-                        self.commit_word(&event)?;
+                        self.end_word_at_action(&event)?;
                     } else {
                         self.settle_context_wait_at_action(&event)?;
                         self.russian_signs_at_action(&event, after.as_ref());

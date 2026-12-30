@@ -449,6 +449,15 @@ fn evidence_for_decision_with_typos(
     Ok(evidence.finished())
 }
 
+/// Whether the field is read for a question (`DecideOptions::read_field`) or was a moment ago, for this very one.
+#[derive(Clone, Debug, Default)]
+pub enum FieldRead {
+    #[default]
+    Anew,
+    /// What it showed then; None where it gave no answer.
+    Before(Option<FieldContext>),
+}
+
 /// The keyword arguments of `ContextPolicy.decide`.
 pub struct DecideOptions<'a> {
     pub after: &'a str,
@@ -466,6 +475,7 @@ pub struct DecideOptions<'a> {
     pub placed: bool,
     pub before_origin: BeforeOrigin,
     pub typed_ahead: Option<&'a dyn Fn() -> String>,
+    pub field_read: FieldRead,
 }
 
 impl Default for DecideOptions<'_> {
@@ -483,6 +493,7 @@ impl Default for DecideOptions<'_> {
             placed: false,
             before_origin: BeforeOrigin::Field,
             typed_ahead: None,
+            field_read: FieldRead::Anew,
         }
     }
 }
@@ -588,7 +599,10 @@ impl ContextPolicy {
         if options.read_field
             && let Some(reader) = &self.reader
         {
-            let snapshot = reader.read(&field.application, self.stream.window);
+            let snapshot = match &options.field_read {
+                FieldRead::Anew => reader.read(&field.application, self.stream.window),
+                FieldRead::Before(shown) => shown.clone(),
+            };
             if let Some(snapshot) = snapshot.filter(|snapshot| snapshot.application == field.application) {
                 let mut snapshot = snapshot.bounded();
                 // A native snapshot includes the current word and possibly a boundary. Only use it if anchored to

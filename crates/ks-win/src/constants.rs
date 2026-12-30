@@ -138,6 +138,9 @@ pub const FIELD_MESSAGE_TIMEOUT_MS: u32 = 1000;
 /// Characters a platform field reader reads after the caret; the before side is bounded by
 /// `FIELD_CONTEXT_MAX_CHARACTERS`, a different limit.
 pub const FIELD_AFTER_CARET_MAX_CHARACTERS: i32 = 128;
+/// How much text a range that ends at the caret is asked for, in UTF-16 units (`windows_context::text_to_the_caret`): twice the characters it
+/// reaches back over, since a line break and an emoji take two, and where that is cut, once more this much.
+pub const FIELD_BEFORE_CARET_UNITS: [i32; 2] = [1024, 16_384];
 /// The longest selection a selection hotkey changes (layout, case, transliteration). The replacement is typed key by
 /// key, so the bound keeps one press of the hotkey within a moment of typing, and it bounds the read too: UI Automation
 /// and the clipboard hand over no more than one character past it.

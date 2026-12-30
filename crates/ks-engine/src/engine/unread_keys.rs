@@ -15,7 +15,7 @@ use crate::constants::{MENTION_HIDDEN_PLAN_MODE, SNIPPET_PLAN_MODE, UNREAD_KEYS_
 
 impl EngineCore {
     /// The correction of a finished word that waits.
-    fn correction_waiting(&self) -> Option<&PlanRef> {
+    pub(super) fn correction_waiting(&self) -> Option<&PlanRef> {
         let plan = self.pending.as_ref().or_else(|| self.field_wait.as_ref().map(|waiting| &waiting.plan))?;
         let finished = plan.word_is_over();
         (plan.automatic && finished && ![SNIPPET_PLAN_MODE, MENTION_HIDDEN_PLAN_MODE].contains(&plan.mode)).then_some(plan)
