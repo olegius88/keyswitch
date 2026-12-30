@@ -189,6 +189,7 @@ pub fn new_backend() -> Arc<X11Backend> {
     crate::cinnamon_native::attach(&backend);
     crate::gnome_x11_native::attach(&backend);
     crate::lock_screen_native::attach(&backend);
+    crate::shell_prompt_native::attach(&backend);
     backend.pace_for_input_method(|variable| std::env::var(variable).ok());
     backend.use_clipboard(Arc::new(crate::x11_clipboard_native::connect));
     backend

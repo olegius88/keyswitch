@@ -506,6 +506,8 @@ struct Shared {
     grab_refusal: Mutex<String>,
     /// Whether the desktop's lock screen is up (`X11Backend::screen_locked`).
     screen_locked: AtomicBool,
+    /// Whether the keyboard is in a field of the desktop's shell that hides its text (`X11Backend::field_hidden`).
+    field_hidden: AtomicBool,
     /// Opens a connection for the clipboard (`x11_clipboard`), one for each reading and each paste.
     clipboard: Mutex<Option<SelectionConnector>>,
     /// The least time between two keys the backend sends: none without an input method (`pace_for_input_method`).
@@ -578,6 +580,7 @@ impl X11Backend {
                 last_typed: Mutex::new(None),
                 grab_refusal: Mutex::new(String::new()),
                 screen_locked: AtomicBool::new(false),
+                field_hidden: AtomicBool::new(false),
                 clipboard: Mutex::new(None),
                 key_gap: Mutex::new(Duration::ZERO),
                 hold: Mutex::new(Hold::default()),
@@ -655,6 +658,15 @@ impl X11Backend {
         self.shared.screen_locked.store(locked, Ordering::SeqCst);
         if locked {
             // The Enter after the password is the lock screen's.
+            self.shared.leave_enter();
+        }
+    }
+
+    /// Told by the desktop that the keyboard is in a password prompt of its shell or no longer (`shell_prompt_native`): as
+    /// with the lock screen.
+    pub fn field_hidden(&self, hidden: bool) {
+        self.shared.field_hidden.store(hidden, Ordering::SeqCst);
+        if hidden {
             self.shared.leave_enter();
         }
     }
@@ -875,11 +887,12 @@ impl Shared {
         let event = self.key_event(api, pressed, keycode, state, time);
         let key_name = event.key_name.as_str();
         let synthetic = self.consume_expected(pressed, keycode);
-        // RECORD brings the keys typed into the lock screen too, and the window before it still has the focus: a password was
-        // converted as a word of that window, and stood in the history and the log. The engine is told of a click there and
+        // RECORD brings the keys typed into the lock screen and into a password prompt of the desktop's shell too, and the
+        // window before it still has the focus: a password was converted as a word of that window, and stood in the history
+        // and the log. The engine is told of a click there and
         // nothing of the key; of the modifiers and the releases it hears as before, or a key down as the screen locks would
         // stay down for it.
-        if pressed && !synthetic && !MODIFIER_KEYS.contains(&key_name) && self.screen_locked.load(Ordering::SeqCst) {
+        if pressed && !synthetic && !MODIFIER_KEYS.contains(&key_name) && self.password_asked().is_some() {
             return Some(Self::click(timestamp));
         }
         // A Tab the grab took never reached the window: no key typed there, and the engine answers for it.
@@ -999,11 +1012,19 @@ impl Shared {
         self.paste_grabbed.store(grabbed, Ordering::SeqCst);
     }
 
+    /// Where the keys go to a password the X server knows nothing of: the lock screen, a prompt of the desktop's shell.
+    fn password_asked(&self) -> Option<&'static str> {
+        if self.screen_locked.load(Ordering::SeqCst) {
+            return Some("Экран заблокирован");
+        }
+        self.field_hidden.load(Ordering::SeqCst).then_some("Рабочий стол спрашивает пароль")
+    }
+
     /// `want_enter`: Enter grabbed on the physical keyboards while there is something to correct before it, let go once there
-    /// is not. Not while the screen is locked, nor once the capture has ended; a server that gives no keyboard leaves the
+    /// is not. Not while a password is typed elsewhere (`password_asked`), nor once the capture has ended; a server that gives no keyboard leaves the
     /// Enter to the window, as it was.
     fn want_enter(self: &Arc<Self>, wanted: bool) {
-        if !wanted || !self.running.load(Ordering::SeqCst) || self.screen_locked.load(Ordering::SeqCst) {
+        if !wanted || !self.running.load(Ordering::SeqCst) || self.password_asked().is_some() {
             self.leave_enter();
             return;
         }
@@ -2670,9 +2691,9 @@ impl InputBackend for X11Backend {
     }
 
     fn try_hold_input(&self) -> Result<(), BackendError> {
-        if self.shared.screen_locked.load(Ordering::SeqCst) {
-            // The word before the lock, decided once its pause ran out: the keys would go into the password.
-            return Err(failed("Экран заблокирован; замена отменена"));
+        if let Some(place) = self.shared.password_asked() {
+            // The word before it, decided once its pause ran out: the keys would go into the password.
+            return Err(failed(format!("{place}; замена отменена")));
         }
         self.shared.hold()
     }

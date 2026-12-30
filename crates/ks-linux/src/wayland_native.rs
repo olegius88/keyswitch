@@ -38,9 +38,9 @@ use zbus::{MatchRule, Message};
 
 use crate::wayland_access::access_hint;
 use crate::wayland_backend::{NativeKeyEvent, NativeListener, ReadyCallback, WaylandApi, join_within};
-use crate::constants::BITS_PER_BYTE;
-use crate::wayland_constants::{EVDEV_READ_BATCH_EVENTS, EVIOCGID, EVDEV_NAME_BUFFER_BYTES, EVIOCGNAME_256, EVIOCGPHYS_256, EVIOCGBIT_EV_8, EVDEV_SMALL_BITMAP_BYTES, EVIOCGBIT_KEY_96, EVDEV_KEY_BITMAP_BYTES, EVIOCGBIT_REL_8, EVIOCGBIT_ABS_8, UI_SET_EVBIT, EV_SYN, EV_KEY, EV_REL, WAYLAND_UINPUT_KEYS, UI_SET_KEYBIT, UI_SET_RELBIT, EV_LED, WAYLAND_FORWARDED_LEDS, WAYLAND_POINTER_REL_AXES, EVDEV_BTN_MOUSE, EVDEV_BTN_TASK, UI_SET_LEDBIT, BUS_I8042, WAYLAND_UINPUT_VENDOR_ID, WAYLAND_UINPUT_PRODUCT_ID, WAYLAND_UINPUT_VERSION, UINPUT_MAX_NAME_BYTES, UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY, EVIOCSCLOCKID, EVIOCGRAB, EVIOCGKEY_96, EVIOCGLED_8, LED_CAPSL, IN_NONBLOCK, IN_CLOEXEC, IN_CREATE, IN_ATTRIB, IN_DELETE, INOTIFY_READ_BUFFER_BYTES, INOTIFY_EVENT_HEADER_BYTES, WAYLAND_REPEAT_DEFAULT_DELAY_MS, UINT32_MODULO_MASK, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, WAYLAND_KEYMAP_WAIT_SECONDS, WAYLAND_XKB_KEYCODE_OFFSET, XKB_KEYSYM_NAME_BUFFER_BYTES, WAYLAND_IPC_TIMEOUT_SECONDS, WAYLAND_SEAT_INTERFACE_MAX_VERSION, WL_SEAT_CAPABILITY_KEYBOARD, WAYLAND_KEYMAP_ROUNDTRIPS, WAYLAND_DBUS_CALL_TIMEOUT_MS, LAYOUT_SWITCH_POLL_SECONDS, SWAY_IPC_HEADER_BYTES, SWAY_IPC_GET_INPUTS, SWAY_IPC_GET_SEATS, EVDEV_MODIFIER_KEYS, SWAY_IPC_GET_TREE, SWAY_IPC_RUN_COMMAND, SWAY_IPC_SUBSCRIBE, SWAY_IPC_EVENT_INPUT, SWAY_IPC_EVENT_WINDOW, WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS, WAYLAND_HELPER_RESTARTS, WAYLAND_HELPER_STEADY_SECONDS, WAYLAND_HELPER_RESTART_DELAY_SECONDS};
-use crate::wayland_desktop::{DesktopWindowInfo, DesktopSnapshot, parse_gnome_state, GNOME_DBUS_NAME, GNOME_DBUS_PATH, GNOME_DBUS_INTERFACE, GNOME_EXTENSIONS_BUS_NAME, GNOME_EXTENSIONS_PATH, GNOME_EXTENSIONS_INTERFACE, GNOME_EXTENSION_UUID, parse_kwin_report, KdeWindowIdMap, KDE_KEYBOARD_BUS_NAME, KDE_KEYBOARD_PATH, KDE_KEYBOARD_INTERFACE, parse_kde_layouts, KWIN_BUS_NAME, KWIN_SCRIPTING_PATH, KWIN_SCRIPTING_INTERFACE, KWIN_SCRIPT_INTERFACE, build_kwin_watcher_script, KwinAction, build_kwin_action_script, encode_sway_ipc, decode_sway_ipc_header, parse_sway_inputs, parse_sway_focused_window, sway_switch_layout_command, find_sway_window_by_pid, sway_popup_move_command, sway_focus_command, detect_desktop_kind, DesktopKind};
+use crate::constants::{BITS_PER_BYTE, CINNAMON_BUS_NAME, CINNAMON_INTERFACE, CINNAMON_OBJECT_PATH};
+use crate::wayland_constants::{EVDEV_READ_BATCH_EVENTS, EVIOCGID, EVDEV_NAME_BUFFER_BYTES, EVIOCGNAME_256, EVIOCGPHYS_256, EVIOCGBIT_EV_8, EVDEV_SMALL_BITMAP_BYTES, EVIOCGBIT_KEY_96, EVDEV_KEY_BITMAP_BYTES, EVIOCGBIT_REL_8, EVIOCGBIT_ABS_8, UI_SET_EVBIT, EV_SYN, EV_KEY, EV_REL, WAYLAND_UINPUT_KEYS, UI_SET_KEYBIT, UI_SET_RELBIT, EV_LED, WAYLAND_FORWARDED_LEDS, WAYLAND_POINTER_REL_AXES, EVDEV_BTN_MOUSE, EVDEV_BTN_TASK, UI_SET_LEDBIT, BUS_I8042, WAYLAND_UINPUT_VENDOR_ID, WAYLAND_UINPUT_PRODUCT_ID, WAYLAND_UINPUT_VERSION, UINPUT_MAX_NAME_BYTES, UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY, EVIOCSCLOCKID, EVIOCGRAB, EVIOCGKEY_96, EVIOCGLED_8, LED_CAPSL, IN_NONBLOCK, IN_CLOEXEC, IN_CREATE, IN_ATTRIB, IN_DELETE, INOTIFY_READ_BUFFER_BYTES, INOTIFY_EVENT_HEADER_BYTES, WAYLAND_REPEAT_DEFAULT_DELAY_MS, UINT32_MODULO_MASK, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, WAYLAND_KEYMAP_WAIT_SECONDS, WAYLAND_XKB_KEYCODE_OFFSET, XKB_KEYSYM_NAME_BUFFER_BYTES, WAYLAND_IPC_TIMEOUT_SECONDS, WAYLAND_SEAT_INTERFACE_MAX_VERSION, WL_SEAT_CAPABILITY_KEYBOARD, WAYLAND_KEYMAP_ROUNDTRIPS, WAYLAND_DBUS_CALL_TIMEOUT_MS, LAYOUT_SWITCH_POLL_SECONDS, SWAY_IPC_HEADER_BYTES, SWAY_IPC_GET_INPUTS, SWAY_IPC_GET_SEATS, SWAY_IPC_GET_TREE, SWAY_IPC_RUN_COMMAND, SWAY_IPC_SUBSCRIBE, SWAY_IPC_EVENT_INPUT, SWAY_IPC_EVENT_WINDOW, WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS, WAYLAND_HELPER_RESTARTS, WAYLAND_HELPER_STEADY_SECONDS, WAYLAND_HELPER_RESTART_DELAY_SECONDS};
+use crate::wayland_desktop::{DesktopWindowInfo, DesktopSnapshot, parse_gnome_state, GNOME_DBUS_NAME, GNOME_DBUS_PATH, GNOME_DBUS_INTERFACE, GNOME_EXTENSIONS_BUS_NAME, GNOME_EXTENSIONS_PATH, GNOME_EXTENSIONS_INTERFACE, GNOME_EXTENSION_UUID, parse_kwin_report, KdeWindowIdMap, KDE_KEYBOARD_BUS_NAME, KDE_KEYBOARD_PATH, KDE_KEYBOARD_INTERFACE, parse_kde_layouts, KWIN_BUS_NAME, KWIN_SCRIPTING_PATH, KWIN_SCRIPTING_INTERFACE, KWIN_SCRIPT_INTERFACE, build_kwin_watcher_script, KwinAction, build_kwin_action_script, encode_sway_ipc, decode_sway_ipc_header, parse_sway_inputs, parse_sway_focused_window, sway_switch_layout_command, find_sway_window_by_pid, sway_popup_move_command, sway_focus_command, detect_desktop_kind, DesktopKind, TOO_MANY_CINNAMON_LAYOUTS, build_cinnamon_watcher, cinnamon_watcher_error, CINNAMON_WATCHER_INTERFACE, cinnamon_watcher_path};
 use crate::wayland_helper::{RawInputEvent, InputDeviceInfo, HelperOs, seconds, WaylandInputHelper, Flag, HelperClient, HelperKey, HelperCallbacks, classify_input_device};
 
 const LOGGER: &str = "keyswitch.wayland_native";
@@ -1162,9 +1162,13 @@ pub trait DesktopAdapter: Send + Sync {
     fn position_window(&self, title: &str, window: i64, x: i64, y: i64) -> bool;
     fn activate_window(&self, window: i64) -> bool;
     fn isolated_layout(&self) -> bool;
+    /// `WaylandApi::modifiers_outrun_keys` of this desktop.
+    fn modifiers_outrun_keys(&self) -> bool {
+        false
+    }
     fn locked(&self) -> bool;
     /// Whether the keyboard is with something of the desktop's own and with no window, where the desktop does not announce
-    /// it: asked as a key is pressed.
+    /// it, or in a field the desktop says hides its text: asked as a key is pressed.
     fn keyboard_left_the_windows(&self) -> bool {
         false
     }
@@ -1237,21 +1241,31 @@ fn anchor_of(window: Option<&DesktopWindowInfo>, pointer: Option<(i64, i64)>) ->
     Some(ScreenAnchor { x: x.low::<i32>(), y: y.low::<i32>(), window: window_id })
 }
 
+/// Where a desktop's shell tells its state: the extension of `KeySwitch` in GNOME Shell, its script in Cinnamon.
+struct ShellService {
+    label: &'static str,
+    bus_name: &'static str,
+    path: String,
+    interface: &'static str,
+    modifiers_outrun_keys: bool,
+}
+
 #[derive(Default)]
-struct GnomeData {
+struct ShellData {
     snapshot: DesktopSnapshot,
     windows: HashMap<i64, DesktopWindowInfo>,
 }
 
 type LockCallback = Box<dyn Fn(bool) + Send + Sync>;
 
-struct GnomeShared {
+struct ShellShared {
     connection: Connection,
-    data: Mutex<GnomeData>,
+    service: ShellService,
+    data: Mutex<ShellData>,
     on_lock_changed: LockCallback,
 }
 
-impl GnomeShared {
+impl ShellShared {
     fn apply_raw_state(&self, raw_json: &str) {
         let Ok(snapshot) = parse_gnome_state(raw_json) else { return };
         let (previous_locked, locked) = {
@@ -1270,40 +1284,84 @@ impl GnomeShared {
     }
 
     fn refresh_state(&self) -> bool {
-        let Ok(reply) = call(&self.connection, GNOME_DBUS_NAME, GNOME_DBUS_PATH, GNOME_DBUS_INTERFACE, "GetState", &()) else { return false };
+        let ShellService { bus_name, path, interface, .. } = &self.service;
+        let Ok(reply) = call(&self.connection, bus_name, path, interface, "GetState", &()) else { return false };
         let Ok(raw) = reply.body().deserialize::<String>() else { return false };
         self.apply_raw_state(&raw);
         true
     }
 }
 
-/// GNOME Shell 45-51 Wayland integration via `keyswitch@io.github.olegius88.KeySwitch`.
-pub struct GnomeShellAdapter {
-    shared: Arc<GnomeShared>,
+/// GNOME Shell 45-51 through the extension `keyswitch@io.github.olegius88.KeySwitch`, and Cinnamon 6.8 and later through
+/// a script it runs: the two tell the same state.
+pub struct ShellAdapter {
+    shared: Arc<ShellShared>,
     error: Mutex<String>,
     stop: Arc<AtomicBool>,
 }
 
-impl GnomeShellAdapter {
-    pub fn new(on_lock_changed: LockCallback) -> Result<GnomeShellAdapter, zbus::Error> {
-        let adapter = GnomeShellAdapter {
-            shared: Arc::new(GnomeShared { connection: session_connection()?, data: Mutex::new(GnomeData::default()), on_lock_changed }),
-            error: Mutex::new(String::new()),
-            stop: Arc::new(AtomicBool::new(false)),
+impl ShellAdapter {
+    pub fn gnome(on_lock_changed: LockCallback) -> Result<ShellAdapter, zbus::Error> {
+        let service = ShellService {
+            label: "GNOME Wayland",
+            bus_name: GNOME_DBUS_NAME,
+            path: GNOME_DBUS_PATH.to_owned(),
+            interface: GNOME_DBUS_INTERFACE,
+            modifiers_outrun_keys: false,
         };
+        let adapter = ShellAdapter::watching(session_connection()?, service, on_lock_changed);
         adapter.connect_extension();
         Ok(adapter)
     }
 
-    fn connect_extension(&self) {
-        if let Some(rule) = signal_rule(GNOME_DBUS_NAME, GNOME_DBUS_INTERFACE, "StateChanged", GNOME_DBUS_PATH) {
-            let shared = self.shared.clone();
-            watch_signals(&self.shared.connection, rule, self.stop.clone(), move |message| {
+    pub fn cinnamon(on_lock_changed: LockCallback) -> Result<ShellAdapter, zbus::Error> {
+        let connection = session_connection()?;
+        let owner = connection.unique_name().map_or_default(ToString::to_string);
+        let service = ShellService {
+            label: "Cinnamon Wayland",
+            bus_name: CINNAMON_BUS_NAME,
+            path: cinnamon_watcher_path(&owner),
+            interface: CINNAMON_WATCHER_INTERFACE,
+            modifiers_outrun_keys: true,
+        };
+        let adapter = ShellAdapter::watching(connection, service, on_lock_changed);
+        adapter.start_watcher(&owner);
+        Ok(adapter)
+    }
+
+    /// Takes the states the service tells from now on.
+    fn watching(connection: Connection, service: ShellService, on_lock_changed: LockCallback) -> ShellAdapter {
+        let rule = signal_rule(service.bus_name, service.interface, "StateChanged", &service.path);
+        let adapter = ShellAdapter {
+            shared: Arc::new(ShellShared { connection, service, data: Mutex::new(ShellData::default()), on_lock_changed }),
+            error: Mutex::new(String::new()),
+            stop: Arc::new(AtomicBool::new(false)),
+        };
+        if let Some(rule) = rule {
+            let shared = adapter.shared.clone();
+            watch_signals(&adapter.shared.connection, rule, adapter.stop.clone(), move |message| {
                 if let Ok(raw) = message.body().deserialize::<String>() {
                     shared.apply_raw_state(&raw);
                 }
             });
         }
+        adapter
+    }
+
+    /// Has Cinnamon run the script that tells its state. The script goes when this connection, its `owner`, does.
+    fn start_watcher(&self, owner: &str) {
+        let answer = call(&self.shared.connection, CINNAMON_BUS_NAME, CINNAMON_OBJECT_PATH, CINNAMON_INTERFACE, "Eval", &(build_cinnamon_watcher(owner),))
+            .and_then(|reply| reply.body().deserialize::<(bool, String)>());
+        *lock(&self.error) = match answer {
+            Ok((success, result)) => {
+                let error = cinnamon_watcher_error(success, &result);
+                if error.is_empty() && !self.shared.refresh_state() { "Cinnamon не сообщил KeySwitch свои окна и раскладки".to_owned() } else { error }
+            }
+            Err(error) => format!("Не удалось обратиться к Cinnamon: {error}"),
+        };
+    }
+
+    fn connect_extension(&self) {
         if self.shared.refresh_state() {
             return;
         }
@@ -1337,17 +1395,22 @@ impl GnomeShellAdapter {
     }
 
     fn bool_call<B: serde::Serialize + zbus::zvariant::DynamicType>(&self, method: &str, body: &B) -> bool {
-        call_bool(&self.shared.connection, GNOME_DBUS_NAME, GNOME_DBUS_PATH, GNOME_DBUS_INTERFACE, method, body).unwrap_or(false)
+        let ShellService { bus_name, path, interface, .. } = &self.shared.service;
+        call_bool(&self.shared.connection, bus_name, path, interface, method, body).unwrap_or(false)
     }
 }
 
-impl DesktopAdapter for GnomeShellAdapter {
+impl DesktopAdapter for ShellAdapter {
     fn label(&self) -> &'static str {
-        "GNOME Wayland"
+        self.shared.service.label
     }
 
     fn setup_error(&self) -> String {
-        lock(&self.error).clone()
+        let error = lock(&self.error).clone();
+        if error.is_empty() && self.shared.service.bus_name == CINNAMON_BUS_NAME && self.layout_names().is_empty() {
+            return TOO_MANY_CINNAMON_LAYOUTS.to_owned();
+        }
+        error
     }
 
     fn layout_names(&self) -> Vec<String> {
@@ -1400,8 +1463,16 @@ impl DesktopAdapter for GnomeShellAdapter {
         lock(&self.shared.data).snapshot.isolated_layout
     }
 
+    fn modifiers_outrun_keys(&self) -> bool {
+        self.shared.service.modifiers_outrun_keys
+    }
+
     fn locked(&self) -> bool {
         lock(&self.shared.data).snapshot.locked
+    }
+
+    fn keyboard_left_the_windows(&self) -> bool {
+        lock(&self.shared.data).snapshot.window.as_ref().is_some_and(|window| window.password)
     }
 
     fn close(&self) {
@@ -1917,7 +1988,7 @@ impl DesktopAdapter for GenericWaylandAdapter {
         "Wayland"
     }
     fn setup_error(&self) -> String {
-        "Текущий композитор Wayland не предоставляет интерфейс управления раскладкой (поддерживаются GNOME Shell, KDE Plasma 6 и sway)".to_owned()
+        "Текущий композитор Wayland не предоставляет интерфейс управления раскладкой (поддерживаются GNOME Shell, KDE Plasma 6, Cinnamon 6.8 и sway)".to_owned()
     }
     fn layout_names(&self) -> Vec<String> {
         self.xkb.layout_names()
@@ -2144,17 +2215,19 @@ fn create_adapter(xkb: &Arc<WaylandXkbMonitor>, shared: &Weak<ApiShared>) -> Arc
     let bus = session_connection().ok();
     let has_gnome = bus.as_ref().is_some_and(|bus| dbus_name_has_owner(bus, GNOME_EXTENSIONS_BUS_NAME));
     let has_kde = bus.as_ref().is_some_and(|bus| dbus_name_has_owner(bus, KDE_KEYBOARD_BUS_NAME));
-    let kind = detect_desktop_kind(&environment, has_gnome, has_kde, &sway_socket);
+    let has_cinnamon = bus.as_ref().is_some_and(|bus| dbus_name_has_owner(bus, CINNAMON_BUS_NAME));
+    let kind = detect_desktop_kind(&environment, has_gnome, has_kde, has_cinnamon, &sway_socket);
     match kind {
         DesktopKind::Sway if !sway_socket.is_empty() => return Arc::new(SwayIpcAdapter::new(&sway_socket)),
-        DesktopKind::Gnome if bus.is_some() => {
+        DesktopKind::Gnome | DesktopKind::Cinnamon if bus.is_some() => {
             let weak = shared.clone();
             let notify: LockCallback = Box::new(move |_locked| {
                 if let Some(shared) = weak.upgrade() {
                     shared.sync_grab_state();
                 }
             });
-            if let Ok(adapter) = GnomeShellAdapter::new(notify) {
+            let adapter = if kind == DesktopKind::Cinnamon { ShellAdapter::cinnamon(notify) } else { ShellAdapter::gnome(notify) };
+            if let Ok(adapter) = adapter {
                 return Arc::new(adapter);
             }
         }
@@ -2163,7 +2236,7 @@ fn create_adapter(xkb: &Arc<WaylandXkbMonitor>, shared: &Weak<ApiShared>) -> Arc
                 return Arc::new(adapter);
             }
         }
-        DesktopKind::Gnome | DesktopKind::Kde | DesktopKind::Sway | DesktopKind::Generic => {}
+        DesktopKind::Gnome | DesktopKind::Kde | DesktopKind::Cinnamon | DesktopKind::Sway | DesktopKind::Generic => {}
     }
     Arc::new(GenericWaylandAdapter::new(xkb.clone()))
 }
@@ -2220,11 +2293,8 @@ impl NativeWaylandApi {
         *lock(&self.shared.process) = Some(child);
 
         let on_key = {
-            let (listener, windows, apart) = (listener.clone(), components.adapter.clone(), KeysApart::default());
+            let listener = listener.clone();
             move |key: HelperKey| {
-                if apart.keeps(&key, &*windows, &listener) {
-                    return false;
-                }
                 listener(NativeKeyEvent {
                     seq: key.seq,
                     delivered: !key.needs_verdict() && !key.forced(),
@@ -2306,26 +2376,6 @@ impl NativeWaylandApi {
             }
         }
         outcome
-    }
-}
-
-/// The keys that went to no window, down now: a password in sway's lock screen, a name in its menu of programs. The engine
-/// is told that something was clicked, which ends the word it follows, and nothing of the key itself. The modifiers it
-/// hears of as before: one held as a window opens belongs to the keys typed there.
-#[derive(Default)]
-struct KeysApart(Mutex<HashSet<u32>>);
-
-impl KeysApart {
-    fn keeps(&self, key: &HelperKey, windows: &dyn DesktopAdapter, listener: &NativeListener) -> bool {
-        if !key.pressed {
-            return lock(&self.0).remove(&key.keycode);
-        }
-        if EVDEV_MODIFIER_KEYS.contains(&key.keycode) || !windows.keyboard_left_the_windows() {
-            return false;
-        }
-        lock(&self.0).insert(key.keycode);
-        listener(NativeKeyEvent { pointer: true, ..NativeKeyEvent::new(true, 0, key.timestamp_ms) });
-        true
     }
 }
 
@@ -2464,6 +2514,10 @@ impl WaylandApi for NativeWaylandApi {
         self.shared.components().and_then(|components| components.adapter.active_window()).is_some_and(|active| active.window_id == window && active.password)
     }
 
+    fn keyboard_left_the_windows(&self) -> bool {
+        self.shared.components().is_some_and(|components| components.adapter.keyboard_left_the_windows())
+    }
+
     fn input_anchor(&self) -> Option<ScreenAnchor> {
         self.shared.components()?.adapter.input_anchor()
     }
@@ -2478,6 +2532,10 @@ impl WaylandApi for NativeWaylandApi {
 
     fn isolated_layout(&self) -> bool {
         self.shared.components().is_some_and(|components| components.adapter.isolated_layout())
+    }
+
+    fn modifiers_outrun_keys(&self) -> bool {
+        self.shared.components().is_some_and(|components| components.adapter.modifiers_outrun_keys())
     }
 
     fn caps_lock_enabled(&self) -> bool {

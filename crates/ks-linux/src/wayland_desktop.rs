@@ -18,6 +18,8 @@ pub const GNOME_EXTENSION_UUID: &str = "keyswitch@io.github.olegius88.KeySwitch"
 pub const GNOME_DBUS_NAME: &str = "org.gnome.Shell";
 pub const GNOME_DBUS_PATH: &str = "/io/github/olegius88/KeySwitch/Gnome";
 pub const GNOME_DBUS_INTERFACE: &str = "io.github.olegius88.KeySwitch.Gnome";
+/// The window the extension reports for the Shell itself (`SHELL_WINDOW_ID` there).
+const GNOME_SHELL_WINDOW_ID: i64 = 0x7fff_ffff;
 pub const GNOME_EXTENSIONS_BUS_NAME: &str = "org.gnome.Shell.Extensions";
 pub const GNOME_EXTENSIONS_PATH: &str = "/org/gnome/Shell/Extensions";
 pub const GNOME_EXTENSIONS_INTERFACE: &str = "org.gnome.Shell.Extensions";
@@ -25,6 +27,17 @@ pub const GNOME_EXTENSIONS_INTERFACE: &str = "org.gnome.Shell.Extensions";
 pub const KDE_KEYBOARD_BUS_NAME: &str = "org.kde.keyboard";
 pub const KDE_KEYBOARD_PATH: &str = "/Layouts";
 pub const KDE_KEYBOARD_INTERFACE: &str = "org.kde.KeyboardLayouts";
+
+const CINNAMON_WATCHER_PATH: &str = "/io/github/olegius88/KeySwitch/Cinnamon";
+pub const CINNAMON_WATCHER_INTERFACE: &str = "io.github.olegius88.KeySwitch.Cinnamon";
+const CINNAMON_WATCHER: &str = include_str!("../resources/cinnamon/watcher.js");
+const CINNAMON_PROMPT_PATH: &str = "/io/github/olegius88/KeySwitch/CinnamonPrompt";
+pub const CINNAMON_PROMPT_INTERFACE: &str = "io.github.olegius88.KeySwitch.CinnamonPrompt";
+const CINNAMON_PROMPT: &str = include_str!("../resources/cinnamon/prompt.js");
+const CINNAMON_WATCHING: &str = "\"watching\"";
+const CINNAMON_TOO_OLD: &str = "\"old\"";
+/// The script tells no layouts where Cinnamon has more of them than one keymap holds.
+pub const TOO_MANY_CINNAMON_LAYOUTS: &str = "В сеансе Wayland KeySwitch работает в Cinnamon, если раскладок не больше трёх: уберите лишние в настройках клавиатуры и запустите KeySwitch снова";
 
 pub const KWIN_BUS_NAME: &str = "org.kde.KWin";
 pub const KWIN_SCRIPTING_PATH: &str = "/Scripting";
@@ -97,6 +110,7 @@ pub fn wayland_session_active() -> bool {
 pub enum DesktopKind {
     Gnome,
     Kde,
+    Cinnamon,
     Sway,
     Generic,
 }
@@ -105,7 +119,13 @@ pub enum DesktopKind {
 ///
 /// A desktop's own service on the session bus outranks SWAYSOCK: sway exports it into the user's systemd environment, and a
 /// GNOME or Plasma session started after a sway one inherits the dead socket. `sway_socket` is a socket that exists.
-pub fn detect_desktop_kind(environment: &dyn Fn(&str) -> Option<String>, has_gnome: bool, has_kde: bool, sway_socket: &str) -> DesktopKind {
+pub fn detect_desktop_kind(
+    environment: &dyn Fn(&str) -> Option<String>,
+    has_gnome: bool,
+    has_kde: bool,
+    has_cinnamon: bool,
+    sway_socket: &str,
+) -> DesktopKind {
     let get = |name: &str| environment(name).unwrap_or_default();
     let desktop = pystr::casefold(&format!("{}:{}", get("XDG_CURRENT_DESKTOP"), get("DESKTOP_SESSION")));
     if has_gnome {
@@ -113,6 +133,9 @@ pub fn detect_desktop_kind(environment: &dyn Fn(&str) -> Option<String>, has_gno
     }
     if has_kde {
         return DesktopKind::Kde;
+    }
+    if has_cinnamon {
+        return DesktopKind::Cinnamon;
     }
     if !sway_socket.is_empty() {
         return DesktopKind::Sway;
@@ -122,6 +145,9 @@ pub fn detect_desktop_kind(environment: &dyn Fn(&str) -> Option<String>, has_gno
     }
     if desktop.contains("kde") || desktop.contains("plasma") {
         return DesktopKind::Kde;
+    }
+    if desktop.contains("cinnamon") {
+        return DesktopKind::Cinnamon;
     }
     if desktop.contains("sway") {
         return DesktopKind::Sway;
@@ -581,6 +607,56 @@ pub fn build_kwin_action_script(action: &KwinAction<'_>) -> String {
     lines.join("\n") + "\n"
 }
 
+/// Where Cinnamon tells its state to the `KeySwitch` with this name on the bus: every one that runs has its own script there.
+#[must_use]
+pub fn cinnamon_watcher_path(owner: &str) -> String {
+    path_of_owner(CINNAMON_WATCHER_PATH, owner)
+}
+
+/// The same of the script for an X11 session.
+#[must_use]
+pub fn cinnamon_prompt_path(owner: &str) -> String {
+    path_of_owner(CINNAMON_PROMPT_PATH, owner)
+}
+
+fn path_of_owner(path: &str, owner: &str) -> String {
+    let name: String = owner.chars().map(|letter| if letter.is_ascii_alphanumeric() { letter } else { '_' }).collect();
+    format!("{path}/{name}")
+}
+
+/// The script Cinnamon runs for the `KeySwitch` with this name on the bus (`resources/cinnamon/watcher.js`).
+#[must_use]
+pub fn build_cinnamon_watcher(owner: &str) -> String {
+    call_with_owner(CINNAMON_WATCHER, owner, &cinnamon_watcher_path(owner))
+}
+
+/// The script Cinnamon runs in an X11 session: whether the keyboard is in a password prompt of its own
+/// (`resources/cinnamon/prompt.js`).
+#[must_use]
+pub fn build_cinnamon_prompt_script(owner: &str) -> String {
+    call_with_owner(CINNAMON_PROMPT, owner, &cinnamon_prompt_path(owner))
+}
+
+fn call_with_owner(script: &str, owner: &str, path: &str) -> String {
+    format!("{}({}, {})", script.trim_end(), js_string(owner), js_string(path))
+}
+
+/// Whether the keyboard is in a field of GNOME Shell's own that hides its text, by a state the extension told.
+#[must_use]
+pub fn gnome_hides_text(raw_json: &str) -> bool {
+    parse_gnome_state(raw_json).is_ok_and(|state| state.window.is_some_and(|window| window.window_id == GNOME_SHELL_WINDOW_ID && window.password))
+}
+
+/// Why `KeySwitch` cannot work in this Cinnamon, from its answer to the script (`org.Cinnamon.Eval`); empty once it watches.
+#[must_use]
+pub fn cinnamon_watcher_error(success: bool, result: &str) -> String {
+    match (success, result) {
+        (true, CINNAMON_WATCHING) => String::new(),
+        (true, CINNAMON_TOO_OLD) => "В сеансе Wayland нужен Cinnamon 6.8 или новее (Linux Mint 27). В сеансе X11 KeySwitch работает и с прежними версиями".to_owned(),
+        _ => format!("Cinnamon не выполнил сценарий KeySwitch: {result}"),
+    }
+}
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -607,18 +683,24 @@ mod tests {
         DesktopWindowInfo { window_id, application: application.to_owned(), pid, ..DesktopWindowInfo::default() }
     }
 
-    fn kind(pairs: &[(&str, &str)], gnome: bool, kde: bool, sway: &str) -> DesktopKind {
-        detect_desktop_kind(&|name| pairs.iter().find(|(key, _)| *key == name).map(|(_, value)| (*value).to_owned()), gnome, kde, sway)
+    fn kind(pairs: &[(&str, &str)], gnome: bool, kde: bool, cinnamon: bool, sway: &str) -> DesktopKind {
+        detect_desktop_kind(
+            &|name| pairs.iter().find(|(key, _)| *key == name).map(|(_, value)| (*value).to_owned()),
+            gnome,
+            kde,
+            cinnamon,
+            sway,
+        )
     }
 
     #[test]
     fn what_a_desktop_leaves_out_is_read_from_what_it_says_next() {
         let flat = DesktopWindowInfo { width: 10, height: 0, ..info(42, "app", 4242) };
         assert_eq!(flat.center(), None);
-        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")], false, false, ""), DesktopKind::Gnome);
-        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "ubuntu")], false, false, ""), DesktopKind::Gnome);
-        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "kde")], false, false, ""), DesktopKind::Kde);
-        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "plasma")], false, false, ""), DesktopKind::Kde);
+        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")], false, false, false, ""), DesktopKind::Gnome);
+        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "ubuntu")], false, false, false, ""), DesktopKind::Gnome);
+        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "kde")], false, false, false, ""), DesktopKind::Kde);
+        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "plasma")], false, false, false, ""), DesktopKind::Kde);
         // An active layout past the list is the first one.
         let past = json!([{"type": "keyboard", "xkb_layout_names": ["English (US)", "Russian"], "xkb_active_layout_index": 5}]);
         assert_eq!(parse_sway_inputs(&past).1, 0);
@@ -658,16 +740,35 @@ mod tests {
     }
 
     #[test]
+    fn cinnamon_is_given_the_script_for_one_owner_and_its_answer_says_what_is_wrong() {
+        let script = build_cinnamon_watcher(":1.42");
+        assert!(script.ends_with("\n})(\":1.42\", \"/io/github/olegius88/KeySwitch/Cinnamon/_1_42\")"));
+        for told in [CINNAMON_WATCHER_INTERFACE, "return 'watching';", "return 'old';"] {
+            assert!(script.contains(told), "{told}");
+        }
+        let prompt = build_cinnamon_prompt_script(":1.42");
+        assert!(prompt.ends_with("\n})(\":1.42\", \"/io/github/olegius88/KeySwitch/CinnamonPrompt/_1_42\")"));
+        assert!(prompt.contains(CINNAMON_PROMPT_INTERFACE) && prompt.contains("return 'watching';"));
+        assert_eq!(cinnamon_watcher_error(true, "\"watching\""), "");
+        assert!(cinnamon_watcher_error(true, "\"old\"").contains("Cinnamon 6.8"));
+        assert!(cinnamon_watcher_error(false, "{}").contains("не выполнил сценарий KeySwitch: {}"));
+        assert!(cinnamon_watcher_error(true, "").contains("не выполнил сценарий"));
+    }
+
+    #[test]
     fn the_desktop_kind_follows_the_bus_services_before_the_environment() {
-        assert_eq!(kind(&[], false, false, "/run/sway.sock"), DesktopKind::Sway);
+        assert_eq!(kind(&[], false, false, false, "/run/sway.sock"), DesktopKind::Sway);
         // A dead socket sway left in the environment is no sway session: the caller passes only a live one.
-        assert_eq!(kind(&[("SWAYSOCK", "/run/sway.sock")], false, false, ""), DesktopKind::Generic);
-        assert_eq!(kind(&[], true, false, "/run/sway.sock"), DesktopKind::Gnome);
-        assert_eq!(kind(&[], false, true, "/run/sway.sock"), DesktopKind::Kde);
-        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")], false, false, ""), DesktopKind::Gnome);
-        assert_eq!(kind(&[("DESKTOP_SESSION", "plasma")], false, false, ""), DesktopKind::Kde);
-        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "sway")], false, false, ""), DesktopKind::Sway);
-        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "wlroots")], false, false, ""), DesktopKind::Generic);
+        assert_eq!(kind(&[("SWAYSOCK", "/run/sway.sock")], false, false, false, ""), DesktopKind::Generic);
+        assert_eq!(kind(&[], true, false, false, "/run/sway.sock"), DesktopKind::Gnome);
+        assert_eq!(kind(&[], false, true, false, "/run/sway.sock"), DesktopKind::Kde);
+        assert_eq!(kind(&[], false, false, true, "/run/sway.sock"), DesktopKind::Cinnamon);
+        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")], false, false, false, ""), DesktopKind::Gnome);
+        assert_eq!(kind(&[("DESKTOP_SESSION", "plasma")], false, false, false, ""), DesktopKind::Kde);
+        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "X-Cinnamon")], false, false, false, ""), DesktopKind::Cinnamon);
+        assert_eq!(kind(&[("DESKTOP_SESSION", "cinnamon-wayland")], false, false, false, ""), DesktopKind::Cinnamon);
+        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "sway")], false, false, false, ""), DesktopKind::Sway);
+        assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "wlroots")], false, false, false, ""), DesktopKind::Generic);
     }
 
     #[test]
@@ -761,6 +862,13 @@ mod tests {
         // GNOME Shell's own password prompt has the keyboard: the window says so.
         let prompt = parse_gnome_state(&json!({"window": {"id": 42, "app_id": "org.gnome.Shell", "password": true}}).to_string()).unwrap();
         assert!(prompt.window.is_some_and(|window| window.password));
+        let extension = include_str!("../../../packaging/gnome-shell/keyswitch@io.github.olegius88.KeySwitch/extension.js");
+        assert!(extension.contains(&format!("const SHELL_WINDOW_ID = {GNOME_SHELL_WINDOW_ID:#x};")));
+        let shell = |password: bool| format!(r#"{{"window": {{"id": {GNOME_SHELL_WINDOW_ID}, "password": {password}}}}}"#);
+        let window = r#"{"window": {"id": 42, "password": true}}"#.to_owned();
+        for (told, hides) in [(shell(true), true), (shell(false), false), (window, false), (r#"{"window": null}"#.to_owned(), false), (String::new(), false)] {
+            assert_eq!(gnome_hides_text(&told), hides, "{told}");
+        }
     }
 
     #[test]

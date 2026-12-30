@@ -683,21 +683,25 @@ fn a_press_names_the_window_that_has_the_keyboard() {
 /// What is typed into the lock screen is a password, though the window before it still has the focus: the engine hears of a
 /// click and nothing of the key, and types no correction there. The modifiers and the releases it hears of as before.
 #[test]
-fn a_key_typed_into_the_lock_screen_is_not_read() {
-    let fake = Fake::new();
-    let backend = opened(&fake);
-    backend.screen_locked(true);
-    let key = backend.shared.decode_event(&*fake, &payload(2, A, 0, 7)).expect("an event");
-    assert_eq!((key.key_name.as_str(), key.character.as_str(), key.keycode, key.pressed, key.timestamp), ("Pointer", "", 0, true, 7));
-    assert!(key.characters.iter().all(String::is_empty));
-    assert_eq!(*lock(&backend.shared.last_typed), None, "no key of the window");
-    let released = backend.shared.decode_event(&*fake, &payload(3, A, 0, 8)).expect("a release");
-    assert_eq!((released.key_name.as_str(), released.pressed), ("a", false), "a key down as the screen locked comes up");
-    assert_eq!(backend.shared.decode_event(&*fake, &payload(2, SHIFT_L, 0, 9)).expect("a modifier").key_name, "Shift_L");
-    assert_eq!(backend.try_hold_input(), Err(failed("Экран заблокирован; замена отменена")));
-    backend.screen_locked(false);
-    assert_eq!(backend.shared.decode_event(&*fake, &payload(2, A, 0, 10)).expect("a key").character, "a");
-    assert_eq!(backend.try_hold_input(), Ok(()));
+fn a_key_typed_into_the_lock_screen_or_a_prompt_of_the_desktop_is_not_read() {
+    let places: [(fn(&X11Backend, bool), &str); 2] =
+        [(X11Backend::screen_locked, "Экран заблокирован; замена отменена"), (X11Backend::field_hidden, "Рабочий стол спрашивает пароль; замена отменена")];
+    for (password_asked, refusal) in places {
+        let fake = Fake::new();
+        let backend = opened(&fake);
+        password_asked(&backend, true);
+        let key = backend.shared.decode_event(&*fake, &payload(2, A, 0, 7)).expect("an event");
+        assert_eq!((key.key_name.as_str(), key.character.as_str(), key.keycode, key.pressed, key.timestamp), ("Pointer", "", 0, true, 7));
+        assert!(key.characters.iter().all(String::is_empty));
+        assert_eq!(*lock(&backend.shared.last_typed), None, "no key of the window");
+        let released = backend.shared.decode_event(&*fake, &payload(3, A, 0, 8)).expect("a release");
+        assert_eq!((released.key_name.as_str(), released.pressed), ("a", false), "a key down as the screen locked comes up");
+        assert_eq!(backend.shared.decode_event(&*fake, &payload(2, SHIFT_L, 0, 9)).expect("a modifier").key_name, "Shift_L");
+        assert_eq!(backend.try_hold_input(), Err(failed(refusal)));
+        password_asked(&backend, false);
+        assert_eq!(backend.shared.decode_event(&*fake, &payload(2, A, 0, 10)).expect("a key").character, "a");
+        assert_eq!(backend.try_hold_input(), Ok(()));
+    }
 }
 
 #[test]
@@ -3833,9 +3837,17 @@ fn an_enter_that_cannot_be_taken_is_the_windows() {
     fake.with(|state| state.missing_keysyms.clear());
     backend.want_enter(true);
     assert_eq!(grabs(&fake)[2..], [Call::GrabEnter(vec![RETURN, KP_ENTER])]);
-    backend.want_enter(false);
-    backend.want_enter(false);
+    // So does the one after a password the desktop's shell asks for.
+    backend.field_hidden(true);
+    backend.want_enter(true);
     assert_eq!(grabs(&fake)[3..], [Call::UngrabEnter]);
+    backend.field_hidden(false);
+    fake.with(|state| state.calls.clear());
+    backend.want_enter(true);
+    assert_eq!(grabs(&fake), [Call::GrabEnter(vec![RETURN, KP_ENTER])]);
+    backend.want_enter(false);
+    backend.want_enter(false);
+    assert_eq!(grabs(&fake)[1..], [Call::UngrabEnter]);
 }
 
 /// The thread that waits for an Enter ends with its connection and begins again with the next one asked for; the end of the

@@ -60,6 +60,8 @@ struct FakeState {
     released_keys: HashSet<u32>,
     now_ms: u32,
     password_windows: HashSet<i64>,
+    modifiers_outrun_keys: bool,
+    hidden_field: bool,
     signal_ready: bool,
     listener_error: Option<String>,
     stop_calls: usize,
@@ -168,6 +170,12 @@ impl WaylandApi for FakeApi {
     }
     fn window_is_password(&self, window: i64) -> bool {
         self.st().password_windows.contains(&window)
+    }
+    fn modifiers_outrun_keys(&self) -> bool {
+        self.st().modifiers_outrun_keys
+    }
+    fn keyboard_left_the_windows(&self) -> bool {
+        self.st().hidden_field
     }
     fn input_anchor(&self) -> Option<ScreenAnchor> {
         Some(ScreenAnchor { x: 10, y: 20, window: Some(WINDOW) })
@@ -473,6 +481,106 @@ fn a_sign_the_target_layout_has_is_typed_there_without_switching_back() {
     assert_eq!(posted.len(), 1);
     let shifted_comma = [(true, EVDEV_KEY_LEFTSHIFT), (true, EVDEV_KEY_SLASH), (false, EVDEV_KEY_SLASH), (false, EVDEV_KEY_LEFTSHIFT)];
     assert_eq!(posted[0][posted[0].len() - 4..], shifted_comma);
+}
+
+/// In Cinnamon `привет,` came out as `приВет.`: the Shift of the comma overtook the letters, and its release the comma.
+#[test]
+fn a_modifier_waits_for_the_keys_before_it_where_it_would_come_first() {
+    let (api, backend, _events) = make();
+    api.st().modifiers_outrun_keys = true;
+    let comma = stroke(EVDEV_KEY_COMMA, ",", &[",", "б"], 0, 0);
+    let strokes = [letter(EVDEV_KEY_A)];
+    let started = Instant::now();
+    backend.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1, Some(&comma)) }).unwrap();
+    assert!(started.elapsed() >= seconds(2.0 * WAYLAND_MODIFIER_SETTLE_SECONDS));
+    let posted = api.st().posted.clone();
+    assert_eq!(posted[0][posted[0].len() - 2..], [(true, EVDEV_KEY_A), (false, EVDEV_KEY_A)]);
+    assert_eq!(posted[1..], [vec![(true, EVDEV_KEY_LEFTSHIFT), (true, EVDEV_KEY_SLASH), (false, EVDEV_KEY_SLASH)], vec![(false, EVDEV_KEY_LEFTSHIFT)]]);
+    // Only the first batch is checked against the keys that reached the window meanwhile.
+    assert!(api.st().known_seqs[0].is_some() && api.st().known_seqs[1..].iter().all(Option::is_none));
+}
+
+#[test]
+fn modifiers_moved_together_wait_once() {
+    let (api, backend, _events) = make();
+    api.st().modifiers_outrun_keys = true;
+    let press = |code: u32| NativeInput::synthetic(true, code);
+    let release = |code: u32| NativeInput::synthetic(false, code);
+    let chord = [press(EVDEV_KEY_LEFTCTRL), press(EVDEV_KEY_LEFTSHIFT), press(EVDEV_KEY_LEFT), release(EVDEV_KEY_LEFT), release(EVDEV_KEY_LEFTSHIFT), release(EVDEV_KEY_LEFTCTRL)];
+    let started = Instant::now();
+    backend.inner.deliver_inputs(&chord, None, false).unwrap();
+    let sizes: Vec<usize> = api.st().posted.iter().map(Vec::len).collect();
+    assert_eq!(sizes, [4, 2]);
+    assert!(started.elapsed() >= seconds(2.0 * WAYLAND_MODIFIER_SETTLE_SECONDS));
+}
+
+#[test]
+fn a_word_in_capitals_is_typed_under_one_shift_where_each_of_its_moves_waits() {
+    let taps = |code: u32| [NativeInput::synthetic(true, code), NativeInput::synthetic(false, code)];
+    let shifted = |code: u32| {
+        let [down, up] = taps(EVDEV_KEY_LEFTSHIFT);
+        let [press, release] = taps(code);
+        [down, press, release, up]
+    };
+    let [down, up] = taps(EVDEV_KEY_LEFTSHIFT);
+    let word = [shifted(EVDEV_KEY_A), shifted(EVDEV_KEY_Q)].concat();
+    assert_eq!(with_modifiers_held(&word), [&[down][..], &taps(EVDEV_KEY_A), &taps(EVDEV_KEY_Q), &[up]].concat());
+    // Two presses of a letter are two letters, and the user's own two taps of Shift are a command.
+    let twice = [taps(EVDEV_KEY_A), taps(EVDEV_KEY_A)].concat();
+    assert_eq!(with_modifiers_held(&twice), twice);
+    let tapped: Vec<NativeInput> = [down, up, down, up].map(|input| NativeInput { synthetic: false, replayed: true, ..input }).to_vec();
+    assert_eq!(with_modifiers_held(&tapped), tapped);
+}
+
+/// A helper that answered too late has typed the keys all the same, and a Ctrl left down turns the next letters into commands.
+#[test]
+fn a_modifier_is_let_go_when_the_keys_under_it_could_not_be_sent() {
+    let (api, backend, _events) = make();
+    api.st().modifiers_outrun_keys = true;
+    api.st().fail_post_at = Some(0);
+    let inputs = [EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_A].map(|code| NativeInput::synthetic(true, code));
+    let rest = [EVDEV_KEY_A, EVDEV_KEY_LEFTSHIFT].map(|code| NativeInput::synthetic(false, code));
+    assert!(error_text(backend.inner.deliver_inputs(&[inputs, rest].concat(), None, false)).contains("uinput"));
+    assert_eq!(api.st().posted[1..], [vec![(false, EVDEV_KEY_LEFTSHIFT)]]);
+}
+
+/// A password typed in a prompt of the desktop's shell reached the engine, which corrected it and kept it in the history.
+#[test]
+fn the_engine_hears_of_a_key_of_a_hidden_field_as_of_a_click() {
+    let (api, backend, events) = make();
+    let heard = || std::mem::take(&mut *lock(&events)).into_iter().map(|event| (event.key_name, event.pressed)).collect::<Vec<_>>();
+    api.st().hidden_field = true;
+    for (code, pressed) in [(EVDEV_KEY_LEFTSHIFT, true), (EVDEV_KEY_A, true), (EVDEV_KEY_A, false), (EVDEV_KEY_LEFTSHIFT, false)] {
+        assert!(!backend.inner.handle_native(key(code, SEQ_FIRST, pressed)), "the window gets it");
+    }
+    assert_eq!(heard(), [("Shift_L".to_owned(), true), (POINTER_KEY_NAME.to_owned(), true), ("Shift_L".to_owned(), false)]);
+    // Down as the field went: its release is as unknown as its press. After the helper lost count of the keys it is a key
+    // of the window.
+    backend.inner.handle_native(key(EVDEV_KEY_A, SEQ_FIRST, true));
+    api.st().hidden_field = false;
+    backend.inner.handle_native(key(EVDEV_KEY_A, SEQ_FIRST, false));
+    assert_eq!(heard(), [(POINTER_KEY_NAME.to_owned(), true)]);
+    api.st().hidden_field = true;
+    backend.inner.handle_native(key(EVDEV_KEY_A, SEQ_FIRST, true));
+    backend.inner.handle_native(NativeKeyEvent { input_reset: true, ..NativeKeyEvent::default() });
+    assert!(backend.inner.state().keys_apart.is_empty());
+}
+
+/// `Secret` typed at once after a login and Tab: the keys held back behind the Tab go first, and into the field it leads to.
+#[test]
+fn the_keys_held_back_before_a_hidden_field_go_there_in_their_order_unheard() {
+    let (api, backend, events) = make();
+    backend.hold_input();
+    for (code, pressed) in [(EVDEV_KEY_LEFTSHIFT, true), (EVDEV_KEY_A, true), (EVDEV_KEY_A, false), (EVDEV_KEY_LEFTSHIFT, false)] {
+        assert!(backend.inner.handle_native(key(code, SEQ_FIRST, pressed)), "held back");
+    }
+    api.st().hidden_field = true;
+    assert!(backend.inner.handle_native(key(EVDEV_KEY_Z, SEQ_FIRST, true)), "it waits for its turn as well");
+    assert!(lock(&events).is_empty());
+    backend.release_input().unwrap();
+    let typed: Vec<(bool, u32)> = api.st().posted.concat();
+    assert_eq!(typed, [(true, EVDEV_KEY_LEFTSHIFT), (true, EVDEV_KEY_A), (false, EVDEV_KEY_A), (false, EVDEV_KEY_LEFTSHIFT), (true, EVDEV_KEY_Z)]);
+    assert!(lock(&events).iter().all(|event| event.key_name == POINTER_KEY_NAME || event.key_name == "Shift_L"));
 }
 
 #[test]

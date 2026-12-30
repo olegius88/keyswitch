@@ -511,6 +511,12 @@ corrections. The desktop reports the layout and the active window:
   application window and in the Shell's own dialogs (password prompts), so
   that KeySwitch leaves it alone;
 - **KDE Plasma 6**: the `org.kde.keyboard` layout service and a KWin script;
+- **Cinnamon 6.8 or newer** (verified on Linux Mint 27, Cinnamon 6.8.7): a small script KeySwitch hands to
+  Cinnamon when it starts (`org.Cinnamon.Eval`). There is nothing to install or enable, and the script takes
+  itself away once KeySwitch is closed. It also reports a password field in an application window, the
+  password prompts of Cinnamon itself and the lock screen, so that KeySwitch leaves them alone. There may be
+  three layouts at most. In Cinnamon 6.6 and older the Wayland session is experimental and has no lock screen,
+  and KeySwitch does not start in it; in an X11 session it works with them too;
 - **sway**: its IPC (`SWAYSOCK`).
 
 Other compositors (Hyprland, labwc, Wayfire and others) give a program no way
@@ -621,7 +627,11 @@ sensitive applications should be added by `.exe` name on Windows or by
 `WM_CLASS` on Linux using the Exclusions settings page. On Linux KeySwitch also
 knows a password typed in a terminal: while `sudo`, `su`, `ssh` or `passwd` waits
 for one, nothing typed in that window is changed. It does not know a prompt on
-another computer (`sudo` inside `ssh`) or one inside `tmux`.
+another computer (`sudo` inside `ssh`) or one inside `tmux`. A password prompt
+the GNOME 45–51 or Cinnamon desktop draws itself, such as the one for an
+administrator's password, is known too, on X11 and on Wayland, and nothing typed
+there is changed. In GNOME the KeySwitch extension tells of it, so log out and
+back in once after the first installation.
 
 Detailed technical logging can be enabled on the Maintenance page on Windows
 or the About page on Linux. It records the decision reason, scores for both

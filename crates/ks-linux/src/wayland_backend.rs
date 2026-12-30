@@ -26,7 +26,7 @@ use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS};
-use crate::wayland_constants::{WAYLAND_UINPUT_BATCH_TRANSITIONS, EVDEV_KEY_BACKSPACE, EVDEV_KEY_TAB, EVDEV_KEY_ENTER, EVDEV_KEY_KPENTER, EVDEV_KEY_ESC, EVDEV_KEY_SPACE, EVDEV_KEY_PAUSE, EVDEV_KEY_CAPSLOCK, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIFT, EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL, EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT, EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA, EVDEV_KEY_HOME, EVDEV_KEY_END, EVDEV_KEY_PAGEUP, EVDEV_KEY_PAGEDOWN, EVDEV_KEY_LEFT, EVDEV_KEY_RIGHT, EVDEV_KEY_UP, EVDEV_KEY_DOWN, EVDEV_KEY_INSERT, EVDEV_KEY_DELETE, EVDEV_KEY_SEMICOLON, EVDEV_KEY_EQUAL, EVDEV_KEY_COMMA, EVDEV_KEY_MINUS, EVDEV_KEY_DOT, EVDEV_KEY_SLASH, EVDEV_KEY_GRAVE, EVDEV_KEY_LEFTBRACE, EVDEV_KEY_BACKSLASH, EVDEV_KEY_RIGHTBRACE, EVDEV_KEY_APOSTROPHE, EVDEV_KEY_Q, EVDEV_MODIFIER_KEYS, UINT32_MODULO_MASK, MODIFIER_RECHECK_GAP_MS, EVDEV_SHIFT_KEYS, EVDEV_CONTROL_KEYS, EVDEV_ALT_KEYS, EVDEV_SUPER_KEYS, KEPT_ENTER_CHORD_KEYS, LAYOUT_SWITCH_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, WAYLAND_TYPED_INPUT_SETTLE_SECONDS, WAYLAND_UINPUT_MAX_KEYCODE};
+use crate::wayland_constants::{WAYLAND_UINPUT_BATCH_TRANSITIONS, EVDEV_KEY_BACKSPACE, EVDEV_KEY_TAB, EVDEV_KEY_ENTER, EVDEV_KEY_KPENTER, EVDEV_KEY_ESC, EVDEV_KEY_SPACE, EVDEV_KEY_PAUSE, EVDEV_KEY_CAPSLOCK, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIFT, EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL, EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT, EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA, EVDEV_KEY_HOME, EVDEV_KEY_END, EVDEV_KEY_PAGEUP, EVDEV_KEY_PAGEDOWN, EVDEV_KEY_LEFT, EVDEV_KEY_RIGHT, EVDEV_KEY_UP, EVDEV_KEY_DOWN, EVDEV_KEY_INSERT, EVDEV_KEY_DELETE, EVDEV_KEY_SEMICOLON, EVDEV_KEY_EQUAL, EVDEV_KEY_COMMA, EVDEV_KEY_MINUS, EVDEV_KEY_DOT, EVDEV_KEY_SLASH, EVDEV_KEY_GRAVE, EVDEV_KEY_LEFTBRACE, EVDEV_KEY_BACKSLASH, EVDEV_KEY_RIGHTBRACE, EVDEV_KEY_APOSTROPHE, EVDEV_KEY_Q, EVDEV_MODIFIER_KEYS, UINT32_MODULO_MASK, MODIFIER_RECHECK_GAP_MS, EVDEV_SHIFT_KEYS, EVDEV_CONTROL_KEYS, EVDEV_ALT_KEYS, EVDEV_SUPER_KEYS, KEPT_ENTER_CHORD_KEYS, LAYOUT_SWITCH_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, WAYLAND_TYPED_INPUT_SETTLE_SECONDS, WAYLAND_MODIFIER_SETTLE_SECONDS, WAYLAND_UINPUT_MAX_KEYCODE};
 use crate::wayland_helper::{Flag, seconds};
 
 const LOGGER: &str = "keyswitch.wayland_backend";
@@ -141,6 +141,25 @@ impl NativeInput {
     pub fn synthetic(pressed: bool, keycode: u32) -> NativeInput {
         NativeInput { pressed, keycode, synthetic: true, replayed: false }
     }
+
+    fn moves_modifier(self) -> bool {
+        EVDEV_MODIFIER_KEYS.contains(&self.keycode)
+    }
+}
+
+/// `inputs` with a modifier held through where a correction lets it go only to press it again: each move of one waits. The
+/// user's own keys, replayed, stay as they were pressed.
+fn with_modifiers_held(inputs: &[NativeInput]) -> Vec<NativeInput> {
+    let mut held: Vec<NativeInput> = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let let_go = NativeInput { pressed: false, ..*input };
+        if input.pressed && !input.replayed && input.moves_modifier() && held.last() == Some(&let_go) {
+            held.pop();
+        } else {
+            held.push(*input);
+        }
+    }
+    held
 }
 
 /// Answers every key the helper reports: true to swallow it.
@@ -166,10 +185,16 @@ pub trait WaylandApi: Send + Sync {
     fn current_process_id(&self) -> i64;
     fn window_origin(&self, window: i64) -> Option<(i64, i64)>;
     fn window_is_password(&self, window: i64) -> bool;
+    /// Whether a key pressed now goes to something the engine is to hear nothing of: a lock screen or a menu of the desktop's
+    /// own that no window stands for, a field that hides its text.
+    fn keyboard_left_the_windows(&self) -> bool;
     fn input_anchor(&self) -> Option<ScreenAnchor>;
     fn position_window(&self, title: &str, window: i64, x: i64, y: i64) -> bool;
     fn activate_window(&self, window: i64) -> bool;
     fn isolated_layout(&self) -> bool;
+    /// Whether the desktop tells the window of a modifier at once and of a key only after the input method has seen it, so
+    /// that a Shift comes before the letters typed ahead of it.
+    fn modifiers_outrun_keys(&self) -> bool;
     fn caps_lock_enabled(&self) -> bool;
     fn key_down(&self, keycode: u32) -> bool;
     fn monotonic_ms(&self) -> u32;
@@ -235,6 +260,8 @@ enum Answer {
 struct State {
     pressed: HashSet<u32>,
     consumed_keys: HashSet<u32>,
+    /// The keys down that the engine heard nothing of (`kept_apart`).
+    keys_apart: HashSet<u32>,
     holding: bool,
     held: Vec<NativeKeyEvent>,
     pointer_epoch: u64,
@@ -648,6 +675,7 @@ impl Inner {
             state.pressed.clear();
             state.consumed_keys.clear();
             state.hold_prior_keys.clear();
+            state.keys_apart.clear();
             if state.holding {
                 state.hold_broken = true;
             }
@@ -698,6 +726,9 @@ impl Inner {
             state.hold_prior_keys.remove(&native.keycode);
         }
 
+        if !native.injected && self.kept_apart(native) {
+            return false;
+        }
         if !native.injected && !native.replayed {
             self.recheck_modifiers(native);
         }
@@ -750,6 +781,23 @@ impl Inner {
             listener(event);
         }
         consumed != KeyDisposition::Pass
+    }
+
+    /// Whether the engine is to hear nothing of this key (`keyboard_left_the_windows`): a password in sway's lock screen, in a
+    /// prompt of GNOME Shell or Cinnamon, in a field of a window. It is told that something was clicked, which ends the word
+    /// it follows. The modifiers it hears of as before: one held as a window opens belongs to the keys typed there. Asked
+    /// once the key is no longer held back, so that it goes in its turn and the field is the one it goes to: after a Tab that
+    /// was held, the field of the password.
+    fn kept_apart(&self, native: &NativeKeyEvent) -> bool {
+        if !native.pressed {
+            return self.state().keys_apart.remove(&native.keycode);
+        }
+        if EVDEV_MODIFIER_KEYS.contains(&native.keycode) || !self.api.keyboard_left_the_windows() {
+            return false;
+        }
+        self.state().keys_apart.insert(native.keycode);
+        self.answer_native(&NativeKeyEvent { pointer: true, ..NativeKeyEvent::new(true, 0, native.timestamp) });
+        true
     }
 
     fn recheck_modifiers(&self, native: &NativeKeyEvent) {
@@ -854,18 +902,46 @@ impl Inner {
         if inputs.is_empty() {
             return Ok(());
         }
+        let outrun = self.api.modifiers_outrun_keys();
+        let held = if outrun { with_modifiers_held(inputs) } else { inputs.to_vec() };
+        let inputs = held.as_slice();
+        // The keys sent so far must reach the window before the modifier that follows them.
+        let waits = |index: usize| outrun && inputs[index].moves_modifier() && (index == 0 || !inputs[index - 1].moves_modifier());
         let timestamp = self.api.monotonic_ms();
+        // The modifiers this delivery has pressed and not let go yet.
+        let mut down: Vec<u32> = Vec::new();
         let mut index = 0;
         while index < inputs.len() {
             let current = inputs[index];
+            if waits(index) {
+                sleep(WAYLAND_MODIFIER_SETTLE_SECONDS);
+            }
             if current.synthetic && !current.replayed {
                 let mut end = index + 1;
-                while end < inputs.len() && end - index < WAYLAND_UINPUT_BATCH_TRANSITIONS.to::<usize>() && inputs[end].synthetic && !inputs[end].replayed {
+                while end < inputs.len()
+                    && end - index < WAYLAND_UINPUT_BATCH_TRANSITIONS.to::<usize>()
+                    && inputs[end].synthetic
+                    && !inputs[end].replayed
+                    && !waits(end)
+                {
                     end += 1;
                 }
                 let batch = &inputs[index..end];
                 let raw: Vec<(bool, u32)> = batch.iter().map(|item| (item.pressed, item.keycode)).collect();
-                let posted = self.api.post_inputs(&raw, known_seq, action).map_err(failed)?;
+                for item in batch.iter().filter(|item| item.moves_modifier()) {
+                    down.retain(|key| *key != item.keycode);
+                    if item.pressed {
+                        down.push(item.keycode);
+                    }
+                }
+                let posted = self.api.post_inputs(&raw, known_seq, action).map_err(|error| {
+                    // A helper that answered too late has typed the batch all the same: a modifier must not stay down.
+                    let up: Vec<(bool, u32)> = down.iter().map(|key| (false, *key)).collect();
+                    if !up.is_empty() {
+                        let _ = self.api.post_inputs(&up, None, false);
+                    }
+                    failed(error)
+                })?;
                 if known_seq.is_some() && posted == 0 {
                     return Err(failed(INPUT_AHEAD_ERROR));
                 }

@@ -2,8 +2,8 @@
 //! against a scripted compositor, libxkbcommon where it is installed, and the sway adapter against a scripted sway.
 
 #![expect(unsafe_code, reason = "calls into the Linux kernel and system libraries")]
-use crate::wayland_constants::{EVDEV_KEY_ENTER, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_Q, HELPER_CMD_SET_GRAB, HELPER_MSG_EMIT_ACK, HELPER_MSG_READY, SYN_REPORT};
-use crate::wayland_helper::{ByteChannel as _, FrameReader, HelperKey, pack_frame};
+use crate::wayland_constants::{EVDEV_KEY_ENTER, EVDEV_KEY_Q, HELPER_CMD_SET_GRAB, HELPER_MSG_EMIT_ACK, HELPER_MSG_READY, SYN_REPORT};
+use crate::wayland_helper::{ByteChannel as _, FrameReader, pack_frame};
 use super::*;
 use std::os::fd::IntoRawFd as _;
 use std::sync::atomic::AtomicI64;
@@ -294,28 +294,16 @@ fn keys_typed_in_sways_lock_screen_are_told_from_those_of_the_window_before_it()
     let (focus, release) = (Arc::new(AtomicI64::new(9)), Arc::new(Flag::default()));
     let server = scripted_sway(&path, Arc::default(), focus.clone(), release.clone());
     let adapter = SwayIpcAdapter::new(path.to_str().unwrap());
-    let heard: Arc<Mutex<Vec<(bool, bool, u32)>>> = Arc::default();
-    let listener: NativeListener = {
-        let heard = heard.clone();
-        Arc::new(move |event| {
-            lock(&heard).push((event.pointer, event.pressed, event.keycode));
-            false
-        })
-    };
-    let apart = KeysApart::default();
-    let kept = |pressed: bool, keycode: u32| apart.keeps(&HelperKey { seq: 1, pressed, keycode, timestamp_ms: 5, flags: 0 }, &adapter, &listener);
-    assert!(!kept(true, EVDEV_KEY_Q) && !kept(false, EVDEV_KEY_Q), "a window has the keyboard");
+    assert!(!adapter.keyboard_left_the_windows(), "a window has the keyboard");
     // A lock screen over a window, then over an empty workspace: sway announces neither.
     for elsewhere in [0, 3] {
         focus.store(elsewhere, Ordering::SeqCst);
-        assert!(kept(true, EVDEV_KEY_Q) && kept(false, EVDEV_KEY_Q), "the keyboard is with {elsewhere}");
-        assert!(!kept(true, EVDEV_KEY_LEFTSHIFT) && !kept(false, EVDEV_KEY_LEFTSHIFT), "a modifier is the engine's to know of");
+        assert!(adapter.keyboard_left_the_windows(), "the keyboard is with {elsewhere}");
         assert_eq!(adapter.active_window(), None);
     }
-    assert_eq!(*lock(&heard), vec![(true, true, 0); 2], "of a key typed there the engine hears of a click alone");
     // Unlocked: the window has the keyboard again.
     focus.store(9, Ordering::SeqCst);
-    assert!(!kept(true, EVDEV_KEY_Q));
+    assert!(!adapter.keyboard_left_the_windows());
     assert_eq!(adapter.active_window().unwrap().window_id, 9);
     release.set();
     adapter.close();
