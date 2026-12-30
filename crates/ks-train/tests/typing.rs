@@ -543,11 +543,13 @@ fn a_capture_of_whole_messages_holds_words_sent_alone() {
     // Of a message of more words, and of a word of more than four letters, nothing is asked; an English word is typed with the full stop of either layout, and one the
     // program has not switched by then is asked about with the letter that key types (`Еню` for `Ty.`).
     write_messages("whole.jsonl.gz", &["Ну!", "ok.", "Ty.", "ну да", "привет"]);
-    let asked = |folder: &str, mode: &str| -> BTreeSet<(String, &'static str)> {
-        let treatment = Treatment { questions: Some("whole"), enter_share: 1.0, russian_signs_share: 1.0, ..Treatment::default() };
+    let asked = |folder: &str, mode: &str, share: f64| -> BTreeSet<(String, &'static str)> {
+        let treatment = Treatment { questions: Some("whole"), enter_share: 1.0, russian_signs_share: 1.0, hold_share: share, pause_share: share, ..Treatment::default() };
         captured_with(folder, "whole.jsonl.gz", &[mode], treatment).into_iter().map(|(item, label)| (item.original, ACTIONS[label].as_str())).collect()
     };
-    let (other, right) = (asked("capture-whole-other", "start_wrong"), asked("capture-whole", "correct"));
+    let (other, right) = (asked("capture-whole-other", "start_wrong", 0.0), asked("capture-whole", "correct", 0.0));
+    // A rest after the word and an answer that waits for the next one, which never comes, leave the question as it is.
+    assert_eq!(asked("capture-whole-held", "start_wrong", 1.0), other);
     for typed in ["Ye", "щл", "Ен", "Еню"] {
         assert!(other.contains(&(typed.to_owned(), "convert")), "{typed}: {other:?}");
     }
