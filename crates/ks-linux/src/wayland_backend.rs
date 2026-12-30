@@ -191,9 +191,7 @@ pub trait WaylandApi: Send + Sync {
     fn isolated_layout(&self) -> bool;
     /// Whether the desktop tells the window of a modifier at once and of a key only after the input method has seen it, so
     /// that a Shift comes before the letters typed ahead of it.
-    fn modifiers_outrun_keys(&self) -> bool {
-        false
-    }
+    fn modifiers_outrun_keys(&self) -> bool;
     fn caps_lock_enabled(&self) -> bool;
     fn key_down(&self, keycode: u32) -> bool;
     fn monotonic_ms(&self) -> u32;

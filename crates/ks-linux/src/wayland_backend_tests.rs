@@ -497,6 +497,20 @@ fn a_modifier_waits_for_the_keys_before_it_where_it_would_come_first() {
 }
 
 #[test]
+fn modifiers_moved_together_wait_once() {
+    let (api, backend, _events) = make();
+    api.st().modifiers_outrun_keys = true;
+    let press = |code: u32| NativeInput::synthetic(true, code);
+    let release = |code: u32| NativeInput::synthetic(false, code);
+    let chord = [press(EVDEV_KEY_LEFTCTRL), press(EVDEV_KEY_LEFTSHIFT), press(EVDEV_KEY_LEFT), release(EVDEV_KEY_LEFT), release(EVDEV_KEY_LEFTSHIFT), release(EVDEV_KEY_LEFTCTRL)];
+    let started = Instant::now();
+    backend.inner.deliver_inputs(&chord, None, false).unwrap();
+    let sizes: Vec<usize> = api.st().posted.iter().map(Vec::len).collect();
+    assert_eq!(sizes, [4, 2]);
+    assert!(started.elapsed() >= seconds(2.0 * WAYLAND_MODIFIER_SETTLE_SECONDS));
+}
+
+#[test]
 fn a_word_in_capitals_is_typed_under_one_shift_where_each_of_its_moves_waits() {
     let taps = |code: u32| [NativeInput::synthetic(true, code), NativeInput::synthetic(false, code)];
     let shifted = |code: u32| {
