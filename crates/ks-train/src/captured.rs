@@ -412,12 +412,16 @@ pub struct WholeOptions {
 /// alone tells of a message, and the least a frame is weighed by.
 const SAID_MILLIONS: [f64; 2] = [3.4, 1.4];
 const WRITTEN_FOR_SAID: f64 = 100.0;
+/// How often in a million messages a given letter is sent alone that no film says: an answer to a prompt, a command, a key pressed by mistake (`y`, `q`, `v` for a
+/// paste). By the films alone `v` was `м`.
+const ONE_LETTER_PRESSED: f64 = 1000.0;
 const WHOLE_LEAST_WEIGHT: f64 = 0.02;
 
 /// The frames of the head of a whole message. A token typed both ways weighs what either answer is worth in life: how often the one reading and the other are said
 /// alone, or written, times the odds of the layout. `ye` was typed as meant in as many messages as for `ну`, which is said six hundred times as often, and
 /// with each frame weighed alike the head left it in doubt. A reading typed that nobody says or writes is no word: `щьп` is `omg`, however
-/// rarely that is said. A token never typed in the other layout, a rare word or a scrap (`uf`), weighs one.
+/// rarely that is said. One letter is typed as meant oftener than it is said (`ONE_LETTER_PRESSED`). A token never typed in the other layout, a rare word or a
+/// scrap (`uf`), weighs one.
 pub fn whole_curriculum(tools: &Tools, split: &str, options: &WholeOptions, question: Question<'_>, category: &str) -> Result<Curriculum, String> {
     let (mut rows, report) = captured_head_frames(tools, split, &options.captured, question, category, &|_, label| matches!(label, Keep | Convert).then_some((label, 1.0)))?;
     let table = tools.tables.short().map_err(|error| error.message)?;
@@ -432,7 +436,8 @@ pub fn whole_curriculum(tools: &Tools, split: &str, options: &WholeOptions, ques
     for row in rows.iter_mut().filter(|row| converted.contains(&(pystr::casefold(&row.original), row.group))) {
         let typed = row.group.to::<usize>();
         let read = crate::physical::translated(&row.original, row.group)?;
-        let (other, meant) = (options.other_layout_odds[typed] * (share(&read, 1 - typed) + NATURAL_ADDED), share(&row.original, typed));
+        let pressed = if row.original.chars().filter(|character| character.is_alphabetic()).count() == 1 { ONE_LETTER_PRESSED } else { 0.0 };
+        let (other, meant) = (options.other_layout_odds[typed] * (share(&read, 1 - typed) + NATURAL_ADDED), share(&row.original, typed) + pressed);
         let other = other / (other + meant);
         row.sample_weight *= (if row.action == Convert { other } else { 1.0 - other }).max(WHOLE_LEAST_WEIGHT);
     }

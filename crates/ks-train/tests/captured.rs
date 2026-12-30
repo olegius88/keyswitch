@@ -620,3 +620,19 @@ fn a_curated_letter_alone_in_a_field_keeps_its_answer() {
     assert!(frames.iter().any(|frame| frame.original == "я" && frame.action == ContextAction::Keep), "{report}");
     assert!(frames.iter().any(|frame| frame.original == "z" && frame.action == ContextAction::Convert), "{report}");
 }
+
+/// What either answer about a whole message weighs. `ну` is said far oftener than `ye`, and `я` than `z`. `v` sent alone is a command or a key pressed by mistake
+/// oftener than `м`, which films say more.
+#[test]
+fn a_whole_message_weighs_by_how_often_it_is_sent() {
+    let sent = |original: &str, alternative: &str, label: &str| question(2, original, alternative, 0, &[("label", label.into()), ("before", "".into()), ("trigger", "enter".into())]);
+    let rows: Vec<Value> = [("ye", "ну"), ("z", "я"), ("v", "м")].iter().flat_map(|(typed, read)| [sent(typed, read, "convert"), sent(typed, read, "keep")]).collect();
+    let manifest = manifest_of("whole.jsonl.xz", 2, &rows);
+    let mut wanted = recipe();
+    wanted["whole_curriculum"] = json!({"captured": {"train": [[manifest, "whole.jsonl.xz"]]}, "sample_weight": 1.0, "other_layout_odds": [3.0, 0.03]});
+    let (frames, report) = own_curriculum(&TOOLS, "whole", "train", &[], &wanted).expect("the frames");
+    let weight = |typed: &str, action: ContextAction| frames.iter().find(|frame| frame.original == typed && frame.action == action).map(|frame| frame.sample_weight / SOURCE_WEIGHT).expect("a frame");
+    let converted = ["ye", "z", "v"].map(|typed| weight(typed, ContextAction::Convert));
+    assert!(converted[0] > 0.98 && converted[1] > 0.95 && converted[2] < 0.5, "{converted:?} {report}");
+    assert!((weight("v", ContextAction::Keep) + converted[2] - 1.0).abs() < 1e-9);
+}
