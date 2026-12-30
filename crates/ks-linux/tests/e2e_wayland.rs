@@ -572,6 +572,18 @@ impl TargetApp {
         self.state.lock().expect("the target's state").activations.clear();
     }
 
+    /// Ctrl+A and Backspace, until the field is empty; `wait` is how the caller waits. A desktop that takes keys through its
+    /// input method may bring the end of Ctrl before the A.
+    fn emptied(&self, keyboard: &PhysicalKeyboard, mut wait: impl FnMut(&mut dyn FnMut() -> bool) -> bool) -> Result<(), String> {
+        for _ in 0..CLEAR_ATTEMPTS {
+            keyboard.clear_field()?;
+            if wait(&mut || self.text().is_empty()) {
+                return Ok(());
+            }
+        }
+        Err(format!("the field could not be cleared: {:?}", self.text()))
+    }
+
     fn focused(&mut self, keyboard: &PhysicalKeyboard) -> Result<(), String> {
         let deadline = Instant::now() + FOCUS_DEADLINE;
         while Instant::now() < deadline {
@@ -581,9 +593,7 @@ impl TargetApp {
             self.command("set_text", "")?;
             keyboard.tap(KEY_A)?;
             if wait_until(SETTLE, || !self.text().is_empty()) {
-                keyboard.clear_field()?;
-                wait_until(SETTLE, || self.text().is_empty());
-                return Ok(());
+                return self.emptied(keyboard, |empty| wait_until(SETTLE, empty));
             }
         }
         Err(format!("the entry never received the Wayland keyboard focus: {:?}", self.text()))
@@ -698,8 +708,7 @@ fn packaged(binary: &Path, desktop: &str) -> Result<(), String> {
         for _ in 0..WARMUP_ATTEMPTS {
             switch(0)?;
             std::thread::sleep(INTER_CASE);
-            keyboard.clear_field()?;
-            wait_until(SETTLE, || target.text().is_empty());
+            target.emptied(&keyboard, |empty| wait_until(SETTLE, empty))?;
             // The switch above protects one word: it is spent on `ok `.
             keyboard.type_keys("ok ")?;
             wait_until(SETTLE, || target.text() == "ok ");
@@ -721,8 +730,7 @@ fn packaged(binary: &Path, desktop: &str) -> Result<(), String> {
         // A frozen main process: the helper stays alive and the keys still pass, within its watchdog.
         switch(0)?;
         std::thread::sleep(INTER_CASE);
-        keyboard.clear_field()?;
-        wait_until(SETTLE, || target.text().is_empty());
+        target.emptied(&keyboard, |empty| wait_until(SETTLE, empty))?;
         send_signal(child.id(), libc::SIGSTOP);
         let frozen = (|| {
             std::thread::sleep(SIGSTOP_SETTLE);
@@ -738,8 +746,7 @@ fn packaged(binary: &Path, desktop: &str) -> Result<(), String> {
         frozen?;
         std::thread::sleep(GRAB_SETTLE);
         let word_converts = |what: &str| -> Result<(), String> {
-            keyboard.clear_field()?;
-            wait_until(SETTLE, || target.text().is_empty());
+            target.emptied(&keyboard, |empty| wait_until(SETTLE, empty))?;
             keyboard.type_keys("ok ")?;
             wait_until(SETTLE, || target.text() == "ok ");
             keyboard.type_keys("ghbdtn ")?;
@@ -1010,14 +1017,7 @@ fn source(desktop: &str) -> Result<(), String> {
             return Err(format!("the compositor's adapter did not report the target's window: {focus:?}"));
         }
         let clear = |target: &TargetApp| -> Result<(), String> {
-            // A desktop that takes keys through its input method may bring the end of Ctrl before the A of Ctrl+A.
-            for _ in 0..CLEAR_ATTEMPTS {
-                keyboard.clear_field()?;
-                if wait(SETTLE, &mut || target.text().is_empty()) {
-                    return Ok(());
-                }
-            }
-            Err(format!("the field could not be cleared: {:?}", target.text()))
+            target.emptied(&keyboard, |empty| wait(SETTLE, empty))
         };
         // The hint alone, for a quick check of the card on one desktop; the full run goes through everything.
         let only_hint = std::env::var_os("KS_E2E_WAYLAND_HINT_ONLY").is_some();
