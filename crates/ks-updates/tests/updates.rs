@@ -11,9 +11,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
-use ks_updates::constants::{INSTALLER_RETRY_DELAY, MAX_ASSET_BYTES};
+use ks_updates::constants::MAX_ASSET_BYTES;
 use ks_updates::*;
 use sha2::{Digest, Sha256};
 
@@ -1067,25 +1067,21 @@ fn a_gate_keeps_an_automatic_install_for_the_user() {
     }
 }
 
-/// An update that did not go in starts the old program again, and half a minute later that one finds the same release: it
-/// is not stopped for it over and over. The user's own «Установить сейчас» goes by the gate.
+/// An update that did not go in leaves the old program working, and half a minute after its next start that one finds the same
+/// release: it does not try it over and over. The user's own «Установить сейчас» goes by the gate.
 #[test]
-fn an_installer_that_did_not_go_in_is_not_started_again_by_itself_for_a_day() {
+fn an_installer_that_did_not_go_in_is_not_started_again_by_itself() {
     let directory = temp_dir("gate");
     std::fs::create_dir_all(&directory).unwrap();
     let release = checked_release("1.0.0", UpdateTarget::WindowsX64, b"installer");
     let installer = directory.join(&release.asset.name);
-    let gate = installer_gate(directory);
+    let gate = installer_gate(directory.clone());
     assert_eq!(gate(&release), None, "never downloaded");
     std::fs::write(&installer, b"installer").unwrap();
     let kept = gate(&release).unwrap();
     assert!(kept.contains("1.0.0") && kept.contains("«Установить сейчас»"), "{kept}");
-    let dated = |time: SystemTime| std::fs::File::options().write(true).open(&installer).unwrap().set_modified(time).unwrap();
-    dated(SystemTime::now() - INSTALLER_RETRY_DELAY - Duration::from_secs(60));
-    assert_eq!(gate(&release), None, "tried again a day later");
-    dated(SystemTime::now() + INSTALLER_RETRY_DELAY);
-    assert_eq!(gate(&release), None, "a clock set back does not keep an update away");
-    dated(SystemTime::now());
+    let later = checked_release("1.0.1", UpdateTarget::WindowsX64, b"installer");
+    assert_eq!(gate(&later), None, "a later version is tried");
     let client = FakeReleaseClient::new(release);
     let (request, installed) = recording_installer();
     let update = manager("0.4.0", client.clone(), UpdateTarget::WindowsX64).with_install_request(request).with_automatic_install_gate(gate);
@@ -1094,6 +1090,121 @@ fn an_installer_that_did_not_go_in_is_not_started_again_by_itself_for_a_day() {
     assert_eq!(client.downloads.load(Ordering::SeqCst), 0);
     assert!(update.install_available());
     assert_eq!(installed.lock().unwrap().len(), 1);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// What a trial of a new version does: the calls it made, and how each one goes.
+struct Trial {
+    folder: PathBuf,
+    installer: PathBuf,
+    calls: Mutex<Vec<(PathBuf, Vec<String>)>>,
+}
+
+impl Trial {
+    fn new(name: &str) -> Self {
+        let folder = temp_dir(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        let installer = folder.join("KeySwitch-Setup-1.0.0-x64.exe");
+        std::fs::write(&installer, b"installer").unwrap();
+        Self { folder, installer, calls: Mutex::default() }
+    }
+
+    fn program(&self) -> PathBuf {
+        self.folder.join(UPDATE_FOLDER_NAME).join("KeySwitch.exe")
+    }
+
+    /// `unpacks` stands for the installer, `starts` for the new program.
+    fn run(&self, unpacks: impl Fn() -> io::Result<()>, starts: impl Fn() -> io::Result<()>) -> Result<(), UpdateError> {
+        let run = |path: &Path, arguments: &[&str]| -> io::Result<()> {
+            self.calls.lock().unwrap().push((path.to_path_buf(), arguments.iter().map(ToString::to_string).collect()));
+            if path == self.installer { unpacks() } else { starts() }
+        };
+        try_windows_update(&self.installer, &self.folder, &run, Duration::ZERO)
+    }
+
+    fn unpack(&self) -> io::Result<()> {
+        std::fs::create_dir_all(self.folder.join(UPDATE_FOLDER_NAME))?;
+        std::fs::write(self.program(), b"program")
+    }
+}
+
+impl Drop for Trial {
+    fn drop(&mut self) {
+        // Whatever came of it, nothing of the trial stays beside the program.
+        assert!(!self.folder.join(UPDATE_FOLDER_NAME).exists() || std::thread::panicking());
+        std::fs::remove_dir_all(&self.folder).unwrap();
+    }
+}
+
+#[test]
+fn a_new_version_is_tried_beside_the_program_that_works() {
+    let trial = Trial::new("trial");
+    // Left by a trial the computer went off in.
+    std::fs::create_dir_all(trial.folder.join(UPDATE_FOLDER_NAME).join("resources")).unwrap();
+    let unpacked = || {
+        assert!(!trial.folder.join(UPDATE_FOLDER_NAME).exists(), "it starts anew");
+        trial.unpack()
+    };
+    trial.run(unpacked, || Ok(())).unwrap();
+    let calls = trial.calls.lock().unwrap();
+    let directory = format!("/DIR={}", trial.folder.join(UPDATE_FOLDER_NAME).display());
+    // Without /KEYSWITCHUPDATE=1 the installer stops and starts nothing.
+    let unpacking = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/KEYSWITCHPORTABLE=1", &directory].map(str::to_owned).to_vec();
+    assert_eq!(*calls, [(trial.installer.clone(), unpacking), (trial.program(), vec!["--self-check".to_owned()])]);
+}
+
+#[test]
+fn a_new_version_that_does_not_start_leaves_the_old_one_and_says_why() {
+    let trial = Trial::new("trial-fails");
+    let blocked = trial.run(|| Err(io::Error::other("no space")), || panic!("not unpacked")).unwrap_err().0;
+    assert!(blocked.contains("не распаковалась (no space)") && blocked.contains("работать прежняя"), "{blocked}");
+    let refused = trial.run(|| trial.unpack(), || Err(io::Error::other("a virus"))).unwrap_err().0;
+    assert!(refused.contains("не запустилась (a virus)") && refused.contains("со страницы выпуска"), "{refused}");
+    // Taken away before it could start, and a moment after it had.
+    let taken = |answer: fn() -> io::Result<()>| {
+        let program = trial.program();
+        trial.run(|| trial.unpack(), move || std::fs::remove_file(&program).and_then(|()| answer())).unwrap_err().0
+    };
+    for message in [taken(|| Err(io::Error::from(io::ErrorKind::NotFound))), taken(|| Ok(()))] {
+        assert!(message.contains("исчез") && message.contains("антивирус") && message.contains("работать прежняя"), "{message}");
+    }
+    let missing = trial.folder.join("KeySwitch-Setup-2.0.0-x64.exe");
+    let untouched = |_: &Path, _: &[&str]| -> io::Result<()> { panic!("nothing to run") };
+    assert!(try_windows_update(&missing, &trial.folder, &untouched, Duration::ZERO).unwrap_err().0.contains("не найден"));
+}
+
+/// The child of the test below: it goes on longer than anyone waits for it.
+#[test]
+#[ignore = "started by a_program_run_to_its_end_says_how_it_ended"]
+fn a_program_that_does_not_end() {
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+fn a_program_run_to_its_end_says_how_it_ended() {
+    let limit = Duration::from_secs(50);
+    let this = std::env::current_exe().unwrap();
+    run_to_end(&this, &["--list"], limit).unwrap();
+    let refused = run_to_end(&this, &["--no-such-option"], limit).unwrap_err().to_string();
+    assert!(refused.contains("код завершения 101"), "{refused}");
+    let endless = ["--exact", "a_program_that_does_not_end", "--ignored"];
+    let stopped = run_to_end(&this, &endless, Duration::from_millis(200)).unwrap_err().to_string();
+    assert!(stopped.contains("не закончил работу"), "{stopped}");
+    assert_eq!(run_to_end(Path::new("/no/such/program"), &[], limit).unwrap_err().kind(), io::ErrorKind::NotFound);
+}
+
+#[test]
+fn a_failed_update_keeps_the_page_of_the_release() {
+    let client = FakeReleaseClient::new(checked_release("1.0.0", UpdateTarget::WindowsX64, b"installer"));
+    let refusing: InstallRequest = Arc::new(|_| Err(UpdateError::new("новая версия не запустилась")));
+    let update = manager("0.4.0", client, UpdateTarget::WindowsX64).with_install_request(refusing);
+    update.installation_failed(&"nothing found yet");
+    assert_eq!((update.snapshot().available_version, update.snapshot().release_url), (String::new(), String::new()));
+    assert!(update.check(true, true));
+    let snapshot = update.snapshot();
+    assert_eq!((snapshot.phase, snapshot.available_version.as_str()), (UpdatePhase::Error, "1.0.0"));
+    assert_eq!(snapshot.message, "Обновление не выполнено: новая версия не запустилась");
+    assert_eq!(snapshot.release_url, "https://github.com/olegius88/keyswitch/releases/tag/v1.0.0");
 }
 
 #[test]

@@ -7,6 +7,7 @@ use ks_backend::backend::InputBackend;
 use ks_config::logsetup;
 use serde_json::{Map, Value, json};
 use ks_text::pyjson::{Indent, JsonOptions, json_dumps};
+use ks_updates::SELF_CHECK_ARGUMENT;
 
 use crate::windows_backend::WindowsBackend;
 use crate::windows_system::WindowsAutostartManager;
@@ -14,7 +15,7 @@ use crate::windows_system::WindowsAutostartManager;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DIAGNOSTICS_JSON_INDENT: usize = 2;
 const USAGE: &str = "usage: keyswitch [-h] [--hidden] [--diagnose] [--version]\n";
-const LONG_OPTIONS: [&str; 6] = ["--help", "--hidden", "--diagnose", "--no-engine", "--smoke-ui", "--version"];
+const LONG_OPTIONS: [&str; 7] = ["--help", "--hidden", "--diagnose", "--no-engine", "--smoke-ui", "--version", SELF_CHECK_ARGUMENT];
 
 /// `build_parser`'s switches.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -23,6 +24,7 @@ pub struct Arguments {
     pub diagnose: bool,
     pub no_engine: bool,
     pub smoke_ui: bool,
+    pub self_check: bool,
 }
 
 /// What argparse does with a command line: the switches, or text to print and a status to end with.
@@ -77,7 +79,8 @@ pub fn parse_arguments(arguments: &[String]) -> Parsed {
             "--hidden" => parsed.hidden = true,
             "--diagnose" => parsed.diagnose = true,
             "--no-engine" => parsed.no_engine = true,
-            _ => parsed.smoke_ui = true,
+            "--smoke-ui" => parsed.smoke_ui = true,
+            _ => parsed.self_check = true,
         }
     }
     if unrecognized.is_empty() { Parsed::Run(parsed) } else { error(&format!("unrecognized arguments: {}", unrecognized.join(" "))) }
@@ -136,6 +139,18 @@ fn field_access() -> Value {
     json!({"available": false, "error": "UnsupportedPlatform"})
 }
 
+/// What `--self-check` answers: the version before this one asks it, before it makes room for this one, whether the program
+/// starts on this computer and reads its models.
+fn models_load(resource_dir: &Path) -> bool {
+    let models = resource_dir.join("models");
+    let loaded = [
+        ks_lang::Resources::new(resource_dir).intent_model().0.is_some(),
+        ks_context::context_model::ContextModel::try_load(&models).0.is_some(),
+        ks_context::prefix_schema::prefix_diagnostics(&models).0,
+    ];
+    !loaded.contains(&false)
+}
+
 /// The report `--diagnose` prints, and whether the keyboard backend is available.
 #[must_use]
 pub fn diagnostics(resource_dir: &Path) -> (String, bool) {
@@ -189,8 +204,12 @@ pub fn main(arguments: &[String]) -> i32 {
         }
         Parsed::Run(parsed) => parsed,
     };
+    if parsed.self_check {
+        // Before anything is written: the copy that asks is gone a moment later.
+        return i32::from(!models_load(&resource_dir()));
+    }
     // First of all, while no other thread runs: a portable copy names its folders in the environment.
-    crate::portable::start(std::env::current_exe().ok().as_deref().and_then(Path::parent));
+    crate::portable::start(std::env::current_exe().ok().as_deref().and_then(Path::parent), installed_folder().as_deref());
     install_platform();
     // Before the log is opened: a new installation is told apart by an empty folder of the program.
     ks_config::installation::note_start();
@@ -202,6 +221,16 @@ pub fn main(arguments: &[String]) -> i32 {
         return i32::from(!available);
     }
     run(parsed)
+}
+
+#[cfg(windows)]
+fn installed_folder() -> Option<PathBuf> {
+    crate::windows_registry::installed_folder()
+}
+
+#[cfg(not(windows))]
+fn installed_folder() -> Option<PathBuf> {
+    None
 }
 
 #[cfg(windows)]
@@ -292,10 +321,20 @@ mod tests {
         assert!(matches!(parse(&["--h"]), Parsed::Exit { code: 2, .. }));
         assert!(matches!(parse(&["--nothing"]), Parsed::Exit { code: 2, .. }));
         assert!(matches!(parse(&["plain"]), Parsed::Exit { code: 2, .. }));
-        assert_eq!(parse(&["--diag", "--no-e", "--hidden"]), Parsed::Run(Arguments { hidden: true, diagnose: true, no_engine: true, smoke_ui: false }));
+        assert_eq!(parse(&["--diag", "--no-e", "--hidden"]), Parsed::Run(Arguments { hidden: true, diagnose: true, no_engine: true, ..Arguments::default() }));
+        assert_eq!(parse(&["--self-check"]), Parsed::Run(Arguments { self_check: true, ..Arguments::default() }));
         assert_eq!(main(&["--version".to_owned()]), 0);
         assert_eq!(main(&["--nothing".to_owned()]), 2);
         assert!(resource_dir().ends_with("resources"));
+    }
+
+    /// The version before this one asks it of a copy unpacked beside itself, and takes the answer by the status.
+    #[test]
+    fn the_self_check_says_whether_the_models_load() {
+        assert!(models_load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources")));
+        assert!(!models_load(Path::new("/nonexistent")));
+        // No resources lie beside the program of the tests.
+        assert_eq!(main(&["--self-check".to_owned()]), 1);
     }
 
     #[test]

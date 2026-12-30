@@ -255,8 +255,16 @@ struct App {
     /// The engine's key presses, once it is built: the hints see by them that the user is typing.
     hint_presses: Arc<OnceLock<Arc<Shared>>>,
     hint_timer_on: Cell<bool>,
-    /// The hint the icon's last balloon tells, until another balloon replaces it.
-    balloon_hint: Cell<Option<&'static str>>,
+    /// What a click on the icon's last balloon opens, until another balloon replaces it.
+    balloon: Cell<Option<BalloonClick>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BalloonClick {
+    /// What the hint of this name opens.
+    Hint(&'static str),
+    /// The page of the updates, which says why one did not go in.
+    Updates,
 }
 
 /// What draws the hints on Windows: the card above the caret or the icon, the balloon of the icon, the cards of the settings
@@ -283,16 +291,16 @@ impl HintPresenter<ScreenAnchor> for Presenter<'_> {
             return true;
         }
         tray.notify(view.title, &view.text);
-        self.app.balloon_hint.set(Some(view.id));
+        self.app.balloon.set(Some(BalloonClick::Hint(view.id)));
         true
     }
 
     fn hide(&mut self, id: &str) {
         hint_card::hide(id);
         settings_window::hide_hint_card(id);
-        if self.app.balloon_hint.get() == Some(id) {
+        if self.app.balloon.get().is_some_and(|click| matches!(click, BalloonClick::Hint(shown) if shown == id)) {
             // The balloon goes by itself; only its click stops meaning this hint.
-            self.app.balloon_hint.set(None);
+            self.app.balloon.set(None);
         }
     }
 
@@ -358,7 +366,7 @@ impl App {
                 && let Some(tray) = self.tray.borrow().as_ref()
             {
                 tray.notify("Доступно обновление KeySwitch", &snapshot.message);
-                self.balloon_hint.set(None);
+                self.balloon.set(None);
             }
         }
     }
@@ -416,7 +424,18 @@ impl App {
             Err(error) => {
                 logsetup::error(LOGGER, &format!("Не удалось запустить установщик KeySwitch: {error}"));
                 self.updates.installation_failed(&error);
+                self.announce_failed_update();
             }
+        }
+    }
+
+    /// An update that did not go in is told of whatever the setting for the notices of corrections says: the program works on,
+    /// and nothing else would show that it is not the new one. A balloon has no room for the reason and the advice; the page of
+    /// the updates says them.
+    fn announce_failed_update(&self) {
+        if let Some(tray) = self.tray.borrow().as_ref() {
+            tray.notify("KeySwitch не обновился", "Продолжает работать прежняя версия. Нажмите, чтобы узнать, что случилось и что делать.");
+            self.balloon.set(Some(BalloonClick::Updates));
         }
     }
 
@@ -434,7 +453,7 @@ impl App {
         {
             let title = if plan.case_fix() { "Регистр исправлен" } else { "Раскладка исправлена" };
             tray.notify(title, &format!("{}  →  {}", plan.original, plan.replacement));
-            self.balloon_hint.set(None);
+            self.balloon.set(None);
         }
         if setting_bool(&self.settings, "general.sound", false) {
             let sound_file = self.settings.get(GENERAL_SOUND_FILE.path()).and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default();
@@ -616,8 +635,10 @@ impl App {
 
     /// A click on the icon's balloon counts for a hint only while the balloon is the hint's.
     fn balloon_clicked(&self) {
-        if let Some(id) = self.balloon_hint.take() {
-            self.hint_clicked(id, Click::Text);
+        match self.balloon.take() {
+            Some(BalloonClick::Hint(id)) => self.hint_clicked(id, Click::Text),
+            Some(BalloonClick::Updates) => self.show_page_and_present("updates"),
+            None => {}
         }
     }
 
@@ -885,10 +906,16 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
         data_dir().join(UPDATES_FOLDER_NAME),
         Arc::new(crate::winhttp::WinHttpOpener),
     ) {
-        // A portable copy the installer cannot write into is offered the release page instead.
+        // A copy the installer does not update is offered the release page instead.
         Ok(manager) if crate::portable::updated_by_hand() => Arc::new(manager.offering_only()),
         Ok(manager) => {
             let request: ks_updates::InstallRequest = Arc::new(|path: &std::path::Path| {
+                // This version makes room only for one that has started on this computer.
+                if let Err(error) = crate::winhttp::try_windows_update(path) {
+                    logsetup::error(LOGGER, &format!("Обновление не установлено: {error}"));
+                    post(Box::new(|| with_app(|app| app.announce_failed_update())));
+                    return Err(error);
+                }
                 let path = path.to_path_buf();
                 request_install(Box::new(move || {
                     crate::winhttp::launch_windows_installer(&path, crate::portable::folder_to_update()).map_err(|error| error.to_string())
@@ -969,7 +996,7 @@ fn run_application(hidden: bool, no_engine: bool, quit_after_ms: Option<u32>) ->
         hints_started,
         hint_presses: Arc::new(OnceLock::new()),
         hint_timer_on: Cell::new(false),
-        balloon_hint: Cell::new(None),
+        balloon: Cell::new(None),
     });
     APP.with(|slot| *slot.borrow_mut() = Some(app.clone()));
     WINDOW.store(window.to::<isize>(), Ordering::SeqCst);

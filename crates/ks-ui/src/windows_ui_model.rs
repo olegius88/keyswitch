@@ -1669,7 +1669,8 @@ pub fn update_view(snapshot: &UpdateSnapshot) -> UpdateView {
         },
         progress: if snapshot.phase == UpdatePhase::Downloading { format!("Загрузка: {}%", snapshot.progress) } else { String::new() },
         check_enabled: !busy,
-        install_enabled: snapshot.phase == UpdatePhase::Available,
+        // A version that did not go in is there to be tried again.
+        install_enabled: !busy && !snapshot.available_version.is_empty(),
         release_enabled: !snapshot.release_url.is_empty(),
     }
 }
@@ -2679,6 +2680,11 @@ mod tests {
         snapshot.phase = UpdatePhase::Installing;
         let view = update_view(&snapshot);
         assert!(!view.check_enabled && !view.install_enabled);
+        // One that did not go in may be tried again at once; a check that failed found nothing to install.
+        snapshot.phase = UpdatePhase::Error;
+        assert!(update_view(&snapshot).install_enabled);
+        snapshot.available_version.clear();
+        assert!(!update_view(&snapshot).install_enabled);
     }
 
     #[test]
