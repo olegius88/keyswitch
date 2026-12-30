@@ -243,7 +243,7 @@ fn a_head_takes_the_questions_of_its_class_from_its_files() {
     assert!(left("keep") > 0 && left("convert") > 0, "{said}");
     assert_eq!(usize::try_from(left("keep") + left("convert")).expect("a count"), capped.len(), "{said}");
     // Capped whole, a token keeps one frame whatever its answers, where capped by answer `дом` keeps one of each.
-    let (whole, said) = capped_whole(&manifest, "head.jsonl.xz");
+    let (whole, said) = capped_whole(&manifest, "head.jsonl.xz", false);
     let tokens: BTreeSet<&str> = capped.iter().map(|row| row.original.as_str()).collect();
     assert!(whole.len() < capped.len() && whole.len() == tokens.len(), "{said}");
     let missing = captured_head_curriculum(&TOOLS, "train", &json!({"captured": {"train": [[manifest, "nothing.jsonl.xz"]]}, "sample_weight": 1.0}), &|_| true, "test").expect_err("no such file");
@@ -284,16 +284,17 @@ fn a_letter_that_is_a_russian_word_waits_for_its_neighbour_unless_it_stands_in_a
     }
 }
 
-/// The TRAIN frames one captured file gives with one frame of a token kept whatever its answers, and their report.
-fn capped_whole(manifest: &Path, file: &str) -> (Vec<ks_train::rows::ActionRow>, String) {
+/// The TRAIN frames one captured file gives with one frame of a token kept whatever its answers, of one letter alone every one where it is `letters_uncapped`, and their report.
+fn capped_whole(manifest: &Path, file: &str, letters_uncapped: bool) -> (Vec<ks_train::rows::ActionRow>, String) {
     #[derive(serde::Serialize)]
     struct WholeCap<'a> {
         captured: BTreeMap<&'a str, [(&'a Path, &'a str); 1]>,
         sample_weight: f64,
         token_cap: i64,
         token_cap_whole: bool,
+        letters_uncapped: bool,
     }
-    let asked = WholeCap { captured: BTreeMap::from([("train", [(manifest, file)])]), sample_weight: 1.0, token_cap: 1, token_cap_whole: true };
+    let asked = WholeCap { captured: BTreeMap::from([("train", [(manifest, file)])]), sample_weight: 1.0, token_cap: 1, token_cap_whole: true, letters_uncapped };
     let options = ks_text::json::loads(ks_text::json::dumps(&asked, &ks_text::JsonOptions::default())).expect("the options");
     let (frames, report) = captured_head_curriculum(&TOOLS, "train", &options, &|_| true, "test").expect("the frames");
     (frames, report.to_string())
@@ -309,7 +310,7 @@ fn the_cap_counts_a_name_read_apart_as_a_token_of_its_own() {
         kept("Дом", "Ljv", "это "), kept("дом", "ljv", "мой "),
     ];
     let manifest = manifest_of("apart.jsonl.xz", 1, &rows);
-    let (frames, said) = capped_whole(&manifest, "apart.jsonl.xz");
+    let (frames, said) = capped_whole(&manifest, "apart.jsonl.xz", false);
     let left: BTreeSet<String> = frames.iter().map(|row| ks_text::pystr::casefold(&row.original)).collect();
     assert_eq!((frames.len(), left.len()), (3, 2), "{said}");
     for counted in [r#""after_cap:capital:keep":1"#, r#""after_cap:keep":2"#] {
@@ -323,8 +324,7 @@ fn one_letter_alone_comes_as_often_as_the_texts_have_it() {
     let rows = [kept("B", "И", "в точке "), kept("B,", "Иб", "в корпусе "), kept("B", "И", "группа "), kept("ITG", "ШЕП", "десятка в "), kept("ITG", "ШЕП", "журнал ")];
     let manifest = manifest_of("letters.jsonl.xz", 1, &rows);
     let framed = |uncapped: bool| {
-        let options = json!({"captured": {"train": [[manifest, "letters.jsonl.xz"]]}, "sample_weight": 1.0, "token_cap": 1, "letters_uncapped": uncapped});
-        let (frames, _) = captured_head_curriculum(&TOOLS, "train", &options, &|_| true, "test").expect("the frames");
+        let (frames, _) = capped_whole(&manifest, "letters.jsonl.xz", uncapped);
         frames.iter().filter(|frame| frame.original.starts_with('B')).count() * 10 + frames.len()
     };
     // Of a word one frame is left, of the letter every one.

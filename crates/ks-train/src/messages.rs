@@ -1015,7 +1015,7 @@ pub fn build_capitals(request: &CapitalsRequest<'_>) -> Result<CapitalsTable, St
     let lexicon: BTreeSet<String> =
         crate::tools::arpa_unigrams(&lexicon_text).into_iter().filter(|word| capital_token(word) && !pystr::isascii(word)).map(str::to_owned).collect();
     let minimum = request.minimum;
-    let documents: DocumentCounts = serde_json::from_slice(&std::fs::read(request.documents).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
+    let documents: DocumentCounts = ks_text::json::loads(std::fs::read(request.documents).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
     let scope = format!(
         "How often Russian text spells each token of {UPPER_HEAD_MIN_LETTERS} to {UPPER_HEAD_MAX_LETTERS} letters in capitals, all Latin or all Cyrillic: \
          web_cyrillic and web_latin in the Leipzig word lists of Russian news, web and Wikipedia text, which keep a word's case; technical_cyrillic and \

@@ -555,6 +555,11 @@ fn a_capture_of_conversions_to_take_back_holds_those_the_model_makes() {
     };
     let at_the_sign = ("вщслук".to_owned(), "punctuation".to_owned());
     assert!(at("capture-back-signs", 1.0).contains(&at_the_sign) && !at("capture-back-no-signs", 0.0).contains(&at_the_sign));
+    // A rest comes after a word the head may be asked about, one capital letter included, and after no other: not after `и` and `12`.
+    write_messages("back-rests.jsonl.gz", &["запусти docker и 12 раз", "в здании B и рядом"]);
+    let resting = Treatment { questions: Some("takeback"), pause_share: 1.0, ..Treatment::default() };
+    let rests: BTreeSet<(String, String)> = captured_with("capture-back-rests", "back-rests.jsonl.gz", &["forget_en"], resting).into_iter().map(|(item, _)| (item.original, item.trigger)).collect();
+    assert!(rests.contains(&("вщслук".to_owned(), "pause".to_owned())), "{rests:?}");
     assert!(forgotten.contains(&("вщслук".to_owned(), "convert")), "{forgotten:?}");
     assert!(right.contains(&("чеез".to_owned(), "keep")) && !right.contains(&("зачем".to_owned(), "keep")), "{right:?}");
     assert_eq!(right.iter().map(|(_, label)| *label).collect::<BTreeSet<_>>(), BTreeSet::from(["keep"]));
