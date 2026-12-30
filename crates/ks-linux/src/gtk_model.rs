@@ -309,9 +309,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_extension_keeps_the_keyboard_from_the_window_of_a_hint_by_its_title() {
+    fn the_desktops_keep_the_keyboard_from_the_window_of_a_hint_by_its_title() {
         let extension = include_str!("../../../packaging/gnome-shell/keyswitch@io.github.olegius88.KeySwitch/extension.js");
-        assert!(extension.contains(&format!("const HINT_WINDOW_TITLE = '{HINT_WINDOW_TITLE}';")));
+        let watcher = include_str!("../resources/cinnamon/watcher.js");
+        for script in [extension, watcher] {
+            assert!(script.contains(&format!("const HINT_WINDOW_TITLE = '{HINT_WINDOW_TITLE}';")));
+        }
     }
 
     #[test]

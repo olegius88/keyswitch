@@ -1,4 +1,4 @@
-//! The program in a real Wayland session (GNOME Shell, KDE Plasma, sway): a virtual USB keyboard and tablet through
+//! The program in a real Wayland session (GNOME Shell, KDE Plasma, Cinnamon, sway): a virtual USB keyboard and tablet through
 //! `/dev/uinput`, the input helper's grab, typing into the window of another process. With `KS_E2E_WAYLAND_SOURCE` the
 //! engine runs in this process through the typing cases, the deferred Enter, the hotkeys, the click, Caps Lock, a plugged
 //! keyboard, a password field, a taught rule, a prefix and a locked session; with `KS_E2E_WAYLAND_BINARY` the packaged
@@ -39,6 +39,8 @@ use serde_json::{Value, json};
 use support::{CONTEXT_RESOLUTION, ENTRY_MARGIN, IDLE_PAUSE, WINDOW_HEIGHT, WINDOW_WIDTH, Watcher, dbus_call, pump_until};
 
 const SWAYLOCK: &str = "/usr/bin/swaylock";
+/// Cinnamon starts a program in a scope it makes once the program runs: one that asks polkit before that is refused.
+const PKEXEC_IN_A_MOMENT: &str = "sh -c 'sleep 0.5; pkexec true'";
 const TARGET_ROLE: &str = "KS_E2E_WAYLAND_TARGET";
 const TARGET_APPLICATION_ID: &str = "io.github.olegius88.KeySwitchWaylandTarget";
 const KEYBOARD_NAME: &str = "USB HID Test Keyboard";
@@ -815,6 +817,12 @@ fn set_locked_hint(locked: bool) -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
+/// Runs a command as a child of Cinnamon, in its session: polkit shows its prompt to the programs of that session alone.
+fn run_in_cinnamon(command: &str) -> Result<String, String> {
+    let script = format!("imports.misc.util.spawnCommandLine({command:?}); true");
+    dbus_call("org.Cinnamon", "/org/Cinnamon", "org.Cinnamon.Eval", &[&format!("{script:?}")])
+}
+
 fn session_names() -> Result<String, String> {
     dbus_call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames", &[])
 }
@@ -1330,6 +1338,54 @@ fn source(desktop: &str) -> Result<(), String> {
                 return Err(format!("no conversion after swaylock: {:?}", target.text()));
             }
             println!("SWAYLOCK_E2E_OK");
+        }
+        // 12a. Cinnamon's own password prompt, over a window that stays the focused one for its list of windows, and its lock
+        // screen: what is typed there is a password.
+        if desktop.eq_ignore_ascii_case("cinnamon") {
+            let converts = |after: &str| -> Result<(), String> {
+                settle(INTER_CASE);
+                switch(0)?;
+                clear(&target)?;
+                keyboard.type_keys("ghbdtn ")?;
+                if wait(LATE, &mut || target.text() == "привет ") { Ok(()) } else { Err(format!("no conversion after {after}: {:?}", target.text())) }
+            };
+            let window = backend.focused_window().ok_or("no focused window")?.window;
+            switch(0)?;
+            clear(&target)?;
+            history.clear().map_err(|error| error.to_string())?;
+            run_in_cinnamon(PKEXEC_IN_A_MOMENT)?;
+            let prompted = wait(FOCUS_DEADLINE, &mut || backend.focused_window().is_some_and(|focus| focus.window != window && backend.window_is_password(focus.window)));
+            let typed = keyboard.type_keys("ghbdtn ghbdtn ");
+            settle(LOCK_SETTLE);
+            let taken = (group(), history.read(None).len());
+            let _ = Command::new("pkill").args(["-x", "pkexec"]).status();
+            typed?;
+            if !prompted || taken != (0, 0) || !target.text().is_empty() {
+                return Err(format!("a password typed in Cinnamon's prompt: seen as one = {prompted}, layout, corrections kept = {taken:?}, the window behind it {:?}", target.text()));
+            }
+            if !wait(FOCUS_DEADLINE, &mut || backend.focused_window().is_some_and(|focus| focus.window == window)) {
+                return Err("the window did not get the keyboard back after the prompt".to_owned());
+            }
+            converts("the password prompt")?;
+            println!("CINNAMON_PASSWORD_PROMPT_E2E_OK");
+            switch(0)?;
+            clear(&target)?;
+            history.clear().map_err(|error| error.to_string())?;
+            dbus_call("org.cinnamon.ScreenSaver", "/org/cinnamon/ScreenSaver", "org.cinnamon.ScreenSaver.Lock", &["''"])?;
+            let released = wait(FOCUS_DEADLINE, &mut || !keyboard.is_grabbed());
+            let typed = keyboard.type_keys("ghbdtn ghbdtn ");
+            settle(LOCK_SETTLE);
+            let taken = (group(), history.read(None).len());
+            let _ = Command::new("loginctl").args(["unlock-session", &std::env::var("XDG_SESSION_ID").unwrap_or_default()]).status();
+            typed?;
+            if !released || taken != (0, 0) {
+                return Err(format!("a password typed in Cinnamon's lock screen: the keyboard let go = {released}, layout, corrections kept = {taken:?}"));
+            }
+            if !wait(FOCUS_DEADLINE, &mut || keyboard.is_grabbed()) {
+                return Err("the grab was not taken again after Cinnamon's lock screen".to_owned());
+            }
+            converts("the lock screen")?;
+            println!("CINNAMON_LOCK_SCREEN_E2E_OK");
         }
         // 13. The program activated no document portal.
         if !portal_before && session_names()?.contains(DOCUMENT_PORTAL) {

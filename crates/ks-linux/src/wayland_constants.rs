@@ -225,6 +225,4 @@ pub const WAYLAND_REPEAT_DEFAULT_DELAY_MS: u32 = 600;
 pub const WAYLAND_IPC_TIMEOUT_SECONDS: f64 = 1.0;
 pub const WAYLAND_KEYMAP_WAIT_SECONDS: f64 = 1.5;
 pub const WAYLAND_DBUS_CALL_TIMEOUT_MS: u64 = 1000;
-/// How often Muffin's `ListWindows` is polled for the focused window, which it does not announce with a signal.
-pub const CINNAMON_WINDOW_POLL_SECONDS: f64 = 0.5;
 pub const MICROSECONDS_PER_MILLISECOND: i64 = 1000;

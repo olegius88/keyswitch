@@ -10,9 +10,7 @@ use serde_json::Value;
 use ks_text::pyjson::{JsonOptions, json_dumps};
 use ks_text::pystr;
 
-use crate::constants::{CINNAMON_LAYOUTS_PER_KEYMAP, CINNAMON_XKB_SOURCE};
 use crate::wayland_constants::{KDE_WINDOW_ID_CACHE_LIMIT, KDE_WINDOW_ID_START, SWAY_IPC_HEADER_BYTES};
-use crate::x11_backend::is_cinnamon_desktop;
 
 pub const SWAY_IPC_MAGIC: &[u8; 6] = b"i3-ipc";
 
@@ -28,11 +26,13 @@ pub const KDE_KEYBOARD_BUS_NAME: &str = "org.kde.keyboard";
 pub const KDE_KEYBOARD_PATH: &str = "/Layouts";
 pub const KDE_KEYBOARD_INTERFACE: &str = "org.kde.KeyboardLayouts";
 
-pub const CINNAMON_MUFFIN_DEBUG_BUS_NAME: &str = "org.cinnamon.Muffin.Debug";
-pub const CINNAMON_MUFFIN_DEBUG_PATH: &str = "/org/cinnamon/Muffin/Debug";
-pub const CINNAMON_MUFFIN_DEBUG_INTERFACE: &str = "org.cinnamon.Muffin.Debug";
-pub const CINNAMON_CURRENT_INPUT_SOURCE_CHANGED: &str = "CurrentInputSourceChanged";
-pub const CINNAMON_INPUT_SOURCES_CHANGED: &str = "InputSourcesChanged";
+pub const CINNAMON_WATCHER_PATH: &str = "/io/github/olegius88/KeySwitch/Cinnamon";
+pub const CINNAMON_WATCHER_INTERFACE: &str = "io.github.olegius88.KeySwitch.Cinnamon";
+const CINNAMON_WATCHER: &str = include_str!("../resources/cinnamon/watcher.js");
+const CINNAMON_WATCHING: &str = "\"watching\"";
+const CINNAMON_TOO_OLD: &str = "\"old\"";
+/// The script tells no layouts where Cinnamon has more of them than one keymap holds.
+pub const TOO_MANY_CINNAMON_LAYOUTS: &str = "В сеансе Wayland KeySwitch работает в Cinnamon, если раскладок не больше трёх: уберите лишние в настройках клавиатуры и запустите KeySwitch снова";
 
 pub const KWIN_BUS_NAME: &str = "org.kde.KWin";
 pub const KWIN_SCRIPTING_PATH: &str = "/Scripting";
@@ -141,7 +141,7 @@ pub fn detect_desktop_kind(
     if desktop.contains("kde") || desktop.contains("plasma") {
         return DesktopKind::Kde;
     }
-    if is_cinnamon_desktop(&get("XDG_CURRENT_DESKTOP")) || desktop.split(':').any(|name| name.contains("cinnamon")) {
+    if desktop.contains("cinnamon") {
         return DesktopKind::Cinnamon;
     }
     if desktop.contains("sway") {
@@ -167,10 +167,6 @@ pub fn normalize_application_id(raw: &str) -> String {
 
 /// `int(value)` of a JSON number; `default` for anything else (a bool is not a number here).
 fn int_field(mapping: &Value, key: &str, default: i64) -> i64 {
-    mapping.as_object().map_or(default, |object| map_int_field(object, key, default))
-}
-
-fn map_int_field(mapping: &serde_json::Map<String, Value>, key: &str, default: i64) -> i64 {
     match mapping.get(key) {
         Some(Value::Number(number)) => number.as_i64().or_else(|| number.as_f64().map(ks_cast::To::to::<i64>)).unwrap_or(default),
         _ => default,
@@ -178,10 +174,6 @@ fn map_int_field(mapping: &serde_json::Map<String, Value>, key: &str, default: i
 }
 
 fn str_field<'a>(mapping: &'a Value, key: &str) -> &'a str {
-    mapping.as_object().map_or("", |object| map_str_field(object, key))
-}
-
-fn map_str_field<'a>(mapping: &'a serde_json::Map<String, Value>, key: &str) -> &'a str {
     mapping.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
@@ -610,80 +602,20 @@ pub fn build_kwin_action_script(action: &KwinAction<'_>) -> String {
     lines.join("\n") + "\n"
 }
 
-/// One input source of `org.Cinnamon.GetInputSources` (`a(ssisssssssib)`): type, id, index, display name, short name, flag,
-/// xkb id, xkb layout, variant, preferences, duplicate id and whether it is the current source.
-pub type CinnamonInputSource = (String, String, i32, String, String, String, String, String, String, String, i32, bool);
-
-/// Layout codes and the active group of Cinnamon's input sources (`-1` when no source is known to be active).
-///
-/// Only `xkb` sources own an XKB group; IBus engines sit between them in the source list but take no group. Cinnamon builds
-/// one keymap from at most `CINNAMON_LAYOUTS_PER_KEYMAP` layouts, so a longer list has no group to map onto.
+/// The script Cinnamon runs for the `KeySwitch` with this name on the bus (`resources/cinnamon/watcher.js`).
 #[must_use]
-pub fn parse_cinnamon_input_sources(sources: &[CinnamonInputSource]) -> (Vec<String>, i64) {
-    let mut layouts = Vec::new();
-    let mut current = -1;
-    for source in sources {
-        if source.0 != CINNAMON_XKB_SOURCE {
-            continue;
-        }
-        if source.11 {
-            current = layouts.len().to::<i64>();
-        }
-        let code = if source.7.is_empty() { &source.1 } else { &source.7 };
-        if code.is_empty() {
-            continue;
-        }
-        let name = if source.8.is_empty() { code.clone() } else { format!("{code}+{}", source.8) };
-        layouts.push(name);
-    }
-    if layouts.len() > CINNAMON_LAYOUTS_PER_KEYMAP {
-        return (Vec::new(), -1);
-    }
-    (layouts, current)
+pub fn build_cinnamon_watcher(owner: &str) -> String {
+    format!("{}({})", CINNAMON_WATCHER.trim_end(), js_string(owner))
 }
 
-/// The windows of `org.cinnamon.Muffin.Debug.ListWindows`, keyed by Muffin's id, with the focused one picked out.
+/// Why `KeySwitch` cannot work in this Cinnamon, from its answer to the script (`org.Cinnamon.Eval`); empty once it watches.
 #[must_use]
-pub fn parse_cinnamon_windows(items: &Value) -> (HashMap<i64, DesktopWindowInfo>, Option<DesktopWindowInfo>) {
-    let mut windows = HashMap::new();
-    let mut focused = None;
-    let Some(entries) = items.as_array() else { return (windows, None) };
-    for entry in entries {
-        let Some(object) = entry.as_object() else { continue };
-        let window_id = map_int_field(object, "id", 0);
-        if window_id <= 0
-            || object.get("mapped") != Some(&Value::Bool(true))
-            || object.get("hidden") == Some(&Value::Bool(true))
-            || object.get("override-redirect") == Some(&Value::Bool(true))
-        {
-            continue;
-        }
-        let rect: Vec<i64> = object
-            .get("frame-rect")
-            .and_then(Value::as_array)
-            .map_or_default(|values| values.iter().map(|value| value.as_i64().unwrap_or(0)).collect());
-        let [x, y, width, height] = match rect.as_slice() {
-            [x, y, width, height] => [*x, *y, *width, *height],
-            _ => [0, 0, 0, 0],
-        };
-        let mut application = normalize_application_id(map_str_field(object, "app-id"));
-        if application.is_empty() {
-            application = normalize_application_id(map_str_field(object, "wm-class"));
-        }
-        if application.is_empty() {
-            application = normalize_application_id(map_str_field(object, "gtk-application-id"));
-        }
-        let pid = {
-            let client_pid = map_int_field(object, "client-pid", 0);
-            if client_pid > 0 { client_pid } else { map_int_field(object, "pid", 0) }
-        };
-        let info = DesktopWindowInfo { window_id, application, pid, x, y, width, height, password: false };
-        if object.get("focused") == Some(&Value::Bool(true)) {
-            focused = Some(info.clone());
-        }
-        windows.insert(window_id, info);
+pub fn cinnamon_watcher_error(success: bool, result: &str) -> String {
+    match (success, result) {
+        (true, CINNAMON_WATCHING) => String::new(),
+        (true, CINNAMON_TOO_OLD) => "В сеансе Wayland нужен Cinnamon 6.8 или новее (Linux Mint 27). В сеансе X11 KeySwitch работает и с прежними версиями".to_owned(),
+        _ => format!("Cinnamon не выполнил сценарий KeySwitch: {result}"),
     }
-    (windows, focused)
 }
 
 #[cfg(test)]
@@ -769,6 +701,19 @@ mod tests {
     }
 
     #[test]
+    fn cinnamon_is_given_the_script_for_one_owner_and_its_answer_says_what_is_wrong() {
+        let script = build_cinnamon_watcher(":1.42");
+        assert!(script.ends_with("\n})(\":1.42\")"));
+        for told in [CINNAMON_WATCHER_PATH, CINNAMON_WATCHER_INTERFACE, "return 'watching';", "return 'old';"] {
+            assert!(script.contains(told), "{told}");
+        }
+        assert_eq!(cinnamon_watcher_error(true, "\"watching\""), "");
+        assert!(cinnamon_watcher_error(true, "\"old\"").contains("Cinnamon 6.8"));
+        assert!(cinnamon_watcher_error(false, "{}").contains("не выполнил сценарий KeySwitch: {}"));
+        assert!(cinnamon_watcher_error(true, "").contains("не выполнил сценарий"));
+    }
+
+    #[test]
     fn the_desktop_kind_follows_the_bus_services_before_the_environment() {
         assert_eq!(kind(&[], false, false, false, "/run/sway.sock"), DesktopKind::Sway);
         // A dead socket sway left in the environment is no sway session: the caller passes only a live one.
@@ -782,37 +727,6 @@ mod tests {
         assert_eq!(kind(&[("DESKTOP_SESSION", "cinnamon-wayland")], false, false, false, ""), DesktopKind::Cinnamon);
         assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "sway")], false, false, false, ""), DesktopKind::Sway);
         assert_eq!(kind(&[("XDG_CURRENT_DESKTOP", "wlroots")], false, false, false, ""), DesktopKind::Generic);
-    }
-
-    #[test]
-    fn cinnamon_sources_and_windows_are_read_from_the_reports_muffin_gives() {
-        let source = |kind: &str, id: &str, index: i32, xkb: &str, variant: &str, active: bool| {
-            (kind.to_owned(), id.to_owned(), index, String::new(), String::new(), String::new(), String::new(), xkb.to_owned(), variant.to_owned(), String::new(), 0, active)
-        };
-        // An IBus engine between the layouts takes no group; the active source gives the group.
-        let sources = [source("xkb", "us", 0, "us", "", true), source("ibus", "ibus:unikey", 1, "", "", false), source("xkb", "ru", 2, "ru", "", false)];
-        assert_eq!(parse_cinnamon_input_sources(&sources), (vec!["us".to_owned(), "ru".to_owned()], 0));
-        let switched = [source("xkb", "us", 0, "us", "", false), source("xkb", "ru", 2, "ru", "", true)];
-        assert_eq!(parse_cinnamon_input_sources(&switched), (vec!["us".to_owned(), "ru".to_owned()], 1));
-        assert_eq!(parse_cinnamon_input_sources(&[]), (Vec::new(), -1));
-        assert_eq!(
-            parse_cinnamon_input_sources(&[source("xkb", "us", 0, "us", "", true), source("xkb", "fr", 1, "fr", "oss", false)]),
-            (vec!["us".to_owned(), "fr+oss".to_owned()], 0)
-        );
-        let too_many: Vec<_> = (0..4).map(|index| source("xkb", "us", index, "us", "", index == 1)).collect();
-        assert_eq!(parse_cinnamon_input_sources(&too_many), (Vec::new(), -1), "four layouts exceed one keymap");
-
-        let windows = json!([
-            {"id": 11, "app-id": "org.gnome.TextEditor.DESKTOP", "pid": 100, "focused": false, "mapped": true, "frame-rect": [0, 40, 800, 600]},
-            {"id": 22, "wm-class": "foot", "client-pid": 200, "focused": true, "mapped": true, "frame-rect": [10, 20, 300, 200]},
-            {"id": 33, "title": "popup", "pid": 300, "focused": true, "mapped": true, "override-redirect": true},
-            {"id": 44, "title": "hidden", "pid": 400, "focused": true, "mapped": false}
-        ]);
-        let (all, focused) = parse_cinnamon_windows(&windows);
-        assert_eq!(all.len(), 2);
-        assert_eq!(all[&11].application, "org.gnome.TextEditor");
-        assert_eq!(focused, Some(DesktopWindowInfo { window_id: 22, application: "foot".to_owned(), pid: 200, x: 10, y: 20, width: 300, height: 200, password: false }));
-        assert_eq!(parse_cinnamon_windows(&json!("invalid")), (HashMap::new(), None));
     }
 
     #[test]
