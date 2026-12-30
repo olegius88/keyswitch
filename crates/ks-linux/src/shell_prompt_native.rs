@@ -97,7 +97,17 @@ fn watch(backend: &Weak<X11Backend>, cinnamon: bool) -> zbus::Result<()> {
 /// Has Cinnamon run the script and answers what it says now. A Cinnamon that is still starting is asked again.
 fn ask_cinnamon(backend: &Weak<X11Backend>, calls: &Connection, owner: &str) -> bool {
     let script = build_cinnamon_prompt_script(owner);
+    let says = || {
+        calls
+            .call_method(Some(CINNAMON_BUS_NAME), cinnamon_prompt_path(owner), Some(CINNAMON_PROMPT_INTERFACE), CINNAMON_IS_HIDDEN, &())
+            .and_then(|reply| reply.body().deserialize::<bool>())
+            .ok()
+    };
     for _ in 0..DESKTOP_ATTACH_EAGER_ATTEMPTS {
+        // A script whose answer came too late runs all the same.
+        if let Some(hidden) = says() {
+            return hidden;
+        }
         let answer = calls
             .call_method(Some(CINNAMON_BUS_NAME), CINNAMON_OBJECT_PATH, Some(CINNAMON_INTERFACE), CINNAMON_EVAL, &(script.as_str(),))
             .and_then(|reply| reply.body().deserialize::<(bool, String)>());
@@ -107,10 +117,7 @@ fn ask_cinnamon(backend: &Weak<X11Backend>, calls: &Connection, owner: &str) -> 
                 logsetup::warning(LOGGER, &error);
                 return false;
             }
-            return calls
-                .call_method(Some(CINNAMON_BUS_NAME), cinnamon_prompt_path(owner), Some(CINNAMON_PROMPT_INTERFACE), CINNAMON_IS_HIDDEN, &())
-                .and_then(|reply| reply.body().deserialize::<bool>())
-                .unwrap_or(false);
+            return says().unwrap_or(false);
         }
         if backend.strong_count() == 0 {
             return false;

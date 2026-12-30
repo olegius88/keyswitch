@@ -4,6 +4,7 @@
 // 6.2 lacks.
 (function (owner, path) {
     const {Clutter, Gio, GLib, St} = imports.gi;
+    const Main = imports.ui.main;
     const IFACE_XML = `
 <node>
   <interface name="io.github.olegius88.KeySwitch.CinnamonPrompt">
@@ -22,12 +23,14 @@
             this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE_XML, this);
             this._dbus.export(Gio.DBus.session, path);
             this._focusSig = global.stage.connect('notify::key-focus', () => this._tell());
+            this._windowSig = global.display.connect('notify::focus-window', () => this._tell());
             this._ownerWatch = Gio.bus_watch_name(Gio.BusType.SESSION, owner, Gio.BusNameWatcherFlags.NONE, null,
                 () => this._stop());
         }
 
         _stop() {
             global.stage.disconnect(this._focusSig);
+            global.display.disconnect(this._windowSig);
             Gio.bus_unwatch_name(this._ownerWatch);
             this._dbus.unexport();
         }
@@ -41,6 +44,10 @@
         }
 
         IsHidden() {
+            // A prompt of 6.8 grabs nothing: the user may have gone to a window meanwhile, and the entry that takes the focus
+            // of the stage again gets no keys. Nor does one of a prompt that could not open.
+            if (Main.modalCount === 0 && global.display.focus_window)
+                return false;
             const focus = global.stage.get_key_focus();
             const text = focus instanceof Clutter.Text ? focus : (focus && focus.clutter_text) || null;
             if (!text)

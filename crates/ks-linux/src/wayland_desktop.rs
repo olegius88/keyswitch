@@ -18,6 +18,8 @@ pub const GNOME_EXTENSION_UUID: &str = "keyswitch@io.github.olegius88.KeySwitch"
 pub const GNOME_DBUS_NAME: &str = "org.gnome.Shell";
 pub const GNOME_DBUS_PATH: &str = "/io/github/olegius88/KeySwitch/Gnome";
 pub const GNOME_DBUS_INTERFACE: &str = "io.github.olegius88.KeySwitch.Gnome";
+/// The window the extension reports for the Shell itself (`SHELL_WINDOW_ID` there).
+const GNOME_SHELL_WINDOW_ID: i64 = 0x7fff_ffff;
 pub const GNOME_EXTENSIONS_BUS_NAME: &str = "org.gnome.Shell.Extensions";
 pub const GNOME_EXTENSIONS_PATH: &str = "/org/gnome/Shell/Extensions";
 pub const GNOME_EXTENSIONS_INTERFACE: &str = "org.gnome.Shell.Extensions";
@@ -639,10 +641,10 @@ fn call_with_owner(script: &str, owner: &str, path: &str) -> String {
     format!("{}({}, {})", script.trim_end(), js_string(owner), js_string(path))
 }
 
-/// Whether the keyboard is in a field that hides its text, by a state the GNOME extension told.
+/// Whether the keyboard is in a field of GNOME Shell's own that hides its text, by a state the extension told.
 #[must_use]
 pub fn gnome_hides_text(raw_json: &str) -> bool {
-    parse_gnome_state(raw_json).is_ok_and(|state| state.window.is_some_and(|window| window.password))
+    parse_gnome_state(raw_json).is_ok_and(|state| state.window.is_some_and(|window| window.window_id == GNOME_SHELL_WINDOW_ID && window.password))
 }
 
 /// Why `KeySwitch` cannot work in this Cinnamon, from its answer to the script (`org.Cinnamon.Eval`); empty once it watches.
@@ -860,8 +862,12 @@ mod tests {
         // GNOME Shell's own password prompt has the keyboard: the window says so.
         let prompt = parse_gnome_state(&json!({"window": {"id": 42, "app_id": "org.gnome.Shell", "password": true}}).to_string()).unwrap();
         assert!(prompt.window.is_some_and(|window| window.password));
-        for (told, hides) in [(r#"{"window": {"id": 42, "password": true}}"#, true), (r#"{"window": {"id": 42}}"#, false), (r#"{"window": null}"#, false), ("", false)] {
-            assert_eq!(gnome_hides_text(told), hides, "{told}");
+        let extension = include_str!("../../../packaging/gnome-shell/keyswitch@io.github.olegius88.KeySwitch/extension.js");
+        assert!(extension.contains(&format!("const SHELL_WINDOW_ID = {GNOME_SHELL_WINDOW_ID:#x};")));
+        let shell = |password: bool| format!(r#"{{"window": {{"id": {GNOME_SHELL_WINDOW_ID}, "password": {password}}}}}"#);
+        let window = r#"{"window": {"id": 42, "password": true}}"#.to_owned();
+        for (told, hides) in [(shell(true), true), (shell(false), false), (window, false), (r#"{"window": null}"#.to_owned(), false), (String::new(), false)] {
+            assert_eq!(gnome_hides_text(&told), hides, "{told}");
         }
     }
 

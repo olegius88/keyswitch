@@ -612,9 +612,10 @@ sensitive applications should be added by `.exe` name on Windows or by
 knows a password typed in a terminal: while `sudo`, `su`, `ssh` or `passwd` waits
 for one, nothing typed in that window is changed. It does not know a prompt on
 another computer (`sudo` inside `ssh`) or one inside `tmux`. A password prompt
-the GNOME or Cinnamon desktop draws itself, such as the one for an
+the GNOME 45–51 or Cinnamon desktop draws itself, such as the one for an
 administrator's password, is known too, on X11 and on Wayland, and nothing typed
-there is changed.
+there is changed. In GNOME the KeySwitch extension tells of it, so log out and
+back in once after the first installation.
 
 Detailed technical logging can be enabled on the Maintenance page on Windows
 or the About page on Linux. It records the decision reason, scores for both
