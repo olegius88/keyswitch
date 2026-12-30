@@ -105,6 +105,9 @@
 //! were right, scraps whose keys are a short English word (`ещ` for `to`).
 //! Written again on 30.12.2026, in cycle v122, when that head came to know how many pages spell a word so: 8 rows differ in either, three right that were
 //! wrong and three wrong that were right, scraps again (`иу!` for `be!`).
+//! Written again on 31.12.2026, in cycle v123, when a short word that is a whole message got a head of its own: 18 rows differ without
+//! Hunspell and 19 with it, 9 and 10 of them right that were wrong (`vs)` is `мы)`, `еру?` is `the?`) and two wrong that were right: `DCT)`,
+//! whose keys are `ВСЕ)`, and `lf,` after the user put the English layout back by hand. The rest change the reading a word was typed in.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
