@@ -25,7 +25,7 @@ mod scenario {
     use std::time::{Duration, Instant};
 
     use ks_config::config::SettingsStore;
-    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONTEXT_AWARE, DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, DETECTION_ENGLISH_KEY, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
+    use ks_config::constants::{APPEARANCE_WINDOW_SCALE, DETECTION_CONTEXT_AWARE, DETECTION_CONVERT_LAST_KEY, DETECTION_EARLY_SWITCH, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, ENABLED, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_TOGGLE};
     use ks_config::history::HistoryStore;
     use ks_config::learning::LearningStore;
     use ks_config::snippets::SnippetStore;
@@ -2327,7 +2327,8 @@ setInterval(() => {
         let _ = std::fs::remove_dir_all(&root);
         editor.empty();
         std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
-        configure(&root, &[("detection.injected_input", json!(false))])?;
+        configure(&root, &[])?;
+        SettingsStore::new(Some(root.join("config/config.json"))).write(DETECTION_INJECTED_INPUT, false, true).map_err(|error| format!("{error:?}"))?;
         let mut child = start(binary, &root)?;
         let outcome = (|| -> Result<(), String> {
             if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
