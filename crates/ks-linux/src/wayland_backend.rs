@@ -185,6 +185,9 @@ pub trait WaylandApi: Send + Sync {
     fn current_process_id(&self) -> i64;
     fn window_origin(&self, window: i64) -> Option<(i64, i64)>;
     fn window_is_password(&self, window: i64) -> bool;
+    /// Whether a key pressed now goes to something the engine is to hear nothing of: a lock screen or a menu of the desktop's
+    /// own that no window stands for, a field that hides its text.
+    fn keyboard_left_the_windows(&self) -> bool;
     fn input_anchor(&self) -> Option<ScreenAnchor>;
     fn position_window(&self, title: &str, window: i64, x: i64, y: i64) -> bool;
     fn activate_window(&self, window: i64) -> bool;
@@ -257,6 +260,8 @@ enum Answer {
 struct State {
     pressed: HashSet<u32>,
     consumed_keys: HashSet<u32>,
+    /// The keys down that the engine heard nothing of (`kept_apart`).
+    keys_apart: HashSet<u32>,
     holding: bool,
     held: Vec<NativeKeyEvent>,
     pointer_epoch: u64,
@@ -670,6 +675,7 @@ impl Inner {
             state.pressed.clear();
             state.consumed_keys.clear();
             state.hold_prior_keys.clear();
+            state.keys_apart.clear();
             if state.holding {
                 state.hold_broken = true;
             }
@@ -720,6 +726,9 @@ impl Inner {
             state.hold_prior_keys.remove(&native.keycode);
         }
 
+        if !native.injected && self.kept_apart(native) {
+            return false;
+        }
         if !native.injected && !native.replayed {
             self.recheck_modifiers(native);
         }
@@ -772,6 +781,23 @@ impl Inner {
             listener(event);
         }
         consumed != KeyDisposition::Pass
+    }
+
+    /// Whether the engine is to hear nothing of this key (`keyboard_left_the_windows`): a password in sway's lock screen, in a
+    /// prompt of GNOME Shell or Cinnamon, in a field of a window. It is told that something was clicked, which ends the word
+    /// it follows. The modifiers it hears of as before: one held as a window opens belongs to the keys typed there. Asked
+    /// once the key is no longer held back, so that it goes in its turn and the field is the one it goes to: after a Tab that
+    /// was held, the field of the password.
+    fn kept_apart(&self, native: &NativeKeyEvent) -> bool {
+        if !native.pressed {
+            return self.state().keys_apart.remove(&native.keycode);
+        }
+        if EVDEV_MODIFIER_KEYS.contains(&native.keycode) || !self.api.keyboard_left_the_windows() {
+            return false;
+        }
+        self.state().keys_apart.insert(native.keycode);
+        self.answer_native(&NativeKeyEvent { pointer: true, ..NativeKeyEvent::new(true, 0, native.timestamp) });
+        true
     }
 
     fn recheck_modifiers(&self, native: &NativeKeyEvent) {
@@ -882,6 +908,8 @@ impl Inner {
         // The keys sent so far must reach the window before the modifier that follows them.
         let waits = |index: usize| outrun && inputs[index].moves_modifier() && (index == 0 || !inputs[index - 1].moves_modifier());
         let timestamp = self.api.monotonic_ms();
+        // The modifiers this delivery has pressed and not let go yet.
+        let mut down: Vec<u32> = Vec::new();
         let mut index = 0;
         while index < inputs.len() {
             let current = inputs[index];
@@ -900,7 +928,20 @@ impl Inner {
                 }
                 let batch = &inputs[index..end];
                 let raw: Vec<(bool, u32)> = batch.iter().map(|item| (item.pressed, item.keycode)).collect();
-                let posted = self.api.post_inputs(&raw, known_seq, action).map_err(failed)?;
+                for item in batch.iter().filter(|item| item.moves_modifier()) {
+                    down.retain(|key| *key != item.keycode);
+                    if item.pressed {
+                        down.push(item.keycode);
+                    }
+                }
+                let posted = self.api.post_inputs(&raw, known_seq, action).map_err(|error| {
+                    // A helper that answered too late has typed the batch all the same: a modifier must not stay down.
+                    let up: Vec<(bool, u32)> = down.iter().map(|key| (false, *key)).collect();
+                    if !up.is_empty() {
+                        let _ = self.api.post_inputs(&up, None, false);
+                    }
+                    failed(error)
+                })?;
                 if known_seq.is_some() && posted == 0 {
                     return Err(failed(INPUT_AHEAD_ERROR));
                 }

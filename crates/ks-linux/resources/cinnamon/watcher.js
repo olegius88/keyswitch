@@ -3,8 +3,12 @@
 // that asked for it, and takes itself away when that one (`owner`, its name on the bus) leaves the bus: a second one
 // (`keyswitch --diagnose`) has its own. Gives back 'watching', or 'old' in a Cinnamon before 6.8.
 (function (owner, path) {
-    const {Cinnamon, Clutter, Gio, GLib, Meta} = imports.gi;
     const Main = imports.ui.main;
+    // Cinnamon has a lock screen in a Wayland session, and tells it, from 6.8 on. Asked before anything an older one lacks.
+    if (!Main.screensaverController)
+        return 'old';
+
+    const {Cinnamon, Clutter, Gio, GLib, GObject} = imports.gi;
     const {getInputSourceManager} = imports.ui.keyboardManager;
 
     // While Cinnamon has the keyboard itself (a password prompt, the menu, Alt+F2, the lock screen), the window in front
@@ -41,16 +45,13 @@
   </interface>
 </node>`;
 
-    // Cinnamon has a lock screen in a Wayland session, and tells it, from 6.8 on.
-    if (!Main.screensaverController)
-        return 'old';
-
     class Watcher {
         constructor() {
             this._sources = getInputSourceManager();
             this._inputSettings = new Gio.Settings({schema_id: 'org.cinnamon.desktop.input-sources'});
             this._shellPid = new Gio.Credentials().get_unix_pid();
             this._lastFocused = global.display.focus_window;
+            this._passwordWindow = 0;
             this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE_XML, this);
             this._dbus.export(Gio.DBus.session, path);
             this._connections = [];
@@ -153,13 +154,18 @@
             };
         }
 
-        _clientPasswordFocus() {
+        // Whether the field of the window hides its text. A prompt of Cinnamon takes the input method from the field and gives
+        // it back to none, while the window never hears that the keyboard was away and says nothing anew: what the field said
+        // last holds until a field of a window speaks again.
+        _clientPasswordFocus(id) {
             const im = Main.inputMethod;
-            // The purpose stays after the field loses the keyboard: only a field that has it counts.
-            if (!im || !im.get_focus())
-                return false;
-            const hidden = Clutter.InputContentHintFlags.SENSITIVE_DATA | Clutter.InputContentHintFlags.HIDDEN_TEXT;
-            return im.content_purpose === Clutter.InputContentPurpose.PASSWORD || (im.content_hints & hidden) !== 0;
+            const field = im ? im.get_focus() : null;
+            if (field && GObject.type_name_from_instance(field) === 'MetaWaylandTextInputFocus') {
+                const hidden = Clutter.InputContentHintFlags.SENSITIVE_DATA | Clutter.InputContentHintFlags.HIDDEN_TEXT;
+                const hides = im.content_purpose === Clutter.InputContentPurpose.PASSWORD || (im.content_hints & hidden) !== 0;
+                this._passwordWindow = hides ? id : 0;
+            }
+            return this._passwordWindow === id;
         }
 
         _clientWindow(window) {
@@ -178,7 +184,7 @@
                 y: rect.y,
                 width: rect.width,
                 height: rect.height,
-                password: this._clientPasswordFocus(),
+                password: this._clientPasswordFocus(window.get_stable_sequence()),
             };
         }
 
@@ -192,13 +198,12 @@
             else if (front)
                 window = this._clientWindow(front);
             const [x, y] = global.get_pointer();
-            const {locked, active} = Main.screensaverController;
             return JSON.stringify({
                 layouts: layouts.map(source => source.id),
                 current_layout: layouts.indexOf(this._sources.currentSource),
                 window,
                 pointer: {x, y},
-                locked: Boolean(locked || active),
+                locked: Main.screensaverController.locked,
                 per_window_layout: this._inputSettings.get_boolean('per-window'),
             });
         }

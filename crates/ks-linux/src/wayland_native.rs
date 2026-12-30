@@ -39,7 +39,7 @@ use zbus::{MatchRule, Message};
 use crate::wayland_access::access_hint;
 use crate::wayland_backend::{NativeKeyEvent, NativeListener, ReadyCallback, WaylandApi, join_within};
 use crate::constants::{BITS_PER_BYTE, CINNAMON_BUS_NAME, CINNAMON_INTERFACE, CINNAMON_OBJECT_PATH};
-use crate::wayland_constants::{EVDEV_READ_BATCH_EVENTS, EVIOCGID, EVDEV_NAME_BUFFER_BYTES, EVIOCGNAME_256, EVIOCGPHYS_256, EVIOCGBIT_EV_8, EVDEV_SMALL_BITMAP_BYTES, EVIOCGBIT_KEY_96, EVDEV_KEY_BITMAP_BYTES, EVIOCGBIT_REL_8, EVIOCGBIT_ABS_8, UI_SET_EVBIT, EV_SYN, EV_KEY, EV_REL, WAYLAND_UINPUT_KEYS, UI_SET_KEYBIT, UI_SET_RELBIT, EV_LED, WAYLAND_FORWARDED_LEDS, WAYLAND_POINTER_REL_AXES, EVDEV_BTN_MOUSE, EVDEV_BTN_TASK, UI_SET_LEDBIT, BUS_I8042, WAYLAND_UINPUT_VENDOR_ID, WAYLAND_UINPUT_PRODUCT_ID, WAYLAND_UINPUT_VERSION, UINPUT_MAX_NAME_BYTES, UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY, EVIOCSCLOCKID, EVIOCGRAB, EVIOCGKEY_96, EVIOCGLED_8, LED_CAPSL, IN_NONBLOCK, IN_CLOEXEC, IN_CREATE, IN_ATTRIB, IN_DELETE, INOTIFY_READ_BUFFER_BYTES, INOTIFY_EVENT_HEADER_BYTES, WAYLAND_REPEAT_DEFAULT_DELAY_MS, UINT32_MODULO_MASK, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, WAYLAND_KEYMAP_WAIT_SECONDS, WAYLAND_XKB_KEYCODE_OFFSET, XKB_KEYSYM_NAME_BUFFER_BYTES, WAYLAND_IPC_TIMEOUT_SECONDS, WAYLAND_SEAT_INTERFACE_MAX_VERSION, WL_SEAT_CAPABILITY_KEYBOARD, WAYLAND_KEYMAP_ROUNDTRIPS, WAYLAND_DBUS_CALL_TIMEOUT_MS, LAYOUT_SWITCH_POLL_SECONDS, SWAY_IPC_HEADER_BYTES, SWAY_IPC_GET_INPUTS, SWAY_IPC_GET_SEATS, EVDEV_MODIFIER_KEYS, SWAY_IPC_GET_TREE, SWAY_IPC_RUN_COMMAND, SWAY_IPC_SUBSCRIBE, SWAY_IPC_EVENT_INPUT, SWAY_IPC_EVENT_WINDOW, WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS, WAYLAND_HELPER_RESTARTS, WAYLAND_HELPER_STEADY_SECONDS, WAYLAND_HELPER_RESTART_DELAY_SECONDS};
+use crate::wayland_constants::{EVDEV_READ_BATCH_EVENTS, EVIOCGID, EVDEV_NAME_BUFFER_BYTES, EVIOCGNAME_256, EVIOCGPHYS_256, EVIOCGBIT_EV_8, EVDEV_SMALL_BITMAP_BYTES, EVIOCGBIT_KEY_96, EVDEV_KEY_BITMAP_BYTES, EVIOCGBIT_REL_8, EVIOCGBIT_ABS_8, UI_SET_EVBIT, EV_SYN, EV_KEY, EV_REL, WAYLAND_UINPUT_KEYS, UI_SET_KEYBIT, UI_SET_RELBIT, EV_LED, WAYLAND_FORWARDED_LEDS, WAYLAND_POINTER_REL_AXES, EVDEV_BTN_MOUSE, EVDEV_BTN_TASK, UI_SET_LEDBIT, BUS_I8042, WAYLAND_UINPUT_VENDOR_ID, WAYLAND_UINPUT_PRODUCT_ID, WAYLAND_UINPUT_VERSION, UINPUT_MAX_NAME_BYTES, UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY, EVIOCSCLOCKID, EVIOCGRAB, EVIOCGKEY_96, EVIOCGLED_8, LED_CAPSL, IN_NONBLOCK, IN_CLOEXEC, IN_CREATE, IN_ATTRIB, IN_DELETE, INOTIFY_READ_BUFFER_BYTES, INOTIFY_EVENT_HEADER_BYTES, WAYLAND_REPEAT_DEFAULT_DELAY_MS, UINT32_MODULO_MASK, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, WAYLAND_KEYMAP_WAIT_SECONDS, WAYLAND_XKB_KEYCODE_OFFSET, XKB_KEYSYM_NAME_BUFFER_BYTES, WAYLAND_IPC_TIMEOUT_SECONDS, WAYLAND_SEAT_INTERFACE_MAX_VERSION, WL_SEAT_CAPABILITY_KEYBOARD, WAYLAND_KEYMAP_ROUNDTRIPS, WAYLAND_DBUS_CALL_TIMEOUT_MS, LAYOUT_SWITCH_POLL_SECONDS, SWAY_IPC_HEADER_BYTES, SWAY_IPC_GET_INPUTS, SWAY_IPC_GET_SEATS, SWAY_IPC_GET_TREE, SWAY_IPC_RUN_COMMAND, SWAY_IPC_SUBSCRIBE, SWAY_IPC_EVENT_INPUT, SWAY_IPC_EVENT_WINDOW, WAYLAND_HELPER_COMMAND_TIMEOUT_SECONDS, WAYLAND_HELPER_RESTARTS, WAYLAND_HELPER_STEADY_SECONDS, WAYLAND_HELPER_RESTART_DELAY_SECONDS};
 use crate::wayland_desktop::{DesktopWindowInfo, DesktopSnapshot, parse_gnome_state, GNOME_DBUS_NAME, GNOME_DBUS_PATH, GNOME_DBUS_INTERFACE, GNOME_EXTENSIONS_BUS_NAME, GNOME_EXTENSIONS_PATH, GNOME_EXTENSIONS_INTERFACE, GNOME_EXTENSION_UUID, parse_kwin_report, KdeWindowIdMap, KDE_KEYBOARD_BUS_NAME, KDE_KEYBOARD_PATH, KDE_KEYBOARD_INTERFACE, parse_kde_layouts, KWIN_BUS_NAME, KWIN_SCRIPTING_PATH, KWIN_SCRIPTING_INTERFACE, KWIN_SCRIPT_INTERFACE, build_kwin_watcher_script, KwinAction, build_kwin_action_script, encode_sway_ipc, decode_sway_ipc_header, parse_sway_inputs, parse_sway_focused_window, sway_switch_layout_command, find_sway_window_by_pid, sway_popup_move_command, sway_focus_command, detect_desktop_kind, DesktopKind, TOO_MANY_CINNAMON_LAYOUTS, build_cinnamon_watcher, cinnamon_watcher_error, CINNAMON_WATCHER_INTERFACE, cinnamon_watcher_path};
 use crate::wayland_helper::{RawInputEvent, InputDeviceInfo, HelperOs, seconds, WaylandInputHelper, Flag, HelperClient, HelperKey, HelperCallbacks, classify_input_device};
 
@@ -2293,11 +2293,8 @@ impl NativeWaylandApi {
         *lock(&self.shared.process) = Some(child);
 
         let on_key = {
-            let (listener, windows, apart) = (listener.clone(), components.adapter.clone(), KeysApart::default());
+            let listener = listener.clone();
             move |key: HelperKey| {
-                if apart.keeps(&key, &*windows, &listener) {
-                    return false;
-                }
                 listener(NativeKeyEvent {
                     seq: key.seq,
                     delivered: !key.needs_verdict() && !key.forced(),
@@ -2379,27 +2376,6 @@ impl NativeWaylandApi {
             }
         }
         outcome
-    }
-}
-
-/// The keys that went to no window, down now: a password in sway's lock screen, a name in its menu of programs; and those of
-/// a field that hides its text, where GNOME Shell or Cinnamon tells of it: their own prompts, a window's. The engine
-/// is told that something was clicked, which ends the word it follows, and nothing of the key itself. The modifiers it
-/// hears of as before: one held as a window opens belongs to the keys typed there.
-#[derive(Default)]
-struct KeysApart(Mutex<HashSet<u32>>);
-
-impl KeysApart {
-    fn keeps(&self, key: &HelperKey, windows: &dyn DesktopAdapter, listener: &NativeListener) -> bool {
-        if !key.pressed {
-            return lock(&self.0).remove(&key.keycode);
-        }
-        if EVDEV_MODIFIER_KEYS.contains(&key.keycode) || !windows.keyboard_left_the_windows() {
-            return false;
-        }
-        lock(&self.0).insert(key.keycode);
-        listener(NativeKeyEvent { pointer: true, ..NativeKeyEvent::new(true, 0, key.timestamp_ms) });
-        true
     }
 }
 
@@ -2536,6 +2512,10 @@ impl WaylandApi for NativeWaylandApi {
 
     fn window_is_password(&self, window: i64) -> bool {
         self.shared.components().and_then(|components| components.adapter.active_window()).is_some_and(|active| active.window_id == window && active.password)
+    }
+
+    fn keyboard_left_the_windows(&self) -> bool {
+        self.shared.components().is_some_and(|components| components.adapter.keyboard_left_the_windows())
     }
 
     fn input_anchor(&self) -> Option<ScreenAnchor> {

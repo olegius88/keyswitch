@@ -227,7 +227,8 @@ export default class KeySwitchExtension extends Extension {
         const w = global.display.focus_window;
         if (Main.modalCount > 0) {
             // The Shell's entries are not readable over AT-SPI: whether the one with the keyboard
-            // hides what is typed (a password prompt) is said here.
+            // hides what is typed (a password prompt) is said here. The button that shows a password takes
+            // the password character away; what the field is for stays.
             const focus = global.stage.get_key_focus();
             const text = focus instanceof Clutter.Text ? focus : (focus && focus.clutter_text) || null;
             // A gunichar comes to JavaScript as a string: no password character is "" or "\0".
@@ -242,7 +243,8 @@ export default class KeySwitchExtension extends Extension {
                 y: 0,
                 width: 0,
                 height: 0,
-                password: Boolean(hiddenWith) && hiddenWith !== '\0',
+                password: (Boolean(hiddenWith) && hiddenWith !== '\0') ||
+                    (text !== null && text.get_input_purpose() === Clutter.InputContentPurpose.PASSWORD),
             };
         } else if (w) {
             const tracker = Shell.WindowTracker.get_default();

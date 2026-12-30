@@ -61,6 +61,7 @@ struct FakeState {
     now_ms: u32,
     password_windows: HashSet<i64>,
     modifiers_outrun_keys: bool,
+    hidden_field: bool,
     signal_ready: bool,
     listener_error: Option<String>,
     stop_calls: usize,
@@ -172,6 +173,9 @@ impl WaylandApi for FakeApi {
     }
     fn modifiers_outrun_keys(&self) -> bool {
         self.st().modifiers_outrun_keys
+    }
+    fn keyboard_left_the_windows(&self) -> bool {
+        self.st().hidden_field
     }
     fn input_anchor(&self) -> Option<ScreenAnchor> {
         Some(ScreenAnchor { x: 10, y: 20, window: Some(WINDOW) })
@@ -526,6 +530,57 @@ fn a_word_in_capitals_is_typed_under_one_shift_where_each_of_its_moves_waits() {
     assert_eq!(with_modifiers_held(&twice), twice);
     let tapped: Vec<NativeInput> = [down, up, down, up].map(|input| NativeInput { synthetic: false, replayed: true, ..input }).to_vec();
     assert_eq!(with_modifiers_held(&tapped), tapped);
+}
+
+/// A helper that answered too late has typed the keys all the same, and a Ctrl left down turns the next letters into commands.
+#[test]
+fn a_modifier_is_let_go_when_the_keys_under_it_could_not_be_sent() {
+    let (api, backend, _events) = make();
+    api.st().modifiers_outrun_keys = true;
+    api.st().fail_post_at = Some(0);
+    let inputs = [EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_A].map(|code| NativeInput::synthetic(true, code));
+    let rest = [EVDEV_KEY_A, EVDEV_KEY_LEFTSHIFT].map(|code| NativeInput::synthetic(false, code));
+    assert!(error_text(backend.inner.deliver_inputs(&[inputs, rest].concat(), None, false)).contains("uinput"));
+    assert_eq!(api.st().posted[1..], [vec![(false, EVDEV_KEY_LEFTSHIFT)]]);
+}
+
+/// A password typed in a prompt of the desktop's shell reached the engine, which corrected it and kept it in the history.
+#[test]
+fn the_engine_hears_of_a_key_of_a_hidden_field_as_of_a_click() {
+    let (api, backend, events) = make();
+    let heard = || std::mem::take(&mut *lock(&events)).into_iter().map(|event| (event.key_name, event.pressed)).collect::<Vec<_>>();
+    api.st().hidden_field = true;
+    for (code, pressed) in [(EVDEV_KEY_LEFTSHIFT, true), (EVDEV_KEY_A, true), (EVDEV_KEY_A, false), (EVDEV_KEY_LEFTSHIFT, false)] {
+        assert!(!backend.inner.handle_native(key(code, SEQ_FIRST, pressed)), "the window gets it");
+    }
+    assert_eq!(heard(), [("Shift_L".to_owned(), true), (POINTER_KEY_NAME.to_owned(), true), ("Shift_L".to_owned(), false)]);
+    // Down as the field went: its release is as unknown as its press. After the helper lost count of the keys it is a key
+    // of the window.
+    backend.inner.handle_native(key(EVDEV_KEY_A, SEQ_FIRST, true));
+    api.st().hidden_field = false;
+    backend.inner.handle_native(key(EVDEV_KEY_A, SEQ_FIRST, false));
+    assert_eq!(heard(), [(POINTER_KEY_NAME.to_owned(), true)]);
+    api.st().hidden_field = true;
+    backend.inner.handle_native(key(EVDEV_KEY_A, SEQ_FIRST, true));
+    backend.inner.handle_native(NativeKeyEvent { input_reset: true, ..NativeKeyEvent::default() });
+    assert!(backend.inner.state().keys_apart.is_empty());
+}
+
+/// `Secret` typed at once after a login and Tab: the keys held back behind the Tab go first, and into the field it leads to.
+#[test]
+fn the_keys_held_back_before_a_hidden_field_go_there_in_their_order_unheard() {
+    let (api, backend, events) = make();
+    backend.hold_input();
+    for (code, pressed) in [(EVDEV_KEY_LEFTSHIFT, true), (EVDEV_KEY_A, true), (EVDEV_KEY_A, false), (EVDEV_KEY_LEFTSHIFT, false)] {
+        assert!(backend.inner.handle_native(key(code, SEQ_FIRST, pressed)), "held back");
+    }
+    api.st().hidden_field = true;
+    assert!(backend.inner.handle_native(key(EVDEV_KEY_Z, SEQ_FIRST, true)), "it waits for its turn as well");
+    assert!(lock(&events).is_empty());
+    backend.release_input().unwrap();
+    let typed: Vec<(bool, u32)> = api.st().posted.concat();
+    assert_eq!(typed, [(true, EVDEV_KEY_LEFTSHIFT), (true, EVDEV_KEY_A), (false, EVDEV_KEY_A), (false, EVDEV_KEY_LEFTSHIFT), (true, EVDEV_KEY_Z)]);
+    assert!(lock(&events).iter().all(|event| event.key_name == POINTER_KEY_NAME || event.key_name == "Shift_L"));
 }
 
 #[test]
