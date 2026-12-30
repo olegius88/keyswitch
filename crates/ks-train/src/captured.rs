@@ -296,6 +296,10 @@ struct CapturedOptions {
     /// with (`а4` kept 172 times and converted 17 stays about ten to one), where a cap per answer leaves both at the cap.
     #[serde(default)]
     token_cap_whole: bool,
+    /// Whether the cap holds for words alone: one letter is no word to learn by heart, and how much oftener one is meant than its key in the other layout is what
+    /// the frames have to tell (`А` opens a sentence far oftener than a Latin `F` stands in one).
+    #[serde(default)]
+    letters_uncapped: bool,
     /// The signs a question kept as typed is asked with once more, each a question of its own (`with_other_tails`).
     #[serde(default)]
     kept_tails: Vec<String>,
@@ -555,7 +559,8 @@ fn with_other_tails(item: ContextEvidence, label: usize, tails: &[String], quest
 }
 
 /// A captured curriculum: the questions `question` takes, each framed with the action `answer` gives its label and weighing
-/// for as many questions as it says, or left out where that gives none.
+/// for as many questions as it says, or left out where that gives none. The questions of a file weigh as its manifest says (`CapturedSource::weight`): files hold
+/// slips made in every sentence beside sentences typed as meant, and no text has as many of the first.
 #[expect(clippy::float_cmp, reason = "the exact double is the meaning here, as it is in the Python this was checked against")]
 fn captured_head_frames(
     tools: &Tools, split: &str, options: &CapturedOptions, question: Question<'_>, category: &str,
@@ -612,7 +617,7 @@ fn captured_head_frames(
                 Wait | Suggest => wait_weight,
                 Keep => 1.0,
             };
-            let mass = weight * factor * stands_for;
+            let mass = weight * source.weight * factor * stands_for;
             let mut row = ActionRow::new(identifier, item.original.as_str(), item.source_group, field, static_trigger(&item.trigger), action, category, item.boundary_text.as_str()).weighing(mass).originating(origin);
             row.literal_tail.clone_from(&item.literal_tail);
             row.before_origin = item.before_origin;
@@ -631,6 +636,9 @@ fn captured_head_frames(
             // A name the letters-and-digits head reads apart is a token of its own: counted with `А4`, which texts write
             // far more often, `а4` kept one or two of its 68 frames of cycle v100.
             let token = if features::capital_name(&row.original) { row.original.clone() } else { pystr::casefold(&row.original) };
+            if options.letters_uncapped && token.chars().filter(|&character| crate::rows::is_alpha(character)).count() == 1 {
+                return true;
+            }
             let count = taken.entry((token, answer)).or_insert(0);
             *count += 1;
             *count <= token_cap

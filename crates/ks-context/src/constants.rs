@@ -36,8 +36,8 @@ pub const MAX_PREFIX_MODEL_BYTES: usize = 2_097_152;
 pub const MAX_CONTEXT_MODEL_BYTES: usize = 8_388_608;
 
 // Largest action model (schema 3) artifact loaded: written one feature to a line (train_context_action_model.artifact_bytes),
-// the 0.61.0 pair takes about 8.6 MB.
-pub const MAX_CONTEXT_ACTION_MODEL_BYTES: usize = 16_777_216;
+// the 0.61.0 pair takes about 8.6 MB, and that of cycle v122 17.0 MB.
+pub const MAX_CONTEXT_ACTION_MODEL_BYTES: usize = 18_874_368;
 
 // Largest term frequency table the context model reads with feature schema 7.
 pub const MAX_CONTEXT_TERM_FREQUENCY_BYTES: usize = 8_388_608;
@@ -778,6 +778,10 @@ pub const FEW_KEYS_FEATURE_PREFIX: &str = "fewkeys|";
 pub const TAKE_BACK_FEATURE_PREFIX: &str = "takeback|";
 
 pub const TAKE_BACK_MIN_LETTERS: usize = 2;
+/// The likelihood of the other reading from which the head leaves the conversion of a word in capitals; of any other word it is
+/// `CONTEXT_DOUBTFUL_KEEP_PROBABILITY`. Between the two the head was wrong about capitals as often as right: `МЫ`, `DEV` and `VND` typed in the other
+/// layout stayed so, which the rest of the model converts.
+pub const TAKE_BACK_CAPITALS_DOUBT: f64 = 0.2;
 
 // The word itself weighs so many times another fact of it: beside two hundred facts that fire together one of `Йе`, which messages hold as `Qt`
 // twenty times as often, was lost.
@@ -1150,8 +1154,8 @@ pub const MAX_CONTEXT_MODEL_FEATURES: usize = 50000;
 // Raised from 100 000 with the unknown-token head (the 0.54.0 pair holds 98 498), and from 110 000 with the hypothesis
 // and short-token heads: the 0.61.0 pair holds 107 808, about 8.6 MB written one feature to a line, and
 // MAX_CONTEXT_ACTION_MODEL_BYTES bounds the file. From 150 000 with the head of a letter alone: the pair before it holds 145 049;
-// from 175 000 with the head that takes a conversion back: 173 049.
-pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 186_000;
+// from 175 000 with the head that takes a conversion back: 173 049 before it and 189 049 with it.
+pub const MAX_CONTEXT_ACTION_MODEL_FEATURES: usize = 190_000;
 
 pub const MAX_CONTEXT_FEATURE_NAME_CHARACTERS: usize = 512;
 

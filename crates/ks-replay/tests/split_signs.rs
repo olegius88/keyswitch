@@ -30,7 +30,7 @@ fn asked_waiting(bundle: &mut Bundle, layout: usize, text: &str, waits: &'static
     session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(move |item| {
         seen.lock().expect("not poisoned").push(item.original.clone());
         let action = if item.original == waits { ContextAction::Wait } else { ContextAction::Keep };
-        ContextPrediction { action, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false, latin_name: false }
+        ContextPrediction { action, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false, latin_name: false, taken_back: false }
     }));
     for character in text.chars() {
         let key = KEYS.iter().find(|key| key.characters[layout] == character).unwrap_or_else(|| panic!("no key types {character:?}"));

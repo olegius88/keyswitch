@@ -685,6 +685,7 @@ impl EngineCore {
                 field_override,
                 inside,
                 returns,
+                placed: self.insertion.is_some(),
                 typed_ahead: Some(&ahead),
                 ..PolicyOptions::default()
             })?

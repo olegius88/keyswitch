@@ -483,7 +483,8 @@ impl Tokens {
             Tokens::Serial => features::serial_token(token),
             Tokens::Capitals => (UPPER_HEAD_MIN_LETTERS..=UPPER_HEAD_MAX_LETTERS).contains(&token.chars().count()) && pystr::isalpha(token) && pystr::isupper(token),
             Tokens::Clipped => SHORT_HEAD_LETTERS.contains(&token.chars().count()) && pystr::isalpha(token) && !pystr::isupper(token),
-            Tokens::Word | Tokens::Converted | Tokens::TakeBack => token.chars().filter(|&character| is_alpha(character)).count() > 1,
+            Tokens::Word | Tokens::Converted => token.chars().filter(|&character| is_alpha(character)).count() > 1,
+            Tokens::TakeBack => token.chars().filter(|&character| is_alpha(character)).count() > 1 || pystr::len(token) == 1 && pystr::isupper(token),
             Tokens::LatinKeys => token.chars().any(is_alpha),
         }
     }
@@ -624,7 +625,7 @@ fn policy_of(resources: &Arc<Resources>, shared: &ks_context::context_policy::Sh
             let alone = if core.chars().count() == 1 { typed_as(&|text| types_letter(text, &core)) } else { None };
             let hit = alone.or_else(|| typed_as(&|text| text.contains(&core)));
             // Of the questions of the head that takes conversions back those alone the model converts: of the rest there are thousands to one.
-            let kept = state.tokens == Tokens::TakeBack && !(result.action == ContextAction::Convert && state.tokens.asked(item, &inner.tables));
+            let kept = state.tokens == Tokens::TakeBack && !(features::turns(result.action, item) && state.tokens.asked(item, &inner.tables));
             if let Some(converted) = hit.filter(|_| !kept) {
                 let row = captured_row(item, if converted { "convert" } else { "keep" }, &state.fields);
                 state.rows.push(row);

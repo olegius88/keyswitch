@@ -61,13 +61,16 @@ fn packed(rows: &[Value]) -> Vec<u8> {
     encoder.finish().expect("in memory")
 }
 
+/// The weight the manifests of these tests give their file: every frame of it weighs as many times more.
+const SOURCE_WEIGHT: f64 = 2.0;
+
 /// A folder with a manifest of one question file, `name`.
 fn manifest_of(name: &str, schema: i64, rows: &[Value]) -> PathBuf {
     let folder = scratch("captured");
     let file = packed(rows);
     std::fs::write(folder.join(name), &file).expect("a file");
     let manifest = folder.join("manifest.json");
-    std::fs::write(&manifest, json!({"schema_version": schema, "columns": columns(schema), "sources": [{"file": name, "sha256": digest(&file), "weight": 2.0}]}).to_string()).expect("a manifest");
+    std::fs::write(&manifest, json!({"schema_version": schema, "columns": columns(schema), "sources": [{"file": name, "sha256": digest(&file), "weight": SOURCE_WEIGHT}]}).to_string()).expect("a manifest");
     manifest
 }
 
@@ -315,6 +318,20 @@ fn the_cap_counts_a_name_read_apart_as_a_token_of_its_own() {
 }
 
 #[test]
+fn one_letter_alone_comes_as_often_as_the_texts_have_it() {
+    let kept = |original: &str, alternative: &str, before: &str| question(1, original, alternative, 0, &[("label", "keep".into()), ("before", before.into())]);
+    let rows = [kept("B", "И", "в точке "), kept("B,", "Иб", "в корпусе "), kept("B", "И", "группа "), kept("ITG", "ШЕП", "десятка в "), kept("ITG", "ШЕП", "журнал ")];
+    let manifest = manifest_of("letters.jsonl.xz", 1, &rows);
+    let framed = |uncapped: bool| {
+        let options = json!({"captured": {"train": [[manifest, "letters.jsonl.xz"]]}, "sample_weight": 1.0, "token_cap": 1, "letters_uncapped": uncapped});
+        let (frames, _) = captured_head_curriculum(&TOOLS, "train", &options, &|_| true, "test").expect("the frames");
+        frames.iter().filter(|frame| frame.original.starts_with('B')).count() * 10 + frames.len()
+    };
+    // Of a word one frame is left, of the letter every one.
+    assert_eq!([framed(true), framed(false)], [34, 23]);
+}
+
+#[test]
 fn a_question_asked_again_is_framed_as_the_engine_asked_it() {
     // A converted word asked about again once the next word went the other way, and the first question about it.
     let asked = |revisit: bool| {
@@ -483,7 +500,7 @@ fn the_head_of_clipped_words_weighs_each_answer_as_often_as_texts_mean_it() {
         let options = format!(r#"{{"clipped_curriculum": {{"captured": {{"train": [[{manifest:?}, "clipped.jsonl.xz"]]}}, "sample_weight": 1.0, "convert_weight": 2.0{more}}}}}"#);
         let wanted = ks_text::json::loads(&options).expect("the options");
         let (frames, _) = own_curriculum(&tools, "clipped", "train", &[], &wanted).expect("the frames");
-        frames.iter().map(|frame| ((frame.original.clone(), frame.action.as_str()), frame.sample_weight)).collect()
+        frames.iter().map(|frame| ((frame.original.clone(), frame.action.as_str()), frame.sample_weight / SOURCE_WEIGHT)).collect()
     };
     let (plain, natural) = (framed(""), framed(r#", "natural_shares": true"#));
     let weight = |table: &BTreeMap<(String, &'static str), f64>, word: &str, action: &'static str| table[&(word.to_owned(), action)];
@@ -538,7 +555,7 @@ fn the_second_look_frames_what_the_model_under_it_leaves_open() {
         second_curriculum(&tools, "train", &options_of(&second_options(&manifest, Some(share))).expect("the options"), "second")
     };
     let answers = |frames: &[ks_train::rows::ActionRow]| -> Vec<(String, &'static str, f64)> {
-        let mut all: Vec<_> = frames.iter().map(|frame| (frame.original.clone(), frame.action.as_str(), frame.sample_weight)).collect();
+        let mut all: Vec<_> = frames.iter().map(|frame| (frame.original.clone(), frame.action.as_str(), frame.sample_weight / SOURCE_WEIGHT)).collect();
         all.sort_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)));
         all
     };
@@ -558,14 +575,14 @@ fn the_second_look_frames_what_the_model_under_it_leaves_open() {
     tools.fitted_onto = Some(model_of(true));
     let options = second_options(&many, Some(0.5)).replace("second.jsonl.xz", "many.jsonl.xz").replace(r#""settled_share": 0.5"#, r#""settled_share": 0.25"#);
     let (frames, _) = second_curriculum(&tools, "train", &options_of(&options).expect("the options"), "second").expect("the frames");
-    let weights = |action: &str| -> Vec<f64> { frames.iter().filter(|frame| frame.action.as_str() == action).map(|frame| frame.sample_weight).collect() };
+    let weights = |action: &str| -> Vec<f64> { frames.iter().filter(|frame| frame.action.as_str() == action).map(|frame| frame.sample_weight / SOURCE_WEIGHT).collect() };
     let (converted, kept) = (weights("convert"), weights("keep"));
     assert!(converted.len() > kept.len() && !kept.is_empty() && converted.len() < 64, "{} {}", converted.len(), kept.len());
     assert!(converted.iter().chain(&kept).all(|weight| (weight - 4.0).abs() < f64::EPSILON), "{converted:?} {kept:?}");
     // The frames of DEVELOPMENT weigh a conversion by a weight of their own where the recipe names one, those of TRAIN as before.
     let apart = options.replace(r#""convert_weight": 2.0"#, r#""convert_weight": 2.0, "development_convert_weight": 0.5"#).replace(r#""train": "#, r#""development": "#);
     let (frames, _) = second_curriculum(&tools, "development", &options_of(&apart).expect("the options"), "second").expect("the frames");
-    let weighed = |action: &str| -> Vec<f64> { frames.iter().filter(|frame| frame.action.as_str() == action).map(|frame| frame.sample_weight).collect() };
+    let weighed = |action: &str| -> Vec<f64> { frames.iter().filter(|frame| frame.action.as_str() == action).map(|frame| frame.sample_weight / SOURCE_WEIGHT).collect() };
     assert_eq!((weighed("convert").len(), weighed("keep").len()), (converted.len(), kept.len()));
     // A settled question of TRAIN weighs the times its share the recipe names; one of DEVELOPMENT its share alone.
     let heavier = apart.replace(r#""development_convert_weight": 0.5"#, r#""development_convert_weight": 0.5, "settled_weight": 3.0"#);
@@ -573,7 +590,7 @@ fn the_second_look_frames_what_the_model_under_it_leaves_open() {
     assert!(development.iter().zip(&frames).all(|(new, old)| (new.sample_weight - old.sample_weight).abs() < f64::EPSILON));
     let trained = options.replace(r#""wait_weight": 3.0"#, r#""wait_weight": 3.0, "settled_weight": 3.0"#);
     let (heavy, _) = second_curriculum(&tools, "train", &options_of(&trained).expect("the options"), "second").expect("the frames");
-    assert!(heavy.iter().all(|frame| (frame.sample_weight - 12.0).abs() < f64::EPSILON) && heavy.len() == converted.len() + kept.len());
+    assert!(heavy.iter().all(|frame| (frame.sample_weight / SOURCE_WEIGHT - 12.0).abs() < f64::EPSILON) && heavy.len() == converted.len() + kept.len());
     assert!(weighed("convert").iter().all(|weight| (weight - 1.0).abs() < f64::EPSILON) && weighed("keep").iter().all(|weight| (weight - 4.0).abs() < f64::EPSILON), "{:?} {:?}", weighed("convert"), weighed("keep"));
     // Of those a sure model settles none is drawn: the two it leaves open stay.
     let (frames, report) = framed(Some(model_of(true)), 0.0).expect("the frames");

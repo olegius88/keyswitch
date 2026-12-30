@@ -13,13 +13,13 @@ use ks_cast::To as _;
 use crate::constants::{
     ACTION_FEATURE_CHARACTER_TEXT_FIELD_INDEX, ALNUM_FEATURE_PREFIX, BOUNDARY_MISSING_LETTERS, CLIPPED_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, CONTEXT_ACTION_FEATURE_VERSION,
     CONTEXT_DOUBTFUL_KEEP_PROBABILITY, CONTEXT_SECOND_LOOK_DOUBTED_CONVERSION, CONTEXT_TERM_FREQUENCY_BUCKET_BOUNDS, CONTEXT_TYPO_MIN_CHARACTERS,
-    CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
+    TAKE_BACK_CAPITALS_DOUBT, CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
     MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
     SHORT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX,
 };
-use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, last_class, letter_question, letter_question_legacy, resume_question_for, second_question, learned_both_ways, take_back_question, FeatureMap};
+use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, last_class, letter_question, letter_question_legacy, resume_question_for, second_question, learned_both_ways, take_back_question, turns, FeatureMap};
 use crate::context_policy::reads_as_a_word;
 use crate::feature_arena::FeatureArena;
 use crate::flat_table::{load_artifact, load_term_frequency, CountTable, CountTables, WeightSpec, WeightTable, ACTION_COUNT};
@@ -205,6 +205,9 @@ pub struct ContextEvidence {
     /// The other reading is what the keys of the word were typed as: the program itself put it into the layout it stands in before it ended
     /// (an early switch, or a pause after its first letters), and a conversion only gives it back. No capture holds such a question.
     pub returns: bool,
+    /// The caret was put where the word began (a click, another window), so the word before it was not typed just now, and the layout may be the one
+    /// the last window left.
+    pub placed: bool,
     /// A training frame whose token reads as uncounted in every term table, as a term no table holds does at serving
     /// (`context_action_features.own_bucket`); never set outside training.
     pub term_counts_dropped: bool,
@@ -246,6 +249,7 @@ impl ContextEvidence {
             inside: false,
             revisit: false,
             returns: false,
+            placed: false,
             term_counts_dropped: false,
         }
         .finished()
@@ -275,6 +279,9 @@ pub struct ContextPrediction {
     /// Whether it is the head of the keys of a Latin name that converts the token: the policy's rule on a reading that is no word
     /// yields to it (`ContextPolicy::spelling_a_word`).
     pub latin_name: bool,
+    /// Whether the word stays because the head that takes conversions back is sure it was meant as typed (`ContextModel::answered`): no curated rule for short words
+    /// speaks over that.
+    pub taken_back: bool,
 }
 
 #[must_use]
@@ -401,6 +408,9 @@ struct CapitalsFile {
     technical_latin: BTreeMap<String, u64>,
     iso4217: Vec<String>,
     lexicon_capitals: Vec<String>,
+    /// How many documents of a large collection of Russian pages hold a token as it is spelled here; none in a file of before cycle v122.
+    #[serde(default)]
+    documents: BTreeMap<String, u64>,
 }
 
 /// How often a token is spelled in capitals: in Russian web and news text (the Leipzig word lists) and in Russian
@@ -414,9 +424,10 @@ pub struct CapitalCounts {
     technical: WordTable,
     currencies: WordList,
     lexicon: WordList,
+    documents: WordTable,
 }
 
-stored!(struct CapitalCounts { web, technical, currencies, lexicon });
+stored!(struct CapitalCounts { web, technical, currencies, lexicon, documents });
 
 impl CapitalCounts {
     /// How often Russian web and news text spells the token so.
@@ -449,6 +460,13 @@ impl CapitalCounts {
         self.lexicon.contains_sorted(capitals)
     }
 
+    /// How many documents of a large collection of Russian pages hold a token spelled exactly so: an abbreviation (`ПВ`), one with a number
+    /// (`Щ-213`) or a short name (`Шу`).
+    #[must_use]
+    pub fn documents(&self, spelled: &str) -> u64 {
+        self.documents.get(spelled).map_or(0, ks_cast::To::to::<u64>)
+    }
+
     /// The file read and checked: every token letters of one script in capitals, every count at least the file's
     /// minimum; a Latin token among the Cyrillic ones, or the other way round, is refused with the rest.
     pub fn load(path: &Path) -> Result<CapitalCounts, LoadError> {
@@ -479,8 +497,17 @@ impl CapitalCounts {
                 target.push(token);
             }
         }
+        let mut documents = Vec::new();
+        for (token, &count) in &file.documents {
+            // Letters of one alphabet.
+            let (latin, other): (Vec<char>, Vec<char>) = token.chars().filter(|&character| ucd::isalpha(character)).partition(char::is_ascii);
+            if latin.is_empty() == other.is_empty() || count < file.minimum_count.max(1) {
+                return Err(invalid());
+            }
+            documents.push((token.as_str(), count.to::<i64>()));
+        }
         // A token given twice keeps its last count, as the map it was inserted into did (`from_pairs`).
-        Ok(CapitalCounts { web: WordTable::from_pairs(web), technical: WordTable::from_pairs(technical), currencies: currencies.sorted_unique(), lexicon: lexicon.sorted_unique() })
+        Ok(CapitalCounts { web: WordTable::from_pairs(web), technical: WordTable::from_pairs(technical), currencies: currencies.sorted_unique(), lexicon: lexicon.sorted_unique(), documents: WordTable::from_pairs(documents) })
     }
 }
 
@@ -961,7 +988,7 @@ impl ContextModel {
 
 
     fn unsupported(&self) -> ContextPrediction {
-        ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: self.version.clone(), supported: false, doubted: false, latin_name: false }
+        ContextPrediction { action: ContextAction::Suggest, probability: 0.0, probabilities: [0.0, 0.0, 0.0, 1.0], model_version: self.version.clone(), supported: false, doubted: false, latin_name: false, taken_back: false }
     }
 
     /// The frozen baseline of the sealed tests answers on features of its own, with no check beyond its threshold.
@@ -981,7 +1008,7 @@ impl ContextModel {
         if action == ContextAction::Convert && probabilities[selected] < self.conversion_threshold {
             action = ContextAction::Suggest;
         }
-        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported: self.supports_features(&features), doubted: false, latin_name: false }
+        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported: self.supports_features(&features), doubted: false, latin_name: false, taken_back: false }
     }
 
     /// Whether this model's single-letter head covers `(original, alternative, before)`.
@@ -1057,24 +1084,25 @@ impl ContextModel {
 
     /// The answer of the model, and where it converts a word of two letters or more (`take_back_question`) that of the head that takes a
     /// conversion back (models since cycle v121): the word stays as typed where that head is sure it was meant so, for good or till the next word is
-    /// typed, and in a doubt of its the conversion stands. So does a conversion of a head fitted beside it, of a letter alone, of letters and digits or
-    /// of a short word of both languages, which learned both readings itself, and one of a token of a class whose head did (`learned_both_ways`).
+    /// typed, and in a doubt of its the conversion stands (of a word in capitals from `TAKE_BACK_CAPITALS_DOUBT` on). So does a conversion of a head fitted beside it, of a letter alone, of letters and digits or
+    /// of a short word of both languages in small letters, which learned both readings itself, and one of a token of a class whose head did (`learned_both_ways`).
     fn answered(&self, item: &ContextEvidence) -> Result<ContextPrediction, FeatureError> {
         let (answer, beside) = self.answered_with_the_last(item)?;
-        let Some(lean) = conversion_lean(item, &answer).filter(|_| self.takes_back && !beside) else { return Ok(answer) };
+        let Some(lean) = conversion_lean(item, &answer).filter(|_| self.takes_back && (!beside || pystr::isupper(&item.original))) else { return Ok(answer) };
         if learned_both_ways(item, &self.tables)? {
             return Ok(answer);
         }
         let heads = FittedHeads { take_back: Some(lean), ..self.heads(OwnClasses::Shared, None) };
         let (scores, supported) = extract_action_features_for(item, &self.tables, heads, |features| self.weighed(features))?;
         let own = self.finish_prediction(&scores, supported);
-        if own.action != ContextAction::Keep {
+        let doubted = pystr::isupper(&item.original) && own.probabilities[1] >= TAKE_BACK_CAPITALS_DOUBT;
+        if own.action != ContextAction::Keep || doubted {
             return Ok(answer);
         }
         // At its own space the word waits, and is asked about again beside the next one: the same keys are a Russian word
         // with a slip before a Russian one and a Latin word before a Latin one. Nothing but that settles it (`doubted`).
         let waits = item.trigger == CorrectionTrigger::Space.as_str() && item.after_origin == AfterOrigin::None;
-        Ok(if waits { ContextPrediction { action: ContextAction::Suggest, doubted: true, ..own } } else { own })
+        Ok(ContextPrediction { action: if waits { ContextAction::Suggest } else { own.action }, doubted: waits, taken_back: true, ..own })
     }
 
     /// The class a question is of whose head speaks last (`last_class`); None in one about letters typed inside a word that stood
@@ -1269,7 +1297,7 @@ impl ContextModel {
         if !supported && matches!(action, ContextAction::Keep | ContextAction::Convert) {
             action = ContextAction::Suggest;
         }
-        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported, doubted: false, latin_name: false }
+        ContextPrediction { action, probability: probabilities[selected], probabilities, model_version: self.version.clone(), supported, doubted: false, latin_name: false, taken_back: false }
     }
 }
 
@@ -1297,7 +1325,7 @@ fn last_lean(item: &ContextEvidence, answer: &ContextPrediction, whatever: bool)
 /// answer is no conversion or the question none of its own.
 fn conversion_lean(item: &ContextEvidence, answer: &ContextPrediction) -> Option<f64> {
     let part = |place: usize| answer.probabilities[place].max(f64::MIN_POSITIVE).ln();
-    (answer.action == ContextAction::Convert && take_back_question(item)).then(|| part(1) - part(0))
+    (turns(answer.action, item) && take_back_question(item)).then(|| part(1) - part(0))
 }
 
 /// Whether the head that speaks last of a class is asked whatever the rest of the model answers.

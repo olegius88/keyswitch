@@ -15,8 +15,10 @@ const KEEP: [f64; 4] = [30.0, 0.0, 0.0, 0.0];
 /// Leaning to the word as typed, and no surer of it than two to one.
 const DOUBT: [f64; 4] = [0.7, 0.0, -9.0, -9.0];
 /// Letters of the tokens asked about, so that the rest of the model is sure of its answer.
-const LETTERS: [&str; 12] = [
+const LETTERS: [&str; 24] = [
     "source:char:1:2:рв", "target:char:1:2:hd", "source:char:1:2:нг", "target:char:1:2:yu", "source:char:1:2:мы", "target:char:1:2:vs",
+    "source:char:1:2:пв", "target:char:1:2:gd", "source:char:1:2:ук", "target:char:1:2:er", "source:char:1:2:гт", "target:char:1:2:un",
+    "source:char:1:2:щ-", "target:char:1:2:o-", "source:char:0:2:hr", "target:char:0:2:рк", "source:char:0:2:in", "target:char:0:2:шт",
     "source:char:1:2:цы", "target:char:1:2:ws", "source:char:1:2:че", "target:char:1:2:xt", "source:char:1:2:ка", "target:char:1:2:rf",
 ];
 
@@ -42,11 +44,23 @@ fn model(tables: &Arc<TermTables>, rest: [f64; 4], heads: &[(&'static str, [f64;
 
 #[test]
 fn it_is_asked_about_a_word_of_two_letters_or_more() {
-    for (original, wanted) in [("РВК", true), ("Шу", true), ("НГЧ-3", true), ("300-кг", true), ("к", false), ("5к", false), ("и и", false), ("12", false), ("ц4и", false), ("ЕТ25", false)] {
+    for (original, wanted) in [("РВК", true), ("Шу", true), ("НГЧ-3", true), ("300-кг", true), ("Щ-213", true), ("к", false), ("5к", false), ("и и", false), ("12", false), ("ц4и", false), ("ЕТ25", false)] {
         assert_eq!(take_back_question(&asked(original, "", 1, "")), wanted, "{original}");
     }
-    // Typed with the English layout on, a word is hardly ever converted wrongly.
-    assert!(!take_back_question(&asked("Ibn", "Шит", 0, "")));
+    // Of one letter alone a capital inside a Russian sentence.
+    for (original, before, wanted) in [("Щ", "подлодка ", true), ("Щ", "", false), ("В", "Точка. ", false), ("в", "мы ", false)] {
+        assert_eq!(take_back_question(&asked(original, "", 1, before)), wanted, "{before}{original}");
+    }
+    // Typed with the English layout on it is asked about capitals: a name, one with a number, and one letter alone inside a Russian sentence.
+    for (original, before, wanted) in [
+        ("ITG", "десятка в ", true), ("F-19", "", true), (",HR", "", true), ("Ibn", "", false), ("B", "в здании Конкорса ", true), ("J,", "работает только ", true),
+        ("B", "сначала, ", true), ("D", "", false), ("D", "Точка. ", false), ("D", "в (", false), ("D", "file ", false), ("b", "мы ", false), ("A54", "телефон ", false),
+    ] {
+        assert_eq!(take_back_question(&asked(original, "", 0, before)), wanted, "{before}{original}");
+    }
+    assert!(!take_back_question(&asked("ITG", "", 2, "десятка в ")));
+    // Nor about one letter where the caret was put before it: a name it is asked about there as well.
+    assert_eq!(["B", "ITG"].map(|original| take_back_question(&ContextEvidence { placed: true, ..asked(original, "", 0, "в здании Конкорса ") })), [false, true]);
     // Nor is a word the program itself had put into the Russian layout, which the conversion gives back as typed.
     assert!(!take_back_question(&ContextEvidence { returns: true, ..asked("Шит", "Ibn", 1, "") }));
     // Nor is a conversion that was made, asked about again beside the next word.
@@ -62,6 +76,9 @@ fn a_conversion_of_a_token_whose_own_head_learned_both_readings_stands() {
     // A short word both languages write, and words joined by a hyphen.
     for (original, alternative) in [("ин", "by"), ("Фе", "At"), ("сс", "cc"), ("пше-ВО", "git-DJ")] {
         assert!(learned(original, alternative), "{original}");
+    }
+    for (before, wanted) in [("С XI-XII ", false), ("в 1941-1945, ", false), ("в наших ", true)] {
+        assert_eq!(learned_both_ways(&asked("вв", "dd", 1, before), &tables).expect("whole tables"), wanted, "{before}");
     }
     // In capitals it is an abbreviation, no Russian prose holds `шу`, and one whose Latin reading is rare may be a slip.
     for (original, alternative) in [("СС", "CC"), ("Шу", "Ie"), ("чем", "xtv"), ("НГЧ-3", "YUX-3"), ("чеез", "xttp")] {
@@ -97,6 +114,13 @@ fn a_word_goes_back_only_where_the_head_is_sure() {
     let short = asked("мы", "vs", 1, "открой проект в ");
     let short = |heads: &[(&'static str, [f64; 4])]| model(&tables, [3.0, 0.0, 0.0, 0.0], heads).predict(&short).action;
     assert_eq!(short(&[("fewkeys|bias", CONVERT), ("takeback|bias:small", KEEP)]), ContextAction::Convert);
+    // Not so in capitals, which are abbreviations; and typed with the English layout on, a suggestion of the rest is asked about too.
+    let capitals = asked("ЦС", "WC", 1, "чемпионка ");
+    let converts = [("fewkeys|bias", CONVERT), ("takeback|bias:capitals", KEEP)];
+    assert_eq!(model(&tables, [3.0, 0.0, 0.0, 0.0], &converts).predict(&capitals).action, ContextAction::Suggest);
+    let letter = asked("B", "И", 0, "в здании Конкорса ");
+    let suggested = model(&tables, [0.0, 0.0, 0.0, 9.0], &[("takeback|bias:latin", KEEP)]).predict(&letter);
+    assert!((suggested.action, suggested.doubted) == (ContextAction::Suggest, true), "{suggested:?}");
 }
 
 /// What is read of the capitals inside a word.
@@ -126,6 +150,16 @@ fn it_reads_the_word_its_letters_and_how_often_texts_write_either_reading() {
     assert!(head(&asked("КазГМУ", "RfpUVE", 1, "")).contains("capitals:end:small"));
     let inside = |typed: &str| capitals_of(&head(&asked(typed, "RfP.S", 1, "")));
     assert_eq!([inside("КаЗюЫ"), inside("Казань"), inside("КаЗ")], ["inside", "none", "inside"].map(str::to_owned));
+    // Pages write `ПВ` and `GD` alike, `УКСС` a few of them and `ERCC` none, and `HR` often, which `,HR` is not.
+    let order = |item: &ContextEvidence, name: &str, kind: &str| (1..=16).take_while(|step| head(item).contains(&format!("{name} documents:from:{step}:{kind}"))).count();
+    let (known, rare) = (asked("ПВ", "GD", 1, "печь "), asked("УКСС.", "ERCC/", 1, "с "));
+    assert!(order(&known, "own", "capitals") > 8 && order(&known, "other", "capitals") > 7, "{:?}", head(&known));
+    assert!(order(&rare, "own", "capitals") > 2 && order(&rare, "other", "capitals") == 0, "{:?}", head(&rare));
+    let (sign, name) = (asked(",HR", "БРК", 0, "завод "), asked("HR", "РК", 0, "отдел "));
+    assert!(order(&sign, "own", "latin") == 0 && order(&name, "own", "latin") > 8, "{:?}", head(&sign));
+    assert!(head(&sign).contains("signs:1:latin") && head(&name).contains("signs:0:latin"));
+    // Of a name with a number the letters are looked up as well, but for one alone.
+    assert!(order(&asked("ГТД-9999", "UNL-9999", 1, ""), "own", "capitals") > 3 && order(&asked("Щ-9999", "O-9999", 1, "лодка в "), "own", "capitals") == 0);
     // The comma of the Latin reading is a letter of the Russian one.
     assert!(head(&asked("Цыб", "Ws,", 1, "")).contains("signs:1:small"));
 }

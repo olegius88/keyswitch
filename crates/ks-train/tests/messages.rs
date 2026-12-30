@@ -596,7 +596,10 @@ fn the_table_of_capitals_counts_each_source_apart() {
     std::fs::write(lexicon.join("ru_RU.lm"), "\\data\\\nngram 1=4\n\n\\1-grams:\n-1.0\tСССР\n-1.0\tСША\t-0.1\n-1.0\tслово\n-1.0\tА\n-1.0\tUSA\n\n\\2-grams:\n-1.0\tСША СССР\n\\end\\\n").expect("a file");
     let pinned = digest(&std::fs::read(&list).expect("the list"));
     let members = [members];
-    let request = CapitalsRequest { root: &root, leipzig: &leipzig, messages: &messages, members: &members, iso4217: &list, iso4217_sha256: &pinned, minimum: 2 };
+    let documents = sources.folder.join("capitals-documents.json");
+    let source = r#"{"origin": "pages", "license": "ODC-By 1.0", "parts_sha256": {"one": "00"}, "documents": 10, "scope": "as spelled"}"#;
+    std::fs::write(&documents, format!(r#"{{"source": {source}, "counts": {{"ПВ": 7, "Шу": 3, "GD": 1}}}}"#)).expect("a file");
+    let request = CapitalsRequest { root: &root, leipzig: &leipzig, messages: &messages, members: &members, iso4217: &list, iso4217_sha256: &pinned, documents: &documents, minimum: 2 };
     let table = build_capitals(&request).expect("a table");
     let counted = |pairs: &[(&str, i64)]| pairs.iter().map(|&(token, count)| (token.to_owned(), count)).collect::<BTreeMap<String, i64>>();
     assert_eq!(table.web_latin, counted(&[("USD", 10)]));
@@ -605,6 +608,7 @@ fn the_table_of_capitals_counts_each_source_apart() {
     assert_eq!(table.technical_cyrillic, counted(&[]));
     assert_eq!(table.iso4217, ["KZT", "USD"]);
     assert_eq!(table.lexicon_capitals, ["СССР", "США"]);
+    assert_eq!((table.documents, table.sources.documents.documents), (counted(&[("ПВ", 7), ("Шу", 3)]), 10));
     assert_eq!(table.sources.iso4217.published, "2026-01-01");
     assert_eq!((table.sources.technical.questions_left_out, table.sources.web.word_lists_sha256.len()), (1, 2));
     assert!(table.scope.contains("under 2 is cut"));
@@ -612,13 +616,14 @@ fn the_table_of_capitals_counts_each_source_apart() {
     // how many tokens each section holds.
     let (written, double) = (sources.folder.join("capitals-written.json"), sources.folder.join("capitals-double.json"));
     let counts = ks_train::messages::write_capitals(&request, &written, &double).expect("a table written");
-    let expected = ks_train::messages::CapitalsWritten { web_cyrillic: 2, web_latin: 1, technical_cyrillic: 0, technical_latin: 1, iso4217: 2, lexicon_capitals: 2, double_capitals: 0 };
+    let expected = ks_train::messages::CapitalsWritten { web_cyrillic: 2, web_latin: 1, technical_cyrillic: 0, technical_latin: 1, iso4217: 2, lexicon_capitals: 2, documents: 2, double_capitals: 0 };
     assert_eq!(counts, expected);
     let text = std::fs::read_to_string(&written).expect("the table");
     assert!(text.ends_with("}\n") && text.contains("\n  \"iso4217\": [\n    \"KZT\",") && text.contains("США"), "{text}");
     let text = std::fs::read_to_string(&double).expect("the table of two capitals");
     assert!(text.ends_with("}\n") && text.contains("\n  \"tokens\": {}") && text.contains("\"minimum_count\": 2"), "{text}");
     // The list is the pinned one, the counts are counts, and the list says when it was published.
+    assert!(build_capitals(&CapitalsRequest { documents: &list, ..request }).is_err() && build_capitals(&CapitalsRequest { documents: &root, ..request }).is_err());
     assert!(build_capitals(&CapitalsRequest { iso4217_sha256: "0", ..request }).unwrap_err().contains("differs"));
     let undated = sources.folder.join("capitals-undated.xml");
     std::fs::write(&undated, "<Ccy>USD</Ccy>").expect("a file");
@@ -628,7 +633,7 @@ fn the_table_of_capitals_counts_each_source_apart() {
     assert!(build_capitals(&CapitalsRequest { leipzig: &broken, ..request }).is_err());
     // The command writes the table and refuses a list other than the pinned one.
     let out = sources.folder.join("capitals.json");
-    let mut arguments: Vec<&std::ffi::OsStr> = vec!["--leipzig".as_ref(), leipzig.as_os_str(), "--messages".as_ref(), messages.as_os_str(), "--iso4217".as_ref(), list.as_os_str(), "--out".as_ref(), out.as_os_str()];
+    let mut arguments: Vec<&std::ffi::OsStr> = vec!["--leipzig".as_ref(), leipzig.as_os_str(), "--messages".as_ref(), messages.as_os_str(), "--iso4217".as_ref(), list.as_os_str(), "--documents".as_ref(), documents.as_os_str(), "--out".as_ref(), out.as_os_str()];
     assert!(!tool("capitals", &arguments).status.success(), "no minimum count");
     arguments.push("--minimum-count".as_ref());
     arguments.push("many".as_ref());

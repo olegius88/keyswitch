@@ -871,15 +871,36 @@ pub struct CapitalsTable {
     pub technical_latin: BTreeMap<String, i64>,
     pub iso4217: Vec<String>,
     pub lexicon_capitals: Vec<String>,
+    /// How many documents of a large collection hold a token as it is spelled (`DocumentCounts`).
+    pub documents: BTreeMap<String, i64>,
 }
 
 /// Where each section of the capitals table comes from.
 #[derive(Serialize, Debug)]
 pub struct CapitalsSources {
+    pub documents: DocumentsSource,
     pub web: WebSource,
     pub technical: TechnicalSource,
     pub iso4217: CurrencySource,
     pub lexicon: LexiconSource,
+}
+
+/// The collection the documents were counted in: its parts, each with its digest, and what was counted as what.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DocumentsSource {
+    pub origin: String,
+    pub license: String,
+    pub parts_sha256: BTreeMap<String, String>,
+    pub documents: i64,
+    pub scope: String,
+}
+
+/// The counts of a collection too large to be read with the rest, made beforehand: its source and the documents each token was met in, those the table takes.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DocumentCounts {
+    source: DocumentsSource,
+    counts: BTreeMap<String, i64>,
 }
 
 /// The Leipzig word lists the web counts are read from, each with its digest.
@@ -942,6 +963,8 @@ pub struct CapitalsRequest<'a> {
     pub iso4217: &'a Path,
     /// The digest the list must have: `ISO_4217_LIST_SHA256`.
     pub iso4217_sha256: &'a str,
+    /// The counts of a large collection (`DocumentCounts`).
+    pub documents: &'a Path,
     pub minimum: i64,
 }
 
@@ -992,17 +1015,20 @@ pub fn build_capitals(request: &CapitalsRequest<'_>) -> Result<CapitalsTable, St
     let lexicon: BTreeSet<String> =
         crate::tools::arpa_unigrams(&lexicon_text).into_iter().filter(|word| capital_token(word) && !pystr::isascii(word)).map(str::to_owned).collect();
     let minimum = request.minimum;
+    let documents: DocumentCounts = serde_json::from_slice(&std::fs::read(request.documents).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
     let scope = format!(
         "How often Russian text spells each token of {UPPER_HEAD_MIN_LETTERS} to {UPPER_HEAD_MAX_LETTERS} letters in capitals, all Latin or all Cyrillic: \
          web_cyrillic and web_latin in the Leipzig word lists of Russian news, web and Wikipedia text, which keep a word's case; technical_cyrillic and \
          technical_latin among the tokens of the ru.stackoverflow training messages, edge signs stripped, every developer-chat question left out. \
          A count under {minimum} is cut: below it a spelling is chance (`ВШМ` 2, `DIV` 4). iso4217: the alphabetic codes of ISO 4217 list one. \
          lexicon_capitals: the forms the Russian lexicon of the intent model writes in capitals. The upper-case head reads each section apart \
-         (ks-train capitals)."
+         (ks-train capitals). documents: how many documents of a large collection of Russian pages hold a token as it is spelled, which the head \
+         that takes conversions back reads."
     );
     Ok(CapitalsTable {
         scope,
         sources: CapitalsSources {
+            documents: documents.source,
             web: WebSource { origin: LEIPZIG_ORIGIN.to_owned(), license: LEIPZIG_LICENSE.to_owned(), word_lists_sha256: word_files },
             technical: TechnicalSource {
                 origin: "ru.stackoverflow.com via Hugging Face IlyaGusev/ru_stackoverflow@3bfd79e5, the training split of ks-train messages".to_owned(),
@@ -1021,6 +1047,7 @@ pub fn build_capitals(request: &CapitalsRequest<'_>) -> Result<CapitalsTable, St
         technical_latin: at_least(technical_latin, minimum),
         iso4217: currencies.into_iter().collect(),
         lexicon_capitals: lexicon.into_iter().collect(),
+        documents: at_least(documents.counts, minimum),
     })
 }
 
@@ -1038,6 +1065,7 @@ pub struct CapitalsWritten {
     pub technical_latin: usize,
     pub iso4217: usize,
     pub lexicon_capitals: usize,
+    pub documents: usize,
     /// How many words the table of two capitals at a word's start holds.
     pub double_capitals: usize,
 }
@@ -1057,6 +1085,7 @@ pub fn write_capitals(request: &CapitalsRequest<'_>, out: &Path, double_out: &Pa
         technical_latin: table.technical_latin.len(),
         iso4217: table.iso4217.len(),
         lexicon_capitals: table.lexicon_capitals.len(),
+        documents: table.documents.len(),
         double_capitals: double.tokens.len(),
     })
 }
@@ -2360,7 +2389,7 @@ pub fn command(arguments: &[String], root: &Path, resources: &std::sync::Arc<Res
         }
         Some("capitals") => {
             let minimum: i64 = required("--minimum-count")?.to_string_lossy().parse().map_err(|_| "--minimum-count is a number")?;
-            let request = CapitalsRequest { root, leipzig: &required("--leipzig")?, messages: &required("--messages")?, members: &repeated("--members"), iso4217: &required("--iso4217")?, iso4217_sha256: ISO_4217_LIST_SHA256, minimum };
+            let request = CapitalsRequest { root, leipzig: &required("--leipzig")?, messages: &required("--messages")?, members: &repeated("--members"), iso4217: &required("--iso4217")?, iso4217_sha256: ISO_4217_LIST_SHA256, documents: &required("--documents")?, minimum };
             Ok(json!(write_capitals(&request, &required("--out")?, &required("--double-capitals-out")?)?))
         }
         Some("sources") => build_sources(&required("--manifest")?, &required("--messages")?, &required("--tatoeba")?),

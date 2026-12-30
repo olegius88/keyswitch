@@ -1494,6 +1494,1288 @@
    "unique": 41528
   },
   {
+   "file": "takeback-latin-abbreviations-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018 to 2022, web pages of 2002 and 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around a Latin abbreviation or a letter with a number, or opening with one, typed as meant with the layout switched and no manual choice protected",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "capslat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps2",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps3",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps4",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-5.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps5",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-6.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps6",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-7.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps7",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-8.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps8",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-next0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capslat-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-next4",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capslat-7.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-next7",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openlat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2426,
+      "seed": "tb-g0k-onext0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openlat-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2426,
+      "seed": "tb-g0k-onext1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openlat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2426,
+      "seed": "tb-g0k-open0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "openlat-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2426,
+      "seed": "tb-g0k-open1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "497cfb1c32602d86f1d6fa09ce1969c9d92032435e766429c3acb1771244fc88",
+   "rows": 9248,
+   "unique": 6623
+  },
+  {
+   "file": "takeback-latin-letters-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019, web pages of 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around one Latin letter alone, typed as meant with the layout switched and no manual choice protected",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "lonelat-rus_news_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1313,
+      "seed": "tb-g0l-news1M",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonelat-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 4621,
+      "seed": "tb-g0l-next",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "lonelat-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1984,
+      "seed": "tb-g0l-web",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonelat-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 4621,
+      "seed": "tb-g0l-wikipedia20",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "f19b08d1ccb5fe41ff09a6ab33c830ba4942bcd1c89be9c80c4bcbbb1fb99f27",
+   "rows": 2126,
+   "unique": 1467
+  },
+  {
+   "file": "takeback-russian-letters-slipped-train.jsonl.xz",
+   "weight": 0.02,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018, 2019 and 2021 and web pages of 2002 and 2019",
+   "typing": "the end of a sentence without its full stop and the beginning of another with a word of one letter, as chats write them, that word typed with the English layout on",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "newsent-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 10000,
+      "seed": "tb-new0",
+      "modes": [
+       "slip_letter"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "newsent-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 10000,
+      "seed": "tb-new1",
+      "modes": [
+       "slip_letter"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "c19f17757922e8fc18565e1639f81e33dec0e8831baf81e9015171bbe172696d",
+   "rows": 15486,
+   "unique": 15360
+  },
+  {
+   "file": "takeback-latin-letters-slipped-train.jsonl.xz",
+   "weight": 0.35,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019 and 2021 and Wikipedia of 2021",
+   "typing": "the same kind of pieces typed as if the Russian layout were on all along",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "lonelat-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1254,
+      "seed": "tb-llc-news19_1M",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonelat-rus_news_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1313,
+      "seed": "tb-llc-news21_1M",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonelat-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 4621,
+      "seed": "tb-llc-wikipedia21_1M",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "5e2e7a8d1c66920783a0361fba2ee90bd9b6dc77c8b72354df994dcf29ac6db6",
+   "rows": 6021,
+   "unique": 5957
+  },
+  {
+   "file": "takeback-roman-numbers-train.jsonl.xz",
+   "weight": 1.5,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019 and 2021, web pages of 2002 and 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around a Roman number and what follows it (`XI-XII вв.`), typed as meant",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "roman-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 5760,
+      "seed": "tb-rom0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "roman-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 5760,
+      "seed": "tb-rom1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "roman-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 5760,
+      "seed": "tb-rom2",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "roman-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 5760,
+      "seed": "tb-rom3",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "0b14e587b713fadd8953b3e373f90168bbe04ae19fb35e48954811d2dff1b57b",
+   "rows": 1659,
+   "unique": 1114
+  },
+  {
+   "file": "takeback-russian-abbreviations-train.jsonl.xz",
+   "weight": 2.6,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018 to 2022, web pages of 2002 and 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around an abbreviation or one letter alone, or opening with one, as often as the sentences write it, typed as meant",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "capsnat-00.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat00",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-01.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat01",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-02.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat02",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-03.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat03",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-04.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat04",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-05.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat05",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-06.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat06",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-07.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat07",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-08.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat08",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-09.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat09",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-10.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat10",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-11.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat11",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-12.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat12",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-13.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat13",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-14.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat14",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-15.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat15",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsnat-16.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat16",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsnat-17.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat17",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsnat-18.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat18",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsnat-19.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat19",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openrus-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g1k-open0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "openrus-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g1k-open1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1686,
+      "seed": "tb-lru-news19_1M",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_news_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1483,
+      "seed": "tb-lru-news21_1M",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2213,
+      "seed": "tb-lru-web",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1972,
+      "seed": "tb-lru-wikipedia21_1M",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "3ebb52a882115c052c0229f818d62ab1dad264a5cf0da4e605407b11d2a45131",
+   "rows": 10683,
+   "unique": 9061
+  },
+  {
+   "file": "takeback-russian-abbreviations-slipped-train.jsonl.xz",
+   "weight": 0.35,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019, web pages of 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around a Russian abbreviation or one letter alone, that word typed with the English layout on, and those that open with one, typed from the start with that layout",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "capsrus-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-g0c-capsnews",
+      "modes": [
+       "slip_capitals"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsrus-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-g0c-capsweb",
+      "modes": [
+       "slip_capitals"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsrus-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-g0c-capswiki",
+      "modes": [
+       "slip_capitals"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1900,
+      "seed": "tb-g0c-lonenews",
+      "modes": [
+       "slip_letter"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1900,
+      "seed": "tb-g0c-lonewiki",
+      "modes": [
+       "slip_letter"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "openrus-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g0c-next1",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsrus-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-g0c-nextw",
+      "modes": [
+       "slip_capitals"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openrus-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g0c-onext0",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openrus-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g0c-open0",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "openrus-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g0c-open1",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "d8bbc368bc92b41b17fb9d4c67670aed130aac6064dfd85e4b9b3ea6dcc27849",
+   "rows": 67170,
+   "unique": 37935
+  },
+  {
    "file": "takeback-pieces-opens-train.jsonl.xz",
    "weight": 1.0,
    "license": "CC BY 4.0",

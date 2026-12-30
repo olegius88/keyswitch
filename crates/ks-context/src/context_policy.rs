@@ -292,6 +292,7 @@ pub struct EvidenceOptions<'a> {
     pub inside: bool,
     pub revisit: bool,
     pub returns: bool,
+    pub placed: bool,
     pub before_origin: BeforeOrigin,
 }
 
@@ -306,6 +307,7 @@ impl Default for EvidenceOptions<'_> {
             inside: false,
             revisit: false,
             returns: false,
+            placed: false,
             before_origin: BeforeOrigin::Field,
         }
     }
@@ -442,6 +444,7 @@ fn evidence_for_decision_with_typos(
     evidence.inside = options.inside;
     evidence.revisit = options.revisit;
     evidence.returns = options.returns;
+    evidence.placed = options.placed;
     evidence.before_origin = options.before_origin;
     Ok(evidence.finished())
 }
@@ -459,6 +462,8 @@ pub struct DecideOptions<'a> {
     pub revisit: bool,
     /// The other reading is what the word was typed as (`ContextEvidence.returns`).
     pub returns: bool,
+    /// The caret was put where the word began (`ContextEvidence.placed`).
+    pub placed: bool,
     pub before_origin: BeforeOrigin,
     pub typed_ahead: Option<&'a dyn Fn() -> String>,
 }
@@ -475,6 +480,7 @@ impl Default for DecideOptions<'_> {
             inside: false,
             revisit: false,
             returns: false,
+            placed: false,
             before_origin: BeforeOrigin::Field,
             typed_ahead: None,
         }
@@ -662,6 +668,7 @@ impl ContextPolicy {
             inside: options.inside,
             revisit: options.revisit,
             returns: options.returns,
+            placed: options.placed,
             before_origin: options.before_origin,
         };
         // `source_typo`/`target_typo` are read by the unknown-token head and the heads of the keys of words (`reads_typos`), or by
@@ -796,7 +803,7 @@ impl ContextPolicy {
             // for its neighbour, `b[` after `the.hoster` stayed where `их` was meant. The model's wait still delays it
             // below.
             converted(SUGGESTION_CONFIRMED_REASON)
-        } else if (is_short_word_override(&baseline)
+        } else if !prediction.taken_back && (is_short_word_override(&baseline)
             && (baseline.reason == ISOLATED_SHORT_WORD_REASON || trigger == "pause" || (prediction.action != ContextAction::Wait && model.feature_version != 3)))
             || (baseline.reason == STRANDED_SHORT_WORD_REASON && !letter_kept)
         {
@@ -820,7 +827,8 @@ impl ContextPolicy {
             // the rule: the rule, which stood over any answer, turned a list of names into Russian words (`координаты x, y, z
             // точки` into `x, y, я`) while the model kept them at 1.00 - 297 of 993 phrases of ru.stackoverflow with such a
             // list or with a sign after the letter (13.12.2026). Its `wait` and `suggest` leave the rule standing: without it
-            // 533 of 2 000 letters after a Latin word stayed as typed, against 84.
+            // 533 of 2 000 letters after a Latin word stayed as typed, against 84. Nor does the rule stand where the head that takes conversions back has
+            // read one capital letter inside a Russian sentence as meant (`в здании Конкорса B`): it learned both readings of those.
             let mut result = ContextResult::new(baseline);
             result.prediction = Some(prediction);
             result.field = Some(field);

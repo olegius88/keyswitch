@@ -90,6 +90,7 @@ pub fn evidence(tools: &Tools, row: &ActionRow, detector: &LanguageDetector, ort
             inside: false,
             revisit: row.revisit,
             returns: false,
+            placed: false,
             before_origin: row.before_origin,
         },
         tools.identifiers.as_deref(),

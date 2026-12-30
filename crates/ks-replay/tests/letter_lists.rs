@@ -23,12 +23,19 @@ fn typed(bundle: &mut Bundle, parts: &[(usize, &str)], answer: fn(&ContextEviden
 
 /// The same with the context model's setting `policy`: `shadow` asks the model and leaves the decision to the rules.
 fn typed_under(bundle: &mut Bundle, policy: &str, parts: &[(usize, &str)], answer: fn(&ContextEvidence) -> ContextAction) -> String {
+    typed_answered(bundle, policy, parts, move |item| predicted(answer(item)))
+}
+
+fn predicted(action: ContextAction) -> ContextPrediction {
+    ContextPrediction { action, probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false, latin_name: false, taken_back: false }
+}
+
+/// The same with every word of the answer.
+fn typed_answered(bundle: &mut Bundle, policy: &str, parts: &[(usize, &str)], answer: impl Fn(&ContextEvidence) -> ContextPrediction + Send + Sync + 'static) -> String {
     let mut session = bundle.session("app", i32::from(parts[0].0 == RUSSIAN), Vec::new());
     session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
     session.core.settings.write(DETECTION_CONTEXT_POLICY, policy.to_owned(), false).expect("in memory");
-    session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(move |item| {
-        ContextPrediction { action: answer(item), probability: 1.0, probabilities: [1.0, 0.0, 0.0, 0.0], model_version: "test".to_owned(), supported: true, doubted: false, latin_name: false }
-    }));
+    session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(answer));
     for (layout, text) in parts {
         session.backend.set_group(i32::from(*layout == RUSSIAN));
         for character in text.chars() {
@@ -67,6 +74,17 @@ fn the_rule_for_a_letter_after_a_term_gives_way_to_the_models_keep_alone() {
     assert_eq!(typed(&mut bundle, &parts, |_| ContextAction::Keep), "про docker b ");
     assert_eq!(typed(&mut bundle, &parts, |item| if one_letter(item) { ContextAction::Wait } else { ContextAction::Keep }), "про docker и ");
     assert_eq!(typed(&mut bundle, &parts, |item| if one_letter(item) { ContextAction::Suggest } else { ContextAction::Keep }), "про docker и ");
+    bundle.clean();
+}
+
+#[test]
+fn at_a_stop_the_rule_for_a_short_word_gives_way_to_a_conversion_taken_back_alone() {
+    let mut bundle = Bundle::load(None);
+    let parts = [(ENGLISH, "B")];
+    let stopped = |bundle: &mut Bundle, taken_back: bool| {
+        typed_answered(bundle, "assist", &parts, move |item| ContextPrediction { taken_back: taken_back && one_letter(item), ..predicted(ContextAction::Keep) })
+    };
+    assert_eq!([false, true].map(|taken_back| stopped(&mut bundle, taken_back)), ["И", "B"]);
     bundle.clean();
 }
 

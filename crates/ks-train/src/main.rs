@@ -18,7 +18,7 @@
 //! `ks-train engine boundary|prefix --tree <root> [--verify|--refresh-runtime|--output <file>] [--jobs N]`
 //! `ks-train messages --out <dir> [--so <zst> --tatoeba <dir>] [--taiga <dir>]`, `terms --messages <dir> --out <file>`, `alnum --messages <dir> --leipzig <dir> [--members <file>...] --out <file>`,
 //! `short --leipzig <dir> --messages <dir> [--members <file>...] [--later-members <file>...] --out <file>`, `sources --manifest <file> --messages <dir> --tatoeba <dir>`,
-//! `capitals --leipzig <dir> --messages <dir> [--members <file>...] --iso4217 <xml> --minimum-count N --out <file> --double-capitals-out <file>`,
+//! `capitals --leipzig <dir> --messages <dir> [--members <file>...] --iso4217 <xml> --documents <file> --minimum-count N --out <file> --double-capitals-out <file>`,
 //! `select --messages <file>|--leipzig <dir> [--members <file>...] --class <name> --development-share R --out <dir> [--prefix P] [--only-ids <file>]`, `spread --messages <file> --most N [--class capitals|clipped-russian|clipped-latin] --out <file>`,
 //! `devchat-messages --comments <dir> --dump <zst> --out <dir> [--earlier <file>...]` (each with `--tree <root>`)
 //! `ks-train typo-frequency --tree <root> [--private <folder>] [--verify]`, `ks-train yo --tree <root> [--private <folder>] [--verify]`
