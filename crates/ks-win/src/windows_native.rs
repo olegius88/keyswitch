@@ -242,6 +242,7 @@ mod win32 {
     use windows_sys::Win32::Foundation::{
         CloseHandle, ERROR_ACCESS_DENIED, GetLastError, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, POINT, WPARAM,
     };
+    use windows_sys::Win32::Globalization::MultiByteToWideChar;
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::Security::{GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel};
     use windows_sys::Win32::System::DataExchange::{
@@ -1087,6 +1088,23 @@ mod win32 {
                 }
             }
             .is_some()
+        }
+
+        fn field_number(&self, window: i64, message: u32, first: usize, second: usize) -> Option<usize> {
+            field_answer(window, message, first, second.to::<LPARAM>(), FIELD_TEXT_TIMEOUT_MS)
+        }
+
+        /// A byte that is no character of the code page comes as the character put in its place (no
+        /// `MB_ERR_INVALID_CHARS`): the end of a selection cut at the bound, whose text is too long all the same.
+        fn text_of_bytes(&self, bytes: &[u8], code_page: u32) -> String {
+            let count = bytes.len().low::<i32>();
+            // SAFETY: `bytes` holds `count` bytes; with no room given for the text the call only counts its units.
+            let units = unsafe { MultiByteToWideChar(code_page, 0, bytes.as_ptr(), count, null_mut(), 0) };
+            let mut text = vec![0u16; units.to::<usize>()];
+            // SAFETY: as above, and `text` holds `units` units.
+            let written = unsafe { MultiByteToWideChar(code_page, 0, bytes.as_ptr(), count, text.as_mut_ptr(), units) };
+            text.truncate(written.to::<usize>());
+            String::from_utf16_lossy(&text)
         }
     }
 

@@ -26,6 +26,7 @@
 use ks_cast::To as _;
 use std::cell::Cell;
 use std::collections::{BTreeSet, VecDeque};
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -54,7 +55,8 @@ use crate::constants::{
     ENGINE_HOLD_MAX_MS, HELD_KEY_RETRY_POLL_SECONDS, HELD_KEY_RETRY_SECONDS, HOOK_SILENCE_MS, KEY_IN_FLIGHT_POLL_SECONDS, KEY_IN_FLIGHT_WAIT_SECONDS,
     KEPT_ENTER_CHORD_KEYS, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, LANG_ENGLISH, LANG_RUSSIAN,
     LAYOUT_SWITCH_FAST_POLL_SECONDS, LAYOUT_SWITCH_FAST_POLL_WINDOW_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, LAYOUT_SWITCH_WINDOW_FALLBACK_SECONDS, LOWORD_MASK, MILLISECONDS_PER_SECOND, MINTTY_SYNC_CLASS_PREFIX, MINTTY_TABS_CLASS_PREFIX, MINTTY_WINDOW_CLASS, MODIFIER_KEYS, MODIFIER_RECHECK_GAP_MS, PUTTY_WINDOW_CLASSES, REMOTE_INPUT_APPLICATIONS,
-    REMOTE_KEY_INTERVAL_MAX_MS, TRANSLATIONS_KEPT_MAX,
+    REMOTE_KEY_INTERVAL_MAX_MS, LINE_BREAK_MAX_BYTES, SCI_GETCHARAT, SCI_GETCODEPAGE, SCI_GETLENGTH, SCI_GETREADONLY, SCI_GETSELECTIONEMPTY, SCI_GETSELECTIONEND,
+    SCI_GETSELECTIONS, SCI_GETSELECTIONSTART, SCI_SETSELECTION, SCINTILLA_SELECTION_MAX_BYTES, SCINTILLA_WINDOW_CLASS, SOURCE_SCINTILLA, TRANSLATIONS_KEPT_MAX,
     KEYPAD_SLASH_KEY_NAME, KEYS_TYPED_BY_VIRTUAL_KEY, PRIMARY_LANGID_MASK, SCAN_CODE_LEFT_SHIFT, SCAN_CODE_RIGHT_SHIFT, SELECTION_ACCESSIBILITY_POLL_SECONDS, SELECTION_ACCESSIBILITY_WAIT_SECONDS, SELECTION_CLIPBOARD_POLL_SECONDS, SELECTION_CLIPBOARD_TIMEOUT_SECONDS,
     SELECTION_COMMAND_MAX_CHARACTERS, SELECTION_PASTE_CONFIRM_SECONDS, SHELL_TRAY_WINDOW_CLASSES, SHIFT_KEYS, SLOW_FIELD_POLL_SECONDS,
     SHORTCUT_KEY_UP_POLL_SECONDS, SHORTCUT_KEY_UP_WAIT_SECONDS, SLOW_FIELD_MAX_TEXT_UNITS, SLOW_FIELD_WAIT_PER_KEY_SECONDS, SLOW_FIELD_WAIT_SECONDS, SLOW_INPUT_FIELD_CLASSES, SUPER_KEYS,
@@ -359,6 +361,12 @@ pub trait WindowsSelectionAPI {
     fn field_text_length(&self, window: i64) -> Option<usize>;
     /// Whether the field `window` took `message` within `FIELD_MESSAGE_TIMEOUT_MS`.
     fn send_field_message(&self, window: i64, message: &FieldMessage) -> bool;
+    /// What the field `window` answers to `message`, one that takes two numbers and gives a number, None when it has not
+    /// answered within `FIELD_TEXT_TIMEOUT_MS`.
+    fn field_number(&self, window: i64, message: u32, first: usize, second: usize) -> Option<usize>;
+    /// `bytes` in the code page `code_page` as text; 0 is the ANSI code page of the system. Empty when there is no such
+    /// code page.
+    fn text_of_bytes(&self, bytes: &[u8], code_page: u32) -> String;
 }
 
 /// What an edit field holds (`WindowsSelectionAPI::field_text`).
@@ -402,6 +410,30 @@ fn text_before_position(text: &str, position: usize) -> Option<&str> {
 fn caret_after(field: &FieldText, shown: &str) -> Option<usize> {
     let (start, end) = field.selection;
     (start == end).then_some(end).filter(|&caret| text_before_position(&field.text, caret).is_some_and(|before| before.ends_with(shown)))
+}
+
+/// How many bytes at the end of `bytes` are a line break.
+fn line_break_at_end(bytes: &[u8]) -> usize {
+    if bytes.ends_with(b"\r\n") { LINE_BREAK_MAX_BYTES } else { usize::from(bytes.ends_with(b"\n") || bytes.ends_with(b"\r")) }
+}
+
+/// The bytes `positions` of the Scintilla editor `field`, None when it does not answer. One comes as a signed character,
+/// its sign in the bits above it.
+fn scintilla_bytes(api: &dyn WindowsSelectionAPI, field: i64, positions: Range<usize>) -> Option<Vec<u8>> {
+    positions.map(|position| api.field_number(field, SCI_GETCHARAT, position, 0).map(ks_cast::To::low::<u8>)).collect()
+}
+
+/// Leaves the line break at the end of the selection of the Scintilla editor `field` out of it, None when it does not
+/// answer. A line selected as a whole, by a click beside its number or three on it, has its line break selected too: typed
+/// over, it would be gone, and the line below would go on in this one.
+fn leave_line_break_out(api: &dyn WindowsSelectionAPI, field: i64) -> Option<()> {
+    let start = api.field_number(field, SCI_GETSELECTIONSTART, 0, 0)?;
+    let end = api.field_number(field, SCI_GETSELECTIONEND, 0, 0)?;
+    let line_break = line_break_at_end(&scintilla_bytes(api, field, start.max(end.saturating_sub(LINE_BREAK_MAX_BYTES))..end)?);
+    if line_break != 0 {
+        api.field_number(field, SCI_SETSELECTION, end - line_break, start)?;
+    }
+    Some(())
 }
 
 /// UI Automation as the selection hotkeys ask it (`windows_context::WindowsFieldReader`).
@@ -2866,7 +2898,8 @@ impl Inner {
         Ok(())
     }
 
-    /// The selected text: through UI Automation where the field offers it, through the clipboard where it does not.
+    /// The selected text: through UI Automation where the field offers it, by the messages of Scintilla in its editor
+    /// (`scintilla_selection`), through the clipboard where neither tells.
     ///
     /// A console keeps out of both: typing there goes to the command line rather than over the selection.
     fn read_selection(&self, _application: &str, window: i64) -> Result<SelectedText, SelectionError> {
@@ -2887,6 +2920,9 @@ impl Inner {
             let Some(clipboard) = clipboard else {
                 return Err(refused(RefusalReason::Unsupported));
             };
+            if let Some(reported) = self.scintilla_selection(clipboard)? {
+                return Ok(reported.selected);
+            }
             // Copying a selection that is not in a field would type the result into whatever has the keys: a web page
             // takes letters for its own shortcuts. A text caret, or an edit field UI Automation names, says it is a field.
             let mut field_found = clipboard.text_caret(foreground) || Self::uia_editable(reader, field);
@@ -2908,17 +2944,64 @@ impl Inner {
         self.copied_selection(clipboard, foreground)
     }
 
-    /// The selected text as UI Automation reports it, and nothing more (`InputBackend::read_reported_selection`): no copy,
-    /// and no wait for a Chromium window to build its accessibility tree. A console keeps out, as it does of
-    /// `read_selection`; a field UI Automation cannot read is `Unsupported`.
+    /// The selected text as UI Automation or the editor of Scintilla itself (`scintilla_selection`) reports it, and nothing
+    /// more (`InputBackend::read_reported_selection`): no copy, and no wait for a Chromium window to build its accessibility
+    /// tree. A console keeps out, as it does of `read_selection`; a field neither of them reads is `Unsupported`.
     fn reported_selection(&self, window: i64) -> Result<ReportedSelection, SelectionError> {
         let foreground = self.api.foreground_window();
-        if self.api.selection_api().is_some_and(|clipboard| CONSOLE_WINDOW_CLASSES.contains(&clipboard.window_class(foreground).as_str())) {
+        let api = self.api.selection_api();
+        if api.is_some_and(|api| CONSOLE_WINDOW_CLASSES.contains(&api.window_class(foreground).as_str())) {
             return Err(refused(RefusalReason::Terminal));
         }
         let field = if window != 0 { window } else { foreground };
-        let mut slot = lock(&self.selection_reader);
-        Self::uia_selection(self.uia_reader(&mut slot), field)?.ok_or_else(|| refused(RefusalReason::Unsupported))
+        let by_uia = {
+            let mut slot = lock(&self.selection_reader);
+            Self::uia_selection(self.uia_reader(&mut slot), field)?
+        };
+        let reported = match (by_uia, api) {
+            (None, Some(api)) => self.scintilla_selection(api)?,
+            (by_uia, _) => by_uia,
+        };
+        reported.ok_or_else(|| refused(RefusalReason::Unsupported))
+    }
+
+    /// The text selected in the Scintilla editor that has the keys, by its own messages (`SCINTILLA_WINDOW_CLASS`), None
+    /// where another field has them or the editor does not answer.
+    ///
+    /// UI Automation knows nothing of its text, so Pause with a word selected in Notepad++ switched the layout and left the
+    /// word as it was. A copy tells no more: with nothing selected Notepad++ copies the line of the caret, and a press meant
+    /// to switch the layout was refused for a selection of several lines. The text is asked byte by byte, for the messages
+    /// that give more of it at once want an address in the editor's own process; the engine holds the user's keys meanwhile.
+    /// The line break at its end is no part of the text: `replace_selection` leaves it where it is (`leave_line_break_out`).
+    fn scintilla_selection(&self, api: &dyn WindowsSelectionAPI) -> Result<Option<ReportedSelection>, SelectionRefused> {
+        let field = self.input_place();
+        if api.window_class(field) != SCINTILLA_WINDOW_CLASS {
+            return Ok(None);
+        }
+        let ask = |message| api.field_number(field, message, 0, 0);
+        let (Some(empty), Some(ranges), Some(read_only), Some(start), Some(end), Some(length), Some(code_page)) = (
+            ask(SCI_GETSELECTIONEMPTY), ask(SCI_GETSELECTIONS), ask(SCI_GETREADONLY), ask(SCI_GETSELECTIONSTART), ask(SCI_GETSELECTIONEND),
+            ask(SCI_GETLENGTH), ask(SCI_GETCODEPAGE),
+        ) else {
+            return Ok(None);
+        };
+        if empty != 0 {
+            return Err(SelectionRefused::new(RefusalReason::NoSelection));
+        }
+        if ranges > 1 {
+            return Err(SelectionRefused::new(RefusalReason::MultipleSelection));
+        }
+        if read_only != 0 {
+            return Err(SelectionRefused::new(RefusalReason::ReadOnly));
+        }
+        let read = start..end.min(start.saturating_add(SCINTILLA_SELECTION_MAX_BYTES));
+        Ok(scintilla_bytes(api, field, read).map(|mut bytes| {
+            bytes.truncate(bytes.len() - line_break_at_end(&bytes));
+            ReportedSelection {
+                selected: SelectedText { text: api.text_of_bytes(&bytes, code_page.low::<u32>()), source: SOURCE_SCINTILLA.to_owned() },
+                whole_field: start == 0 && end == length,
+            }
+        }))
     }
 
     fn uia_reader<'a>(&self, slot: &'a mut Option<Box<dyn SelectionReader>>) -> Option<&'a dyn SelectionReader> {
@@ -3075,6 +3158,9 @@ impl Inner {
             && self.input_place_changed(hold_pointer_epoch, hold_window)
         {
             return Err(refused(RefusalReason::FocusChanged));
+        }
+        if clipboard.is_some_and(|api| selected.source == SOURCE_SCINTILLA && leave_line_break_out(api, field).is_none()) {
+            return Err(refused(RefusalReason::NotSettable));
         }
         let pasted_into = clipboard.filter(|clipboard| {
             steps.is_some()
