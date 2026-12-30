@@ -58,6 +58,7 @@ pub mod spans;
 pub mod tools;
 pub mod typo_evaluation;
 pub mod typo_frequency;
+mod typo_slips;
 pub mod yo;
 
 pub const ACTIONS: usize = 4;

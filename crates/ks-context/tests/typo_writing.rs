@@ -2,7 +2,8 @@
 
 use ks_context::context_model::TermTables;
 use ks_context::typo_correction::{
-    Edit, Operation, Reason, TypoChoice, TypoCorrector, TypoJudgement, TypoPolicy, WrittenCandidate, confirm_in_writing, written_evidence, written_section,
+    Edit, Operation, Reason, TypoChoice, TypoCorrector, TypoJudgement, TypoPolicy, WrittenCandidate, confirm_in_writing, in_own_vocabulary, written_evidence,
+    written_section,
 };
 use std::path::PathBuf;
 
@@ -62,17 +63,42 @@ fn written_text_confirms_a_choice_only_when_it_counts_it_and_prefers_it_clearly(
 }
 
 #[test]
-fn the_written_list_is_asked_about_every_word_one_slip_away_in_both_spellings_of_yo() {
+fn the_written_list_is_asked_about_every_word_one_slip_away_and_its_spelling_with_yo_is_the_same_word() {
     let corrector = TypoCorrector::packaged(&resources(), &["ru_RU"]).expect("the packaged list");
     let counted = |form: &str| match form {
         "еще" => 7,
+        "ещё" => 2,
         _ => 0,
     };
     let rivals = corrector.written_candidates("ещ", "ru_RU", &counted);
-    let count = |word: &str| rivals.iter().find(|rival| rival.word == word).map(|rival| rival.count);
-    assert_eq!(count("ещё"), Some(7), "written as `еще`");
-    assert_eq!(count("еще"), Some(7));
-    assert_eq!(count("ещь"), None, "a form written text does not count is no rival");
+    let found: Vec<(&str, u64, usize)> = rivals.iter().map(|rival| (rival.word.as_str(), rival.count, rival.edits.len())).collect();
+    assert_eq!(found, [("еще", 9, 1)], "one word of both counts, one letter left out; a form written text does not count is no rival");
+}
+
+/// The letter left out may be put back as `е` and as `ё`. Counted apart, the two spellings of the right word stood against
+/// each other, and no word whose `е` was left out was corrected.
+#[test]
+fn a_word_whose_ye_was_left_out_is_corrected() {
+    let root = resources();
+    let corrector = TypoCorrector::packaged(&root, &["en_US", "ru_RU"]).expect("the packaged lists");
+    let terms = TermTables::load(&root.join("models")).expect("the term tables");
+    let written = |form: &str| terms.term("russian").count(form);
+    for (typed, meant) in [
+        // Written text counts the word as `первым` alone, and asked about `пёрвым` answers with the same count.
+        ("првым", "первым"),
+        // The subtitles count both spellings, neither clear of the other.
+        ("дойдт", "дойдет"),
+        ("пойдт", "пойдет"),
+    ] {
+        let judged = corrector.judge(typed, "ru_RU", &[], false, &|_| false, &|_| false, &written);
+        assert_eq!((judged.reason, judged.choice.map(|choice| choice.word)), (Reason::Corrected, Some(meant.to_owned())), "{typed}");
+    }
+    let both = corrector.candidates("пойдт", "ru_RU");
+    let word = both.iter().find(|candidate| candidate.word == "пойдет").expect("the word");
+    let apart = [corrector.lexicon("ru_RU").expect("the list").weight("пойдет"), corrector.lexicon("ru_RU").expect("the list").weight("пойдёт")];
+    assert!(apart.iter().all(|weight| weight.is_some_and(|weight| weight < word.weight)), "the counts of both spellings together: {apart:?}, {}", word.weight);
+    assert!(!both.iter().any(|candidate| candidate.word == "пойдёт"));
+    assert_eq!(word.edits.len(), 1);
 }
 
 #[test]
@@ -82,10 +108,41 @@ fn a_word_is_judged_by_the_subtitle_list_and_then_by_written_text() {
     let terms = TermTables::load(&root.join("models")).expect("the term tables");
     let written = |form: &str| terms.term("russian").count(form);
     let known = |_: &str| false;
-    let judge = |word: &str| corrector.judge(word, "ru_RU", &[], false, &known, &written);
+    let judge = |word: &str| corrector.judge(word, "ru_RU", &[], false, &known, &known, &written);
     assert_eq!(judge("мржно").reason, Reason::Corrected);
     assert_eq!(judge("формар").reason, Reason::Unwritten, "`форман` is a name films say");
     assert_eq!(judge("сьрока").reason, Reason::Contested, "written text says `строка`, films `сорока`");
     assert_eq!(judge("можно").reason, Reason::Occurs, "a word the subtitle list holds is left before written text is asked");
-    assert_eq!(corrector.judge_counted("формар", "ru_RU", &[], false, &known).reason, Reason::Corrected);
+    assert_eq!(corrector.judge_counted("формар", "ru_RU", &[], false, &known, &known).reason, Reason::Corrected);
+}
+
+/// A word misspelt by ear is no slip of the fingers. The word meant is not the one a slip away, and stands against it.
+#[test]
+fn a_word_misspelt_by_ear_is_not_corrected_to_the_word_a_slip_away() {
+    let root = resources();
+    let corrector = TypoCorrector::packaged(&root, &["en_US", "ru_RU"]).expect("the packaged lists");
+    let terms = TermTables::load(&root.join("models")).expect("the term tables");
+    let written = |form: &str| terms.term("russian").count(form);
+    // `пробовали` and `опираться`; the slips would be `продавали` and `опереться`.
+    for typed in ["пробавали", "операться"] {
+        let judged = corrector.judge(typed, "ru_RU", &[], false, &|_| false, &|_| false, &written);
+        assert_eq!(judged.reason, Reason::Contested, "{typed}");
+    }
+    let rivals = corrector.written_candidates("выглядет", "ru_RU", &written);
+    let misspelt = rivals.iter().find(|rival| rival.word == "выглядит").expect("the word meant");
+    assert_eq!(misspelt.edits, [Edit { operation: Operation::Substitution, position: 6, letter: Some('и') }]);
+    // English has no such letters here.
+    let corrector = TypoCorrector::packaged(&root, &["en_US"]).expect("the packaged list");
+    assert!(corrector.written_candidates("definately", "en_US", &|form| u64::from(form == "definitely")).is_empty());
+}
+
+/// The words the language model names itself are of its vocabulary, though they carry the count of the words added to it.
+#[test]
+fn the_commonest_words_are_of_the_vocabulary_and_the_words_added_to_it_are_not() {
+    let resources = ks_lang::Resources::new(resources());
+    let model = resources.engine_language_model("ru_RU").expect("the model");
+    let own = |form: &str| in_own_vocabulary(&model.frequencies, "ru_RU", form);
+    assert!(own("нужно") && own("очень") && own("который") && own("самолёт"));
+    assert!(model.frequencies.contains("сегдня") && !own("сегдня"), "the supplement holds the slip");
+    assert!(!own("щщщщ"));
 }

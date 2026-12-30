@@ -19,7 +19,7 @@ use ks_context::input_context::{Clock, InputContext};
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::{features_for_version, VersionedPrefixModel};
 use ks_context::typo_correction::{
-    corrected_keys, keyboard_neighbours, known_elsewhere, locale_keys, Edit, KeyTemplates, Operation, TypoChoice, TypoCorrector, TypoPolicy,
+    corrected_keys, keyboard_neighbours, known_elsewhere, known_word, locale_keys, Edit, KeyTemplates, Operation, TypoChoice, TypoCorrector, TypoPolicy,
 };
 use ks_lang::detector::DetectionDecision;
 use ks_lang::early_switch::PrefixIndex;
@@ -589,17 +589,19 @@ fn typo_correction() {
     let known = |text: &str| known_elsewhere(text, &[&en.frequencies, &ru.frequencies], &tables, identifiers.as_deref(), &protected, &|lower| lower == "zzzz");
     let _: Option<&LanguageModel> = None;
     let locales = ["en_US", "ru_RU"];
+    let lexicons = [&*en.frequencies, &*ru.frequencies];
+    let own = |group: usize, text: &str| known_word(text, locales[group], lexicons[group], &lexicons, &tables, identifiers.as_deref(), &protected, &|lower| lower == "zzzz");
     if let Some(rows) = rows("typo_judge.jsonl.gz") {
         for (index, row) in rows.iter().enumerate().step_by(STEP) {
             let group = (row["group"].as_u64().expect("group")).to::<usize>();
             let word = row["word"].as_str().expect("text");
             let reading = row["reading"].as_str().expect("text");
-            let judgement = corrector.judge_counted(word, locales[group], &[(locales[1 - group], reading)], row["capital"].as_bool().expect("flag"), &known);
+            let judgement = corrector.judge_counted(word, locales[group], &[(locales[1 - group], reading)], row["capital"].as_bool().expect("flag"), &|text| own(group, text), &known);
             failures.check("reason", index, &json!(judgement.reason.as_str()), &row["reason"]);
             failures.check("candidates", index, &json!(judgement.candidates), &row["candidates"]);
             failures.check("order", index, &json!(judgement.count_order()), &row["order"]);
             failures.check("choice", index, &judgement.choice.as_ref().map_or(Value::Null, choice_json), &row["choice"]);
-            failures.check("known", index, &json!([known(word), known(reading)]), &row["known"]);
+            failures.check("known", index, &json!([own(group, word), known(reading)]), &row["known"]);
         }
     }
     if let Some(rows) = rows("typo_lexicon.jsonl.gz") {

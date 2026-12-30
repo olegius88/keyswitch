@@ -11,7 +11,7 @@ use ks_config::personal_words::PersonalWords;
 use ks_context::context_model::TermTables;
 use ks_context::typo_correction::{
     Candidate, OPERATIONS, Operation, Reason, TypoCorrector, TypoJudgement, TypoLexicon, TypoPolicy, WrittenCandidate, confirm_in_writing, decide_under,
-    known_elsewhere, written_evidence, written_section,
+    known_elsewhere, known_word, written_evidence, written_section,
 };
 use ks_engine::engine::{PUNCTUATION, WORD_JOINERS};
 use ks_lang::Resources;
@@ -20,7 +20,7 @@ use ks_lang::identifier_lexicon::IdentifierLexicon;
 use ks_lang::tables::WordTable;
 use ks_text::pystr;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -146,6 +146,13 @@ impl Knowledge {
         known_elsewhere(text, &lexicons, &self.terms, self.identifiers.as_ref(), &self.protected, &|_| false)
     }
 
+    /// Whether the engine knows the word it judges.
+    fn known_word(&self, text: &str, locale: &str) -> bool {
+        let lexicons: Vec<&WordTable> = self.models.iter().map(|model| &*model.frequencies).collect();
+        let own = self.models.iter().find(|model| model.locale == locale).expect("a model of each language");
+        known_word(text, locale, &own.frequencies, &lexicons, &self.terms, self.identifiers.as_ref(), &self.protected, &|_| false)
+    }
+
     /// How often the written list of `locale` counts a lowercase form, as the engine asks it.
     fn written(&self, locale: &str, form: &str) -> u64 {
         written_section(locale).map_or(0, |section| self.terms.term(section).count(form))
@@ -205,14 +212,14 @@ struct Sample {
 
 fn judge(corrector: &TypoCorrector, knowledge: &Knowledge, token: &str, locale: &str, capital_allowed: bool) -> TypoJudgement {
     let (other, reading) = other_reading(token, locale);
-    corrector.judge(token, locale, &[(other, reading.as_str())], capital_allowed, &|text| knowledge.known(text), &|form| knowledge.written(locale, form))
+    corrector.judge(token, locale, &[(other, reading.as_str())], capital_allowed, &|text| knowledge.known_word(text, locale), &|text| knowledge.known(text), &|form| knowledge.written(locale, form))
 }
 
 /// The subtitle list's judgement of a token and the words the written list counts one slip away from it: what `judge`
 /// decides from, kept apart so that every floor of the written list is measured on one pass (`written_floors`).
 fn judge_apart(corrector: &TypoCorrector, knowledge: &Knowledge, token: &str, locale: &str, capital_allowed: bool) -> (TypoJudgement, Vec<WrittenCandidate>) {
     let (other, reading) = other_reading(token, locale);
-    let judgement = corrector.judge_counted(token, locale, &[(other, reading.as_str())], capital_allowed, &|text| knowledge.known(text));
+    let judgement = corrector.judge_counted(token, locale, &[(other, reading.as_str())], capital_allowed, &|text| knowledge.known_word(text, locale), &|text| knowledge.known(text));
     let rivals = if judgement.reason == Reason::Corrected { corrector.written_candidates(&pystr::casefold(token), locale, &|form| knowledge.written(locale, form)) } else { Vec::new() };
     (judgement, rivals)
 }
@@ -586,7 +593,7 @@ fn vocabulary_floor(directory: &Path, inputs: &VocabularyInputs, out: &Path) -> 
     for source in &crate::typo_frequency::SOURCES {
         let path = if source.locale == "ru_RU" { &inputs.ru } else { &inputs.en };
         let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        let built = crate::typo_frequency::build(source, &text, &HashMap::new(), &HashSet::new())?;
+        let built = crate::typo_frequency::build(source, &text, &HashMap::new(), None)?;
         let target = out.join(format!(".vocabulary-{}.bin", source.locale));
         std::fs::write(&target, &built.file).map_err(|error| error.to_string())?;
         let lexicon = TypoLexicon::load(&target, source.locale).map_err(|error| error.name.to_string())?;

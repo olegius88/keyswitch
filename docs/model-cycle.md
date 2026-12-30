@@ -31,7 +31,7 @@
 
 - Границы слова: `ks-train boundary --tree . --freeze|--train|--test|--verify|--promote`.
 - Орфотактика: `ks-train ortho --tree . --fit|--test|--verify|--promote`.
-- Таблицы опечаток: `ks-train typo-frequency --tree . --private <папка> [--verify]`.
+- Таблицы опечаток: `ks-train typo-frequency --tree . --private <папка> [--verify]`. Русская таблица одна отвечает на вопрос, слово ли набранное: в ней формы субтитров, слова остальных таблиц программы и формы двух словарей и веб-страниц, которые исправление могло бы принять за описку, но нет самих описок из этих списков (`сегдня`, `вобще`). Описку от слова отличает то, как редко она встречается рядом со своим словом (`crates/ks-train/src/typo_slips.rs`). После нового счёта `context-term-frequency.json` таблицу строят заново: тест сверяет, при каком счёте она сделана.
 - Слова с ё: `ks-train yo --tree . --private <папка> [--verify]`.
 - Части слов через дефис (`resources/hyphen-parts.txt`): `ks-train hyphen-parts --tree . --private <папка> [--verify]`.
 - Дополнение словаря: `ks-train supplement --tree . --verify` или `--input <файл>`.

@@ -28,6 +28,17 @@ fn a_correction_is_recorded_with_the_key_it_came_at() {
     assert_eq!(corrections[0].kind, "early", "the kind the engine's plan gave the injection");
 }
 
+/// A typo correction puts back a letter left out: more keys typed than characters erased, as every system's backend does.
+#[test]
+fn a_correction_erases_the_word_on_screen_and_types_another_number_of_keys() {
+    let backend = Backend::new("app", 1, "он пи ".chars().collect());
+    let strokes = [key(["g", "п"], 1), key(["h", "р"], 1), key(["b", "и"], 1)];
+    let space = key([" ", " "], 1);
+    let injection = Injection { strokes: &strokes, target_group: 1, boundary: Some(&space), source_group: Some(1), late: &[], trailing: &[], kept_tail: 0, erased: Some(2), mode: "typo" };
+    assert_eq!(backend.inject_correction(injection).ok(), Some(0));
+    assert_eq!((backend.text().iter().collect::<String>().as_str(), backend.caret()), ("он при ", 7));
+}
+
 #[test]
 fn a_window_that_closed_refuses_what_it_is_asked() {
     let backend = Backend::new("app", 0, "ghb".chars().collect());
@@ -44,7 +55,7 @@ fn a_window_that_closed_refuses_what_it_is_asked() {
     backend.hold_input();
     let probe = backend.probe();
     assert!(probe.available && probe.session_type == "x11" && probe.current_group == 0);
-    assert!(!backend.erases_any_length());
+    assert!(backend.erases_any_length());
     assert!(backend.supports_selection());
 }
 

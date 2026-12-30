@@ -3,7 +3,9 @@
 //! A word is corrected only when nothing reads it as a word: its form never occurs in the counted list of its language
 //! (`OpenSubtitles` 2018 via `FrequencyWords`, every form down to one occurrence, so a rare inflected form survives), its
 //! other layout's reading occurs in neither list, and the engine knows it from nowhere else (its lexicons, the term
-//! tables, the identifier index, the user's exclusions). The candidates are the words one slip away: two neighbouring
+//! tables, the identifier index, the user's exclusions). The Russian list has the words of the term tables too, of two
+//! dictionaries and of web pages, and none of the slips that stand in all such lists beside their words (`known_word`,
+//! `ks-train typo-frequency`). The candidates are the words one slip away: two neighbouring
 //! letters swapped, a letter left out, a letter typed in excess, a letter typed with a neighbouring key. Each is scored as
 //! a noisy channel, the logarithm of its count plus that of its slip, and the best one is taken only when it is frequent
 //! enough and far more likely than every other candidate together. The decision reads nothing a platform provides (no
@@ -22,7 +24,7 @@
 
 use ks_cast::To as _;
 use crate::constants::{
-    KEYBOARD_ROW_LENGTHS, TYPO_ALPHABETS, TYPO_BLOCK_FORMS, TYPO_CANDIDATE_MIN_COUNT, TYPO_COUNT_LOG_SCALE, TYPO_DELETION_LOG_PROBABILITY, TYPO_FORM_SEPARATOR,
+    KEYBOARD_ROW_LENGTHS, TYPO_ALIKE_LETTERS, TYPO_ALPHABETS, TYPO_BLOCK_FORMS, TYPO_CANDIDATE_MIN_COUNT, TYPO_COUNT_LOG_SCALE, TYPO_DELETION_LOG_PROBABILITY, TYPO_FORM_SEPARATOR,
     TYPO_FOUR_LETTER_MIN_LETTERS, TYPO_FOUR_LETTER_MIN_WRITTEN, TYPO_FREQUENCY_MAX_BYTES, TYPO_FREQUENCY_SCHEMA_VERSION, TYPO_INSERTION_LOG_PROBABILITY,
     TYPO_MIN_LETTERS, TYPO_OCCURRENCE_HASH_BYTES, TYPO_POSTERIOR_RATIO, TYPO_RUSSIAN_LOCALE, TYPO_SECTIONS, TYPO_SHIFTED_SPACE_MIN_WEIGHT,
     TYPO_SHIFTED_SPACE_MIN_WORD_LETTERS, TYPO_SHIFTED_SPACE_RARE_WRITTEN_MAX, TYPO_SHIFTED_SPACE_WRITTEN_MIN_COUNT,
@@ -32,14 +34,17 @@ use crate::constants::{
 };
 use crate::context_model::TermTables;
 use ks_backend::KeyEvent;
+use ks_lang::constants::{SYNTHETIC_FREQUENCY_DIVISOR, SYNTHETIC_FREQUENCY_FLOOR};
 use ks_lang::detector::{is_protected_token, ProtectedTokens};
 use ks_lang::identifier_lexicon::IdentifierLexicon;
+use ks_lang::language_model::locale_fallbacks;
 use ks_lang::packaged::packaged;
 use ks_lang::{py_sum, LanguageModel, LoadError, WordTable};
 use ks_stored::{stored, Slab};
 use ks_text::layouts::{RU_KEYS, US_KEYS};
 use ks_text::russian_text::{quantity, LETTERS};
 use ks_text::{pystr, ucd};
+use indexmap::map::Entry;
 use indexmap::IndexMap;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -602,11 +607,7 @@ impl TypoLexicon {
         if self.occurs_spelling(form) {
             return true;
         }
-        if form.contains(YO) {
-            let plain: String = form.chars().map(|c| if c == YO { YE } else { c }).collect();
-            return self.occurs_spelling(&plain);
-        }
-        false
+        form.contains(YO) && self.occurs_spelling(&plain_spelling(form))
     }
 
     fn occurs_spelling(&self, form: &str) -> bool {
@@ -824,7 +825,16 @@ pub fn edits<S: ::std::hash::BuildHasher>(word: &str, alphabet: &str, neighbours
     found
 }
 
-/// A stored word one slip away from the typed one: its weight and every slip that turns it into the typed word.
+/// Every letter of `word` that is written for another by ear, put right once each: `TYPO_ALIKE_LETTERS`.
+fn misspellings(word: &str, locale: &str) -> Vec<Edit> {
+    let alike = TYPO_ALIKE_LETTERS.iter().filter(|entry| entry.0 == locale).flat_map(|entry| entry.1);
+    let either_way: Vec<(char, char)> = alike.flat_map(|&(one, other)| [(one, other), (other, one)]).collect();
+    let put_right = |position: usize, typed: char| either_way.iter().filter(move |pair| pair.0 == typed).map(move |pair| Edit { operation: Operation::Substitution, position, letter: Some(pair.1) });
+    word.chars().enumerate().flat_map(|(position, typed)| put_right(position, typed)).collect()
+}
+
+/// A stored word one slip away from the typed one: its weight and every slip that turns it into the typed word. Its two
+/// spellings with `ё` and `е` are one word.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
     pub word: String,
@@ -832,8 +842,8 @@ pub struct Candidate {
     pub edits: Vec<Edit>,
 }
 
-/// A word one slip away from the typed one that the written list counts: its count there (both spellings of `ё`) and
-/// every slip that turns it into the typed word.
+/// A word one slip away from the typed one that the written list counts: its plain spelling (`е` for `ё`), its count there
+/// (both spellings) and every slip that turns it into the typed word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WrittenCandidate {
     pub word: String,
@@ -987,14 +997,15 @@ impl TypoCorrector {
     /// Whether to correct `word`, typed in the layout of `locale`, and to what.
     ///
     /// `readings` are the same keys read in the other layouts, by locale; `capital_allowed` says whether a capital may open
-    /// the word here (the start of a message or of a sentence; a capital in the middle of one is a name); `known` says
-    /// whether the engine knows a reading from elsewhere; `written` is how often the written list of `locale` counts a
-    /// lowercase form (`written_section`), 0 for one it does not count. The subtitle list chooses (`judge_counted`) and
-    /// written text confirms the choice (`confirm_in_writing`).
+    /// the word here (the start of a message or of a sentence; a capital in the middle of one is a name); `known_word` says
+    /// whether the engine knows the word itself from elsewhere (`known_word`), `known` whether it knows a reading of it;
+    /// `written` is how often the written list of `locale` counts a lowercase form (`written_section`), 0 for one it does
+    /// not count. The subtitle list chooses (`judge_counted`) and written text confirms the choice (`confirm_in_writing`).
     pub fn judge(
-        &self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known: &dyn Fn(&str) -> bool, written: &dyn Fn(&str) -> u64,
+        &self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool,
+        written: &dyn Fn(&str) -> u64,
     ) -> TypoJudgement {
-        let judgement = self.judge_counted(word, locale, readings, capital_allowed, known);
+        let judgement = self.judge_counted(word, locale, readings, capital_allowed, known_word, known);
         if judgement.reason != Reason::Corrected {
             return judgement;
         }
@@ -1003,7 +1014,9 @@ impl TypoCorrector {
     }
 
     /// The choice of the subtitle list alone: `judge` before written text confirms it.
-    pub fn judge_counted(&self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known: &dyn Fn(&str) -> bool) -> TypoJudgement {
+    pub fn judge_counted(
+        &self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool,
+    ) -> TypoJudgement {
         let Some(lexicon) = self.lexicon(locale).filter(|lexicon| word_shape(word, &lexicon.alphabet)) else {
             return TypoJudgement::bare(Reason::Shape);
         };
@@ -1020,7 +1033,7 @@ impl TypoCorrector {
                 return TypoJudgement::bare(Reason::OtherReading);
             }
         }
-        if known(word) || readings.iter().any(|(_, reading)| known(reading)) {
+        if known_word(word) || readings.iter().any(|(_, reading)| known(reading)) {
             return TypoJudgement::bare(Reason::Known);
         }
         self.decide(&self.candidates(&lower, locale), capital)
@@ -1046,27 +1059,29 @@ impl TypoCorrector {
                 found.entry(candidate).or_default().push(edit);
             }
         }
-        looked
-            .into_iter()
-            .filter_map(|(word, weight)| weight.map(|weight| Candidate { edits: found.swap_remove(&word).unwrap_or_default(), word, weight }))
-            .collect()
+        let stored = looked.into_iter().filter_map(|(word, weight)| weight.map(|weight| Candidate { edits: found.swap_remove(&word).unwrap_or_default(), word, weight }));
+        one_entry_a_word(stored)
     }
 
     /// The words one slip away from a lowercase word that the written list counts, each with every slip that leads to it.
     ///
     /// Not only the subtitle list's candidates: a word written text counts and films hardly say (`скрипт`) may be the
-    /// clear second the subtitle list does not see.
+    /// clear second the subtitle list does not see. A word spelt with `ё` and with `е` is one, named by its plain spelling:
+    /// a missing `е` can be put back as either, and the two stood against each other as rivals of one count, so no word
+    /// whose `е` was left out was ever corrected.
+    ///
+    /// The words one misspelling away stand among them (`misspellings`): the correction undoes no misspelling, but the word meant
+    /// may be such a one, and then no slip was made (`выглядет` is `выглядит` sooner than `выглядеть`).
     #[must_use]
     pub fn written_candidates(&self, lower: &str, locale: &str, written: &dyn Fn(&str) -> u64) -> Vec<WrittenCandidate> {
         let lexicon = self.lexicon(locale).expect("a locale the corrector has a list for");
         let mut found: IndexMap<String, (u64, Vec<Edit>)> = IndexMap::new();
-        for edit in edits(lower, &lexicon.alphabet, self.neighbours_of(locale)) {
+        for edit in edits(lower, &lexicon.alphabet, self.neighbours_of(locale)).into_iter().chain(misspellings(lower, locale)) {
             let candidate = edit.apply(lower);
-            if let Some(entry) = found.get_mut(&candidate) {
-                entry.1.push(edit);
-                continue;
-            }
-            found.insert(candidate.clone(), (written_count(&candidate, written), vec![edit]));
+            let count = written_count(&candidate, written);
+            let entry = found.entry(plain_spelling(&candidate)).or_default();
+            entry.0 = entry.0.max(count);
+            add_slip(&mut entry.1, edit);
         }
         found.into_iter().filter(|(_, (count, _))| *count > 0).map(|(word, (count, edits))| WrittenCandidate { word, count, edits }).collect()
     }
@@ -1084,7 +1099,7 @@ impl TypoCorrector {
     ///    `блыо` -> `было`, `андо` -> `надо`), where the typed form is absent from the core lexicons and
     ///    negligibly rare in written text compared to the target word.
     /// 2. Single missing-letter insertions in 4-letter words (`бдут` -> `будут`, `тгда` -> `тогда`), where the
-    ///    typed form occurs in neither the subtitle list nor written text.
+    ///    typed form is no word of the counted list, which holds the words of written text too.
     ///
     /// Every candidate must dominate all competing one-edit written words by at least `TYPO_SHORT_RIVAL_RATIO`.
     pub fn judge_short_russian(
@@ -1156,7 +1171,7 @@ impl TypoCorrector {
                 }
             }
         }
-        if best.is_none() && length == TYPO_FOUR_LETTER_MIN_LETTERS && typed_written == 0 && !lexicon.occurs(&lower) {
+        if best.is_none() && length == TYPO_FOUR_LETTER_MIN_LETTERS && !lexicon.occurs(&lower) {
             for position in 0..=chars.len() {
                 for letter in lexicon.alphabet.chars() {
                     let edit = Edit { operation: Operation::Insertion, position, letter: Some(letter) };
@@ -1305,8 +1320,50 @@ pub fn written_section(locale: &str) -> Option<&'static str> {
 /// How often the written list counts a lowercase form, spelt with `ё` or with `е`: written text stores the two apart
 /// (`ещё`, `еще`), and either is the word.
 fn written_count(form: &str, written: &dyn Fn(&str) -> u64) -> u64 {
-    let plain: String = form.chars().map(|c| if c == YO { YE } else { c }).collect();
+    let plain = plain_spelling(form);
     written(form) + if plain == form { 0 } else { written(&plain) }
+}
+
+/// A form as it is printed with `е` for `ё`: the name of a word its two spellings share.
+#[must_use]
+pub fn plain_spelling(form: &str) -> String {
+    form.chars().map(plain_letter).collect()
+}
+
+fn plain_letter(letter: char) -> char {
+    if letter == YO { YE } else { letter }
+}
+
+/// One more slip that leads to a word, unless the same one is there: a letter left out is put back in its place once,
+/// though it may be put back as `е` and as `ё`.
+fn add_slip(slips: &mut Vec<Edit>, edit: Edit) {
+    let as_plain = |edit: &Edit| Edit { letter: edit.letter.map(plain_letter), ..*edit };
+    if !slips.iter().any(|slip| as_plain(slip) == as_plain(&edit)) {
+        slips.push(edit);
+    }
+}
+
+/// The candidates with a word's two spellings (`пойдет`, `пойдёт`) in one entry, its counts together: apart, neither was
+/// clear of the other. The spelling with `е` comes first, as the letters are put back in the order of the alphabet, and
+/// stays: printed text writes it for both.
+fn one_entry_a_word(candidates: impl Iterator<Item = Candidate>) -> Vec<Candidate> {
+    let mut words: IndexMap<String, Candidate> = IndexMap::new();
+    for candidate in candidates {
+        match words.entry(plain_spelling(&candidate.word)) {
+            Entry::Vacant(place) => {
+                place.insert(candidate);
+            }
+            Entry::Occupied(mut place) => {
+                let (scale, word) = (TYPO_COUNT_LOG_SCALE.to::<f64>(), place.get_mut());
+                let together = log_sum(&[word.weight.to::<f64>() / scale, candidate.weight.to::<f64>() / scale]) * scale;
+                word.weight = ks_text::py_round_to_int(together).expect("a finite weight").to::<i64>();
+                for edit in candidate.edits {
+                    add_slip(&mut word.edits, edit);
+                }
+            }
+        }
+    }
+    words.into_values().collect()
 }
 
 /// A `Corrected` judgement held to written text: the chosen word must be counted there `written_min_count` times or more
@@ -1335,7 +1392,7 @@ pub fn confirm_in_writing(policy: &TypoPolicy, judgement: TypoJudgement, rivals:
 /// zero or less, below any ratio above one; a choice written text does not count has no margin at all.
 #[must_use]
 pub fn written_evidence(policy: &TypoPolicy, chosen: &str, rivals: &[WrittenCandidate]) -> WrittenEvidence {
-    let chosen = pystr::casefold(chosen);
+    let chosen = plain_spelling(&pystr::casefold(chosen));
     let Some(place) = rivals.iter().position(|rival| rival.word == chosen) else {
         return WrittenEvidence { count: 0, margin: f64::NEG_INFINITY };
     };
@@ -1393,6 +1450,35 @@ fn log_sum(values: &[f64]) -> f64 {
     high + py_sum(values.iter().map(|&value| (value - high).exp())).ln()
 }
 
+/// Whether a form, spelt with `ё` or `е`, is of the own vocabulary of a language's lexicon and not of the supplement: the
+/// supplement holds what the subtitles count ten times, their slips too, and gives each of its words one synthetic count.
+/// The words the model names itself (`locale_fallbacks`) have that count as well: `нужно`, `очень` and `когда` among them,
+/// which for that were no words a slip could be undone into.
+#[must_use]
+pub fn in_own_vocabulary(lexicon: &WordTable, locale: &str, form: &str) -> bool {
+    let synthetic = lexicon.max_value().unwrap_or(0).div_euclid(SYNTHETIC_FREQUENCY_DIVISOR).max(SYNTHETIC_FREQUENCY_FLOOR);
+    [LanguageModel::normalize(form), LanguageModel::normalize(&plain_spelling(form))]
+        .iter()
+        .any(|spelling| lexicon.get(spelling).is_some_and(|count| count != synthetic) || locale_fallbacks(locale).contains(&spelling.as_str()))
+}
+
+/// Whether the engine knows the word it judges in the language of `locale` from anything but that language's counted list.
+///
+/// The Russian list has read the other lists of the program: it holds what they count and leaves out the slips they hold
+/// (`ks-train typo-frequency`). Asked again, each of them would name its slips words, so of Russian only what counts no
+/// texts is asked: the vocabulary of the language model (`own`), the identifiers, the code guard and the user's exclusions.
+/// A word of another language is asked about everywhere (`known_elsewhere`).
+pub fn known_word(
+    text: &str, locale: &str, own: &WordTable, lexicons: &[&WordTable], terms: &TermTables, identifiers: Option<&IdentifierLexicon>,
+    protected: &ProtectedTokens, excluded: &dyn Fn(&str) -> bool,
+) -> bool {
+    if locale == TYPO_RUSSIAN_LOCALE {
+        in_own_vocabulary(own, locale, text) || known_in_core(text, &[], identifiers, protected, excluded)
+    } else {
+        known_elsewhere(text, lexicons, terms, identifiers, protected, excluded)
+    }
+}
+
 /// Whether the engine knows a reading from its core lexicons (spelt with `ё` or `е`), the identifier index,
 /// the code guard's protected tokens, or the user's exclusions — excluding raw web term tables that may hold typos.
 pub fn known_in_core(
@@ -1400,8 +1486,7 @@ pub fn known_in_core(
     excluded: &dyn Fn(&str) -> bool,
 ) -> bool {
     let lower = pystr::casefold(text);
-    let plain: String = text.chars().map(|c| if c == YO { YE } else { c }).collect();
-    let spellings = [LanguageModel::normalize(text), LanguageModel::normalize(&plain)];
+    let spellings = [LanguageModel::normalize(text), LanguageModel::normalize(&plain_spelling(text))];
     lexicons.iter().any(|lexicon| spellings.iter().any(|spelling| lexicon.contains(spelling)))
         || identifiers.is_some_and(|lexicon| lexicon.contains(text))
         || is_protected_token(text, protected)
