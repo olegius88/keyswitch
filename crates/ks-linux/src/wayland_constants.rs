@@ -208,6 +208,11 @@ pub const LAYOUT_SWITCH_TIMEOUT_SECONDS: f64 = 0.5;
 pub const LAYOUT_SWITCH_POLL_SECONDS: f64 = 0.01;
 pub const MODIFIER_RECHECK_GAP_MS: u32 = 1000;
 pub const WAYLAND_TYPED_INPUT_SETTLE_SECONDS: f64 = 0.15;
+/// In Cinnamon a key goes to the window through the input method and a modifier past it (`modifiers_outrun_keys`): this long
+/// before each move of a modifier, the keys sent before it are given to come first. `привет,` typed over 6 to 60 erasures
+/// and letters (the comma is Shift and a key) came out right in 14 of 24 runs with 15 ms, 22 with 30 ms and 24 of 24 with
+/// 50 and 80 ms; with no wait in none of 12 (Cinnamon 6.8.7, IBus, a virtual machine with little processor time).
+pub const WAYLAND_MODIFIER_SETTLE_SECONDS: f64 = 0.05;
 pub const WAYLAND_HELPER_VERDICT_TIMEOUT_MS: u32 = 250;
 pub const WAYLAND_HELPER_POLL_TIMEOUT_MS: i32 = 200;
 /// Pause before an input helper that died is started again (`WAYLAND_HELPER_RESTARTS`).

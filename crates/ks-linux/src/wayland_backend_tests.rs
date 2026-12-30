@@ -60,6 +60,7 @@ struct FakeState {
     released_keys: HashSet<u32>,
     now_ms: u32,
     password_windows: HashSet<i64>,
+    modifiers_outrun_keys: bool,
     signal_ready: bool,
     listener_error: Option<String>,
     stop_calls: usize,
@@ -168,6 +169,9 @@ impl WaylandApi for FakeApi {
     }
     fn window_is_password(&self, window: i64) -> bool {
         self.st().password_windows.contains(&window)
+    }
+    fn modifiers_outrun_keys(&self) -> bool {
+        self.st().modifiers_outrun_keys
     }
     fn input_anchor(&self) -> Option<ScreenAnchor> {
         Some(ScreenAnchor { x: 10, y: 20, window: Some(WINDOW) })
@@ -473,6 +477,41 @@ fn a_sign_the_target_layout_has_is_typed_there_without_switching_back() {
     assert_eq!(posted.len(), 1);
     let shifted_comma = [(true, EVDEV_KEY_LEFTSHIFT), (true, EVDEV_KEY_SLASH), (false, EVDEV_KEY_SLASH), (false, EVDEV_KEY_LEFTSHIFT)];
     assert_eq!(posted[0][posted[0].len() - 4..], shifted_comma);
+}
+
+/// In Cinnamon `привет,` came out as `приВет.`: the Shift of the comma overtook the letters, and its release the comma.
+#[test]
+fn a_modifier_waits_for_the_keys_before_it_where_it_would_come_first() {
+    let (api, backend, _events) = make();
+    api.st().modifiers_outrun_keys = true;
+    let comma = stroke(EVDEV_KEY_COMMA, ",", &[",", "б"], 0, 0);
+    let strokes = [letter(EVDEV_KEY_A)];
+    let started = Instant::now();
+    backend.inject_correction(Injection { source_group: Some(0), ..injection(&strokes, 1, Some(&comma)) }).unwrap();
+    assert!(started.elapsed() >= seconds(2.0 * WAYLAND_MODIFIER_SETTLE_SECONDS));
+    let posted = api.st().posted.clone();
+    assert_eq!(posted[0][posted[0].len() - 2..], [(true, EVDEV_KEY_A), (false, EVDEV_KEY_A)]);
+    assert_eq!(posted[1..], [vec![(true, EVDEV_KEY_LEFTSHIFT), (true, EVDEV_KEY_SLASH), (false, EVDEV_KEY_SLASH)], vec![(false, EVDEV_KEY_LEFTSHIFT)]]);
+    // Only the first batch is checked against the keys that reached the window meanwhile.
+    assert!(api.st().known_seqs[0].is_some() && api.st().known_seqs[1..].iter().all(Option::is_none));
+}
+
+#[test]
+fn a_word_in_capitals_is_typed_under_one_shift_where_each_of_its_moves_waits() {
+    let taps = |code: u32| [NativeInput::synthetic(true, code), NativeInput::synthetic(false, code)];
+    let shifted = |code: u32| {
+        let [down, up] = taps(EVDEV_KEY_LEFTSHIFT);
+        let [press, release] = taps(code);
+        [down, press, release, up]
+    };
+    let [down, up] = taps(EVDEV_KEY_LEFTSHIFT);
+    let word = [shifted(EVDEV_KEY_A), shifted(EVDEV_KEY_Q)].concat();
+    assert_eq!(with_modifiers_held(&word), [&[down][..], &taps(EVDEV_KEY_A), &taps(EVDEV_KEY_Q), &[up]].concat());
+    // Two presses of a letter are two letters, and the user's own two taps of Shift are a command.
+    let twice = [taps(EVDEV_KEY_A), taps(EVDEV_KEY_A)].concat();
+    assert_eq!(with_modifiers_held(&twice), twice);
+    let tapped: Vec<NativeInput> = [down, up, down, up].map(|input| NativeInput { synthetic: false, replayed: true, ..input }).to_vec();
+    assert_eq!(with_modifiers_held(&tapped), tapped);
 }
 
 #[test]

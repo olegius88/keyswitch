@@ -26,7 +26,7 @@ pub const KDE_KEYBOARD_BUS_NAME: &str = "org.kde.keyboard";
 pub const KDE_KEYBOARD_PATH: &str = "/Layouts";
 pub const KDE_KEYBOARD_INTERFACE: &str = "org.kde.KeyboardLayouts";
 
-pub const CINNAMON_WATCHER_PATH: &str = "/io/github/olegius88/KeySwitch/Cinnamon";
+const CINNAMON_WATCHER_PATH: &str = "/io/github/olegius88/KeySwitch/Cinnamon";
 pub const CINNAMON_WATCHER_INTERFACE: &str = "io.github.olegius88.KeySwitch.Cinnamon";
 const CINNAMON_WATCHER: &str = include_str!("../resources/cinnamon/watcher.js");
 const CINNAMON_WATCHING: &str = "\"watching\"";
@@ -602,10 +602,17 @@ pub fn build_kwin_action_script(action: &KwinAction<'_>) -> String {
     lines.join("\n") + "\n"
 }
 
+/// Where Cinnamon tells its state to the `KeySwitch` with this name on the bus: every one that runs has its own script there.
+#[must_use]
+pub fn cinnamon_watcher_path(owner: &str) -> String {
+    let name: String = owner.chars().map(|letter| if letter.is_ascii_alphanumeric() { letter } else { '_' }).collect();
+    format!("{CINNAMON_WATCHER_PATH}/{name}")
+}
+
 /// The script Cinnamon runs for the `KeySwitch` with this name on the bus (`resources/cinnamon/watcher.js`).
 #[must_use]
 pub fn build_cinnamon_watcher(owner: &str) -> String {
-    format!("{}({})", CINNAMON_WATCHER.trim_end(), js_string(owner))
+    format!("{}({}, {})", CINNAMON_WATCHER.trim_end(), js_string(owner), js_string(&cinnamon_watcher_path(owner)))
 }
 
 /// Why `KeySwitch` cannot work in this Cinnamon, from its answer to the script (`org.Cinnamon.Eval`); empty once it watches.
@@ -703,8 +710,8 @@ mod tests {
     #[test]
     fn cinnamon_is_given_the_script_for_one_owner_and_its_answer_says_what_is_wrong() {
         let script = build_cinnamon_watcher(":1.42");
-        assert!(script.ends_with("\n})(\":1.42\")"));
-        for told in [CINNAMON_WATCHER_PATH, CINNAMON_WATCHER_INTERFACE, "return 'watching';", "return 'old';"] {
+        assert!(script.ends_with("\n})(\":1.42\", \"/io/github/olegius88/KeySwitch/Cinnamon/_1_42\")"));
+        for told in [CINNAMON_WATCHER_INTERFACE, "return 'watching';", "return 'old';"] {
             assert!(script.contains(told), "{told}");
         }
         assert_eq!(cinnamon_watcher_error(true, "\"watching\""), "");

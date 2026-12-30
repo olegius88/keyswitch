@@ -26,7 +26,7 @@ use ks_text::pystr;
 use ks_text::russian_text::{SECONDS, quantity};
 
 use crate::constants::{KEYBOARD_LISTENER_START_TIMEOUT_SECONDS, KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS};
-use crate::wayland_constants::{WAYLAND_UINPUT_BATCH_TRANSITIONS, EVDEV_KEY_BACKSPACE, EVDEV_KEY_TAB, EVDEV_KEY_ENTER, EVDEV_KEY_KPENTER, EVDEV_KEY_ESC, EVDEV_KEY_SPACE, EVDEV_KEY_PAUSE, EVDEV_KEY_CAPSLOCK, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIFT, EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL, EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT, EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA, EVDEV_KEY_HOME, EVDEV_KEY_END, EVDEV_KEY_PAGEUP, EVDEV_KEY_PAGEDOWN, EVDEV_KEY_LEFT, EVDEV_KEY_RIGHT, EVDEV_KEY_UP, EVDEV_KEY_DOWN, EVDEV_KEY_INSERT, EVDEV_KEY_DELETE, EVDEV_KEY_SEMICOLON, EVDEV_KEY_EQUAL, EVDEV_KEY_COMMA, EVDEV_KEY_MINUS, EVDEV_KEY_DOT, EVDEV_KEY_SLASH, EVDEV_KEY_GRAVE, EVDEV_KEY_LEFTBRACE, EVDEV_KEY_BACKSLASH, EVDEV_KEY_RIGHTBRACE, EVDEV_KEY_APOSTROPHE, EVDEV_KEY_Q, EVDEV_MODIFIER_KEYS, UINT32_MODULO_MASK, MODIFIER_RECHECK_GAP_MS, EVDEV_SHIFT_KEYS, EVDEV_CONTROL_KEYS, EVDEV_ALT_KEYS, EVDEV_SUPER_KEYS, KEPT_ENTER_CHORD_KEYS, LAYOUT_SWITCH_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, WAYLAND_TYPED_INPUT_SETTLE_SECONDS, WAYLAND_UINPUT_MAX_KEYCODE};
+use crate::wayland_constants::{WAYLAND_UINPUT_BATCH_TRANSITIONS, EVDEV_KEY_BACKSPACE, EVDEV_KEY_TAB, EVDEV_KEY_ENTER, EVDEV_KEY_KPENTER, EVDEV_KEY_ESC, EVDEV_KEY_SPACE, EVDEV_KEY_PAUSE, EVDEV_KEY_CAPSLOCK, EVDEV_KEY_LEFTSHIFT, EVDEV_KEY_RIGHTSHIFT, EVDEV_KEY_LEFTCTRL, EVDEV_KEY_RIGHTCTRL, EVDEV_KEY_LEFTALT, EVDEV_KEY_RIGHTALT, EVDEV_KEY_LEFTMETA, EVDEV_KEY_RIGHTMETA, EVDEV_KEY_HOME, EVDEV_KEY_END, EVDEV_KEY_PAGEUP, EVDEV_KEY_PAGEDOWN, EVDEV_KEY_LEFT, EVDEV_KEY_RIGHT, EVDEV_KEY_UP, EVDEV_KEY_DOWN, EVDEV_KEY_INSERT, EVDEV_KEY_DELETE, EVDEV_KEY_SEMICOLON, EVDEV_KEY_EQUAL, EVDEV_KEY_COMMA, EVDEV_KEY_MINUS, EVDEV_KEY_DOT, EVDEV_KEY_SLASH, EVDEV_KEY_GRAVE, EVDEV_KEY_LEFTBRACE, EVDEV_KEY_BACKSLASH, EVDEV_KEY_RIGHTBRACE, EVDEV_KEY_APOSTROPHE, EVDEV_KEY_Q, EVDEV_MODIFIER_KEYS, UINT32_MODULO_MASK, MODIFIER_RECHECK_GAP_MS, EVDEV_SHIFT_KEYS, EVDEV_CONTROL_KEYS, EVDEV_ALT_KEYS, EVDEV_SUPER_KEYS, KEPT_ENTER_CHORD_KEYS, LAYOUT_SWITCH_TIMEOUT_SECONDS, LAYOUT_SWITCH_POLL_SECONDS, WAYLAND_TYPED_INPUT_SETTLE_SECONDS, WAYLAND_MODIFIER_SETTLE_SECONDS, WAYLAND_UINPUT_MAX_KEYCODE};
 use crate::wayland_helper::{Flag, seconds};
 
 const LOGGER: &str = "keyswitch.wayland_backend";
@@ -141,6 +141,25 @@ impl NativeInput {
     pub fn synthetic(pressed: bool, keycode: u32) -> NativeInput {
         NativeInput { pressed, keycode, synthetic: true, replayed: false }
     }
+
+    fn moves_modifier(self) -> bool {
+        EVDEV_MODIFIER_KEYS.contains(&self.keycode)
+    }
+}
+
+/// `inputs` with a modifier held through where a correction lets it go only to press it again: each move of one waits. The
+/// user's own keys, replayed, stay as they were pressed.
+fn with_modifiers_held(inputs: &[NativeInput]) -> Vec<NativeInput> {
+    let mut held: Vec<NativeInput> = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let let_go = NativeInput { pressed: false, ..*input };
+        if input.pressed && !input.replayed && input.moves_modifier() && held.last() == Some(&let_go) {
+            held.pop();
+        } else {
+            held.push(*input);
+        }
+    }
+    held
 }
 
 /// Answers every key the helper reports: true to swallow it.
@@ -170,6 +189,11 @@ pub trait WaylandApi: Send + Sync {
     fn position_window(&self, title: &str, window: i64, x: i64, y: i64) -> bool;
     fn activate_window(&self, window: i64) -> bool;
     fn isolated_layout(&self) -> bool;
+    /// Whether the desktop tells the window of a modifier at once and of a key only after the input method has seen it, so
+    /// that a Shift comes before the letters typed ahead of it.
+    fn modifiers_outrun_keys(&self) -> bool {
+        false
+    }
     fn caps_lock_enabled(&self) -> bool;
     fn key_down(&self, keycode: u32) -> bool;
     fn monotonic_ms(&self) -> u32;
@@ -854,13 +878,26 @@ impl Inner {
         if inputs.is_empty() {
             return Ok(());
         }
+        let outrun = self.api.modifiers_outrun_keys();
+        let held = if outrun { with_modifiers_held(inputs) } else { inputs.to_vec() };
+        let inputs = held.as_slice();
+        // The keys sent so far must reach the window before the modifier that follows them.
+        let waits = |index: usize| outrun && inputs[index].moves_modifier() && (index == 0 || !inputs[index - 1].moves_modifier());
         let timestamp = self.api.monotonic_ms();
         let mut index = 0;
         while index < inputs.len() {
             let current = inputs[index];
+            if waits(index) {
+                sleep(WAYLAND_MODIFIER_SETTLE_SECONDS);
+            }
             if current.synthetic && !current.replayed {
                 let mut end = index + 1;
-                while end < inputs.len() && end - index < WAYLAND_UINPUT_BATCH_TRANSITIONS.to::<usize>() && inputs[end].synthetic && !inputs[end].replayed {
+                while end < inputs.len()
+                    && end - index < WAYLAND_UINPUT_BATCH_TRANSITIONS.to::<usize>()
+                    && inputs[end].synthetic
+                    && !inputs[end].replayed
+                    && !waits(end)
+                {
                     end += 1;
                 }
                 let batch = &inputs[index..end];

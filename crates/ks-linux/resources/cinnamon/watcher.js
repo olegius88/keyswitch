@@ -1,12 +1,12 @@
 // Run once inside Cinnamon (`org.Cinnamon.Eval`) by a KeySwitch started in its Wayland session. Exports on Cinnamon's own
-// connection what the extension of KeySwitch exports in GNOME Shell, with the same state, and takes itself away when the
-// KeySwitch that asked for it leaves the bus. Gives back 'watching', or 'old' in a Cinnamon before 6.8.
-(function (owner) {
+// connection what the extension of KeySwitch exports in GNOME Shell, with the same state, at the `path` of the KeySwitch
+// that asked for it, and takes itself away when that one (`owner`, its name on the bus) leaves the bus: a second one
+// (`keyswitch --diagnose`) has its own. Gives back 'watching', or 'old' in a Cinnamon before 6.8.
+(function (owner, path) {
     const {Cinnamon, Clutter, Gio, GLib, Meta} = imports.gi;
     const Main = imports.ui.main;
     const {getInputSourceManager} = imports.ui.keyboardManager;
 
-    const PATH = '/io/github/olegius88/KeySwitch/Cinnamon';
     // While Cinnamon has the keyboard itself (a password prompt, the menu, Alt+F2, the lock screen), the window in front
     // stays the focused one for Muffin and gets no key: Cinnamon is reported as a window of its own instead.
     const SHELL_WINDOW_ID = 0x7fffffff;
@@ -52,7 +52,7 @@
             this._shellPid = new Gio.Credentials().get_unix_pid();
             this._lastFocused = global.display.focus_window;
             this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE_XML, this);
-            this._dbus.export(Gio.DBus.session, PATH);
+            this._dbus.export(Gio.DBus.session, path);
             this._connections = [];
             const tell = () => this._emitState();
             this._listen(this._sources, 'current-source-changed', tell);
@@ -85,8 +85,6 @@
                 this._dbus.unexport();
             this._dbus = null;
             this._lastFocused = null;
-            if (globalThis.keySwitchWatcher === this)
-                delete globalThis.keySwitchWatcher;
         }
 
         _listen(source, signal, handler) {
@@ -166,9 +164,10 @@
 
         _clientWindow(window) {
             const app = Cinnamon.WindowTracker.get_default().get_window_app(window);
-            // The client area: a frame Muffin draws around a window is not part of it, and the positions an application
-            // reports (the caret over AT-SPI) are relative to it.
-            const rect = window.frame_rect_to_client_rect(window.get_frame_rect());
+            // What an application counts its positions from (the caret over AT-SPI): the window as it is seen, or its inside where
+            // Muffin draws the frame. With a frame of the window's own, Muffin's client area is wider by the shadow.
+            const frame = window.get_frame_rect();
+            const rect = window.is_client_decorated() ? frame : window.frame_rect_to_client_rect(frame);
             return {
                 id: window.get_stable_sequence(),
                 wm_class: window.get_wm_class() || '',
@@ -231,8 +230,6 @@
         }
     }
 
-    if (globalThis.keySwitchWatcher)
-        globalThis.keySwitchWatcher.stop();
-    globalThis.keySwitchWatcher = new Watcher();
+    new Watcher();
     return 'watching';
 })
