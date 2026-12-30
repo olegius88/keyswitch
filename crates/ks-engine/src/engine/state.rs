@@ -420,6 +420,8 @@ impl EngineCore {
         // After the word is dropped: its letters are those of a password field until then, and are logged as such.
         self.shared.set_sensitive_context_window(None);
         self.shared.set_front_excluded(false);
+        // A caret moved in the window left behind says nothing of the field of this one, as after a click.
+        self.caret_moved = false;
         self.caret_right = Some(0);
         self.end_is_space = false;
         self.untracked_token = false;

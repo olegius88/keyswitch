@@ -32,8 +32,10 @@ enum Step {
     Click,
     /// The conversion hotkey.
     Pause,
+    /// Another window comes to the front, its field empty.
+    Window,
 }
-use Step::{Click, Enter, Idle, Keys, LeftThenEnd, Pause, Pick, ShiftTap, Tap};
+use Step::{Click, Enter, Idle, Keys, LeftThenEnd, Pause, Pick, ShiftTap, Tap, Window};
 
 fn press(session: &mut Session, english: char) {
     let key = KEYS.iter().find(|key| key.characters[0] == english).expect("a key of the US layout");
@@ -100,6 +102,12 @@ fn play(session: &mut Session, steps: &[Step]) {
             Click => {
                 session.tap_named("Pointer");
                 session.idle(0.2);
+            }
+            Window => {
+                session.backend.focus(2, "another remote desktop");
+                session.backend.set_text(Vec::new());
+                session.backend.set_caret(0);
+                session.idle(1.0);
             }
             Pause => {
                 let group = session.backend.group();
@@ -205,6 +213,26 @@ fn what_is_typed_right_after_a_caret_move_stays_as_typed() {
     // Russian typed right after the move, in the layout picked for it.
     assert_eq!(shown(&mut bundle, &[Keys("vs dpzkb "), LeftThenEnd, Keys("b gjnjv ")]), "мы взяли и потом ");
     bundle.clean();
+}
+
+/// A caret moved in one window says nothing of the field of the next: the first word typed there is decided as it is with
+/// no such move before. Carried over, the move held a word of up to five letters, and a search box gets no other word.
+#[test]
+fn a_caret_moved_in_one_window_holds_no_word_of_the_next() {
+    let mut bundle = Bundle::load(None);
+    let mut held = Vec::new();
+    for word in ["drive ", "file ", "open ", "news ", "chat ", "skype "] {
+        let plain = shown(&mut bundle, &[Keys("vs "), Window, Keys(word)]);
+        for (name, moved) in [("Left and End", LeftThenEnd), ("Escape", Tap("Escape")), ("Down", Tap("Down"))] {
+            let after = shown(&mut bundle, &[Keys("vs "), moved, Window, Keys(word)]);
+            println!("{word:?} after {name}: {after:?}, with no key before: {plain:?}");
+            if after != plain {
+                held.push(format!("{word:?} after {name}: {after:?}, not {plain:?}"));
+            }
+        }
+    }
+    bundle.clean();
+    assert!(held.is_empty(), "{}", held.join("\n"));
 }
 
 /// What the rule was before the word came to wait, and still is: every key that moves the caret holds the word after

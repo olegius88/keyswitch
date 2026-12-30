@@ -6,6 +6,7 @@ All notable changes to KeySwitch are documented in this file.
 
 - Windows: words typed on the US keyboard of another language are corrected (#100). Windows lets a keyboard be added to any language, and KeySwitch went by the language alone: with the US keyboard under Russian, `ghbdtn` was taken for a word typed in Russian and stayed as it was, and with no English language beside it the program did not start to work at all. A layout is told now by what its keys type.
 - Windows: when KeySwitch is on and cannot correct, it says why (#100): in the tooltip of the icon, on the first line of its menu, on «Обзор», in the log and in the report of «О программе». Windows has no English or no Russian layout, the layout of the window is neither, the keys come from another program, the window belongs to a program run as administrator. The icon looked the same in all of these as in a program that works.
+- The first word in another window is corrected whatever was pressed in the one before (#100). An arrow or Escape there held a word of up to five letters in the new window where its field cannot be read, a search box among them: `вкшму` stayed where `drive` was meant.
 - Windows: a layout added while KeySwitch runs is enough for it to start working; before, it had to be started again (#100).
 
 ## 0.96.5 — 2026-12-30
