@@ -223,6 +223,9 @@ pub const ATSPI_MAX_VISITED_NODES: usize = 128;
 pub const FIELD_AFTER_CARET_MAX_CHARACTERS: i64 = 128;
 pub const ATSPI_CALL_TIMEOUT_MS: u64 = 50;
 pub const ATSPI_FIELD_READ_DEADLINE_SECONDS: f64 = 0.15;
+/// How many times the text of a field is read, the first one counted, while keys typed in it move its caret under the read.
+/// Keys come tens of milliseconds apart and a read takes a few, so the second one stands; the deadline above holds for all.
+pub const ATSPI_FIELD_TEXT_READS: usize = 3;
 /// What GTK4 shows for each character of a hidden entry exposed as ordinary text.
 pub const PASSWORD_MASKS: [char; 3] = ['•', '●', '*'];
 

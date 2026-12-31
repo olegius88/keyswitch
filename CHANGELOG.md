@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Linux: a field typed in while it was being read is read again, three times at most and within the time of one read. The key moved the caret under the read, the field then counted as empty, and the correction being checked against it was given up: `docker? на сервер` typed fast kept its `?` for the comma, about once in thirty times in a GTK 3 entry.
+
 ## 0.99.0 — 2027-01-01
 
 - Windows and Linux (Wayland): a keyboard hook started again right behind a start that failed is no longer taken for stopped. The thread of the failed start cleared the mark of the running hook after `start` had told of the failure.

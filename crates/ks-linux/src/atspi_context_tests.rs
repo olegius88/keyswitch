@@ -242,13 +242,26 @@ fn a_password_a_selection_and_a_field_without_text_are_told_apart() {
 }
 
 #[test]
-fn a_negative_caret_reads_nothing_and_a_moved_caret_reads_an_empty_field() {
+fn a_negative_caret_reads_nothing() {
     let fake = Fake::new();
     fake.with(|tree| tree.carets = Queue::of(&[-1]));
     assert_eq!(read(&fake), Ok(None));
-    fake.with(|tree| tree.carets = Queue::of(&[40, 41]));
-    let moved = read(&fake).expect("reads").expect("a field");
-    assert!(moved.before.is_empty() && moved.after.is_empty() && moved.role == FieldRole::Unknown);
+}
+
+/// A key typed while the field is read moves the caret: the text is read again, where the caret stands now. A caret that will
+/// not stand still, or not within the time of a read, says nothing of the text.
+#[test]
+fn a_field_typed_in_while_it_is_read_is_read_again() {
+    let texts = |all: &[&str]| Queue::of(&all.iter().map(|text| (*text).to_owned()).collect::<Vec<_>>());
+    let fake = Fake::new();
+    fake.with(|tree| (tree.carets, tree.texts) = (Queue::of(&[40, 41]), texts(&["docker? на", "", "docker? на ", ""])));
+    let field = read(&fake).expect("reads").expect("a field");
+    assert_eq!((field.before.as_str(), field.after.as_str(), field.role), ("docker? на ", "", FieldRole::Text));
+    let fake = Fake::new();
+    fake.with(|tree| tree.carets = Queue::of(&(40..60).collect::<Vec<_>>()));
+    let moving = read(&fake).expect("reads").expect("a field");
+    assert!(moving.before.is_empty() && moving.after.is_empty() && moving.role == FieldRole::Unknown);
+    assert_eq!(fake.with(|tree| tree.texts_asked.len()), 2 * ATSPI_FIELD_TEXT_READS);
 }
 
 /// The terminal is a text like any other to AT-SPI, which is not asked then.
@@ -547,10 +560,11 @@ fn a_field_that_lost_the_focus_while_it_was_read_says_nothing_of_its_text() {
     fake.with(|tree| tree.focus_left = Some(1));
     let shown = reader.read("editor", WINDOW).expect("read").expect("a field");
     assert!(shown.before.is_empty());
+    // So does one that a key was typed in first: focused at the first read, not at the second.
     let fake = Fake::new();
-    fake.with(|tree| tree.carets = Queue::of(&[40, 41]));
+    fake.with(|tree| (tree.carets, tree.focus_left) = (Queue::of(&[40, 41]), Some(2)));
     let shown = fake.reader(None).read("editor", WINDOW).expect("read").expect("a field");
-    assert!(shown.before.is_empty());
+    assert!(shown.before.is_empty() && fake.with(|tree| tree.texts_asked.len()) == 4);
 }
 
 #[test]

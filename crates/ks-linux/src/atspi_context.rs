@@ -17,7 +17,7 @@ use ks_config::constants::SELECTION_COMMAND_MAX_CHARACTERS;
 use ks_text::pystr;
 
 use crate::constants::{
-    ATSPI_FIELD_READ_DEADLINE_SECONDS, ATSPI_MAX_TRAVERSED_CHILDREN, ATSPI_MAX_VISITED_NODES, ATSPI_ROLE_PASSWORD_TEXT,
+    ATSPI_FIELD_READ_DEADLINE_SECONDS, ATSPI_FIELD_TEXT_READS, ATSPI_MAX_TRAVERSED_CHILDREN, ATSPI_MAX_VISITED_NODES, ATSPI_ROLE_PASSWORD_TEXT,
     ATSPI_STATE_EDITABLE, ATSPI_STATE_FOCUSED, FIELD_AFTER_CARET_MAX_CHARACTERS, PASSWORD_MASKS,
 };
 use crate::terminal_password::password_asked_in;
@@ -195,8 +195,12 @@ impl AtspiFieldReader {
         field
     }
 
+    /// A key typed in the field while it is read moves the caret, and the text before it is then neither what stood there nor
+    /// what stands: it is read again. Taken for an empty field, as it was, it lost the correction that was being checked
+    /// against it: `docker? на с` typed fast kept its `?` for the comma, once in some thirty times in a GTK 3 entry.
     fn read_field(&self, application: &str, window: i64) -> AtspiResult<Option<FieldContext>> {
-        let Some((node, field_id)) = self.focused(application, window, Self::deadline())? else { return Ok(None) };
+        let deadline = Self::deadline();
+        let Some((node, field_id)) = self.focused(application, window, deadline)? else { return Ok(None) };
         if self.api.role(&node)? == ATSPI_ROLE_PASSWORD_TEXT {
             return Ok(Some(Self::password_field(application, field_id)));
         }
@@ -206,24 +210,32 @@ impl AtspiFieldReader {
         if self.api.n_selections(&node)? != 0 {
             return Ok(Some(Self::plain_field(application, field_id, true)));
         }
-        let caret = self.api.caret_offset(&node)?;
-        if caret < 0 {
-            return Ok(None);
-        }
         let limit = ks_cast::const_i32(FIELD_CONTEXT_MAX_CHARACTERS);
-        let before = self.api.get_text(&node, (caret - limit).max(0), caret)?;
-        let after = self.api.get_text(&node, caret, self.api.character_count(&node)?.min(caret + FIELD_AFTER_CARET_MAX_CHARACTERS.low::<i32>()))?;
-        // GTK4 can expose a hidden Entry as ordinary TEXT while GetText returns only password masks. Treat that evidence
-        // conservatively; never feed masked fields to the model.
-        if only_password_masks(&format!("{before}{after}")) {
-            return Ok(Some(Self::password_field(application, field_id)));
-        }
-        if self.api.n_selections(&node)? != 0 {
-            return Ok(Some(Self::plain_field(application, field_id, true)));
-        }
-        if !has_state(self.api.states(&node)?, ATSPI_STATE_FOCUSED) || self.api.caret_offset(&node)? != caret {
-            return Ok(Some(Self::plain_field(application, field_id, false)));
-        }
+        let mut reads = 1;
+        let (before, after) = loop {
+            let caret = self.api.caret_offset(&node)?;
+            if caret < 0 {
+                return Ok(None);
+            }
+            let before = self.api.get_text(&node, (caret - limit).max(0), caret)?;
+            let after = self.api.get_text(&node, caret, self.api.character_count(&node)?.min(caret + FIELD_AFTER_CARET_MAX_CHARACTERS.low::<i32>()))?;
+            // GTK4 can expose a hidden Entry as ordinary TEXT while GetText returns only password masks. Treat that evidence
+            // conservatively; never feed masked fields to the model.
+            if only_password_masks(&format!("{before}{after}")) {
+                return Ok(Some(Self::password_field(application, field_id)));
+            }
+            if self.api.n_selections(&node)? != 0 {
+                return Ok(Some(Self::plain_field(application, field_id, true)));
+            }
+            let focused = has_state(self.api.states(&node)?, ATSPI_STATE_FOCUSED);
+            if focused && self.api.caret_offset(&node)? == caret {
+                break (before, after);
+            }
+            if !focused || reads == ATSPI_FIELD_TEXT_READS || Instant::now() >= deadline {
+                return Ok(Some(Self::plain_field(application, field_id, false)));
+            }
+            reads += 1;
+        };
         let mut field = FieldContext::new(application, field_id);
         field.before = before;
         field.after = after;
