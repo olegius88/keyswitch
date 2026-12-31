@@ -295,7 +295,7 @@
     "crates/ks-config/src/settings_file.rs": "109f07b97cddbb4a9eb6fcde6b5526d7660e17a91deec3233f7246ff86c44504",
     "crates/ks-config/src/snippets.rs": "befbc012d5eb8b7bf34010504a99bb27499e48dc726a3c0871cd2b2a0029769b",
     "crates/ks-context/src/bin/ks-pack.rs": "fb8bea320cefc8618b03eb97a2213180568fb752b1b0ef925252ef41cc4a595c",
-    "crates/ks-context/src/constants.rs": "8ed86945dc8690c2ea206981979b761343808748d95dc5e6d5b5989c8722f951",
+    "crates/ks-context/src/constants.rs": "5d070aa0f4f4b3e16c8b3c4067a3dddb05360c1fcc2a877e60ce89755308a136",
     "crates/ks-context/src/context_action_features.rs": "a2ee1126f2bf3c3461149bf5018889c5717ff7866c6a5176ded2883d542d9aa4",
     "crates/ks-context/src/context_action_features/capitals.rs": "4ef5e99c9c9c008d44aa3c146375bf859f9243f01c9e8c5d30f342f03bdf3596",
     "crates/ks-context/src/context_action_features/clipped.rs": "fac449b5b56e9c55429abeea517c6b6b1dab325629fae03d65ca70ebb6bfeb6f",
@@ -321,14 +321,16 @@
     "crates/ks-context/src/prefix_schema.rs": "5e72a8112677ae8d18a6e68cdb1e0faba6f5f2bdbbbd69141cfc053ba2855762",
     "crates/ks-context/src/prefix_terms.rs": "8c65165395d2db5b2726f6743379c202775fc9012df7e84824c3398d5f18cd47",
     "crates/ks-context/src/terminals.rs": "f424e7ed1829741a337d8b3168f88a81dd13710ad001d9c2cfbf26e17838c818",
-    "crates/ks-context/src/typo_correction.rs": "5d6f64791cbaf21cd611dc2d5307d0948af8776737f0b7c5dc141384fd06b0c4",
+    "crates/ks-context/src/typo_correction.rs": "07435ba99e114be8ec6b1a76b29e07089143bc47d67b9839a587b817216bbb89",
+    "crates/ks-context/src/typo_correction/near.rs": "447801e34b3ccb787017ca05a341f5f7e4163fcdf8fc0834ba55520fa53d9d5c",
+    "crates/ks-context/src/typo_correction/slips.rs": "f9ba2bc08d5c0344d9effccd3aec7e4caa83c040d1bebd9c3969818bf505dedf",
     "crates/ks-engine/src/constants.rs": "becf26e5de5aa5147f1e9864b2ac645a2d4255bcab7e02904bcfd21ae5a98a4f",
     "crates/ks-engine/src/context_access.rs": "9e85901fa698b3cf0d322fcbc75940caf57cdaba48fd72c3317d1c14d15b63ea",
     "crates/ks-engine/src/engine/commit.rs": "616ae4b9b2848088d4b6602d9fb657fb8b831a0d2bb65aa9d033550cc0f30448",
     "crates/ks-engine/src/engine/decide.rs": "cffecc4aa2cec0c315c19862e7caa403e71779f231fc252d4940bbec2ebf71bd",
-    "crates/ks-engine/src/engine/early.rs": "071b2f6d085baa1755d6ce298169068ccffd1921dff1a197d7eef700e33559c8",
+    "crates/ks-engine/src/engine/early.rs": "ec3a46b0c218161fbc2ebefdb0f13ae17b4cf68768dfd95decc14ccefe4ba50b",
     "crates/ks-engine/src/engine/execute.rs": "22c8a5b1c5fcee4c94683cbb63c3ea5c53252987ef42d4ec566131088747fa93",
-    "crates/ks-engine/src/engine/handle.rs": "f5eb0c926e8629ea8a61b7ef69d3aa3fd5d474fda9d91c4b7667bf41bf5f240f",
+    "crates/ks-engine/src/engine/handle.rs": "5182516e0130b09c4dc0bee24b6e0c0e71f0b87064fef9dc1fd58bf0fa80195c",
     "crates/ks-engine/src/engine/input.rs": "7fed627fd1e34bcac3bfcdb4c2c22efb7f7cd316bf0269b74dd47de93e2c459a",
     "crates/ks-engine/src/engine/joined_early.rs": "bfc8cfd86bfd636ef5dcf9d880b9e6873cf453c6adb562e478c827526527ce74",
     "crates/ks-engine/src/engine/kept_signs.rs": "8862bbcf1cb5f47db09c176cae22c32ce9e0ae0fd98d1464b45dfe0682069291",
@@ -384,8 +386,8 @@
     "crates/ks-replay/src/bin/ks-trace.rs": "2ed8f93cf146a48dd6f39c2210750c204813c8362d85d383d286766a986adc85",
     "crates/ks-replay/src/bin/trace/backend.rs": "8a6c24cc46892116c807d9b2d991b9142aedfbe7491a52ad748c41d8b15da1ea",
     "crates/ks-replay/src/bin/trace/compare.rs": "4c246d433b45c9ff3f39233d6bb852b3a5c7636a50da4063180c0abbf817034f",
-    "crates/ks-replay/src/bin/trace/entries.rs": "d76d09b6c1144aa847416a4de04b6a7ba5291f058ba981be3be9d54c3a4333de",
-    "crates/ks-replay/src/bin/trace/run.rs": "929626f8fe1c0ac4a10d7e8f05e97fa67e329bc14a4ab39138e75dbbf7a8e49c",
+    "crates/ks-replay/src/bin/trace/entries.rs": "e73d1eb6d353a3f13753305af7571627fcc3d46977b9771061ef9957c60de1ea",
+    "crates/ks-replay/src/bin/trace/run.rs": "758dbc932e9cec872503870157177a69f5449e3f1e440f09718c0bea58a05097",
     "crates/ks-replay/src/harness.rs": "64641097f96baab30f137ccd57b646fddb2a072bd755cd8ff73ec8d67727b97c",
     "crates/ks-replay/src/lib.rs": "189642ced2c63d7c2b213d61244560e29ecd5eb46526744cc3c29859d8c24835",
     "crates/ks-replay/src/main.rs": "3b0870c8e3f8c3cc8fd2a61a922a9072e16283942b81cd5835cd1c409271f1e0",
@@ -474,9 +476,9 @@
     "crates/ks-train/src/spans.rs": "f03628018615964acbc25b05ab236f86d2ac5ff82aa8ea3ba674d95cd604fa9f",
     "crates/ks-train/src/stages.rs": "837f54687145d9c46d81674d216865105260956e6624a3f55b7e6df814d92c21",
     "crates/ks-train/src/tools.rs": "50a51798c0d0de80adbb3c86cd97b39d5e55d683f7c8237593d140ae059b4b89",
-    "crates/ks-train/src/typo_evaluation.rs": "1318a118ab181bfa841d1671ebf9405b5582f093e301a03e992c0167a9c205e2",
-    "crates/ks-train/src/typo_frequency.rs": "333a501d67fe15096dd698a95405ffed77554aedaba839e08e2190597d19dad7",
-    "crates/ks-train/src/typo_slips.rs": "e6f9b4942f6a4da84da99bdc819a76b57ba3df2366ad0d55e4c102b719301eaa",
+    "crates/ks-train/src/typo_evaluation.rs": "cb83f4dc74b1e62e3b2cc490a5cf75770a7b9c619cd928e80b84204e405b3bef",
+    "crates/ks-train/src/typo_frequency.rs": "0fb9736ffbbe36bfd1700c74c41e310b71c39a650c85ff5d9d0aa1248de3b8b9",
+    "crates/ks-train/src/typo_slips.rs": "58760cdf62d84a4163a5f756248460afaf7a872b8250659091f6ec535d68587c",
     "crates/ks-train/src/yo.rs": "b983616b11c5475888a976013f40a1789d8f5b8f804c84255f86a7d821da5251",
     "model/context_v1/captured/manifest.json": "e6356fa512203a7dddcacecd1fa935c562f6291fc3150c63964bb37adf63a91a",
     "model/context_v1/scenarios.json": "a29f3a7bc324a30ef244fee885555bab3d3547682df9942d233f0e1dd0963d12",
@@ -501,7 +503,7 @@
     "resources/models/ortho_v1.json": "beec9eaafcedce6062e27f294a5f7ac4193f2c744c341ea7c303c99d4b1583b5",
     "resources/protected_tokens.txt": "40dc37014ece76bf70a3e68c6e55cdf5a196b99619f29b441b2066df634fd740",
     "resources/typo-frequency-en_US.bin": "b7ed4014cfaca0d32fa8b0901e63100a98750825d845b73d8af224c276816e9b",
-    "resources/typo-frequency-ru_RU.bin": "93688f4d767321db4a416c6ddcfcd4822a938709decdaa2cfb13ac73a3e279de"
+    "resources/typo-frequency-ru_RU.bin": "38cbd8cfbb2b285205611274e72927860627511a532e3bf0f93cd84f536d8dd1"
   },
   "results": {
     "portable/field": {
@@ -594,8 +596,8 @@
     }
   },
   "runtime_regression": {
-    "previous_report": "model/prefix_v1/engine-history/5bcec0ee540633f120711c681253234aee1373934c9efb33cb54efe330a49826.json",
-    "previous_sha256": "5bcec0ee540633f120711c681253234aee1373934c9efb33cb54efe330a49826"
+    "previous_report": "model/prefix_v1/engine-history/4a03d921c95d54e2585859d28d5c32f538b8d588856fb9000594061ef02d90f6.json",
+    "previous_sha256": "4a03d921c95d54e2585859d28d5c32f538b8d588856fb9000594061ef02d90f6"
   },
   "schema_version": 1,
   "scope": "in-process physical keys/live layout/exact final text/two spaces; separate observed and simulated field contexts; not native OS proof",
