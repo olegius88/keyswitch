@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- Windows and Linux (Wayland): a keyboard hook started again right behind a start that failed is no longer taken for stopped. The thread of the failed start cleared the mark of the running hook after `start` had told of the failure.
+
 ## 0.99.0 — 2027-01-01
 
 - Slips in Russian words are put right almost twice as often, and words typed right are spoiled no more often. Of 7,399 slips and misspellings in open collections of what people really typed 3,034 are put right and 1,653 were; 3.1 % of the words put right become one not meant, 4.4 % before. In 3.8 million words typed right 135 are changed wrongly and 147 were: 37 and 26 in sentences for learners, news, web pages and a forum of programmers, 20 and 31 in more news and web pages and Wikipedia, 47 and 47 in everyday comments, 31 and 43 in news and web pages that were not looked at while the rule was made. What is new:

@@ -30,6 +30,7 @@
 - Пробел, нажатый на букву раньше или позже, чаще встаёт на место: из 1500 таких предложений верно выходят 506, было 470.
 - Форма, которую пишут во многих текстах, и форма, одинаково близкая к двум словам, теперь остаются как набраны. Поэтому 129 из прежних 1653 исправлений программа больше не делает.
 - Ненужное исправление по-прежнему отменяет `Pause` сразу после слова: оно вернётся как набрано, и больше программа его не тронет.
+- Windows и Linux (Wayland): если перехват клавиатуры не запустился с первого раза и сразу запущен снова, программа больше не принимает его за остановленный.
 
 ### Если нужно вернуться на 0.98.0
 
@@ -73,6 +74,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 - A space typed a letter too soon or too late is put back in its place more often: of 1,500 such sentences 506 come out right, 470 before.
 - A form that many texts write, and one that lies as near to two words, are left as typed now. So 129 of the 1,653 corrections of before are no longer made.
 - `Pause` right after the word still takes back a correction you did not want: the word returns as typed, and the program leaves it alone from then on.
+- Windows and Linux (Wayland): when the keyboard hook did not start at first and is started again at once, the program no longer takes it for stopped.
 
 ### Going back to 0.98.0
 
