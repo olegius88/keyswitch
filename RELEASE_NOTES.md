@@ -40,6 +40,7 @@
 ### Модель
 
 - Модели те же, что в 0.98.0: `context-v3-cf32c9325d1f`, `prefix-v6-f4b3707a914a` и `intent-v1-8bccdf50b028`. Раскладка исправляется так же.
+- Закрытый тест пройден заново на программе 0.99.0: внутри текста не испорчена ни одна из 775 верно набранных строк. Из 773 верных первых слов не испорчено ни одно. Из 773 первых слов, набранных в чужой раскладке, исправлены 768.
 - Список русских слов собран заново. Слова в нём взвешены по страницам FineWeb2 (ODC-By 1.0), субтитрам OpenSubtitles 2018 (OPUS, http://www.opensubtitles.org/) и сообщениям ru.stackoverflow.com (CC BY-SA 4.0).
 
 ## English
@@ -82,4 +83,5 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 ### Model
 
 - The same models as in 0.98.0: `context-v3-cf32c9325d1f`, `prefix-v6-f4b3707a914a` and `intent-v1-8bccdf50b028`. The layout is corrected the same way.
+- The closed test, passed again by the program of 0.99.0: none of the 775 rows typed right inside a text was spoiled. Of the 773 first words typed right none was. Of the 773 first words typed in the wrong layout 768 were put right.
 - The list of Russian words is made anew. Its words are weighed by the pages of FineWeb2 (ODC-By 1.0), the subtitles of OpenSubtitles 2018 (OPUS, http://www.opensubtitles.org/) and the posts of ru.stackoverflow.com (CC BY-SA 4.0).
