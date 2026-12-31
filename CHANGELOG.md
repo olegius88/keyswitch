@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.99.0 — 2027-01-01
+
 - Slips in Russian words are put right almost twice as often, and words typed right are spoiled no more often. Of 7,399 slips and misspellings in open collections of what people really typed 3,034 are put right and 1,653 were; 3.1 % of the words put right become one not meant, 4.4 % before. In 3.8 million words typed right 135 are changed wrongly and 147 were: 37 and 26 in sentences for learners, news, web pages and a forum of programmers, 20 and 31 in more news and web pages and Wikipedia, 47 and 47 in everyday comments, 31 and 43 in news and web pages that were not looked at while the rule was made. What is new:
   - any other letter typed for the one meant, wherever its key lies (`компьюцер`, `телевигор`), and letters written for one another by ear: `пробавали` is `пробовали` and `ненавидить` `ненавидеть`;
   - two slips in a word of six letters or more: `програмиорвание` is `программирование`;
