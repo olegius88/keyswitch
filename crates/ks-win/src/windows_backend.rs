@@ -1243,11 +1243,13 @@ impl Inner {
             marking.mark_ready();
             let _ = signal.send(());
         });
-        if let Err(error) = self.api.run_keyboard_hook(listener, mark_ready) {
+        let outcome = self.api.run_keyboard_hook(listener, mark_ready);
+        // Before `start` is told of a failure: it may be asked again at once, and the mark of that start is not this thread's to clear.
+        self.running.store(false, Ordering::Release);
+        if let Err(error) = outcome {
             *lock(&self.start_error) = Some(error);
             let _ = ready.send(());
         }
-        self.running.store(false, Ordering::Release);
     }
 
     fn mark_ready(&self) {

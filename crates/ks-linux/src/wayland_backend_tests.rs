@@ -355,6 +355,21 @@ fn start_reports_what_stops_it_and_stop_joins_the_thread() {
     assert_eq!(api.st().close_calls, 1);
 }
 
+/// The thread of a start that failed ends after `start` has told of it, and must not take the next one, begun at once, for its own.
+#[test]
+fn a_start_right_behind_a_failed_one_runs() {
+    for turn in 0..500 {
+        let (api, backend, _events) = make();
+        api.st().listener_error = Some("helper failed".to_owned());
+        assert!(backend.start(Arc::new(|_| {})).is_err());
+        api.st().listener_error = None;
+        backend.start(Arc::new(|_| {})).unwrap();
+        thread::yield_now();
+        assert!(backend.running(), "turn {turn}");
+        backend.stop();
+    }
+}
+
 #[test]
 fn keys_reach_the_listener_with_their_characters_and_the_filter_decides() {
     let api = FakeApi::new();

@@ -1421,11 +1421,12 @@ impl InputBackend for WaylandBackend {
                     Arc::new(move || worker.mark_ready())
                 };
                 let outcome = worker.api.run_input_listener(handler, ready);
+                // Before `start` is told of a failure: it may be asked again at once, and the mark of that start is not this thread's to clear.
+                worker.running.store(false, Ordering::SeqCst);
                 if let Err(error) = outcome {
                     *lock(&worker.start_error) = Some(error);
                     worker.ready.set();
                 }
-                worker.running.store(false, Ordering::SeqCst);
             })
             .map_err(spawn_failed)?;
         *lock(&inner.thread) = Some(handle);

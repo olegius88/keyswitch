@@ -1353,6 +1353,22 @@ fn start_propagates_a_hook_failure() {
     subject.stop();
 }
 
+/// The thread of a start that failed ends after `start` has told of it, and must not take the next one, begun at once, for its own.
+#[test]
+fn a_start_right_behind_a_failed_one_runs() {
+    for turn in 0..500 {
+        let api = FakeWindowsAPI::plain();
+        api.state().hook_error = Some("hook denied".to_owned());
+        let subject = backend(&api);
+        assert!(subject.start(collecting(&collected())).is_err());
+        api.state().hook_error = None;
+        subject.start(collecting(&collected())).expect("the hook is set");
+        thread::yield_now();
+        assert!(subject.running(), "turn {turn}");
+        subject.stop();
+    }
+}
+
 #[test]
 fn a_start_timeout_stops_the_native_hook() {
     let api = FakeWindowsAPI::plain();
