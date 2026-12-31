@@ -489,7 +489,7 @@
     "src/engine_reports.rs": {
      "literal_compares": 6,
      "string_key_index": 27,
-     "value_tokens": 57
+     "value_tokens": 55
     },
     "src/evaluate.rs": {
      "literal_compares": 4,
@@ -881,7 +881,7 @@
    },
    "literal_compares": 250,
    "string_key_index": 2812,
-   "value_tokens": 3708
+   "value_tokens": 3706
   },
   "ks-ui": {
    "expect_roots": 1,

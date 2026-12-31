@@ -317,7 +317,8 @@ fn prefix_replay(row: &PrefixRow, task: &PrefixTask<'_>, policy: &mut Option<Con
     let expected = if row.desired { pair().translate(&row.text, source, target).map_err(|error| format!("{error:?}"))? } else { row.text.clone() };
     let before: Vec<char> = row.before.chars().collect();
     let backend = Arc::new(Backend::new(&row.application, row.source, before));
-    let settings = vec![("detection.context_policy", json!("assist")), ("detection.early_switch", json!(true)), ("detection.context_read_field", json!(task.native)), ("detection.learning", json!(false)), ("detection.respect_manual_layout", json!(false)), ("general.keep_history", json!(false)), ("detection.correct_typos", json!(false))];
+    let mut settings = vec![("detection.context_policy", json!("assist")), ("detection.early_switch", json!(true)), ("detection.context_read_field", json!(task.native))];
+    settings.extend(["detection.learning", "detection.respect_manual_layout", "general.keep_history", "detection.correct_typos"].map(|name| (name, json!(false))));
     let reader = Arc::new(Reader { backend: backend.clone(), role: row.role });
     let mut engine = engine(Parts { resources: task.resources, models: &task.lexicon.models, policy: policy.take().ok_or("one engine at a time")?, reader, boundary: task.resources.boundary_policy(), prefix: task.prefix.clone(), indexes: if task.prefix.is_some() { task.lexicon.with_model.clone() } else { task.lexicon.plain.clone() }, settings, backend: backend.clone(), folder })?;
     engine.core.shared.set_focus_window(EDITOR_WINDOW);
