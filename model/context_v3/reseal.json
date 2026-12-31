@@ -7,7 +7,7 @@
  "changed": {
   "crates/ks-train/src/engine_reports.rs": {
    "was": "14fbf87a7156ae6f0fa70c7655d83c2bfd4515afa3d48e3a36c95e019a87776b",
-   "now": "881999f389d9328d301913f8d289f3059d015b375eaa4138b2d797a00c53148c"
+   "now": "c65891a14bb27e59f7c74c997aabdc65cad6ba422ab6db892f0ae3ce60e1c8a7"
   }
  },
  "typed_alike": {
