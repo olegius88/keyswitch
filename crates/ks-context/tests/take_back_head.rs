@@ -81,6 +81,10 @@ fn a_conversion_of_a_token_whose_own_head_learned_both_readings_stands() {
     for (original, alternative) in [("ин", "by"), ("Фе", "At"), ("сс", "cc"), ("пше-ВО", "git-DJ")] {
         assert!(learned(original, alternative), "{original}");
     }
+    // The full stops of a name of a file join words as well; another sign for a letter joins none.
+    for (original, alternative, wanted) in [("ьн-фззюоы", "my-app.js", true), ("Пьер-Этьен", "Gmth-\"nmty", false), ("хэ-тэ-тэ-п", "['-n'-n'-g", false), ("ЭЛ-ЭЛЬФ", "\"K-\"KMA", false)] {
+        assert_eq!(learned(original, alternative), wanted, "{original}");
+    }
     // In capitals where texts write the other reading so and never this one.
     for (original, alternative, wanted) in [("ВУМ", "DEV", true), ("ОЗН.", "JPY/", true), ("ПВ", "GD", false), ("УКСС", "ERCC", false), ("НГЧ-3", "YUX-3", false)] {
         assert_eq!(learned_both_ways(&asked(original, alternative, 1, "отдел "), &tables).expect("whole tables"), wanted, "{original}");
@@ -126,6 +130,12 @@ fn a_word_goes_back_only_where_the_head_is_sure() {
     let capitals = asked("ЦС", "WC", 1, "чемпионка ");
     let converts = [("fewkeys|bias", CONVERT), ("takeback|bias:capitals", KEEP)];
     assert_eq!(model(&tables, [3.0, 0.0, 0.0, 0.0], &converts).predict(&capitals).action, ContextAction::Suggest);
+    // Typed with the Russian layout on, a suggestion comes to a conversion where the detector converts the word (`дудук` for `leler`), and the head is asked.
+    for (converts, wanted) in [(true, (ContextAction::Suggest, true)), (false, (ContextAction::Suggest, false))] {
+        let word = ContextEvidence { baseline_convert: converts, ..asked("чеез", "xttp", 1, "") };
+        let said = model(&tables, [0.0, 0.0, 0.0, 9.0], &[("takeback|bias:small", KEEP)]).predict(&word);
+        assert_eq!((said.action, said.taken_back), wanted, "{converts}");
+    }
     let letter = asked("B", "И", 0, "в здании Конкорса ");
     let suggested = model(&tables, [0.0, 0.0, 0.0, 9.0], &[("takeback|bias:latin", KEEP)]).predict(&letter);
     assert!((suggested.action, suggested.doubted) == (ContextAction::Suggest, true), "{suggested:?}");

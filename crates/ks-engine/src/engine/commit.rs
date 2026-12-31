@@ -426,8 +426,8 @@ impl EngineCore {
                 self.pending_trigger_keycode = i64::from(boundary.keycode);
                 // A word converted at a space stays open for the next word: if that
                 // one goes back the other way, the model is asked about this one again.
+                // So does one with signs after it that stay as typed (`Gjerde, who`).
                 if inside.is_none()
-                    && trailing.is_empty()
                     && head == 0
                     && signs.is_empty()
                     && boundary.character == " "
@@ -584,7 +584,9 @@ impl EngineCore {
             let signs_after = strokes_of(&[&signs, &trailing]);
             let reverted = self.revert_before_picked_word(provisional.as_ref(), picked.as_ref(), &strokes, &signs_after, boundary, &application)?;
             if reverted.is_none() && picked.is_none() {
-                self.provisional = Self::still_provisional(provisional, &plan, boundary, false);
+                // The word put right at a pause ends here though its last key may be a letter or a sign (`Урррб`), and nothing was asked.
+                self.provisional =
+                    self.provisional_after_pause(paused.as_ref(), &strokes, source_group, boundary).or_else(|| Self::still_provisional(provisional, &plan, boundary, false));
             }
             if let Some(found) = reverted.or(picked) {
                 self.log_pending_dropped("superseded_by_boundary");

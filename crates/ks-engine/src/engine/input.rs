@@ -698,6 +698,7 @@ impl EngineCore {
                 self.log_pending_dropped("additional_boundary");
                 self.pending = None;
             }
+            self.word_of_the_pause_ends(&event);
             self.learning_prompt_after = None;
             // Nothing typed since the last boundary: remember layout-dependent
             // symbols so Pause converts just them (RU quote -> "@"). A space or a

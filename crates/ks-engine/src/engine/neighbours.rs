@@ -2,7 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, LATIN_WORD_STAYS_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
+use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, KEPT_WORD_PROSE_MIN_COUNT, LATIN_WORD_STAYS_PROBABILITY, RARE_RUSSIAN_WORD_LEAVES_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
 use ks_context::context_action_features::{cyrletter_question, english_goes_on, few_keys_question, latin_far_commoner, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
@@ -618,6 +618,14 @@ impl EngineCore {
         Some(ProvisionalWord { plan: paused.plan.replaced_with(|plan| plan.boundary = Some(boundary)), ..paused.clone() })
     }
 
+    /// The space after a word that a pause put right with the signs after it (`Gjerde,`): no word is in progress there, and the next one may take that word back.
+    pub(super) fn word_of_the_pause_ends(&mut self, boundary: &Stroke) {
+        let Some(paused) = self.paused_conversion.take_if(|paused| !paused.plan.trailing.is_empty()) else { return };
+        let source_group = paused.plan.target_group;
+        let strokes = paused.plan.strokes.clone();
+        self.provisional = self.provisional_after_pause(Some(&paused), &strokes, source_group, boundary);
+    }
+
     /// How a word asked again with its converted neighbour names that right context.
     ///
     /// The model is trained on `planned_next_conversion` frames for the words it defers,
@@ -705,11 +713,14 @@ impl EngineCore {
             || self.monotonic() > provisional.deadline
             || provisional.window != self.focus_or_zero()
             || applied.application != next.application
+            || !typed_in(&applied.trailing, applied.source_group)
             || !(switched || (typed_in(converted, applied.target_group) && typed_in(picked, ends_in) && typed_in(signs, ends_in)))
         {
             return Ok(None);
         }
-        let between = format!("{}{}", applied_boundary.character, text_for_group(&provisional.between, applied.target_group));
+        // The signs after the word stay as typed (`Поукву, ` for `Gjerde, `), and so they do when it goes back: their keys are of its own layout.
+        let after: String = applied.trailing.iter().map(|sign| sign.character.as_str()).collect();
+        let between = format!("{after}{}{}", applied_boundary.character, text_for_group(&provisional.between, applied.target_group));
         let original = format!("{}{between}{}", applied.replacement, next.original);
         let closing = next.boundary.clone().filter(|boundary| !boundary.deferred);
         let typed_signs = text_for_group(signs, ends_in);
@@ -746,12 +757,15 @@ impl EngineCore {
         // A conversion that fixed the case of its word typed other keys than the user's (`replaced`): the word goes back as
         // typed, with its two capitals.
         let mut keys = if applied.replaced.is_empty() { applied.strokes.clone() } else { applied.replaced.clone() };
+        keys.extend(applied.trailing.iter().cloned());
         keys.push(applied_boundary);
         keys.extend(provisional.between.iter().chain(&next.strokes).cloned());
+        // An undo types every key in the layout the conversion set, the signs after the word too.
+        let keyed = format!("{}{}", text_for_group(&applied.trailing, applied.target_group), between.strip_prefix(&after).unwrap_or(&between));
         let plan = Arc::new(CorrectionPlan {
             mode: CONTEXT_PHRASE_PLAN_MODE,
             context_field: self.context_field_id(),
-            typed: if switched { format!("{}{between}{}", applied.replacement, next.typed) } else { String::new() },
+            typed: if switched || keyed != between { format!("{}{keyed}{}", applied.replacement, if switched { &next.typed } else { &next.original }) } else { String::new() },
             picked_tail: next.picked_tail,
             ..CorrectionPlan::new(
                 keys, closing, applied.target_group, applied.source_group, original, format!("{}{between}{}", applied.original, next.replacement), next.confidence, &applied.application,
@@ -867,7 +881,8 @@ impl EngineCore {
         // and no curated rule answers in the model's place.
         let baseline = DetectionDecision { should_convert: false, reason: REVISIT_REASON.to_owned(), ..baseline.clone() };
         let options = PolicyOptions {
-            after: next,
+            // The words right after it are one word to the model: beside two of them (`Ibn` before `Abi Kabsha`) it had no answer at all.
+            after: pystr::split(next).first().copied().unwrap_or_default(),
             field_override: field.cloned(),
             boundary_text: word.boundary.as_ref().map_or("", |boundary| boundary.character.as_str()),
             after_origin: Self::neighbour_origin(&word.replacement),
@@ -895,8 +910,11 @@ impl EngineCore {
             // `VS Code` that opens a message still goes back (0.9976), `-m uvicorn` no longer does. Before a word that goes on with an
             // English sentence (`english_goes_on`) the phrase is no Russian one, and any doubt takes the word back: `DJ at Ibiza`,
             // `ye who enter in` and `ER immediately`, typed right, came out of the open sets as `ВО at`, `ну who` and `УК immediately`.
-            return Ok(!english_goes_on(before, next, &tables)
-                && !again.prediction.is_some_and(|prediction| prediction.probabilities[0] >= RUSSIAN_WORD_LEAVES_PROBABILITY));
+            // A word that Russian texts hardly hold needs no such surety: `Ibn Khaldun`, typed right, came out as `Шит Khaldun` with the model for the keys at 0.988.
+            let read = pystr::casefold(&word.replacement);
+            let common = tables.term("russian").count(&read) >= KEPT_WORD_PROSE_MIN_COUNT || tables.term("cyrillic").count(&read) > 0;
+            let leaves = if common { RUSSIAN_WORD_LEAVES_PROBABILITY } else { RARE_RUSSIAN_WORD_LEAVES_PROBABILITY };
+            return Ok(!english_goes_on(before, next, &tables) && !again.prediction.is_some_and(|prediction| prediction.probabilities[0] >= leaves));
         }
         // A name or an abbreviation typed in the Russian layout, which the second look reads, goes back only where the model
         // finds its Latin reading the less likely one. It was converted at the threshold once, and a Russian word after a Latin

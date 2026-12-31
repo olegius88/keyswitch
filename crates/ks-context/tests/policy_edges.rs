@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
+use ks_context::context_model::{ContextAction, ContextModel};
 use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, evidence_for_decision};
+use ks_context::flat_table::WeightTable;
 use ks_context::input_context::InputContext;
 use ks_lang::Resources;
 use ks_lang::detector::{DetectionDecision, LanguageDetector, LanguageScorer, ProtectedTokens};
@@ -107,6 +109,27 @@ fn a_short_word_rule_is_kept_by_a_model_of_another_generation() {
     rule.reason = ks_lang::short_words::SHORT_WORD_REASONS[0].to_owned();
     let options = DecideOptions { field_override: Some(field("начало ")), ..DecideOptions::default() };
     assert!(policy.decide(&rule, "я", 1, &detector, "space", "assist", &options).is_ok());
+}
+
+/// The head that takes a conversion back was taught whether either reading is one letter from a word, and the policy tells it: `дудук` is one from a word, and so
+/// is `leler`. Told of neither, it let the conversion stand, for the flags were looked up for the heads of the keys of words alone (0.97.0).
+#[test]
+fn the_head_that_takes_a_conversion_back_is_told_of_words_one_letter_away() {
+    let resources = resources();
+    let detector = resources.language_detector(&["en_US", "ru_RU"]).expect("the detector");
+    let mut policy = ContextPolicy::new(&resources, None, None, None);
+    let tables = policy.model.as_ref().expect("the model").tables.clone();
+    let weights = [
+        ("bias", [0.0, 30.0, 0.0, 0.0]), ("source:char:1:2:ду", [0.0; 4]), ("target:char:1:2:le", [0.0; 4]),
+        ("takeback|bias:small", [0.0, 9.0, 0.0, 0.0]), ("takeback|known:00:typo:11:small", [30.0, 0.0, 0.0, 0.0]),
+    ];
+    policy.model = Some(ContextModel::new(WeightTable::from_entries(weights.to_vec()), "context-v3-told", 0.99, tables));
+    let options = || DecideOptions { field_override: Some(field("это ")), boundary_text: " ", ..DecideOptions::default() };
+    let said = policy.decide(&baseline(&detector, true, "дудук", "leler", 1), "leler", 0, &detector, "space", "assist", &options()).expect("an answer");
+    let prediction = said.prediction.expect("the model's");
+    assert!(!said.decision.should_convert && prediction.taken_back && prediction.action == ContextAction::Suggest, "{prediction:?}");
+    let far = policy.decide(&baseline(&detector, true, "дудпрк", "leghr", 1), "leghr", 0, &detector, "space", "assist", &options()).expect("an answer");
+    assert!(far.decision.should_convert, "{:?}", far.prediction);
 }
 
 /// An Enter the hook keeps back has not reached the window: shown to the stream, it leaves the text before the word it ends,

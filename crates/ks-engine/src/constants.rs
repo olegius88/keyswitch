@@ -84,6 +84,8 @@ pub const LATIN_WORD_STAYS_PROBABILITY: f64 = 0.5;
 /// The probability of its typed reading from which a word converted into Russian goes back when the next word goes the other way
 /// (`stays_converted`): as sure as the model has to be to convert a word.
 pub const RUSSIAN_WORD_LEAVES_PROBABILITY: f64 = 0.99;
+/// The same of a word that Russian prose holds less than `KEPT_WORD_PROSE_MIN_COUNT` times and technical text not at all: the likelier reading of the two.
+pub const RARE_RUSSIAN_WORD_LEAVES_PROBABILITY: f64 = 0.5;
 /// The fewest letters of a word in capitals that stays converted out of the Russian layout on the likelier Latin reading
 /// (`stays_converted`): one capital alone is a letter, which its own rules answer.
 pub const CAPITALS_STAY_MIN_LETTERS: usize = 2;

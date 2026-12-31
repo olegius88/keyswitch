@@ -781,16 +781,24 @@ impl EngineCore {
         } else {
             strokes = previous.strokes.clone();
         }
+        // A word picked by hand after the converted one stays in the layout it was typed in.
+        let kept_tail = previous.stood_already();
+        // The keys of a phrase leave its text as they type it: the comma of `Шит, ` that came back with `Ibn, ` is `б` in the layout of `Шит`.
+        let left = if previous.typed.is_empty() {
+            previous.original.clone()
+        } else {
+            let (again, stands) = strokes.split_at(strokes.len() - kept_tail);
+            format!("{}{}", text_for_group(again, previous.source_group), text_for_group(stands, previous.target_group))
+        };
         Arc::new(CorrectionPlan {
             automatic: false,
             mode: "undo",
             trailing,
-            // A word picked by hand after the converted one stays in the layout it was typed in.
-            kept_tail: previous.stood_already(),
+            kept_tail,
             replaced,
             replaced_strokes,
             ..CorrectionPlan::new(
-                strokes, boundary, previous.target_group, previous.source_group, previous.replacement.clone(), previous.original.clone(),
+                strokes, boundary, previous.target_group, previous.source_group, previous.replacement.clone(), left,
                 UNSCORED_CORRECTION_CONFIDENCE, &previous.application,
             )
         })

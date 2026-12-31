@@ -428,8 +428,8 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     };
     assert_eq!((onto(Vec::new(), "signkey"), onto(converts(), "signkey")), (1, 0));
     assert_eq!((onto(Vec::new(), "latinkeys"), onto(converts(), "latinkeys")), (2, 1));
-    // And that head frames what the model converts: of one that leaves every word, nothing.
-    assert_eq!((onto(Vec::new(), "takeback"), onto(converts(), "takeback")), (0, 2));
+    // And that head frames what the model converts: of one that suggests every word, `вы` alone, which the detector converts.
+    assert_eq!((onto(Vec::new(), "takeback"), onto(converts(), "takeback")), (1, 3));
     assert_eq!((onto(Vec::new(), "whole"), onto(converts(), "whole")), (1, 1));
     // That head alone reads its questions where it is fitted; in the fit of another head they are read as any others.
     let read_alone = |fits_last: &[&'static str], original: &str, alternative: &str| {

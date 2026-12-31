@@ -10,29 +10,34 @@ use ks_backend::KeyEvent;
 use ks_backend::constants::SHIFT_MASK;
 use ks_config::constants::{DETECTION_CONTEXT_READ_FIELD, DETECTION_EARLY_SWITCH};
 use ks_context::{ContextAction, ContextPrediction};
-use ks_replay::harness::{Bundle, KEYS, Session};
+use ks_replay::harness::{Bundle, KEYS, PAUSE_KEYCODE, Session};
 
 const ENGLISH: usize = 0;
 const RUSSIAN: usize = 1;
+
+/// The key that types `character` in layout `layout`, in the layout the window is in, and a tenth of a second.
+fn press(session: &mut Session, character: char, layout: usize) {
+    let key = KEYS.iter().find(|key| key.characters[layout] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
+    let group = session.backend.group();
+    let strings = key.strings();
+    session.tap(KeyEvent {
+        pressed: true,
+        keycode: key.keycode,
+        key_name: key.characters[0].to_string(),
+        character: strings[usize::try_from(group).expect("a layout")].clone(),
+        characters: strings,
+        group,
+        state: if key.shift { SHIFT_MASK } else { 0 },
+        ..KeyEvent::default()
+    });
+    session.idle(0.1);
+}
 
 /// The keys of `text` as layout `layout` types them, in the layout the window is in, a tenth of a second apart, then a second
 /// with no key.
 fn type_keys(session: &mut Session, text: &str, layout: usize) {
     for character in text.chars() {
-        let key = KEYS.iter().find(|key| key.characters[layout] == character).unwrap_or_else(|| panic!("no key types {character:?}"));
-        let group = session.backend.group();
-        let strings = key.strings();
-        session.tap(KeyEvent {
-            pressed: true,
-            keycode: key.keycode,
-            key_name: key.characters[0].to_string(),
-            character: strings[usize::try_from(group).expect("a layout")].clone(),
-            characters: strings,
-            group,
-            state: if key.shift { SHIFT_MASK } else { 0 },
-            ..KeyEvent::default()
-        });
-        session.idle(0.1);
+        press(session, character, layout);
     }
     session.idle(1.0);
 }
@@ -243,6 +248,126 @@ fn a_word_converted_into_latin_letters_goes_back_only_where_its_typed_reading_is
     assert_eq!(asked_again_with(&mut bundle, RUSSIAN, "Мгу ", "rjvgjytyn ", 0.4), "Vue компонент ");
     for (converts, expected) in [(0.6, "Мы code "), (0.02, "Мы code "), (0.004, "Vs code ")] {
         assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Vs ", "сщву ", converts), expected, "asked again at {converts}");
+    }
+    bundle.clean();
+}
+
+/// A word Russian texts hardly hold goes back where the model finds its keys the likelier reading: `Ibn Khaldun`, typed right, came out as `Шит Khaldun`
+/// with the model for the keys at 0.988. What technical text writes, rare as it is elsewhere, needs the surety of a common word (`бэкап`).
+#[test]
+fn a_rare_russian_word_goes_back_where_its_keys_are_the_likelier_reading() {
+    let mut bundle = Bundle::load(None);
+    for (first, converts, expected) in [("Ibn ", 0.4, "Ibn wifi "), ("Ibn ", 0.6, "Шит wifi "), (",'rfg ", 0.4, "бэкап wifi "), ("Vs ", 0.4, "Мы wifi ")] {
+        assert_eq!(asked_again_with(&mut bundle, ENGLISH, first, "цшаш ", converts), expected, "{first}asked again at {converts}");
+    }
+    bundle.clean();
+}
+
+/// The signs after a converted word that stay as typed go back with it: `Gjerde, who uses`, typed right, came out as `Поукву, who uses`, and no word after
+/// the comma asked about the one before.
+#[test]
+fn a_converted_word_goes_back_past_the_comma_after_it() {
+    let mut bundle = Bundle::load(None);
+    assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Ibn, ", "цшаш ", 0.4), "Ibn, wifi ");
+    assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Ibn, ", "цшаш ", 0.6), "Шит, wifi ");
+    assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Ibn, ", "цшаш", 0.4), "Ibn, wifi");
+    bundle.clean();
+}
+
+/// `first` typed and converted, then `next` with the keys of the layout it set, a second and a half of rest after each word where `rests`: the model waits with `Ш` for
+/// its next word and takes `Шит` back when it is asked again.
+fn typed_with_rests(first: &str, next: &str, rests: bool, early: bool) -> String {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("app", 0, Vec::new());
+    session.core.settings.write(DETECTION_EARLY_SWITCH, early, false).expect("in memory");
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    model.looks_twice = true;
+    model.answer = Some(Arc::new(|item| {
+        prediction(match (item.original.as_str(), item.field.after.is_empty(), item.revisit) {
+            ("Ш", true, _) => ContextAction::Wait,
+            ("Ibn" | "Ehhh," | "Ehhh" | "Ш" | "рщзу" | "рщз" | "рщ", _, false) => ContextAction::Convert,
+            _ => ContextAction::Keep,
+        })
+    }));
+    for (text, layout) in std::iter::once((first, ENGLISH)).chain(next.split_inclusive(' ').map(|word| (word, RUSSIAN))) {
+        let word = text.trim_end();
+        type_keys(&mut session, word, layout);
+        if rests {
+            session.idle(1.5);
+        }
+        type_keys(&mut session, &text[word.len()..], layout);
+    }
+    let text = shown(&session);
+    session.core.context_policy.model.as_mut().expect("a model").answer = None;
+    bundle.give_back(session);
+    bundle.clean();
+    text
+}
+
+/// A rest after each word puts it right before its space, and it goes back as one converted at that space does: with a word that waited between (`Ehhh, I hope`, typed
+/// right, came out as `Урррб I hope`), with the signs after it, with a last key that is a sign in one layout and a letter in the other, and where the next word is
+/// switched while it is typed.
+#[test]
+fn a_word_put_right_at_a_rest_goes_back_with_the_next_ones() {
+    for rests in [false, true] {
+        for early in [false, true] {
+            let said = |first, next| typed_with_rests(first, next, rests, early);
+            assert_eq!(said("Ibn ", "Ш рщзу "), "Ibn I hope ", "rests {rests}, early switch {early}");
+            assert_eq!(said("Ibn, ", "рщзу "), "Ibn, hope ", "rests {rests}, early switch {early}");
+        }
+        assert_eq!(typed_with_rests("Ehhh, ", "Ш рщзу ", rests, false), "Ehhh, I hope ", "rests {rests}");
+    }
+}
+
+/// An undo types every key of the pair in the layout the conversion had set, as after any other pair, the comma too, whose key is `б` there: what the engine
+/// holds of the text is what stands in it.
+#[test]
+fn an_undo_of_a_word_that_went_back_past_a_comma_knows_what_it_typed() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("app", 0, Vec::new());
+    session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+    let model = session.core.context_policy.model.as_mut().expect("a model");
+    model.answer = Some(Arc::new(|item| prediction(if item.revisit { ContextAction::Keep } else { ContextAction::Convert })));
+    type_keys(&mut session, "Ibn, ", ENGLISH);
+    type_keys(&mut session, "цшаш ", RUSSIAN);
+    assert_eq!(shown(&session), "Ibn, wifi ");
+    session.core.schedule_undo_hotkey(i64::from(PAUSE_KEYCODE));
+    session.handle(KeyEvent { pressed: false, keycode: PAUSE_KEYCODE, key_name: "Pause".to_owned(), ..KeyEvent::default() });
+    session.idle(1.0);
+    assert_eq!(shown(&session), "Шитб цшаш ");
+    assert!(session.core.context_policy.stream.text.ends_with("Шитб цшаш "), "{}", session.core.context_policy.stream.text);
+    session.core.context_policy.model.as_mut().expect("a model").answer = None;
+    bundle.give_back(session);
+    bundle.clean();
+}
+
+/// A sign typed in the other layout than its word is no key of the word's own: the comma of the Russian layout is `?` in the English one, and gone back with it, `Ibn,`
+/// would come out `Ibn?`. The word stays. So does one with a sign typed after an early switch, in the layout it set.
+#[test]
+fn a_word_with_a_sign_of_the_other_layout_after_it_stays() {
+    let mut bundle = Bundle::load(None);
+    for (typed, picked, sign, early, expected) in [("Ibn", true, ", ", false, "Шит, wifi "), ("Even", false, ": ", true, "Умут: wifi ")] {
+        let mut session = bundle.session("app", 0, Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, early, false).expect("in memory");
+        let model = session.core.context_policy.model.as_mut().expect("a model");
+        model.answer = Some(Arc::new(|item| {
+            let converts = matches!(item.original.as_str(), "Ibn" | "Even" | "цшаш") && !item.revisit;
+            prediction(if converts { ContextAction::Convert } else { ContextAction::Keep })
+        }));
+        for character in typed.chars() {
+            press(&mut session, character, ENGLISH);
+        }
+        if picked {
+            session.select_layout(1);
+        }
+        for character in sign.chars() {
+            press(&mut session, character, RUSSIAN);
+        }
+        session.idle(1.0);
+        type_keys(&mut session, "цшаш ", RUSSIAN);
+        assert_eq!(shown(&session), expected, "{typed}");
+        session.core.context_policy.model.as_mut().expect("a model").answer = None;
+        bundle.give_back(session);
     }
     bundle.clean();
 }

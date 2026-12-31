@@ -53,11 +53,12 @@ fn inside_a_russian_sentence(before: &str) -> bool {
     before.ends_with(char::is_whitespace) && before.trim_end().ends_with(|character: char| character == ',' || character.is_lowercase() && !character.is_ascii())
 }
 
-/// Whether an answer of the rest of the model turns a token into the other layout, so that the head is asked (`take_back_question`): a conversion, and of a token typed with
-/// the English layout on a suggestion as well, which the next Russian word settles for the Russian reading.
+/// Whether an answer of the rest of the model turns a token into the other layout, so that the head is asked (`take_back_question`): a conversion, and a
+/// suggestion that comes to one, of a token typed with the English layout on, which the next Russian word settles for the Russian reading, and of one the
+/// detector converts (`ContextEvidence::baseline_convert`), which makes a conversion of it (`дудук` came out `leler` of a suggestion at 0.987).
 #[must_use]
 pub fn turns(answer: ContextAction, item: &ContextEvidence) -> bool {
-    answer == ContextAction::Convert || answer == ContextAction::Suggest && item.source_group == 0
+    answer == ContextAction::Convert || answer == ContextAction::Suggest && (item.source_group == 0 || item.baseline_convert)
 }
 
 /// Whether a head of the rest of the model has learned both readings of a token, so that its conversion stands whatever this head answers, which learned such
@@ -72,9 +73,15 @@ pub fn learned_both_ways(item: &ContextEvidence, tables: &TermTables) -> Checked
         let table = tables.capitals().map_err(|_| FeatureError("invalid capitals frequency table"))?;
         let (typed, read) = without_shared_signs(&item.original, &item.alternative, &ucd::isalpha);
         let [typed, read] = [typed, read].map(|reading| table.web(&reading).max(table.technical(&reading)));
-        return Ok(joined_question(&item.original) || typed == 0 && read > 0);
+        return Ok(joins_words(item) || typed == 0 && read > 0);
     }
-    Ok(joined_question(&item.original) || held && bucket_of(short_counts(&item.original, &item.alternative, tables)?.1) > SHORT_HEAD_MAX_LATIN_BUCKET)
+    Ok(joins_words(item) || held && bucket_of(short_counts(&item.original, &item.alternative, tables)?.1) > SHORT_HEAD_MAX_LATIN_BUCKET)
+}
+
+/// Whether a token is words joined by hyphens in its other reading too: `git-DJ`, and `my-app.js` with the full stops of a name of a file. A reading with
+/// another sign for a letter (`Gmth-"nmty` for `Пьер-Этьен`, `['-n'-n'` for `хэ-тэ-тэ`) joins no words.
+fn joins_words(item: &ContextEvidence) -> bool {
+    joined_question(&item.original) && item.original.chars().zip(item.alternative.chars()).all(|(typed, read)| !ucd::isalpha(typed) || ucd::isalpha(read) || read == '.')
 }
 
 /// The runs of letters of a reading, in small letters: of `ГТД-1250` the one before its number.

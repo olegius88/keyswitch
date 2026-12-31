@@ -6,7 +6,7 @@ use crate::constants::{
     RUSSIAN_SLANG_MIN_TERM_BUCKET, WORD_BRACKETS, WORD_QUOTES,
 };
 use crate::context_action_features::{
-    alnum_question, cyrletter_question, digit_dot_question, reads_typos, sign_tail_keys, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
+    alnum_question, cyrletter_question, digit_dot_question, reads_typos, sign_tail_keys, take_back_question, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
 };
 use crate::context_model::{one_typo_from_word, term_bucket, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, TermTables};
 use crate::input_context::{Clock, FieldContext, FieldReader, InputContext};
@@ -403,7 +403,7 @@ pub fn evidence_for_decision(
 
 fn evidence_for_decision_with_typos(
     baseline: &DetectionDecision, alternative: &str, target_group: i64, detector: &LanguageDetector, field: &FieldContext, trigger: &str,
-    options: &EvidenceOptions<'_>, shared: Option<&IdentifierLexicon>, need_typos: impl FnOnce(bool) -> bool,
+    options: &EvidenceOptions<'_>, shared: Option<&IdentifierLexicon>, need_typos: impl FnOnce(&ContextEvidence) -> bool,
 ) -> Result<ContextEvidence, DetectorError> {
     let source = detector.model_for(baseline.source_group)?.score(&baseline.original);
     let target = detector.model_for(target_group)?.score(alternative);
@@ -435,10 +435,6 @@ fn evidence_for_decision_with_typos(
     evidence.source_identifier = source_identifier;
     evidence.target_identifier = target_identifier;
     evidence.source_near_identifier = source_near_identifier;
-    if need_typos(evidence.source_known) {
-        evidence.source_typo = typo_of(&baseline.original, detector, baseline.source_group)?;
-        evidence.target_typo = typo_of(alternative, detector, target_group)?;
-    }
     evidence.source_opening = opens_sentences(&baseline.original, baseline.source_group);
     evidence.target_opening = opens_sentences(alternative, target_group);
     evidence.inside = options.inside;
@@ -446,6 +442,10 @@ fn evidence_for_decision_with_typos(
     evidence.returns = options.returns;
     evidence.placed = options.placed;
     evidence.before_origin = options.before_origin;
+    if need_typos(&evidence) {
+        evidence.source_typo = typo_of(&baseline.original, detector, baseline.source_group)?;
+        evidence.target_typo = typo_of(alternative, detector, target_group)?;
+    }
     Ok(evidence.finished())
 }
 
@@ -685,10 +685,10 @@ impl ContextPolicy {
             placed: options.placed,
             before_origin: options.before_origin,
         };
-        // `source_typo`/`target_typo` are read by the unknown-token head and the heads of the keys of words (`reads_typos`), or by
-        // a custom replay `answer` hook; skip hundreds of edit-distance lexicon probes on every ordinary word whose head does
-        // not read them. Until cycle v113 the heads of the keys of Russian words, fitted on the flags as they are, were given
-        // none here.
+        // `source_typo`/`target_typo` are read by the unknown-token head, the heads of the keys of words (`reads_typos`) and the head that takes a
+        // conversion back (`take_back_question`), or by a custom replay `answer` hook; skip hundreds of edit-distance lexicon probes on every
+        // ordinary word whose head does not read them. Until cycle v113 the heads of the keys of Russian words, fitted on the flags as they are,
+        // were given none here, and until v124 the head that takes a conversion back: `дудук`, one letter from a word, came out `leler`.
         let evidence = evidence_for_decision_with_typos(
             &baseline,
             alternative,
@@ -698,10 +698,11 @@ impl ContextPolicy {
             trigger,
             &evidence_options,
             self.shared_identifiers(),
-            |source_known| {
-                let unknown = || options.after_origin != AfterOrigin::KeptNextWord && !source_known && unknown_question(&baseline.original, &field.before, &model.tables);
+            |item| {
+                let unknown = || options.after_origin != AfterOrigin::KeptNextWord && !item.source_known && unknown_question(&baseline.original, &field.before, &model.tables);
                 let keys = || reads_typos(&baseline.original, alternative, baseline.source_group, &field.before, sign_tail_keys(options.literal_tail, options.boundary_text), &model.tables);
-                model.answer.is_some() || (model.feature_version == ACTION_MODEL && (unknown() || keys()))
+                let taken_back = || model.takes_back && take_back_question(item);
+                model.answer.is_some() || (model.feature_version == ACTION_MODEL && (unknown() || keys() || taken_back()))
             },
         )?;
         let source = evidence.source_score.clone().expect("evidence_for_decision scores both readings");

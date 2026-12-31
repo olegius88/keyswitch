@@ -13,7 +13,7 @@ use ks_config::history::HistoryStore;
 use ks_config::logsetup;
 use ks_context::input_context::{Clock, InputContext};
 use ks_context::{ContextModel, ContextPolicy, VersionedPrefixModel};
-use ks_engine::engine::{CorrectionPlan, EngineCore, EngineParts, EngineSnapshot, KeySwitchEngine, LearningPrompt, PlanRef, Stroke};
+use ks_engine::engine::{CorrectionPlan, EngineCore, EngineParts, EngineSnapshot, KeySwitchEngine, LearningPrompt, PlanRef, ProvisionalWord, Stroke};
 use ks_lang::boundary_policy::BoundaryPolicy;
 use ks_lang::detector::ProtectedTokens;
 use ks_lang::early_switch::{PrefixIndex, PrefixLexicon};
@@ -103,6 +103,12 @@ fn keys_text(strokes: &[Stroke]) -> Value {
     json!([strokes.iter().map(|stroke| stroke.character.as_str()).collect::<String>(), strokes.len()])
 }
 
+/// Whether a converted word is open for the next one, as the previous engine kept it: that one let go of a word with signs after it, which the next word
+/// takes back too now (`Gjerde, who`, cycle v124).
+fn open(word: Option<&ProvisionalWord>) -> bool {
+    word.is_some_and(|word| word.plan.trailing.is_empty())
+}
+
 /// The state both engines hold under one name.
 fn internals(core: &EngineCore) -> Value {
     let shared = &core.shared;
@@ -171,8 +177,8 @@ fn internals(core: &EngineCore) -> Value {
         "_context_waiting": core.context_waiting.as_ref().map(|waiting| {
             json!([plan_brief(Some(&waiting.plan)), waiting.window, waiting.deadline, waiting.diagnostic_id, waiting.settles_on_pause, waiting.converted])
         }),
-        "_provisional": core.provisional.is_some(),
-        "_paused_conversion": core.paused_conversion.is_some(),
+        "_provisional": open(core.provisional.as_ref()),
+        "_paused_conversion": open(core.paused_conversion.as_ref()),
         "_field_wait": core.field_wait.is_some(),
         "_selection_pending": core.selection_pending.is_some(),
         "_learning_prompt_after": core.learning_prompt_after.is_some(),

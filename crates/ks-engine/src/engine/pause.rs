@@ -484,6 +484,8 @@ impl EngineCore {
         let mut joint: Option<(PlanRef, DetectionDecision)> = None;
         if let (Some(found), Some(waited)) = (switched_pair, waiting.as_ref()) {
             let taken = self.take_along(&kept, &found, pystr::len(&waited.plan.original), &application, true)?;
+            // The converted word before the one that waited goes back with the two of them, as at a space (`commit_word`).
+            let taken = self.revert_with_next_word(provisional.as_ref(), &taken, &[])?.unwrap_or(taken);
             joint = Some((taken, decision.clone()));
         } else if !trailing.is_empty() || head != 0 || !signs.is_empty() {
             self.log_context_wait(
@@ -544,13 +546,12 @@ impl EngineCore {
             });
             let mut plan = self.with_signs(&base, &signs);
             if inside.is_none()
-                && trailing.is_empty()
                 && head == 0
                 && signs.is_empty()
                 && mention.is_empty()
                 && !self.is_ortho_inline_term(decision.source_group)
             {
-                // Asked again if the next word goes back the other way (provisional_after_pause).
+                // Asked again if the next word goes back the other way (provisional_after_pause, word_of_the_pause_ends).
                 let field = self.context_result.as_ref().and_then(|result| result.field.clone());
                 let revisit = self.last_baseline.clone().map(|baseline| Arc::new((baseline, field)));
                 plan = plan.replaced_with(|plan| plan.revisit = revisit);

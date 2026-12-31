@@ -108,6 +108,8 @@
 //! Written again on 31.12.2026, in cycle v123, when a short word that is a whole message got a head of its own: 18 rows differ without
 //! Hunspell and 19 with it, 9 and 10 of them right that were wrong (`vs)` is `мы)`, `еру?` is `the?`) and two wrong that were right: `DCT)`,
 //! whose keys are `ВСЕ)`, and `lf,` after the user put the English layout back by hand. The rest change the reading a word was typed in.
+//! Written again the same day, in cycle v124, when a rare Russian word came to go back beside a next word of the other language wherever its keys are the likelier
+//! reading: 6 rows differ in either, `Dhe` right that was `Вру`, and `Нею` between random words and the sign of `at?` wrong that were right.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
