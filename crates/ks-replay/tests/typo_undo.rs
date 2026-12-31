@@ -263,6 +263,10 @@ fn a_word_left_twice_is_their_own_and_english_ones_are_corrected_on_request() {
         type_text(&mut session, "the keybaord ");
         session.idle(1.0);
         assert_eq!(shown(&session), typed);
+        // Films say `hallelujah`, and no written text counted does: a slip in it stays either way.
+        type_text(&mut session, "halleljuah ");
+        session.idle(1.0);
+        assert_eq!(shown(&session), format!("{typed}halleljuah "));
         bundle.give_back(session);
     }
     bundle.clean();

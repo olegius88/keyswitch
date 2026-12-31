@@ -646,7 +646,7 @@ fn vocabulary_floor(directory: &Path, inputs: &VocabularyInputs, out: &Path) -> 
                 }
                 let seed = draw(&["typo", name, &qid, &index.to_string()]);
                 let lexicon = corrector.lexicon(locale).ok_or("a locale without a list")?;
-                let Some(weight) = lexicon.weight(&plain_spelling(&lower)) else { continue };
+                let Some(weight) = lexicon.weight(&lower) else { continue };
                 if !seed.is_multiple_of(SAMPLE_MODULUS) || weight < corrector.policy.minimum_weight() {
                     continue;
                 }
