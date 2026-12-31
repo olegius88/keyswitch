@@ -33,7 +33,7 @@ use ks_ui::windows_ui_model::{
     sound_file_label, SnippetEditor, description_parts, CONVERT_LAST_KEY_TEXT,
 };
 use ks_context::typo_correction::{
-    CORRECT_TYPOS_ENGLISH_DESCRIPTION, CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_TITLE, correct_typos_description,
+    CORRECT_TYPOS_DESCRIPTION, CORRECT_TYPOS_ENGLISH_DESCRIPTION, CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_TITLE,
 };
 use ks_engine::EngineSnapshot;
 use ks_engine::engine::{
@@ -1575,7 +1575,7 @@ impl Builder<'_> {
             index_of(&FIELD_CATCH_UP_CHOICES, &catch_up, 0),
             true,
         ));
-        behavior.add(&self.switch_row("detection.correct_typos", CORRECT_TYPOS_TITLE, &correct_typos_description()));
+        behavior.add(&self.switch_row("detection.correct_typos", CORRECT_TYPOS_TITLE, CORRECT_TYPOS_DESCRIPTION));
         behavior.add(&self.switch_row("detection.correct_typos_english", CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_ENGLISH_DESCRIPTION));
         behavior.add(&self.switch_row(DETECTION_RESTORE_YO.path(), RESTORE_YO_TITLE, RESTORE_YO_DESCRIPTION));
         behavior.add(&self.switch_row("detection.protect_code", "Защищать код и сокращения", "Не трогать URL, пути, слова с цифрами, ALL-CAPS и camelCase"));

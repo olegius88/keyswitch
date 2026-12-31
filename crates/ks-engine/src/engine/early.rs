@@ -11,8 +11,8 @@ use ks_context::packaged::PACKAGED_LOCALES;
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::PrefixReaders;
 use ks_context::prefix_terms::PrefixTerms;
-use ks_context::constants::{PREFIX_PAIR_CHARACTERS, TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUNT};
-use ks_context::typo_correction::{corrected_keys, in_own_vocabulary, known_elsewhere, known_word, written_section, Reason, ShiftDirection};
+use ks_context::constants::{PREFIX_PAIR_CHARACTERS, TYPO_MIN_LETTERS, TYPO_RUSSIAN_LOCALE, TYPO_SHORT_OTHER_LATIN_MIN_COUNT};
+use ks_context::typo_correction::{corrected_keys, known_elsewhere, known_word, written_section, ShiftDirection};
 use ks_lang::early_switch::{early_switch_decision, EarlySwitchDecision, EarlySwitchPolicy, PrefixEvidence, PrefixScorer};
 use ks_lang::yo::YoTable;
 use serde_json::json;
@@ -736,36 +736,25 @@ impl EngineCore {
         let section = written_section(&locale);
         let written = |form: &str| section.map_or(0, |section| terms.term(section).count(form));
         let own = &*self.model(group).frequencies;
-        let mut judgement = corrector.judge(
+        // A few letters of the other layout are a name or a scrap of one somewhere almost always: only words of English text
+        // and names written often enough count for a reading so short.
+        let known_reading = |reading: &str| {
+            let lower = pystr::casefold(reading);
+            if pystr::len(reading) >= TYPO_MIN_LETTERS {
+                return known_elsewhere(reading, &lexicons, &terms, identifiers, &protected, &|lower| excluded.contains(lower));
+            }
+            terms.term("english").count(&lower) > 0
+                || terms.term("latin").count(&lower) >= TYPO_SHORT_OTHER_LATIN_MIN_COUNT
+                || identifiers.is_some_and(|lexicon| lexicon.contains(reading))
+                || protected.contains(&lower)
+                || excluded.contains(&lower)
+        };
+        let judgement = corrector.judge(
             &word, &locale, &reading_refs, capital_allowed,
             &|text| known_word(text, &locale, own, &lexicons, &terms, identifiers, &protected, &|lower| excluded.contains(lower)),
-            &|text| known_elsewhere(text, &lexicons, &terms, identifiers, &protected, &|lower| excluded.contains(lower)),
+            &known_reading,
             &written,
         );
-        if judgement.reason == Reason::Shape && locale == TYPO_RUSSIAN_LOCALE {
-            let in_base_russian = |form: &str| in_own_vocabulary(own, &locale, form);
-            let known_short_core = |text: &str| {
-                let lower = pystr::casefold(text);
-                in_base_russian(text) || excluded.contains(&lower)
-            };
-            let other_reading_known = |reading: &str| {
-                let lower = pystr::casefold(reading);
-                terms.term("english").count(&lower) > 0
-                    || terms.term("latin").count(&lower) >= TYPO_SHORT_OTHER_LATIN_MIN_COUNT
-                    || identifiers.is_some_and(|lexicon| lexicon.contains(reading))
-                    || protected.contains(&lower)
-                    || excluded.contains(&lower)
-            };
-            if let Some(short) = corrector.judge_short_russian(
-                &word, &locale, &reading_refs, capital_allowed,
-                &known_short_core,
-                &in_base_russian,
-                &other_reading_known,
-                &written,
-            ) {
-                judgement = short;
-            }
-        }
         drop(lexicons);
         let reason_name = judgement.reason.as_str();
         if matches!(reason_name, "no_candidate" | "rare" | "ambiguous" | "unwritten" | "contested" | "corrected") {
@@ -794,14 +783,15 @@ impl EngineCore {
         }
         // Lengths, the slip and orders of magnitude only: the words are the user's text.
         let letters = pystr::len(&word);
-        let operation = choice.edit.operation.as_str();
+        let slip = choice.slips.first().expect("a choice undoes a slip");
+        let (operation, slips) = (slip.operation.as_str(), choice.slips.len());
         let count_order = judgement.count_order();
         // The written list's count as an order of magnitude and its margin: numbers, never the words.
         let written_order = judgement.written.map(|written| if written.count == 0 { -1 } else { written.count.to::<f64>().log10().floor().to::<i64>() });
         let written_margin = judgement.written.and_then(|written| written.margin.is_finite().then(|| logged(written.margin)).flatten());
         let Some(strokes) = strokes else {
             technical_event!(
-                self.shared, "typo_correction_declined", "reason": reason, "letters": letters, "operation": operation,
+                self.shared, "typo_correction_declined", "reason": reason, "letters": letters, "operation": operation, "slips": slips,
                 "candidates": judgement.candidates, "count_order": count_order, "written_order": written_order, "written_margin": written_margin,
                 "source_group": base.source_group, "target_group": group,
             );
@@ -809,9 +799,9 @@ impl EngineCore {
         };
         self.personal_pending = String::new();
         technical_event!(
-            self.shared, "typo_correction_planned", "position": choice.edit.position,
+            self.shared, "typo_correction_planned", "position": slip.position,
             "margin": if choice.margin.is_finite() { logged(choice.margin) } else { None },
-            "letters": letters, "operation": operation, "candidates": judgement.candidates, "count_order": count_order,
+            "letters": letters, "operation": operation, "slips": slips, "candidates": judgement.candidates, "count_order": count_order,
             "written_order": written_order, "written_margin": written_margin,
             "source_group": base.source_group, "target_group": group,
         );

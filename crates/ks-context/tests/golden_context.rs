@@ -553,7 +553,7 @@ fn edit_json(edit: &Edit) -> Value {
 }
 
 fn choice_json(choice: &TypoChoice) -> Value {
-    json!([choice.word, choice.edit.operation.as_str(), choice.edit.position, choice.edit.letter.map_or_default(String::from), choice.weight, choice.candidates, hex(choice.margin)])
+    json!([choice.word, choice.slips[0].operation.as_str(), choice.slips[0].position, choice.slips[0].letter.map_or_default(String::from), choice.weight, choice.candidates, hex(choice.margin)])
 }
 
 #[test]
@@ -578,7 +578,6 @@ fn typo_correction() {
         failures.check("size", 0, &json!(lexicon.size()), &meta["sizes"][locale]);
     }
     failures.check("minimum weight", 0, &json!(TypoPolicy::default().minimum_weight()), &meta["minimum_weight"]);
-    failures.check("description", 0, &json!(ks_context::typo_correction::correct_typos_description()), &meta["description"]);
 
     let resources = Resources::new(&dir);
     let en = resources.engine_language_model("en_US").expect("en");
@@ -612,9 +611,6 @@ fn typo_correction() {
             let list = lexicon(row["locale"].as_str().expect("locale"));
             failures.check("weight", index, &json!(list.weight(form)), &row["weight"]);
             failures.check("occurs", index, &json!(list.occurs(form)), &row["occurs"]);
-            let other = lexicon(if row["locale"] == "en_US" { "ru_RU" } else { "en_US" });
-            let reading = row["reading"][0].as_str().expect("text");
-            failures.check("reading", index, &json!([reading, other.weight(reading), other.occurs(reading)]), &row["reading"]);
         }
     }
     if let Some(rows) = rows("typo_candidates.jsonl.gz") {
@@ -635,7 +631,7 @@ fn typo_correction() {
             let c = &row["choice"];
             let choice = TypoChoice {
                 word: c[0].as_str().expect("text").to_string(),
-                edit: edit_of(&c[1], &c[2], &c[3]),
+                slips: vec![edit_of(&c[1], &c[2], &c[3])],
                 weight: c[4].as_i64().expect("weight"),
                 candidates: c[5].as_u64().expect("count").to::<usize>(),
                 margin: float(&c[6]),

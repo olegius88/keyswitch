@@ -1,225 +1,250 @@
 //! Which of the forms the counted lists hold are slips of another word.
 //!
 //! A list of everything subtitles or forums write holds their slips too: `сегдня` and `вобще` stand there beside `сегодня`
-//! and `вообще`, and a word a list holds is left as typed. Half of the real slips with a letter left out were left for that
-//! reason alone. A slip is told from a word by how often it is written beside its likeliest word one slip away: a few times
-//! in a thousand of the word meant at most, in every collection of texts alike, and with a capital no more often. A word of
-//! its own is written as often as it is needed, somewhere at least. A form a dictionary knows is a word whatever its counts.
+//! and `вообще`, and a word a list holds is left as typed. A slip is told from a word by the rule the program puts words right
+//! by (`ks_context::typo_correction`), told besides how often the form itself is written: a form is a slip when the rule would
+//! put it right all the same, or when no more texts write it than the slip alone explains. A form a dictionary knows is a word
+//! whatever its counts.
 use ks_cast::To as _;
-use ks_context::constants::TYPO_RUSSIAN_LOCALE;
-use ks_context::typo_correction::{Edit, Operation, TypoPolicy, edits, keyboard_neighbours, locale_keys, plain_spelling};
+use ks_context::constants::{
+    SLIP_DOUBLE_LEFT_OUT_LOG_PROBABILITY, SLIP_FLOOR, SLIP_LEFT_OUT_LOG_PROBABILITY, SLIP_LETTER_WEIGHT, SLIP_MIN_LETTERS, SLIP_RATIO, SLIP_SIGN_LEFT_OUT_LOG_PROBABILITY, TYPO_SIGNS,
+};
+use ks_context::typo_correction::{Edit, Likeliest, Operation, TypoLexicon, plain_spelling};
 use std::collections::{HashMap, HashSet};
 
-/// How many times a slip may be written for each time its word is, by kind. The misspellings people do not see are the most
-/// frequent of all: one letter of two alike and a soft or hard sign left out (`програма`, `можеш`). Another letter left out
-/// comes next, then two swapped, then a letter typed in excess or for the one beside it. Above these shares stood words of
-/// their own on the development texts: `срочка`, `заява`, `темка`, `закодить`.
-const ALIKE_OR_SIGN_SHARE: f64 = 1e-2;
-const LETTER_LEFT_OUT_SHARE: f64 = 2e-3;
-const LETTERS_SWAPPED_SHARE: f64 = 1e-3;
-const OTHER_LETTER_SHARE: f64 = 3e-4;
-/// Letters no one hears: `ь` and `ъ`.
-const SIGNS: [char; 2] = ['ь', 'ъ'];
-/// How many times the share of capitals of its word a slip may have: in careless texts more words begin with a capital,
-/// and a name is written with one almost always (`айти`, `мотря`).
-const CAPITALS_RATIO: f64 = 5.0;
-/// Two words typed together are no slip of one of them (`вконце` is not `конце` with a letter in excess): the two apart, with
-/// the space left out as a letter is, must be this many times less likely than the slip.
-const TOGETHER_RATIO: f64 = 10.0;
-/// The words of a form apart were counted in one of the parts the forms were counted in, of this many.
-const PARTS_COUNTED: f64 = 3.0;
-/// Standard deviations a small count may stand above the one expected.
-const SPREAD_DEVIATIONS: f64 = 2.0;
+/// The words are weighed as if each collection had as many of them as the pages: 1.57 thousand million counts of pages, 151.5 million
+/// words of subtitles, 34.5 million of the forum.
+const SUBTITLE_PAGES: f64 = 10.0;
+const FORUM_PAGES: f64 = 44.0;
+/// How many texts that write a form in small letters one that writes it with a capital stands for: slips have them seldom, and
+/// names almost always.
+const CAPITAL_TEXTS: f64 = 3.0;
+/// The fewest texts that make a word of a form no dictionary holds, one that others may be slips of.
+const WORD_MIN_TEXTS: f64 = 10.0;
+/// The fewest pages of a word a slip may be undone into, whatever its length.
+const MEANT_MIN_PAGES: f64 = 100.0;
+/// How many times as many texts as are expected to hold a slip (`Likeliest::expected`) may write a form that is one: the commonest
+/// words are misspelt often. Forms of four letters lie nearer one another, so of them a letter left out alone is told so and with
+/// fewer texts, and shorter ones are written as abbreviations and in the talk of chats: of them the rule alone is asked.
+const EXPECTED_TEXTS: f64 = 3.0;
+const EXPECTED_TEXTS_OF_SHORT: f64 = 1.5;
+const EXPECTED_SHORT_LETTERS: usize = 4;
 
-/// How many documents write a form in small letters, and how many with a capital inside a sentence.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Documents {
-    pub(crate) small: i64,
-    pub(crate) capital: i64,
+/// The numbers a word is told from a slip by, for the receipt.
+#[derive(serde::Serialize)]
+pub(crate) struct Numbers {
+    subtitle_pages: f64,
+    forum_pages: f64,
+    capital_texts: f64,
+    word_min_texts: f64,
+    meant_min_pages: f64,
+    expected_texts: f64,
+    expected_texts_of_short: f64,
+    floor: f64,
+    ratio: f64,
 }
 
-impl Documents {
-    pub(crate) fn all(self) -> i64 {
-        self.small + self.capital
+pub(crate) const SLIPS_TOLD_BY: Numbers = Numbers {
+    subtitle_pages: SUBTITLE_PAGES,
+    forum_pages: FORUM_PAGES,
+    capital_texts: CAPITAL_TEXTS,
+    word_min_texts: WORD_MIN_TEXTS,
+    meant_min_pages: MEANT_MIN_PAGES,
+    expected_texts: EXPECTED_TEXTS,
+    expected_texts_of_short: EXPECTED_TEXTS_OF_SHORT,
+    floor: SLIP_FLOOR,
+    ratio: SLIP_RATIO,
+};
+
+/// How often a form is written: by how many pages in small letters, the subtitles and the forum weighed as pages, and in how many
+/// texts at all, met there once or a hundred times.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Written {
+    pub(crate) pages: f64,
+    pub(crate) texts: f64,
+}
+
+impl Written {
+    /// The logarithm a word weighs by.
+    pub(crate) fn weight(self) -> f64 {
+        self.pages.ln()
+    }
+
+    /// Whether a slip in a word so often written could outweigh a new word, or keep another slip from it. The likeliest slip is a
+    /// letter left out, which makes a form a letter shorter than the word.
+    fn may_be_meant(self, word: &str) -> bool {
+        let letters: Vec<char> = word.chars().collect();
+        let likeliest = if letters.windows(2).any(|pair| pair[0] == pair[1]) {
+            SLIP_DOUBLE_LEFT_OUT_LOG_PROBABILITY
+        } else if letters.iter().any(|letter| TYPO_SIGNS.contains(letter)) {
+            SLIP_SIGN_LEFT_OUT_LOG_PROBABILITY
+        } else {
+            SLIP_LEFT_OUT_LOG_PROBABILITY
+        };
+        let shorter = letters.len().to::<f64>() - 1.0;
+        self.pages >= MEANT_MIN_PAGES && self.weight() + likeliest + SLIP_LETTER_WEIGHT * shorter >= SLIP_FLOOR - SLIP_RATIO.ln()
     }
 }
 
-/// The likeliest word one slip away from a form, by the documents that write it, and the likeliest slip.
-struct Neighbour {
-    word: String,
-    slip: Edit,
-    documents: Documents,
-}
-
-/// What the forms of Russian are judged by.
-pub(crate) struct Usage<'a> {
-    dictionary: &'a HashSet<String>,
-    /// By the plain spelling, `е` for `ё`: the counts of both spellings together.
-    documents: HashMap<String, Documents>,
-    /// Smaller collections, each of another kind of text: the same shares hold there, or the form is a word of that kind of text.
-    collections: Vec<HashMap<String, i64>>,
-    /// Documents that write apart the two words a form is made of (`PARTS_COUNTED`).
-    together: &'a HashMap<String, i64>,
-    near: HashMap<char, String>,
-    letters: String,
-    policy: TypoPolicy,
-}
-
-fn by_plain_spelling<'a, V: Copy + Default + 'a>(forms: impl Iterator<Item = (&'a String, V)>, add: impl Fn(V, V) -> V) -> HashMap<String, V> {
-    let mut together = HashMap::new();
-    for (form, value) in forms {
-        let entry: &mut V = together.entry(plain_spelling(form)).or_default();
-        *entry = add(*entry, value);
+/// How often every form is written in its plain spelling, `е` for `ё`: `pages` gives the documents that write it in small letters
+/// and those that write it with a capital, `subtitles` and `forum` how often it stands there.
+pub(crate) fn written(pages: &HashMap<String, [i64; 2]>, subtitles: &HashMap<String, i64>, forum: &HashMap<String, i64>) -> HashMap<String, Written> {
+    let mut together: HashMap<String, Written> = HashMap::new();
+    let mut add = |form: &str, pages: f64, texts: f64| {
+        let entry = together.entry(plain_spelling(form)).or_default();
+        entry.pages += pages;
+        entry.texts += texts;
+    };
+    for (form, [small, capital]) in pages {
+        add(form, small.to::<f64>(), small.to::<f64>() + CAPITAL_TEXTS * capital.to::<f64>());
+    }
+    for (counts, weight) in [(subtitles, SUBTITLE_PAGES), (forum, FORUM_PAGES)] {
+        for (form, count) in counts {
+            add(form, weight * count.to::<f64>(), count.to::<f64>());
+        }
     }
     together
 }
 
-/// Whether a count is no more than chance makes of the one expected.
-fn no_more_than(count: i64, expected: f64) -> bool {
-    count.to::<f64>() <= 1.0 + expected + SPREAD_DEVIATIONS * expected.sqrt()
+/// Whether a form is a slip of the word found near it, told in how many texts it stands: the slip must outweigh a new word as many
+/// times more, or be one slip in a word so common that hardly more texts write it than are expected to. The word with a letter of the
+/// one beside it (`надоп отом`) is one as well.
+fn is_slip(form: &str, found: &Likeliest, texts: f64) -> bool {
+    let written = (texts + 1.0).ln();
+    let times = match (form.chars().count(), found.slips.as_slice()) {
+        (EXPECTED_SHORT_LETTERS, [Edit { operation: Operation::Insertion, .. }]) => EXPECTED_TEXTS_OF_SHORT,
+        (length, [_]) if length > EXPECTED_SHORT_LETTERS => EXPECTED_TEXTS,
+        _ => 0.0,
+    };
+    let expected = found.score >= SLIP_FLOOR && written <= found.expected + times.ln();
+    (found.score - written >= SLIP_FLOOR || expected) && (found.beside || found.margin >= SLIP_RATIO.ln())
 }
 
-/// How often the slip may be written for its word.
-fn share(word: &str, slip: &Edit) -> f64 {
-    match slip.operation {
-        Operation::Insertion => {
-            let letters: Vec<char> = word.chars().collect();
-            let place = slip.position;
-            let alike = letters.get(place + 1) == letters.get(place) || (place > 0 && letters.get(place - 1) == letters.get(place));
-            if alike || letters.get(place).is_some_and(|letter| SIGNS.contains(letter)) { ALIKE_OR_SIGN_SHARE } else { LETTER_LEFT_OUT_SHARE }
-        }
-        Operation::Transposition => LETTERS_SWAPPED_SHARE,
-        Operation::Deletion | Operation::Substitution => OTHER_LETTER_SHARE,
-    }
+/// Every form that something holds, told a word or a slip, each in its plain spelling.
+pub(crate) struct Told {
+    /// The words a slip may be undone into, with the logarithm each weighs by.
+    pub(crate) meant: Vec<(String, f64)>,
+    /// The forms the rule would put right though they are words, or written too often for slips.
+    pub(crate) kept: Vec<String>,
+    /// The forms no dictionary knows that are slips.
+    pub(crate) slips: HashSet<String>,
 }
 
-impl<'a> Usage<'a> {
-    pub(crate) fn new(
-        dictionary: &'a HashSet<String>, documents: &HashMap<String, Documents>, collections: &[&HashMap<String, i64>], together: &'a HashMap<String, i64>,
-    ) -> Result<Usage<'a>, String> {
-        let letters = crate::typo_frequency::alphabet(TYPO_RUSSIAN_LOCALE).chars().filter(|letter| *letter != 'ё').collect();
-        let near = keyboard_neighbours(locale_keys(TYPO_RUSSIAN_LOCALE).unwrap_or_default()).map_err(|error| error.message)?;
-        let documents = by_plain_spelling(documents.iter().map(|(form, documents)| (form, *documents)), |one, other| Documents { small: one.small + other.small, capital: one.capital + other.capital });
-        let collections = collections.iter().map(|counts| by_plain_spelling(counts.iter().map(|(form, count)| (form, *count)), |one, other| one + other)).collect();
-        Ok(Usage { dictionary, documents, collections, together, near, letters, policy: TypoPolicy::default() })
-    }
-
-    /// The channel's probability of one slip.
-    fn chance(&self, slip: &Edit) -> f64 {
-        self.policy.log_probabilities.iter().find(|entry| entry.0 == slip.operation).map_or(0.0, |entry| entry.1.exp())
-    }
-
-    fn neighbour(&self, plain: &str) -> Option<Neighbour> {
-        let mut found: HashMap<String, (f64, Edit)> = HashMap::new();
-        for slip in edits(plain, &self.letters, &self.near) {
-            let word = slip.apply(plain);
-            let documents = self.documents.get(&word).map_or(0, |documents| documents.small);
-            // Two slips that make one word of another are of one kind, a letter doubled at either place: the first stands for both.
-            if documents > 0 {
-                found.entry(word).or_insert((0.0, slip)).0 += self.chance(&slip) * documents.to::<f64>();
-            }
-        }
-        let (word, (_, slip)) = found.into_iter().max_by(|one, other| one.1.0.total_cmp(&other.1.0).then_with(|| other.0.cmp(&one.0)))?;
-        let documents = self.documents[&word];
-        Some(Neighbour { word, slip, documents })
-    }
-
-    /// Whether a form is a slip of the likeliest word one slip away.
-    pub(crate) fn is_slip(&self, form: &str) -> bool {
-        let plain = plain_spelling(form);
-        if self.dictionary.contains(form) || self.dictionary.contains(&plain) {
-            return false;
-        }
-        let Some(Neighbour { word, slip, documents }) = self.neighbour(&plain) else {
-            return false;
-        };
-        let written = self.documents.get(&plain).copied().unwrap_or_default();
-        let share = share(&word, &slip);
-        let of_the_word = documents.small.to::<f64>();
-        // One document more than was met: a form none writes says nothing beside a word few write.
-        let seldom = (written.all() + 1).to::<f64>() <= share * of_the_word;
-        let capitals = documents.capital.to::<f64>() / documents.all().to::<f64>();
-        let no_name = no_more_than(written.capital, CAPITALS_RATIO * capitals * written.all().to::<f64>());
-        let everywhere = self.collections.iter().all(|counts| {
-            let count = |form: &str| counts.get(form).copied().unwrap_or(0);
-            no_more_than(count(&plain), share * count(&word).to::<f64>())
-        });
-        let space = Edit { operation: Operation::Insertion, position: 0, letter: None };
-        let apart = self.together.get(form).copied().unwrap_or(0).to::<f64>() * PARTS_COUNTED * self.chance(&space);
-        seldom && no_name && everywhere && apart * TOGETHER_RATIO < of_the_word * self.chance(&slip)
-    }
+/// Tells the words from the slips. `list` makes a list of the program out of words and their weights.
+///
+/// A form is taken for a slip of a word some dictionary knows, never of one that is a word only for being written often: the forms of
+/// such a word are in no dictionary either, and lie near it.
+pub(crate) fn told(dictionary: &HashSet<String>, written: &HashMap<String, Written>, list: impl Fn(&[(String, f64)]) -> Result<TypoLexicon, String>) -> Result<Told, String> {
+    let of = |form: &str| written.get(form).copied().unwrap_or_default();
+    let meant = |forms: &mut dyn Iterator<Item = &String>| -> Vec<(String, f64)> {
+        let mut words: Vec<(String, f64)> = forms.filter(|form| of(form).may_be_meant(form)).map(|form| (form.clone(), of(form).weight())).collect();
+        words.sort_by(|one, other| one.0.cmp(&other.0));
+        words
+    };
+    let words = list(&meant(&mut dictionary.iter()))?;
+    let judged = |form: &&String| form.chars().count() >= SLIP_MIN_LETTERS;
+    let mut others: Vec<&String> = written.keys().filter(judged).filter(|form| !dictionary.contains(*form)).collect();
+    others.sort();
+    let slips: HashSet<String> = chosen(&others, |form| words.likeliest(form).is_some_and(|found| is_slip(form, &found, of(form).texts))).into_iter().cloned().collect();
+    others.retain(|form| !slips.contains(*form));
+    let meant = meant(&mut dictionary.iter().chain(others.iter().copied().filter(|form| of(form).texts >= WORD_MIN_TEXTS)));
+    let list = list(&meant)?;
+    let mut words: Vec<&String> = dictionary.iter().filter(judged).chain(others).collect();
+    words.sort();
+    let kept = chosen(&words, |form| list.weight(form).is_none() && list.likeliest(form).is_some_and(|found| !found.of_the_next_word() && is_slip(form, &found, 0.0)));
+    Ok(Told { kept: kept.into_iter().cloned().collect(), meant, slips })
 }
 
-/// The forms `choose` takes, in their order. They are many and each has hundreds of slips to look up, so they are shared out among
-/// threads.
+/// The forms `choose` takes, in their order. They are many and each has the words near it to look for, so they are shared out among
+/// threads, a few at a time.
 pub(crate) fn chosen<'b>(forms: &[&'b String], choose: impl Fn(&str) -> bool + Sync) -> Vec<&'b String> {
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let choose = &choose;
-    std::thread::scope(|scope| {
-        let parts: Vec<_> = forms.chunks(forms.len().div_ceil(threads).max(1)).map(|part| scope.spawn(move || part.iter().copied().filter(|form| choose(form)).collect::<Vec<_>>())).collect();
-        parts.into_iter().flat_map(|part| part.join().expect("a form is chosen without a panic")).collect()
-    })
+    let parts: Vec<&[&'b String]> = forms.chunks(1 << 10).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let part = || {
+        let number = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        parts.get(number).map(|part| (number, part.iter().copied().filter(|form| choose(form)).collect::<Vec<_>>()))
+    };
+    let mut taken: Vec<(usize, Vec<&'b String>)> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(|| std::iter::from_fn(part).collect::<Vec<_>>())).collect();
+        threads.into_iter().flat_map(|thread| thread.join().expect("a form is chosen without a panic")).collect()
+    });
+    taken.sort_by_key(|(number, _)| *number);
+    taken.into_iter().flat_map(|(_, part)| part).collect()
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    use crate::typo_frequency::list_of;
 
     fn counts(rows: &[(&str, i64)]) -> HashMap<String, i64> {
         rows.iter().map(|(form, count)| ((*form).to_owned(), *count)).collect()
     }
 
-    fn documents(rows: &[(&str, i64, i64)]) -> HashMap<String, Documents> {
-        rows.iter().map(|(form, small, capital)| ((*form).to_owned(), Documents { small: *small, capital: *capital })).collect()
+    #[test]
+    fn a_form_is_weighed_by_its_pages_and_told_by_the_texts_that_write_it() {
+        let pages: HashMap<String, [i64; 2]> = [("зеленый", [90, 2]), ("зелёный", [10, 0])].map(|(form, counts)| (form.to_owned(), counts)).into();
+        let written = written(&pages, &counts(&[("зелёный", 3), ("сеттер", 1)]), &counts(&[("сеттер", 5)]));
+        assert_eq!(written["зеленый"], Written { pages: 130.0, texts: 109.0 }, "both spellings, and a capital for three texts");
+        assert_eq!(written["сеттер"], Written { pages: 230.0, texts: 6.0 });
     }
 
     #[test]
-    fn a_form_is_a_slip_only_where_every_collection_writes_it_as_seldom_as_one() {
-        let dictionary: HashSet<String> = ["копцу", "зелёный"].map(str::to_owned).into();
-        let web = documents(&[
-            ("сегодня", 500_000, 9000), ("сегдня", 30, 1), ("сёгдня", 1, 0),
-            ("программа", 90_000, 900), ("програма", 600, 3), ("прграмма", 600, 0), ("можешь", 60_000, 10), ("можеш", 500, 0),
-            ("концу", 80_000, 40), ("зеленые", 9000, 3),
-            ("просто", 400_000, 300), ("прсото", 20, 0), ("порсто", 500, 0),
-            ("тема", 90_000, 100), ("темка", 700, 4), ("лругой", 9, 0), ("другой", 300_000, 80),
-            ("найти", 600_000, 4600), ("айти", 310, 100),
-            ("закодить", 1, 0), ("заводить", 9_000, 5),
-            ("конце", 200_000, 100), ("вконце", 50, 1),
-            ("редкое", 50, 0),
-        ]);
-        let (subtitles, forum) = (counts(&[("сегодня", 130_000), ("сегдня", 9), ("заводить", 2000), ("закодить", 1)]), counts(&[("заводить", 300), ("закодить", 58), ("сегодня", 2900), ("сегдня", 1)]));
-        let together = counts(&[("вконце", 50_000)]);
-        let usage = Usage::new(&dictionary, &web, &[&subtitles, &forum], &together).expect("the keys of the layout");
-        for (form, slip) in [
-            // Thirty documents beside half a million, both spellings of the letter counted.
-            ("сегдня", true),
-            // A dictionary knows it, in one spelling or the other, whatever stands beside it.
-            ("копцу", false),
-            ("зеленый", false),
-            // One of two letters alike and a sign are left out more often than other letters.
-            ("програма", true),
-            ("можеш", true),
-            ("прграмма", false),
-            // Two letters swapped, as seldom as that is met and more often.
-            ("прсото", true),
-            ("порсто", false),
-            // A letter for the one beside it, and one too many: the second is written too often.
-            ("лругой", true),
-            ("темка", false),
-            // With a capital far more often than its word: a name.
-            ("айти", false),
-            // Seldom enough on the web, but forums write it as a word.
-            ("закодить", false),
-            // Two words with the space left out are no slip of the second.
-            ("вконце", false),
-            // Nothing writes it, and the word beside it is too rare to say why; or no word is near it.
-            ("редкок", false),
-            ("щъыьэ", false),
-        ] {
-            assert_eq!(usage.is_slip(form), slip, "{form}");
-        }
-        let forms = ["сегдня".to_owned(), "копцу".to_owned(), "вконце".to_owned(), "прсото".to_owned()];
-        assert_eq!(chosen(&forms.iter().collect::<Vec<_>>(), |form| usage.is_slip(form)), ["сегдня", "прсото"]);
+    fn a_word_is_stored_where_a_slip_in_it_could_outweigh_a_new_word() {
+        let may = |word: &str, pages: f64| Written { pages, texts: pages }.may_be_meant(word);
+        assert!(may("дорога", 9000.0) && !may("дорога", 400.0));
+        // The longer the word, and where a letter of it no one hears may be left out, the fewer pages it takes, down to a hundred.
+        assert!(may("переработка", 200.0) && !may("переработка", 50.0));
+        assert!(may("группа", 400.0) && may("больше", 400.0));
+    }
+
+    #[test]
+    fn slips_are_told_from_words_by_how_seldom_they_are_written_beside_them() {
+        let dictionary: HashSet<String> = ["сегодня", "концу", "копцу", "можешь", "просто", "тема", "город", "времени", "на"].map(str::to_owned).into();
+        let pages: HashMap<String, [i64; 2]> = [
+            ("сегодня", [500_000, 9000]), ("сегдня", [30, 1]),
+            // A dictionary knows it, whatever stands beside it.
+            ("концу", [80_000, 40]), ("копцу", [3, 0]),
+            // Written too often for a slip, and a form of a word no slip comes near.
+            ("можешь", [60_000, 10]), ("можеш", [900, 0]), ("тема", [90_000, 100]), ("темка", [700, 4]),
+            ("просто", [400_000, 300]), ("прсото", [20, 0]),
+            // With a capital far more often than a slip has one: a name.
+            ("город", [900_000, 300]), ("ород", [40, 90_000]),
+            // A word no dictionary knows, and a form of it.
+            ("докер", [500_000, 10]), ("докеры", [2, 0]), ("докр", [2, 0]),
+            // Words with a letter of the next one, seldom and often.
+            ("временир", [3, 0]), ("времени", [900_000, 0]), ("темап", [900, 0]),
+            // Of two letters any form may be written.
+            ("на", [900_000, 0]), ("нк", [900, 0]),
+        ].map(|(form, counts)| (form.to_owned(), counts)).into();
+        let told = told(&dictionary, &written(&pages, &counts(&[]), &counts(&[])), list_of).expect("told");
+        let mut slips: Vec<&str> = told.slips.iter().map(String::as_str).collect();
+        slips.sort_unstable();
+        assert_eq!(slips, ["временир", "прсото", "сегдня"]);
+        assert_eq!(told.kept, ["докр", "копцу", "можеш", "ород"], "the words the rule would put right, told nothing of them");
+        let meant: Vec<&str> = told.meant.iter().map(|(word, _)| word.as_str()).collect();
+        assert_eq!(meant, ["времени", "город", "докер", "концу", "можешь", "на", "просто", "сегодня", "тема"]);
+    }
+
+    #[test]
+    fn a_common_word_is_misspelt_in_many_texts() {
+        let dictionary: HashSet<String> = ["книга", "школа", "рука", "врач"].map(str::to_owned).into();
+        // Of 900,000 pages 17 are expected to swap two letters, 74 to leave one out.
+        let pages = [("книга", 900_000), ("книаг", 40), ("книа", 150), ("школа", 900_000), ("шкоал", 60), ("шкоа", 100), ("рука", 900_000), ("рка", 60), ("врач", 900_000), ("рвач", 20)];
+        let pages: HashMap<String, [i64; 2]> = pages.map(|(form, small)| (form.to_owned(), [small, 0])).into();
+        let told = told(&dictionary, &written(&pages, &counts(&[]), &counts(&[])), list_of).expect("told");
+        let mut slips: Vec<&str> = told.slips.iter().map(String::as_str).collect();
+        slips.sort_unstable();
+        assert_eq!(slips, ["книаг", "шкоа"], "up to three times as many as expected, one and a half for a letter left out in four, and by the rule alone for the rest");
+    }
+
+    #[test]
+    fn the_forms_chosen_keep_their_order() {
+        let forms: Vec<String> = (0..5000).map(|number| number.to_string()).collect();
+        let even = |form: &str| form.parse::<usize>().is_ok_and(|number| number % 2 == 0);
+        assert_eq!(chosen(&forms.iter().collect::<Vec<_>>(), even), forms.iter().step_by(2).collect::<Vec<_>>());
         assert!(chosen(&[], |_| true).is_empty());
     }
 }

@@ -1,10 +1,11 @@
 //! A typo correction the person erases, the undo of a correction found wrong a few words later, and a correction made only
-//! where the word it types is a word of written text, chosen as clearly there as in the subtitle list.
+//! where one word was plainly meant.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use std::sync::Arc;
 
-use ks_backend::KeyEvent;
+use ks_backend::backend::InputBackend;
+use ks_backend::{BackendError, BackendProbe, FocusInfo, Injection, KeyEvent, KeyFilter, KeyListener};
 use ks_backend::constants::SHIFT_MASK;
 use ks_engine::engine::{CorrectionPlan, Update};
 use ks_replay::harness::{Bundle, KEYS, PAUSE_KEYCODE, Session};
@@ -59,6 +60,26 @@ fn erase(session: &mut Session, characters: usize) {
 
 fn shown(session: &Session) -> String {
     session.backend.text().iter().collect()
+}
+
+/// A window whose backend erases as many characters as it types.
+struct SameLength(Arc<dyn InputBackend>);
+
+impl InputBackend for SameLength {
+    fn start(&self, listener: KeyListener) -> Result<(), BackendError> { self.0.start(listener) }
+    fn set_key_filter(&self, filter: Option<KeyFilter>) { self.0.set_key_filter(filter); }
+    fn hold_input(&self) { self.0.hold_input(); }
+    fn release_input(&self) -> Result<i32, BackendError> { self.0.release_input() }
+    fn complete_action(&self, deliver: bool) -> Result<i32, BackendError> { self.0.complete_action(deliver) }
+    fn stop(&self) { self.0.stop(); }
+    fn close(&self) { self.0.close(); }
+    fn current_group(&self) -> Result<i32, BackendError> { self.0.current_group() }
+    fn switch_group(&self, group: i32) -> Result<(), BackendError> { self.0.switch_group(group) }
+    fn active_application(&self) -> String { self.0.active_application() }
+    fn focused_window(&self) -> Option<FocusInfo> { self.0.focused_window() }
+    fn probe(&self) -> BackendProbe { self.0.probe() }
+    fn inject_correction(&self, injection: Injection<'_>) -> Result<i32, BackendError> { self.0.inject_correction(injection) }
+    fn erases_any_length(&self) -> bool { false }
 }
 
 /// The undo hotkey, pressed and let go.
@@ -167,25 +188,83 @@ fn a_word_edited_after_its_typo_correction_is_the_persons_to_finish() {
     bundle.clean();
 }
 
-/// The subtitle list takes `формар` for `форман`, a name films say and written text never does, and `сьрока` for
-/// `сорока`, where written text says `строка` far more often, one slip away as well: neither is corrected.
+/// `школп` is a letter from `школе` and from more forms of the word, one as likely as the other, and `клюр` lies near `ключ`,
+/// which is written too seldom for a slip in it to outweigh a new word of four letters: neither is corrected.
 #[test]
-fn a_typo_is_corrected_only_into_a_word_written_text_chooses_as_clearly() {
+fn a_typo_is_corrected_only_where_one_word_was_plainly_meant() {
     let mut bundle = Bundle::load(None);
     let mut session = russian(&mut bundle);
-    // The keys of the letters the subtitle list would bring.
-    type_text(&mut session, "сорока ");
+    type_text(&mut session, "школп клюр ");
     session.idle(1.0);
-    type_text(&mut session, "формар ");
-    session.idle(1.0);
-    type_text(&mut session, "сьрока ");
-    session.idle(1.0);
-    assert_eq!(shown(&session), "он сорока формар сьрока ", "no word of written text, or a tie between the two lists");
-    // A slip both lists undo alike is still corrected.
+    assert_eq!(shown(&session), "он школп клюр ", "a tie of words, and a word hardly near");
     type_text(&mut session, "мржно ");
     session.idle(1.0);
-    assert_eq!(shown(&session), "он сорока формар сьрока можно ");
+    assert_eq!(shown(&session), "он школп клюр можно ");
     bundle.give_back(session);
+    bundle.clean();
+}
+
+/// Two slips in one word are undone together, each letter by its own key: one left out is put in, two swapped change places, and the
+/// letters typed right stay as they were pressed. The undo hotkey puts the word back whole.
+#[test]
+fn two_slips_in_one_word_are_undone_and_taken_back_together() {
+    let mut bundle = Bundle::load(None);
+    let mut session = russian(&mut bundle);
+    type_text(&mut session, "программист. ");
+    session.idle(1.0);
+    type_text(&mut session, "Програмиорвание ");
+    session.idle(0.2);
+    assert_eq!(shown(&session), "он программист. Программирование ");
+    undo(&mut session);
+    assert_eq!(shown(&session), "он программист. Програмиорвание ");
+    assert!(session.core.personal.contains("програмиорвание"));
+    type_text(&mut session, "и програмиорвание ");
+    session.idle(1.0);
+    assert_eq!(shown(&session), "он программист. Програмиорвание и програмиорвание ", "taken back once, it is theirs");
+    bundle.give_back(session);
+    bundle.clean();
+}
+
+/// Where the backend erases as many characters as it types, a word is put right only into one of its own length.
+#[test]
+fn a_backend_of_one_length_is_offered_words_of_that_length_alone() {
+    let mut bundle = Bundle::load(None);
+    let mut session = russian(&mut bundle);
+    session.core.backend = Arc::new(SameLength(session.core.backend.clone()));
+    type_text(&mut session, "тлько рабоатет ");
+    session.idle(1.0);
+    assert_eq!(shown(&session), "он тлько работает ");
+    // A correction of another length is refused as it is carried out as well, and the text stays.
+    let keys = |text: &str| text.chars().map(|letter| Arc::new(session.backend.letter_key(1, letter).expect("a key of the layout"))).collect::<Vec<_>>();
+    let longer = CorrectionPlan { mode: "typo", replaced_strokes: keys("дорга"), ..CorrectionPlan::new(keys("дорога"), None, 1, 1, "дорга".to_owned(), "дорога".to_owned(), 1.0, "app") };
+    assert!(!session.core.execute_correction(Arc::new(longer), None));
+    assert_eq!(shown(&session), "он тлько работает ");
+    assert!(session.core.shared.snapshot().last_error.contains("другое число символов"));
+    bundle.give_back(session);
+    bundle.clean();
+}
+
+/// A word the rule is not sure about is the person's own once it was left as typed twice, words of three and four letters too, and an
+/// English word is corrected only on request.
+#[test]
+fn a_word_left_twice_is_their_own_and_english_ones_are_corrected_on_request() {
+    let mut bundle = Bundle::load(None);
+    let mut session = russian(&mut bundle);
+    for times in 1..=2 {
+        type_text(&mut session, "клюр он ");
+        session.idle(1.0);
+        assert_eq!(session.core.personal.contains("клюр"), times == 2, "{times}");
+    }
+    bundle.give_back(session);
+    for (on, typed) in [(false, "the keybaord "), (true, "the keyboard ")] {
+        let mut session = bundle.session("app", 0, Vec::new());
+        session.core.settings.set("detection.correct_typos", true.into(), false).expect("in memory");
+        session.core.settings.set("detection.correct_typos_english", on.into(), false).expect("in memory");
+        type_text(&mut session, "the keybaord ");
+        session.idle(1.0);
+        assert_eq!(shown(&session), typed);
+        bundle.give_back(session);
+    }
     bundle.clean();
 }
 
@@ -530,7 +609,7 @@ fn cross_layout_punctuation_after_english_word_converts_with_following_russian_w
 fn short_russian_typos_and_shifted_spaces_are_corrected_and_reversible() {
     let mut bundle = Bundle::load(None);
     let mut session = russian(&mut bundle);
-    // Teach keys for 4-letter insertions (`у`, `о`).
+    // Teach the keys of the letters left out (`у`, `о`).
     type_text(&mut session, "утро ");
     session.idle(1.0);
 
@@ -540,12 +619,12 @@ fn short_russian_typos_and_shifted_spaces_are_corrected_and_reversible() {
         ("елси ", "если "),
         ("меян ", "меня "),
         ("блыо ", "было "),
-        ("андо ", "надо "),
         ("веьс ", "весь "),
         ("рза ", "раз "),
         ("нме ", "мне "),
         ("иил ", "или "),
-        ("итди ", "идти "),
+        ("бдет ", "будет "),
+        ("мжет ", "может "),
     ] {
         let before = shown(&session);
         type_text(&mut session, typed);
@@ -553,8 +632,8 @@ fn short_russian_typos_and_shifted_spaces_are_corrected_and_reversible() {
         assert_eq!(shown(&session), format!("{before}{expected}"), "short typo {typed:?}");
     }
 
-    // Preserved short words and mid-sentence capitals stay untouched.
-    for kept in ["чот ", "ил ", "ан ", "вто ", "ярд ", "особ ", "окда ", "Андо "] {
+    // Preserved short words, a name and mid-sentence capitals stay untouched.
+    for kept in ["чот ", "ил ", "ан ", "вто ", "ярд ", "особ ", "окда ", "андо ", "Меян "] {
         let before = shown(&session);
         type_text(&mut session, kept);
         session.idle(1.0);

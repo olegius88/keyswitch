@@ -11,7 +11,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::sync::LazyLock;
-use support::{digest, recipe, scratch, small_tree, trainer, tree};
+use support::{digest, scratch, trainer, tree};
 
 const RUSSIAN: [&str; 30] = ["сегодня", "хорошая", "погода", "работа", "проект", "человек", "большой", "маленький", "говорить", "думать", "вопрос", "ответить", "время", "город", "страна", "дорога", "письмо", "машина", "компьютер", "программа", "система", "решение", "задача", "результат", "начать", "закончить", "первый", "второй", "последний", "новый"];
 const ENGLISH: [&str; 30] = ["today", "weather", "people", "working", "project", "question", "answer", "system", "program", "computer", "number", "letter", "second", "little", "think", "should", "because", "through", "before", "after", "could", "would", "where", "there", "their", "other", "water", "house", "world", "place"];
@@ -34,13 +34,12 @@ struct MadeList {
     selection: Selection,
 }
 
-/// The forms the list holds beside those the subtitles count, and the slips it leaves out.
+/// The words the list holds, the forms it keeps from being taken for slips, and the slips it leaves out.
 #[derive(Debug, serde::Deserialize)]
 struct Selection {
+    stored: u64,
+    kept_forms: u64,
     slips: u64,
-    listed_forms: u64,
-    dictionary_forms: u64,
-    web_forms: u64,
 }
 
 #[derive(serde::Deserialize)]
@@ -179,38 +178,54 @@ fn sources(folder: &Path) -> Paths {
     std::fs::write(&en, list(&ENGLISH)).expect("a file");
     let lines: Vec<String> = (0..60).map(|index| json!({"qid": index, "text": "вебсокет через docker контейнер запустил rareword редкоеслово", "kind": "x", "mix": "y"}).to_string()).collect();
     std::fs::write(&messages, gz(&(lines.join("\n") + "\n"))).expect("a file");
-    std::fs::write(&code, gz(&"docker kubectl unix вебсокет\n".repeat(30))).expect("a file");
-    // Web pages: slips of words of the list, a word no list holds, one too rare to say, a word of the messages, and two words typed together.
-    let (documents, together, forms) = (folder.join("web-words.tsv.gz"), folder.join("web-together.tsv.gz"), folder.join("forms.txt.gz"));
-    std::fs::write(&documents, gz("сегодня\t90000\t10\nсегодн\t20\t0\nпроект\t70000\t9\nпроетк\t2\t0\nпогода\t5000\t1\nпогодда\t400\t0\nпогоад\t9\t0\nвремя\t90000\t3\nввремя\t9\t0\nвебсокет\t900\t0\n")).expect("a file");
-    std::fs::write(&together, gz("ввремя\t20000\n")).expect("a file");
-    std::fs::write(&forms, gz("дорог\nэхолотчица\n")).expect("a file");
+    std::fs::write(&code, gz(&("docker kubectl unix вебсокет\n".repeat(30) + "kernels\n"))).expect("a file");
+    // Web pages: slips of words of the list, a word written too often for one, and a word of the messages; the shorter words; and the
+    // forms of a dictionary.
+    let (documents, short, forms) = (folder.join("web-words.tsv.gz"), folder.join("web-short.tsv.gz"), folder.join("forms.txt.gz"));
+    std::fs::write(&documents, gz("сегодня\t900000\t10\nсгодня\t20\t0\nпроект\t700000\t9\nпроетк\t2\t0\nпогода\t900000\t1\nпогодда\t4000\t0\nпогоад\t9\t0\nвебсокет\t900\t0\n")).expect("a file");
+    std::fs::write(&short, gz("на\t900000\t10\n")).expect("a file");
+    std::fs::write(&forms, gz("на\nсегодня\nпроект\nпогода\nдорога\nдорог\nэхолотчица\nх-образный\n")).expect("a file");
     let pin = |path: &Path| digest(&std::fs::read(path).expect("a file"));
-    let pins = [pin(&ru), pin(&en), pin(&messages), pin(&code), pin(&documents), pin(&together), pin(&forms)];
-    Paths { ru, en, messages, code, documents, together, forms, pins }
+    let pins = [pin(&ru), pin(&en), pin(&messages), pin(&code), pin(&documents), pin(&short), pin(&forms)];
+    Paths { ru, en, messages, code, documents, short, forms, pins }
+}
+
+/// A tree of what the tables are made of beside their sources: the repository's term tables, and a dictionary of a few words, for the
+/// whole one has every one of its forms compared with the list.
+fn tree_of_few_words(name: &str) -> PathBuf {
+    let small = scratch(name);
+    let (dictionaries, tables) = (small.join("model/intent_v1/sources/hunspell"), small.join("resources/models"));
+    for folder in [&dictionaries, &tables] {
+        std::fs::create_dir_all(folder).expect("a folder");
+    }
+    std::fs::copy(tree().join("model/intent_v1/sources/hunspell/ru_RU.aff"), dictionaries.join("ru_RU.aff")).expect("a copy");
+    std::fs::write(dictionaries.join("ru_RU.dic"), "3\nпогода\nпогод\nвремя\n").expect("a file");
+    std::fs::copy(tree().join("resources/models/context-term-frequency.json"), tables.join("context-term-frequency.json")).expect("a copy");
+    small
 }
 
 #[test]
 fn the_tables_of_word_counts_are_built_and_verified() {
-    let small = small_tree("typo-tables", &recipe());
+    let small = tree_of_few_words("typo-tables");
     let folder = scratch("typo-sources");
     let paths = sources(&folder);
     assert!(command(&small, &paths, false).expect("built"));
     assert!(command(&small, &paths, true).expect("verified"), "the same sources give the same tables");
-    // The slips the list holds are no words any more, and the words it does not count are, where a correction could take them for a slip.
+    // The slips the lists hold are no words any more, and the words a correction would change are.
     let list = TypoLexicon::load(&small.join("resources/typo-frequency-ru_RU.bin"), "ru_RU").expect("the list");
     for (form, a_word) in [
-        ("сегодня", true), ("сегодн", false), ("проетк", false), ("редкоеслово", true),
-        // Two words typed together, a word pages write, too few pages to say, and a form of a dictionary.
-        ("ввремя", true), ("погодда", true), ("погоад", false), ("дорог", true),
+        ("сегодня", true), ("на", true), ("сгодня", false), ("проетк", false), ("погоад", false),
+        // Written by too many pages for a slip, a form of a dictionary, and forms the subtitles and the messages alone have.
+        ("погодда", true), ("дорог", true), ("редкоеслово", true), ("вебсокет", true),
         // A word of the dictionary far from every counted one: it could be corrected to none.
         ("эхолотчица", false),
     ] {
         assert_eq!(list.occurs(form), a_word, "{form}");
     }
+    assert!(list.weight("погода") > list.weight("погодда") && list.weight("погодда").is_some(), "a word for being written often");
+    assert!(list.weight("дорог").is_none(), "no page writes it");
     let made = receipt_of(&small).locales.russian.selection;
-    assert!(made.slips >= 2 && made.listed_forms > 0 && made.dictionary_forms > 0, "{made:?}");
-    assert_eq!(made.web_forms, 1);
+    assert!(made.slips >= 3 && made.stored > 20 && made.kept_forms >= 2, "{made:?}");
     // A table or a receipt that differs.
     let receipt = small.join("resources/typo-frequency.receipt.json");
     let good = read(&receipt);
@@ -257,6 +272,9 @@ fn the_tables_of_word_counts_are_built_and_verified() {
     std::fs::write(&bad_documents.documents, &packed).expect("a file");
     bad_documents.pins[4] = digest(&packed);
     assert!(command(&small, &bad_documents, true).unwrap_err().contains("without its counts"));
+    let mut gone_short = sources(&folder.join("gone-short"));
+    gone_short.short = PathBuf::from("/nonexistent");
+    assert!(command(&small, &gone_short, true).is_err());
     // As a person runs it, with the sources of the repository not there.
     let answer = trainer().arg("typo-frequency").arg("--tree").arg(&small).arg("--private").arg(&folder).arg("--verify").output().expect("the trainer starts");
     assert!(!answer.status.success());
@@ -306,7 +324,7 @@ fn the_count_of_the_technical_vocabulary_is_chosen_on_the_development_texts() {
 
 #[test]
 fn a_table_of_other_words_or_other_counts_or_another_selection_does_not_verify() {
-    let small = small_tree("typo-other", &recipe());
+    let small = tree_of_few_words("typo-other");
     let folder = scratch("typo-other-sources");
     let mut paths = sources(&folder);
     // Training texts with capitals inside a word, a short word, a word that opens with Ё and a word counted once.

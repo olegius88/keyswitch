@@ -239,12 +239,6 @@ impl KeySwitchEngine {
         Ok(stored)
     }
 
-    /// Forget the user's own words (`personal_words`).
-    pub fn clear_personal_words(&self) {
-        self.personal.clear();
-        technical_event!(self.shared, "personal_words_cleared");
-    }
-
     /// Start to follow the typing. An engine that was stopped starts again, and so does one whose start failed.
     pub fn start(&self) -> Result<(), BackendError> {
         if self.shared.running.load(Ordering::Relaxed) {

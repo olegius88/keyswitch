@@ -8,7 +8,18 @@
     "count_log_scale": 8,
     "occurrence_false_positive_rate": 0.01,
     "zlib_level": 9,
-    "vocabulary_min_count": 20
+    "vocabulary_min_count": 20,
+    "slips": {
+      "subtitle_pages": 10.0,
+      "forum_pages": 44.0,
+      "capital_texts": 3.0,
+      "word_min_texts": 10.0,
+      "meant_min_pages": 100.0,
+      "expected_texts": 3.0,
+      "expected_texts_of_short": 1.5,
+      "floor": 2.75,
+      "ratio": 4.0
+    }
   },
   "vocabulary": {
     "attribution": "ru.stackoverflow.com posts and their code, training split, CC BY-SA 4.0",
@@ -22,7 +33,7 @@
     },
     "forms_counted": {
       "en_US": 171304,
-      "ru_RU": 333941
+      "ru_RU": 337636
     }
   },
   "dictionary": {
@@ -42,9 +53,9 @@
       "attribution": "FineWeb2, subset rus_Cyrl (Hugging Face HuggingFaceFW/fineweb-2, ODC-By 1.0), parts 000_00000, 000_00003 and 001_00000: the documents of Russian text (language_score 0.9 and more) that write a word in small letters, and that write it with a capital inside a sentence"
     },
     {
-      "file": "missing-letter/extracts/web-together.tsv.gz",
-      "sha256": "9eb342cbebb3e94326c23af0d9e61ca881f24b1fd0d92cd18e34a3bfc44dab7c",
-      "attribution": "part 000_00000 of the same: for a listed form made of two words of a dictionary, the documents that write the two apart in small letters"
+      "file": "more-slips/extracts/web-short.tsv.gz",
+      "sha256": "bc827c857fa33b2f273d01aac8a9332522d538b243d2074fd0de6690118609c7",
+      "attribution": "the same documents: those that write a word of one or two letters"
     },
     {
       "file": "missing-letter/extracts/opencorpora-forms.txt.gz",
@@ -65,29 +76,26 @@
       "selection": {
         "list_entries": 1423050,
         "letter_forms": 1050622,
-        "stored": 340002,
-        "seen_items": 760756,
-        "vocabulary_forms": 5416,
-        "slips": 46354,
-        "listed_forms": 18940,
-        "dictionary_forms": 61283,
-        "web_forms": 25394
+        "stored": 382973,
+        "seen_items": 790264,
+        "kept_forms": 165221,
+        "slips": 228190
       },
       "seen": {
-        "bits": 7291891,
+        "bits": 7574845,
         "hashes": 7,
-        "items": 760756,
-        "false_positive_rate": 0.010039215505373287
+        "items": 790264,
+        "false_positive_rate": 0.010038471777296781
       },
       "sections_sha256": {
-        "forms": "4725d1a737f9fc3d7cfdb97d01ff8f33a2ea6163a952a85e6f7fb9e4f0127d40",
-        "seen": "a722041b5f92580a8bb2e850b6cc93012d4e25950f7e7943527b00f1abaffec5",
-        "weights": "3bcdc78f0790319b478d683daf4a968f7c891027c8b00257cd4bd79673449989"
+        "forms": "cf2e6b4bbe15e7a6cb0e2bbfb7388fc01be6c4e9bd8096595d3ea2bcb677f81f",
+        "seen": "90768232112fa26599d777d04faa246ecfe39c61f47fcdc935a6b6748c7c93d2",
+        "weights": "3090c5fdeb592be34e126f208382651f2fbf3a5196b971527846d4a38eb5544e"
       },
       "file": {
         "path": "resources/typo-frequency-ru_RU.bin",
-        "bytes": 2038400,
-        "sha256": "93688f4d767321db4a416c6ddcfcd4822a938709decdaa2cfb13ac73a3e279de"
+        "bytes": 2241710,
+        "sha256": "38cbd8cfbb2b285205611274e72927860627511a532e3bf0f93cd84f536d8dd1"
       }
     },
     "en_US": {

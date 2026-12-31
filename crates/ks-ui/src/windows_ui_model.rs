@@ -21,7 +21,7 @@ use ks_config::learning::LearnedRule;
 use ks_config::logsetup::LogStatus;
 use ks_config::snippets::{Snippet, normalize_newlines};
 use ks_context::typo_correction::{
-    CORRECT_TYPOS_ENGLISH_DESCRIPTION, CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_TITLE, correct_typos_description,
+    CORRECT_TYPOS_DESCRIPTION, CORRECT_TYPOS_ENGLISH_DESCRIPTION, CORRECT_TYPOS_ENGLISH_TITLE, CORRECT_TYPOS_TITLE,
 };
 use ks_engine::constants::{
     CONFIDENCE_SETTING_MAX, CONFIDENCE_SETTING_MIN, EARLY_SWITCH_MIN_LENGTH_SETTING_MAX, EARLY_SWITCH_MIN_LENGTH_SETTING_MIN,
@@ -345,7 +345,7 @@ pub fn autocorrection_settings() -> Vec<SettingSpec> {
             "Оставлять технические токены и адреса без автокоррекции.",
             Bool,
         ),
-        spec("detection.correct_typos", CORRECT_TYPOS_TITLE, &format!("{}.", correct_typos_description()), Bool),
+        spec("detection.correct_typos", CORRECT_TYPOS_TITLE, &format!("{CORRECT_TYPOS_DESCRIPTION}."), Bool),
         spec(
             "detection.correct_typos_english",
             CORRECT_TYPOS_ENGLISH_TITLE,

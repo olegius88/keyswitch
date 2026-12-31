@@ -1274,8 +1274,9 @@ pub const TERM_FRAGMENT_MIN_ENDING_BUCKET: usize = 3;
 
 // ---- constants/typo.py
 
-// Fewest letters a word needs to be corrected: a short word lies one slip away from many others (`кот`, `rat`, `рот`),
-// and no one of them is clearly the word meant.
+// Fewest letters an English word needs to be corrected: a short word lies one slip away from many others (`rat`, `cat`), and no one
+// of them is clearly the word meant. A Russian word is judged at any length, by how often the words near it are written
+// (`SLIP_FLOOR`).
 pub const TYPO_MIN_LETTERS: usize = 5;
 
 // Fewest occurrences in the counted list (OpenSubtitles 2018 via FrequencyWords) a corrected word needs: a rarer form
@@ -1302,35 +1303,68 @@ pub const TYPO_WRITTEN_MIN_COUNT: usize = 10;
 // The section of the written list that counts the words of each language's text.
 pub const TYPO_WRITTEN_SECTIONS: &[(&str, &str)] = &[("en_US", "english"), ("ru_RU", "russian")];
 
-// Locale handled by the short-word Russian and shifted-space typo checks.
+// The locale whose words the rule of slips and the shifted-space check judge.
 pub const TYPO_RUSSIAN_LOCALE: &str = "ru_RU";
 
-// Fewest letters for a pure adjacent-letter transposition in Russian (`ен` -> `не`, `тчо` -> `что`).
-pub const TYPO_SHORT_TRANSPOSITION_MIN_LETTERS: usize = 2;
+// Fewest letters a Russian word needs to be judged by the rule of slips (typo_correction/slips.rs).
+pub const SLIP_MIN_LETTERS: usize = 3;
 
-// Most written-corpus occurrences a short (2-4 letter) typed Russian token may have and still be corrected
-// as a transposition (`ен` occurs 26 times vs `не` 1,301,777 times; slang `чот` occurs 49 times and stays).
-pub const TYPO_SHORT_TRANSPOSITION_MAX_TYPED_WRITTEN: u64 = 30;
+// Web pages write nearly every two or three letters, as an abbreviation or the scrap of a word, so in words of so few two letters
+// swapped are looked for in the texts of the term tables as well (`TypoCorrector::judge_swapped`). The most times those texts may
+// write what was typed (`ен` 26 times, and `чот`, which people write so on purpose, 49), the fewest they must write the word (`не`
+// 1,301,777 times), how many times as often as what was typed, and how much likelier it must be than the other words a slip away.
+pub const SLIP_SWAPPED_MIN_LETTERS: usize = 2;
+pub const SLIP_SWAPPED_MAX_LETTERS: usize = 3;
+pub const SLIP_SWAPPED_MAX_TYPED_WRITTEN: u64 = 30;
+pub const SLIP_SWAPPED_MIN_WRITTEN: u64 = 10_000;
+pub const SLIP_SWAPPED_WRITTEN_RATIO: u64 = 10_000;
+pub const SLIP_SWAPPED_RIVAL_RATIO: f64 = 10.0;
 
-// Fewest written-corpus occurrences a 2-3 letter target word of a Russian transposition must have (`не`, `что`, `ты`).
-pub const TYPO_SHORT_TRANSPOSITION_MIN_WRITTEN: u64 = 10_000;
+// Most letters of a word whose slips are looked for: the walk over the list keeps the beginnings of the word as the bits of a u64.
+pub const TYPO_JUDGED_MAX_LETTERS: usize = 40;
 
-// Minimum ratio `written(candidate) / written(typed)` when a short (2-4 letter) Russian typed form has
-// a non-zero count in the written table (`не / ен` = 50,068x, `если / елси` = 12,052x).
-pub const TYPO_SHORT_TRANSPOSITION_TYPED_RATIO: u64 = 10_000;
+// Most slips undone in one word, and the fewest letters of a word where more than one is: in five letters two slips leave three.
+pub const TYPO_MAX_SLIPS: usize = 2;
+pub const SLIP_TWO_MIN_LETTERS: usize = 6;
 
-// Minimum noisy-channel ratio of a short Russian candidate over all competing one-edit written words combined.
-pub const TYPO_SHORT_RIVAL_RATIO: f64 = 10.0;
+// Natural logarithms of the chance that a page writing a Russian word writes it with one particular slip, by its kind. Counted on
+// 5.39 million pages of FineWeb2 for the 3,000 commonest words of five letters and more: the pages of the forms no dictionary
+// knows one slip away, over the pages of the words. The kinds whose forms are other words now and then (another letter, a letter in
+// excess) are set below what was counted, and a slip of the finger to the key beside half a unit above it: whoever edits a page sees
+// it sooner than a misspelling. Moving any of them by one changes little of what is put right and of what is spoiled.
+// A letter left out, one of two alike left out, `ь` or `ъ` left out.
+pub const SLIP_LEFT_OUT_LOG_PROBABILITY: f64 = -9.4;
+pub const SLIP_DOUBLE_LEFT_OUT_LOG_PROBABILITY: f64 = -6.7;
+pub const SLIP_SIGN_LEFT_OUT_LOG_PROBABILITY: f64 = -7.7;
+// Two neighbouring letters swapped.
+pub const SLIP_SWAPPED_LOG_PROBABILITY: f64 = -10.9;
+// A letter typed for another: one that sounds alike (TYPO_ALIKE_LETTERS), the key beside, any other.
+pub const SLIP_ALIKE_LOG_PROBABILITY: f64 = -9.6;
+pub const SLIP_BESIDE_LOG_PROBABILITY: f64 = -11.5;
+pub const SLIP_OTHER_LOG_PROBABILITY: f64 = -14.5;
+// A letter in excess: the one next to it once more, a key beside one next to it, any other.
+pub const SLIP_EXCESS_DOUBLE_LOG_PROBABILITY: f64 = -11.5;
+pub const SLIP_EXCESS_BESIDE_LOG_PROBABILITY: f64 = -12.8;
+pub const SLIP_EXCESS_LOG_PROBABILITY: f64 = -15.0;
+// How much likelier a second slip is in a word that has one: whoever is in a hurry makes both.
+pub const SLIP_SECOND_GAIN: f64 = 6.0;
 
-// Fewest letters for a Russian single missing-letter (insertion) typo below `TYPO_MIN_LETTERS` (`бдут` -> `будут`).
-pub const TYPO_FOUR_LETTER_MIN_LETTERS: usize = 4;
+// What tells a slip from a new word beside its chance, in the same units: a letter more of the word speaks for a slip, and another
+// last or first letter than that of the word meant against it, `ь` and `ъ` at the end not counted. The weights are of a logistic
+// regression over 2,741 changes in texts typed right (Tatoeba, Taiga, news, web pages, a forum, comments), each read and called
+// right or wrong; fitted on one half, they rank the other as well (0.89 of the area under the curve against 0.88).
+pub const SLIP_LETTER_WEIGHT: f64 = 0.75;
+pub const SLIP_LAST_LETTER_COST: f64 = 1.75;
+pub const SLIP_FIRST_LETTER_COST: f64 = 2.0;
+// The letters no Russian word but a few ends with, so a word that ends with one is no other form of the word meant (`дорогц`).
+pub const SLIP_NO_ENDING: &[char] = &['б', 'ж', 'ф', 'ц', 'ч', 'щ', 'э'];
 
-// Fewest written-corpus occurrences a 4-letter Russian transposition or 4-letter missing-letter target must have.
-pub const TYPO_FOUR_LETTER_MIN_WRITTEN: u64 = 5_000;
-
-// Minimum stored subtitle weight (`round(ln(2000) * 8) = 61`) for 4-letter and 5-letter targets of short Russian
-// corrections: blocks domain-skewed words rare in general prose (`окда` vs `кода`, weight 54).
-pub const TYPO_SHORT_FOUR_LETTER_SUB_MIN_WEIGHT: i64 = 61;
+// By how much a slip must outweigh a new word to be undone, and how many times likelier the word meant must be than all the others
+// near the typed one together. Of 7,399 slips and misspellings of open texts a floor of 2.5, 2.75 and 3 puts right 3,139, 3,067 and
+// 2,984, and changes for the worse 153, 133 and 122 of 3.8 million words typed right; a ratio of 3, 4 and 5 puts right 3,108, 3,067
+// and 3,039 and makes another word of 118, 98 and 87.
+pub const SLIP_FLOOR: f64 = 2.75;
+pub const SLIP_RATIO: f64 = 4.0;
 
 // Minimum Latin term-table count for the English reading of a short Russian word to block short transposition
 // (`sd` = 263 blocks `ыв` -> `вы`; `ty` = 30 does not block `ен` -> `не`).
@@ -1339,8 +1373,8 @@ pub const TYPO_SHORT_OTHER_LATIN_MIN_COUNT: u64 = 100;
 // Fewest letters each resulting word of a shifted-space correction (`ест ьвремя` -> `есть время`) must have.
 pub const TYPO_SHIFTED_SPACE_MIN_WORD_LETTERS: usize = 2;
 
-// Minimum stored subtitle weight (`round(ln(50) * 8) = 31`) for 4+ letter words produced by a shifted-space fix.
-pub const TYPO_SHIFTED_SPACE_MIN_WEIGHT: i64 = 31;
+// Fewest letters of a word produced by a shifted-space fix that must be one of the list, into which a slip may be undone.
+pub const TYPO_SHIFTED_SPACE_LISTED_MIN_LETTERS: usize = 4;
 
 // Fewest written-corpus occurrences each resulting word of a shifted-space correction must have.
 pub const TYPO_SHIFTED_SPACE_WRITTEN_MIN_COUNT: u64 = 100;
@@ -1395,9 +1429,11 @@ pub const TYPO_BLOCK_FORMS: usize = 16;
 pub const TYPO_SHARED_MAX_BYTES: usize = 255;
 
 // Letters written for one another by ear, whatever keys they lie on: the vowels no stress tells apart, and `й` whose sign
-// is left out. Of 7,901 real misspellings with no letter left out, those corrected into a word not meant fall from 82 to 63
-// when the word one such letter away is asked about too, and those corrected rightly stay 773.
-pub const TYPO_ALIKE_LETTERS: &[(&str, &[(char, char)])] = &[(TYPO_RUSSIAN_LOCALE, &[('а', 'о'), ('е', 'и'), ('и', 'й')])];
+// is left out.
+pub const TYPO_ALIKE_LETTERS: &[(char, char)] = &[('а', 'о'), ('е', 'и'), ('и', 'й')];
+
+// Letters no one hears.
+pub const TYPO_SIGNS: &[char] = &['ь', 'ъ'];
 
 // The letters of each language's forms, in their coding order.
 pub const TYPO_ALPHABETS: &[(&str, &str)] = &[("en_US", "abcdefghijklmnopqrstuvwxyz"), ("ru_RU", "абвгдеёжзийклмнопрстуфхцчшщъыьэюя")];

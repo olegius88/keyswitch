@@ -1,22 +1,23 @@
-//! Typo correction at a word's boundary: one keyboard slip, undone where a counted word list makes it clear.
+//! Typo correction at a word's boundary: a keyboard slip, undone where a counted word list makes it clear.
 //!
-//! A word is corrected only when nothing reads it as a word: its form never occurs in the counted list of its language
-//! (`OpenSubtitles` 2018 via `FrequencyWords`, every form down to one occurrence, so a rare inflected form survives), its
+//! A word is corrected only when nothing reads it as a word: its form never occurs in the counted list of its language, its
 //! other layout's reading occurs in neither list, and the engine knows it from nowhere else (its lexicons, the term
-//! tables, the identifier index, the user's exclusions). The Russian list has the words of the term tables too, of two
-//! dictionaries and of web pages, and none of the slips that stand in all such lists beside their words (`known_word`,
-//! `ks-train typo-frequency`). The candidates are the words one slip away: two neighbouring
-//! letters swapped, a letter left out, a letter typed in excess, a letter typed with a neighbouring key. Each is scored as
-//! a noisy channel, the logarithm of its count plus that of its slip, and the best one is taken only when it is frequent
-//! enough and far more likely than every other candidate together. The decision reads nothing a platform provides (no
-//! spell checker), so it is the same on every system.
+//! tables, the identifier index, the user's exclusions). The decision reads nothing a platform provides (no spell checker),
+//! so it is the same on every system.
 //!
-//! The subtitle list alone is not enough to type over the user's word. It holds stumps of words a line's end cut
-//! (`кажетс`, `сегодн`) and names films say (`форман`), and its counts are those of films: `сьрока` is one slip from
-//! `сорока` and from `строка`, and films say `сорока` more often, though written text says `строка` far more often. So
-//! the choice is confirmed in a second, independent list, the words of written text the term tables count
-//! (`confirm_in_writing`): the word must be counted there often enough, and the same noisy channel over the words one
-//! slip away that written text counts must choose it as clearly. A choice the two lists do not make together is left.
+//! Russian words are judged by one rule whatever their length (`slips`), over a list counted on
+//! web pages, in subtitles and on a forum of programmers, which holds the words of two dictionaries too and none of the slips
+//! that stand in all such lists beside their words (`known_word`, `ks-train typo-frequency`). One slip is undone, and in a longer
+//! word two.
+//!
+//! An English word is corrected only on request, and by its list of subtitles (`OpenSubtitles` 2018 via `FrequencyWords`, every
+//! form down to one occurrence, so a rare inflected form survives): the candidates are the words one slip away (two neighbouring
+//! letters swapped, a letter left out, a letter typed in excess, a letter typed with a neighbouring key), each scored as a noisy
+//! channel, the logarithm of its count plus that of its slip, and the best one is taken only when it is frequent enough and far
+//! more likely than every other candidate together. Subtitles hold stumps of words a line's end cut and names films say, and
+//! their counts are those of films, so the choice is confirmed in a second, independent list, the words of written text the term
+//! tables count (`confirm_in_writing`): the word must be counted there often enough, and the same noisy channel over the words
+//! one slip away that written text counts must choose it as clearly. A choice the two lists do not make together is left.
 //!
 //! The correction types keys, not text: a swap or a deletion reuses the keys the user typed, with their Shift and Caps
 //! Lock, and a letter not pressed in the word takes the key of the last press that typed it (`KeyTemplates`). A letter no
@@ -24,13 +25,12 @@
 
 use ks_cast::To as _;
 use crate::constants::{
-    KEYBOARD_ROW_LENGTHS, TYPO_ALIKE_LETTERS, TYPO_ALPHABETS, TYPO_BLOCK_FORMS, TYPO_CANDIDATE_MIN_COUNT, TYPO_COUNT_LOG_SCALE, TYPO_DELETION_LOG_PROBABILITY, TYPO_FORM_SEPARATOR,
-    TYPO_FOUR_LETTER_MIN_LETTERS, TYPO_FOUR_LETTER_MIN_WRITTEN, TYPO_FREQUENCY_MAX_BYTES, TYPO_FREQUENCY_SCHEMA_VERSION, TYPO_INSERTION_LOG_PROBABILITY,
-    TYPO_MIN_LETTERS, TYPO_OCCURRENCE_HASH_BYTES, TYPO_POSTERIOR_RATIO, TYPO_RUSSIAN_LOCALE, TYPO_SECTIONS, TYPO_SHIFTED_SPACE_MIN_WEIGHT,
-    TYPO_SHIFTED_SPACE_MIN_WORD_LETTERS, TYPO_SHIFTED_SPACE_RARE_WRITTEN_MAX, TYPO_SHIFTED_SPACE_WRITTEN_MIN_COUNT,
-    TYPO_SHORT_FOUR_LETTER_SUB_MIN_WEIGHT, TYPO_SHORT_RIVAL_RATIO, TYPO_SHORT_TRANSPOSITION_MAX_TYPED_WRITTEN, TYPO_SHORT_TRANSPOSITION_MIN_LETTERS,
-    TYPO_SHORT_TRANSPOSITION_MIN_WRITTEN, TYPO_SHORT_TRANSPOSITION_TYPED_RATIO, TYPO_SUBSTITUTION_LOG_PROBABILITY, TYPO_TRANSPOSED_LETTERS,
-    TYPO_TRANSPOSITION_LOG_PROBABILITY, TYPO_WRITTEN_MIN_COUNT, TYPO_WRITTEN_SECTIONS, VERSION_HASH_CHARACTERS,
+    KEYBOARD_ROW_LENGTHS, SLIP_FLOOR, SLIP_MIN_LETTERS, SLIP_RATIO, SLIP_SWAPPED_MAX_LETTERS, SLIP_SWAPPED_MAX_TYPED_WRITTEN, SLIP_SWAPPED_MIN_LETTERS,
+    SLIP_SWAPPED_MIN_WRITTEN, SLIP_SWAPPED_RIVAL_RATIO, SLIP_SWAPPED_WRITTEN_RATIO, TYPO_ALPHABETS, TYPO_BLOCK_FORMS, TYPO_CANDIDATE_MIN_COUNT, TYPO_COUNT_LOG_SCALE,
+    TYPO_DELETION_LOG_PROBABILITY, TYPO_FORM_SEPARATOR, TYPO_FREQUENCY_MAX_BYTES, TYPO_FREQUENCY_SCHEMA_VERSION, TYPO_INSERTION_LOG_PROBABILITY, TYPO_MIN_LETTERS,
+    TYPO_OCCURRENCE_HASH_BYTES, TYPO_POSTERIOR_RATIO, TYPO_RUSSIAN_LOCALE, TYPO_SECTIONS, TYPO_SHIFTED_SPACE_LISTED_MIN_LETTERS, TYPO_SHIFTED_SPACE_MIN_WORD_LETTERS,
+    TYPO_SHIFTED_SPACE_RARE_WRITTEN_MAX, TYPO_SHIFTED_SPACE_WRITTEN_MIN_COUNT, TYPO_SUBSTITUTION_LOG_PROBABILITY,
+    TYPO_TRANSPOSED_LETTERS, TYPO_TRANSPOSITION_LOG_PROBABILITY, TYPO_WRITTEN_MIN_COUNT, TYPO_WRITTEN_SECTIONS, VERSION_HASH_CHARACTERS,
 };
 use crate::context_model::TermTables;
 use ks_backend::KeyEvent;
@@ -42,9 +42,7 @@ use ks_lang::packaged::packaged;
 use ks_lang::{py_sum, LanguageModel, LoadError, WordTable};
 use ks_stored::{stored, Slab};
 use ks_text::layouts::{RU_KEYS, US_KEYS};
-use ks_text::russian_text::{quantity, LETTERS};
 use ks_text::{pystr, ucd};
-use indexmap::map::Entry;
 use indexmap::IndexMap;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -52,19 +50,17 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+mod near;
+mod slips;
+pub use slips::Likeliest;
+
 /// What both settings windows say of `detection.correct_typos`.
 pub const CORRECT_TYPOS_TITLE: &str = "Исправлять опечатки";
 pub const CORRECT_TYPOS_ENGLISH_TITLE: &str = "Исправлять опечатки и в английских словах";
 pub const CORRECT_TYPOS_ENGLISH_DESCRIPTION: &str = "По умолчанию исправляются только русские слова: в технических текстах и коде незнакомое английское слово чаще оказывается именем переменной или термином, чем опечаткой";
 
-/// `CORRECT_TYPOS_DESCRIPTION`.
-#[must_use]
-pub fn correct_typos_description() -> String {
-    format!(
-        "Исправлять в слове одну опечатку: переставленные буквы, лишнюю, пропущенную или соседнюю клавишу. Только если ни один словарь не знает слово, а одно частое слово намного вероятнее других; в словах, где меньше {}, исправляются только переставленные буквы и буква, пропущенная в слове из четырёх; имена в середине предложения не трогаются. Pause или сочетание отмены сразу после исправления возвращает слово как набрано, и больше оно не исправляется; не исправляется и слово, которое не раз оставлено как набрано. Такие слова хранятся только как хеши и только при включённой истории",
-        quantity(TYPO_MIN_LETTERS.to::<f64>(), LETTERS)
-    )
-}
+/// What the settings say of `detection.correct_typos` at length.
+pub const CORRECT_TYPOS_DESCRIPTION: &str = "Исправлять в слове опечатку: переставленные буквы, лишнюю, пропущенную или другую букву, а в длинном слове и две сразу. Только если ни один словарь не знает слово, а опечатка в частом слове намного вероятнее нового слова: чем слово короче, тем чаще должно встречаться то, что имелось в виду. Имена в середине предложения не трогаются. Pause или сочетание отмены сразу после исправления возвращает слово как набрано, и больше оно не исправляется; не исправляется и слово, которое не раз оставлено как набрано. Такие слова хранятся только как хеши и только при включённой истории";
 
 /// The physical keys each locale's letters are typed with, in the order of `layouts.US_KEYS`.
 #[must_use]
@@ -98,6 +94,16 @@ impl Operation {
             Operation::Deletion => "deletion",
             Operation::Insertion => "insertion",
             Operation::Substitution => "substitution",
+        }
+    }
+
+    /// How many letters of the typed word the slip stands in, and how many of the word meant.
+    fn letters(self) -> (usize, usize) {
+        match self {
+            Operation::Transposition => (TYPO_TRANSPOSED_LETTERS, TYPO_TRANSPOSED_LETTERS),
+            Operation::Deletion => (1, 0),
+            Operation::Insertion => (0, 1),
+            Operation::Substitution => (1, 1),
         }
     }
 }
@@ -622,8 +628,6 @@ impl TypoLexicon {
 
     /// `TypoLexicon.load(path, locale)`.
     pub fn load(path: &Path, locale: &str) -> Result<TypoLexicon, LoadError> {
-        use miniz_oxide::inflate::stream::{inflate as stream_inflate, InflateState};
-        use miniz_oxide::{DataFormat, MZFlush, MZStatus};
         use std::io::Read;
         let file = std::fs::File::open(path).map_err(|error| LoadError::os(&error, path))?;
         let mut raw = Vec::new();
@@ -631,6 +635,13 @@ impl TypoLexicon {
         if raw.len() > TYPO_FREQUENCY_MAX_BYTES {
             return Err(LoadError::value("typo frequency file is too large"));
         }
+        Self::read(raw, locale)
+    }
+
+    /// The list a file's bytes hold.
+    pub fn read(raw: Vec<u8>, locale: &str) -> Result<TypoLexicon, LoadError> {
+        use miniz_oxide::inflate::stream::{inflate as stream_inflate, InflateState};
+        use miniz_oxide::{DataFormat, MZFlush, MZStatus};
         let Some(split) = raw.iter().position(|&byte| byte == b'\n') else {
             return Err(LoadError::value("typo frequency file has no header"));
         };
@@ -775,21 +786,25 @@ impl Edit {
         }
         result
     }
+}
 
-    /// For each letter of the corrected word, the typed letter it is, or None for the letter the edit brings.
-    pub fn sources(&self, length: usize) -> Vec<Option<usize>> {
-        let mut order: Vec<Option<usize>> = (0..length).map(Some).collect();
-        let position = self.position;
-        match self.operation {
-            Operation::Transposition => order.swap(position, position + 1),
-            Operation::Deletion => {
-                order.remove(position);
-            }
-            Operation::Insertion => order.insert(position, None),
-            Operation::Substitution => order[position] = None,
+/// For each letter of a corrected word, the typed letter it is, or None for a letter a slip undone brings. The slips stand in
+/// the order of their places in the typed word of `length` letters.
+#[must_use]
+pub fn letter_sources(length: usize, slips: &[Edit]) -> Vec<Option<usize>> {
+    let mut order = Vec::with_capacity(length + slips.len());
+    let mut at = 0;
+    for slip in slips {
+        order.extend((at..slip.position).map(Some));
+        match slip.operation {
+            Operation::Transposition => order.extend([Some(slip.position + 1), Some(slip.position)]),
+            Operation::Insertion | Operation::Substitution => order.push(None),
+            Operation::Deletion => {}
         }
-        order
+        at = slip.position + slip.operation.letters().0;
     }
+    order.extend((at..length).map(Some));
+    order
 }
 
 /// Every single slip that could have turned another word into `word` (lowercase), each undone once.
@@ -825,16 +840,7 @@ pub fn edits<S: ::std::hash::BuildHasher>(word: &str, alphabet: &str, neighbours
     found
 }
 
-/// Every letter of `word` that is written for another by ear, put right once each: `TYPO_ALIKE_LETTERS`.
-fn misspellings(word: &str, locale: &str) -> Vec<Edit> {
-    let alike = TYPO_ALIKE_LETTERS.iter().filter(|entry| entry.0 == locale).flat_map(|entry| entry.1);
-    let either_way: Vec<(char, char)> = alike.flat_map(|&(one, other)| [(one, other), (other, one)]).collect();
-    let put_right = |position: usize, typed: char| either_way.iter().filter(move |pair| pair.0 == typed).map(move |pair| Edit { operation: Operation::Substitution, position, letter: Some(pair.1) });
-    word.chars().enumerate().flat_map(|(position, typed)| put_right(position, typed)).collect()
-}
-
-/// A stored word one slip away from the typed one: its weight and every slip that turns it into the typed word. Its two
-/// spellings with `ё` and `е` are one word.
+/// A stored word one slip away from the typed one: its weight and every slip that turns it into the typed word.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
     pub word: String,
@@ -842,8 +848,8 @@ pub struct Candidate {
     pub edits: Vec<Edit>,
 }
 
-/// A word one slip away from the typed one that the written list counts: its plain spelling (`е` for `ё`), its count there
-/// (both spellings) and every slip that turns it into the typed word.
+/// A word one slip away from the typed one that the written list counts: its count there and every slip that turns it into the
+/// typed word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WrittenCandidate {
     pub word: String,
@@ -887,14 +893,14 @@ impl Reason {
     }
 }
 
-/// The candidate a word is corrected to (cased as the word was), how, and how clearly.
+/// The candidate a word is corrected to (cased as the word was), the slips undone in the order of their places, and how clearly.
 ///
 /// `weight` is the stored count's scaled logarithm, `candidates` how many words one slip away the list holds, and `margin`
 /// the natural logarithm of the best candidate's posterior over the sum of all the others' (infinite when there are none).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TypoChoice {
     pub word: String,
-    pub edit: Edit,
+    pub slips: Vec<Edit>,
     pub weight: i64,
     pub candidates: usize,
     pub margin: f64,
@@ -933,11 +939,11 @@ impl TypoJudgement {
     }
 }
 
-/// Letters of the alphabet only, at least `TYPO_MIN_LETTERS` of them, lowercase or with one leading capital.
+/// Letters of the alphabet only, `least` of them or more, lowercase or with one leading capital.
 #[must_use]
-pub fn word_shape(word: &str, alphabet: &str) -> bool {
+pub fn word_shape(word: &str, alphabet: &str, least: usize) -> bool {
     let lower = pystr::casefold(word);
-    pystr::len(word) >= TYPO_MIN_LETTERS
+    pystr::len(word) >= least
         && lower.chars().all(|c| alphabet.contains(c))
         && pystr::slice(word, Some(1), None) == pystr::slice(&lower, Some(1), None)
         && pystr::len(&lower) == pystr::len(word)
@@ -1000,11 +1006,19 @@ impl TypoCorrector {
     /// the word here (the start of a message or of a sentence; a capital in the middle of one is a name); `known_word` says
     /// whether the engine knows the word itself from elsewhere (`known_word`), `known` whether it knows a reading of it;
     /// `written` is how often the written list of `locale` counts a lowercase form (`written_section`), 0 for one it does
-    /// not count. The subtitle list chooses (`judge_counted`) and written text confirms the choice (`confirm_in_writing`).
+    /// not count. A Russian word is judged by the rule of its slips (`judge_russian`). Of an English one the subtitle list
+    /// chooses (`judge_counted`) and written text confirms the choice (`confirm_in_writing`).
     pub fn judge(
         &self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool,
         written: &dyn Fn(&str) -> u64,
     ) -> TypoJudgement {
+        if locale == TYPO_RUSSIAN_LOCALE {
+            let judgement = self.judge_russian(word, readings, capital_allowed, known_word, known);
+            if judgement.reason == Reason::Corrected {
+                return judgement;
+            }
+            return self.judge_swapped(word, readings, capital_allowed, known_word, known, written).unwrap_or(judgement);
+        }
         let judgement = self.judge_counted(word, locale, readings, capital_allowed, known_word, known);
         if judgement.reason != Reason::Corrected {
             return judgement;
@@ -1017,26 +1031,99 @@ impl TypoCorrector {
     pub fn judge_counted(
         &self, word: &str, locale: &str, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool,
     ) -> TypoJudgement {
-        let Some(lexicon) = self.lexicon(locale).filter(|lexicon| word_shape(word, &lexicon.alphabet)) else {
-            return TypoJudgement::bare(Reason::Shape);
+        match self.unknown(word, locale, TYPO_MIN_LETTERS, readings, capital_allowed, known_word, known) {
+            Ok((_, lower)) => self.decide(&self.candidates(&lower, locale), lower != word),
+            Err(reason) => TypoJudgement::bare(reason),
+        }
+    }
+
+    /// The rule of Russian slips: the word is put right where a slip outweighs a new word (`SLIP_FLOOR`) and the word meant all
+    /// the others as near together (`SLIP_RATIO`), and what was typed is not the word with a letter of the one beside it.
+    fn judge_russian(
+        &self, word: &str, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool,
+    ) -> TypoJudgement {
+        let (lexicon, lower) = match self.unknown(word, TYPO_RUSSIAN_LOCALE, SLIP_MIN_LETTERS, readings, capital_allowed, known_word, known) {
+            Ok(unknown) => unknown,
+            Err(reason) => return TypoJudgement::bare(reason),
         };
-        let lower = pystr::casefold(word);
-        let capital = lower != word;
-        if capital && !capital_allowed {
-            return TypoJudgement::bare(Reason::Capital);
+        let Some(found) = lexicon.likeliest(&plain_spelling(&lower)) else {
+            return TypoJudgement::bare(Reason::NoCandidate);
+        };
+        let reason = if found.score < SLIP_FLOOR {
+            Reason::Rare
+        } else if found.of_the_next_word() || found.margin < SLIP_RATIO.ln() {
+            Reason::Ambiguous
+        } else {
+            Reason::Corrected
+        };
+        // A letter typed as it was meant stays as typed: `ё` is not made `е`.
+        let typed: Vec<char> = lower.chars().collect();
+        let sources = letter_sources(typed.len(), &found.slips);
+        let meant: String = found.word.chars().zip(sources).map(|(letter, source)| source.map_or(letter, |place| typed[place])).collect();
+        let choice = TypoChoice { word: cased(&meant, lower != word), slips: found.slips, weight: found.weight, candidates: found.candidates, margin: found.margin };
+        TypoJudgement { reason, choice: Some(choice), candidates: found.candidates, written: None }
+    }
+
+    /// A Russian word of two or three letters with two of them swapped: `ен` for `не`. Web pages write nearly every such form, so what
+    /// the list holds of one says little, and the texts of the term tables (`written`) are asked: they write the word
+    /// `SLIP_SWAPPED_WRITTEN_RATIO` times as often as what was typed, and no other word a slip away is nearly as likely.
+    fn judge_swapped(
+        &self, word: &str, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool, written: &dyn Fn(&str) -> u64,
+    ) -> Option<TypoJudgement> {
+        let locale = TYPO_RUSSIAN_LOCALE;
+        let lexicon = self.lexicon(locale).filter(|_| pystr::len(word) <= SLIP_SWAPPED_MAX_LETTERS)?;
+        let lower = self.typed_word(word, lexicon, SLIP_SWAPPED_MIN_LETTERS, capital_allowed).ok()?;
+        self.unread(word, readings, known_word, known).ok()?;
+        let typed = written_count(&lower, written);
+        if typed > SLIP_SWAPPED_MAX_TYPED_WRITTEN {
+            return None;
         }
+        let swaps = (0..pystr::len(word) - 1).map(|position| Edit { operation: Operation::Transposition, position, letter: None });
+        let words = swaps.map(|swap| (swap.apply(&lower), swap)).filter(|(meant, _)| *meant != lower && known_word(meant));
+        let (meant, swap) = ks_text::max_by_key_first(words, |(meant, _)| written_count(meant, written))?;
+        let rivals = self.written_candidates(&lower, locale, written);
+        let evidence = written_evidence(&self.policy, &meant, &rivals);
+        if evidence.count < SLIP_SWAPPED_MIN_WRITTEN.max(typed.saturating_mul(SLIP_SWAPPED_WRITTEN_RATIO)) || evidence.margin < SLIP_SWAPPED_RIVAL_RATIO.ln() {
+            return None;
+        }
+        let weight = ks_text::py_round_to_int(evidence.count.to::<f64>().ln() * TYPO_COUNT_LOG_SCALE.to::<f64>()).expect("a finite weight").to::<i64>();
+        let choice = TypoChoice { word: cased(&meant, lower != word), slips: vec![swap], weight, candidates: rivals.len(), margin: evidence.margin };
+        Some(TypoJudgement { reason: Reason::Corrected, choice: Some(choice), candidates: rivals.len(), written: Some(evidence) })
+    }
+
+    /// The list a word is judged by and the word in lowercase, or why it is not judged: the list holds it, or it is no word typed
+    /// so (`typed_word`), or something else reads it as one (`unread`).
+    fn unknown(
+        &self, word: &str, locale: &str, least: usize, readings: &[(&str, &str)], capital_allowed: bool, known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool,
+    ) -> Result<(&TypoLexicon, String), Reason> {
+        let lexicon = self.lexicon(locale).ok_or(Reason::Shape)?;
+        let lower = self.typed_word(word, lexicon, least, capital_allowed)?;
         if lexicon.occurs(&lower) {
-            return TypoJudgement::bare(Reason::Occurs);
+            return Err(Reason::Occurs);
         }
-        for (other, reading) in readings {
-            if self.lexicon(other).is_some_and(|other_lexicon| other_lexicon.occurs(&pystr::casefold(reading))) {
-                return TypoJudgement::bare(Reason::OtherReading);
-            }
+        self.unread(word, readings, known_word, known)?;
+        Ok((lexicon, lower))
+    }
+
+    /// The word in lowercase, unless it has fewer letters than `least` or other characters, or a capital that says it is a name.
+    fn typed_word(&self, word: &str, lexicon: &TypoLexicon, least: usize, capital_allowed: bool) -> Result<String, Reason> {
+        if !word_shape(word, &lexicon.alphabet, least) {
+            return Err(Reason::Shape);
+        }
+        let lower = pystr::casefold(word);
+        if lower == word || capital_allowed { Ok(lower) } else { Err(Reason::Capital) }
+    }
+
+    /// Whether nothing but the list of its language reads what was typed as a word: neither the list of another layout, nor what
+    /// the engine knows of the word and of its readings.
+    fn unread(&self, word: &str, readings: &[(&str, &str)], known_word: &dyn Fn(&str) -> bool, known: &dyn Fn(&str) -> bool) -> Result<(), Reason> {
+        if readings.iter().any(|(other, reading)| self.lexicon(other).is_some_and(|other| other.occurs(&pystr::casefold(reading)))) {
+            return Err(Reason::OtherReading);
         }
         if known_word(word) || readings.iter().any(|(_, reading)| known(reading)) {
-            return TypoJudgement::bare(Reason::Known);
+            return Err(Reason::Known);
         }
-        self.decide(&self.candidates(&lower, locale), capital)
+        Ok(())
     }
 
     /// The stored words one slip away from a lowercase word, each with every slip that leads to it.
@@ -1059,31 +1146,21 @@ impl TypoCorrector {
                 found.entry(candidate).or_default().push(edit);
             }
         }
-        let stored = looked.into_iter().filter_map(|(word, weight)| weight.map(|weight| Candidate { edits: found.swap_remove(&word).unwrap_or_default(), word, weight }));
-        one_entry_a_word(stored)
+        looked.into_iter().filter_map(|(word, weight)| weight.map(|weight| Candidate { edits: found.swap_remove(&word).unwrap_or_default(), word, weight })).collect()
     }
 
     /// The words one slip away from a lowercase word that the written list counts, each with every slip that leads to it.
     ///
-    /// Not only the subtitle list's candidates: a word written text counts and films hardly say (`скрипт`) may be the
-    /// clear second the subtitle list does not see. A word spelt with `ё` and with `е` is one, named by its plain spelling:
-    /// a missing `е` can be put back as either, and the two stood against each other as rivals of one count, so no word
-    /// whose `е` was left out was ever corrected.
-    ///
-    /// The words one misspelling away stand among them (`misspellings`): the correction undoes no misspelling, but the word meant
-    /// may be such a one, and then no slip was made (`выглядет` is `выглядит` sooner than `выглядеть`).
+    /// Not only the subtitle list's candidates: a word written text counts and films hardly say (`script`) may be the
+    /// clear second the subtitle list does not see.
     #[must_use]
     pub fn written_candidates(&self, lower: &str, locale: &str, written: &dyn Fn(&str) -> u64) -> Vec<WrittenCandidate> {
         let lexicon = self.lexicon(locale).expect("a locale the corrector has a list for");
-        let mut found: IndexMap<String, (u64, Vec<Edit>)> = IndexMap::new();
-        for edit in edits(lower, &lexicon.alphabet, self.neighbours_of(locale)).into_iter().chain(misspellings(lower, locale)) {
-            let candidate = edit.apply(lower);
-            let count = written_count(&candidate, written);
-            let entry = found.entry(plain_spelling(&candidate)).or_default();
-            entry.0 = entry.0.max(count);
-            add_slip(&mut entry.1, edit);
+        let mut found: IndexMap<String, Vec<Edit>> = IndexMap::new();
+        for edit in edits(lower, &lexicon.alphabet, self.neighbours_of(locale)) {
+            found.entry(edit.apply(lower)).or_default().push(edit);
         }
-        found.into_iter().filter(|(_, (count, _))| *count > 0).map(|(word, (count, edits))| WrittenCandidate { word, count, edits }).collect()
+        found.into_iter().map(|(word, edits)| WrittenCandidate { count: written(&word), word, edits }).filter(|candidate| candidate.count > 0).collect()
     }
 
     /// The noisy-channel choice among the candidates: each scores the logarithm of its count plus that of the sum of its
@@ -1091,123 +1168,6 @@ impl TypoCorrector {
     #[must_use]
     pub fn decide(&self, candidates: &[Candidate], capital: bool) -> TypoJudgement {
         decide_under(&self.policy, candidates, capital)
-    }
-
-    /// Strict typo correction for short Russian words below `TYPO_MIN_LETTERS` (2-4 letters):
-    ///
-    /// 1. Adjacent-letter transpositions (2-4 letters, e.g. `ен` -> `не`, `тчо` -> `что`, `елси` -> `если`,
-    ///    `блыо` -> `было`, `андо` -> `надо`), where the typed form is absent from the core lexicons and
-    ///    negligibly rare in written text compared to the target word.
-    /// 2. Single missing-letter insertions in 4-letter words (`бдут` -> `будут`, `тгда` -> `тогда`), where the
-    ///    typed form is no word of the counted list, which holds the words of written text too.
-    ///
-    /// Every candidate must dominate all competing one-edit written words by at least `TYPO_SHORT_RIVAL_RATIO`.
-    pub fn judge_short_russian(
-        &self,
-        word: &str,
-        locale: &str,
-        readings: &[(&str, &str)],
-        capital_allowed: bool,
-        known_core: &dyn Fn(&str) -> bool,
-        in_russian_lexicon: &dyn Fn(&str) -> bool,
-        other_reading_known: &dyn Fn(&str) -> bool,
-        written: &dyn Fn(&str) -> u64,
-    ) -> Option<TypoJudgement> {
-        if locale != TYPO_RUSSIAN_LOCALE {
-            return None;
-        }
-        let lexicon = self.lexicon(locale)?;
-        let length = pystr::len(word);
-        if !(TYPO_SHORT_TRANSPOSITION_MIN_LETTERS..TYPO_MIN_LETTERS).contains(&length) {
-            return None;
-        }
-        let lower = pystr::casefold(word);
-        if !lower.chars().all(|c| lexicon.alphabet.contains(c))
-            || pystr::slice(word, Some(1), None) != pystr::slice(&lower, Some(1), None)
-        {
-            return None;
-        }
-        let capital = lower != word;
-        if capital && !capital_allowed {
-            return None;
-        }
-        if known_core(word)
-            || readings.iter().any(|(other, reading)| {
-                self.lexicon(other).is_some_and(|other_lexicon| other_lexicon.occurs(&pystr::casefold(reading)))
-                    || other_reading_known(reading)
-            })
-        {
-            return None;
-        }
-        let typed_written = written_count(&lower, written);
-        let chars: Vec<char> = lower.chars().collect();
-        let mut best: Option<(String, Edit, u64)> = None;
-        if typed_written <= TYPO_SHORT_TRANSPOSITION_MAX_TYPED_WRITTEN {
-            let min_written = if length < TYPO_FOUR_LETTER_MIN_LETTERS {
-                TYPO_SHORT_TRANSPOSITION_MIN_WRITTEN
-            } else {
-                TYPO_FOUR_LETTER_MIN_WRITTEN
-            };
-            for position in 0..chars.len() - 1 {
-                if chars[position] == chars[position + 1] {
-                    continue;
-                }
-                let edit = Edit { operation: Operation::Transposition, position, letter: None };
-                let candidate = edit.apply(&lower);
-                if !in_russian_lexicon(&candidate) {
-                    continue;
-                }
-                if length >= TYPO_FOUR_LETTER_MIN_LETTERS
-                    && lexicon.weight(&candidate).is_none_or(|weight| weight < TYPO_SHORT_FOUR_LETTER_SUB_MIN_WEIGHT)
-                {
-                    continue;
-                }
-                let count = written_count(&candidate, written);
-                if count >= min_written
-                    && (typed_written == 0 || count >= typed_written.saturating_mul(TYPO_SHORT_TRANSPOSITION_TYPED_RATIO))
-                    && best.as_ref().is_none_or(|(_, _, prev)| count > *prev)
-                {
-                    best = Some((candidate, edit, count));
-                }
-            }
-        }
-        if best.is_none() && length == TYPO_FOUR_LETTER_MIN_LETTERS && !lexicon.occurs(&lower) {
-            for position in 0..=chars.len() {
-                for letter in lexicon.alphabet.chars() {
-                    let edit = Edit { operation: Operation::Insertion, position, letter: Some(letter) };
-                    let candidate = edit.apply(&lower);
-                    if !in_russian_lexicon(&candidate)
-                        || lexicon.weight(&candidate).is_none_or(|weight| weight < TYPO_SHORT_FOUR_LETTER_SUB_MIN_WEIGHT)
-                    {
-                        continue;
-                    }
-                    let count = written_count(&candidate, written);
-                    if count >= TYPO_FOUR_LETTER_MIN_WRITTEN && best.as_ref().is_none_or(|(_, _, prev)| count > *prev) {
-                        best = Some((candidate, edit, count));
-                    }
-                }
-            }
-        }
-        let (candidate, edit, _) = best?;
-        let rivals = self.written_candidates(&lower, locale, written);
-        let evidence = written_evidence(&self.policy, &candidate, &rivals);
-        if evidence.margin < ks_text::log(TYPO_SHORT_RIVAL_RATIO).expect("a positive ratio") {
-            return None;
-        }
-        let cased = if capital {
-            format!("{}{}", pystr::upper(pystr::slice(&candidate, None, Some(1))), pystr::slice(&candidate, Some(1), None))
-        } else {
-            candidate.clone()
-        };
-        let weight = lexicon.weight(&candidate).unwrap_or_else(|| {
-            ks_text::py_round_to_int(evidence.count.to::<f64>().ln() * TYPO_COUNT_LOG_SCALE.to::<f64>()).expect("finite weight").to::<i64>()
-        });
-        Some(TypoJudgement {
-            reason: Reason::Corrected,
-            choice: Some(TypoChoice { word: cased, edit, weight, candidates: rivals.len(), margin: evidence.margin }),
-            candidates: rivals.len(),
-            written: Some(evidence),
-        })
     }
 
     /// Judge whether a space between two Russian words was typed one letter too early (`ест ьвремя` -> `есть время`)
@@ -1244,7 +1204,7 @@ impl TypoCorrector {
             let len = pystr::len(word);
             in_russian_lexicon(word)
                 && written_count(word, written) >= TYPO_SHIFTED_SPACE_WRITTEN_MIN_COUNT
-                && (len < TYPO_FOUR_LETTER_MIN_LETTERS || lexicon.weight(word).is_some_and(|weight| weight >= TYPO_SHIFTED_SPACE_MIN_WEIGHT))
+                && (len < TYPO_SHIFTED_SPACE_LISTED_MIN_LETTERS || lexicon.weight(&plain_spelling(word)).is_some())
         };
         let first_chars: Vec<char> = first_lower.chars().collect();
         let second_chars: Vec<char> = second_lower.chars().collect();
@@ -1275,12 +1235,7 @@ impl TypoCorrector {
             (None, Some((a, b))) => (ShiftDirection::Left, a, b),
             _ => return None,
         };
-        let first_cased = if first_capital {
-            format!("{}{}", pystr::upper(pystr::slice(&new_first, None, Some(1))), pystr::slice(&new_first, Some(1), None))
-        } else {
-            new_first
-        };
-        Some(ShiftedSpaceChoice { direction, first: first_cased, second: new_second })
+        Some(ShiftedSpaceChoice { direction, first: cased(&new_first, first_capital), second: new_second })
     }
 }
 
@@ -1311,6 +1266,11 @@ pub struct ShiftedSpaceChoice {
     pub second: String,
 }
 
+/// A lowercase word with the capital the typed one opened with, if it did.
+fn cased(word: &str, capital: bool) -> String {
+    if capital { format!("{}{}", pystr::upper(pystr::slice(word, None, Some(1))), pystr::slice(word, Some(1), None)) } else { word.to_owned() }
+}
+
 /// The section of the written list (`TermTables::term`) that counts the words of a locale's text, if it has one.
 #[must_use]
 pub fn written_section(locale: &str) -> Option<&'static str> {
@@ -1334,43 +1294,11 @@ fn plain_letter(letter: char) -> char {
     if letter == YO { YE } else { letter }
 }
 
-/// One more slip that leads to a word, unless the same one is there: a letter left out is put back in its place once,
-/// though it may be put back as `е` and as `ё`.
-fn add_slip(slips: &mut Vec<Edit>, edit: Edit) {
-    let as_plain = |edit: &Edit| Edit { letter: edit.letter.map(plain_letter), ..*edit };
-    if !slips.iter().any(|slip| as_plain(slip) == as_plain(&edit)) {
-        slips.push(edit);
-    }
-}
-
-/// The candidates with a word's two spellings (`пойдет`, `пойдёт`) in one entry, its counts together: apart, neither was
-/// clear of the other. The spelling with `е` comes first, as the letters are put back in the order of the alphabet, and
-/// stays: printed text writes it for both.
-fn one_entry_a_word(candidates: impl Iterator<Item = Candidate>) -> Vec<Candidate> {
-    let mut words: IndexMap<String, Candidate> = IndexMap::new();
-    for candidate in candidates {
-        match words.entry(plain_spelling(&candidate.word)) {
-            Entry::Vacant(place) => {
-                place.insert(candidate);
-            }
-            Entry::Occupied(mut place) => {
-                let (scale, word) = (TYPO_COUNT_LOG_SCALE.to::<f64>(), place.get_mut());
-                let together = log_sum(&[word.weight.to::<f64>() / scale, candidate.weight.to::<f64>() / scale]) * scale;
-                word.weight = ks_text::py_round_to_int(together).expect("a finite weight").to::<i64>();
-                for edit in candidate.edits {
-                    add_slip(&mut word.edits, edit);
-                }
-            }
-        }
-    }
-    words.into_values().collect()
-}
-
 /// A `Corrected` judgement held to written text: the chosen word must be counted there `written_min_count` times or more
 /// (`Unwritten` otherwise), and the same noisy channel over the words one slip away that written text counts (`rivals`)
 /// must choose it, clear of the others by the posterior ratio (`Contested` otherwise). Any other judgement is returned as
 /// it is. Two lists of different texts agree on a slip when its correction is plain; where films and written text choose
-/// differently (`сьрока`: `сорока` or `строка`), or one of them sees a near tie, the word is the user's to fix.
+/// differently, or one of them sees a near tie, the word is the user's to fix.
 #[must_use]
 pub fn confirm_in_writing(policy: &TypoPolicy, judgement: TypoJudgement, rivals: &[WrittenCandidate]) -> TypoJudgement {
     let Some(choice) = judgement.choice.as_ref().filter(|_| judgement.reason == Reason::Corrected) else {
@@ -1392,7 +1320,7 @@ pub fn confirm_in_writing(policy: &TypoPolicy, judgement: TypoJudgement, rivals:
 /// zero or less, below any ratio above one; a choice written text does not count has no margin at all.
 #[must_use]
 pub fn written_evidence(policy: &TypoPolicy, chosen: &str, rivals: &[WrittenCandidate]) -> WrittenEvidence {
-    let chosen = plain_spelling(&pystr::casefold(chosen));
+    let chosen = pystr::casefold(chosen);
     let Some(place) = rivals.iter().position(|rival| rival.word == chosen) else {
         return WrittenEvidence { count: 0, margin: f64::NEG_INFINITY };
     };
@@ -1433,8 +1361,7 @@ pub fn decide_under(policy: &TypoPolicy, candidates: &[Candidate], capital: bool
     let margin = if others.is_empty() { f64::INFINITY } else { totals[best] - log_sum(&others) };
     let chosen = &candidates[best];
     let edit = ks_text::max_by_key_first(chosen.edits.iter(), |edit| policy.log_probability(edit.operation)).copied().expect("a candidate has an edit");
-    let word = if capital { format!("{}{}", pystr::upper(pystr::slice(&chosen.word, None, Some(1))), pystr::slice(&chosen.word, Some(1), None)) } else { chosen.word.clone() };
-    let choice = TypoChoice { word, edit, weight: chosen.weight, candidates: candidates.len(), margin };
+    let choice = TypoChoice { word: cased(&chosen.word, capital), slips: vec![edit], weight: chosen.weight, candidates: candidates.len(), margin };
     let reason = if chosen.weight < policy.minimum_weight() {
         Reason::Rare
     } else if margin < ks_text::log(policy.posterior_ratio).expect("a positive ratio") {
@@ -1557,7 +1484,7 @@ impl KeyTemplates {
 pub fn corrected_keys(typed: &[KeyEvent], group: i32, choice: &TypoChoice, templates: &KeyTemplates) -> Option<Vec<KeyEvent>> {
     let mut keys = Vec::new();
     let typed_group = typed.first().map_or(group, |first| first.group);
-    let sources = choice.edit.sources(typed.len());
+    let sources = letter_sources(typed.len(), &choice.slips);
     let wanted: Vec<char> = choice.word.chars().collect();
     assert_eq!(wanted.len(), sources.len(), "zip() argument 2 is shorter than argument 1");
     for (wanted, source) in wanted.into_iter().zip(sources) {
@@ -1641,102 +1568,41 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    /// A Russian list of these words with these weights, that has seen no other form.
+    pub(super) fn list_of(words: &[(String, u8)]) -> TypoLexicon {
+        let alphabet = TYPO_ALPHABETS.iter().find(|entry| entry.0 == TYPO_RUSSIAN_LOCALE).expect("Russian").1;
+        let code = |letter: char| alphabet.chars().position(|known| known == letter).expect("a letter").to::<u8>() + 1;
+        let mut coded: Vec<(Vec<u8>, u8)> = words.iter().map(|(word, weight)| (word.chars().map(code).collect(), *weight)).collect();
+        coded.sort();
+        let forms: Vec<u8> = coded.iter().flat_map(|(word, _)| word.iter().copied().chain([0])).collect();
+        let weights: Vec<u8> = coded.iter().map(|(_, weight)| *weight).collect();
+        let [forms, weights] = [forms, weights].map(|section| miniz_oxide::deflate::compress_to_vec_zlib(&section, 6));
+        let payload = [forms.as_slice(), &weights, &[0]].concat();
+        let digest: String = Sha256::digest(&payload).iter().map(|byte| format!("{byte:02x}")).collect();
+        let header = format!(
+            r#"{{"schema_version":1,"locale":"{TYPO_RUSSIAN_LOCALE}","alphabet":"{alphabet}","count_log_scale":8,"payload_sha256":"{digest}","sections":{{"forms":{},"weights":{},"seen":1}},"seen":{{"bits":8,"hashes":1}}}}"#,
+            forms.len(),
+            weights.len(),
+        );
+        TypoLexicon::read([header.as_bytes(), b"\n", &payload].concat(), TYPO_RUSSIAN_LOCALE).unwrap_or_else(|error| panic!("{}", error.message))
+    }
+
     #[test]
-    fn short_russian_and_shifted_space_judgements() {
+    fn the_letters_of_a_corrected_word_are_those_typed_but_for_the_ones_its_slips_bring() {
+        let slip = |operation, position| Edit { operation, position, letter: None };
+        // `спосбио`: `о` left out before the fifth letter, and the last two swapped.
+        assert_eq!(letter_sources(7, &[slip(Operation::Insertion, 4), slip(Operation::Transposition, 5)]), [Some(0), Some(1), Some(2), Some(3), None, Some(4), Some(6), Some(5)]);
+        assert_eq!(letter_sources(4, &[slip(Operation::Deletion, 0), slip(Operation::Substitution, 2)]), [Some(1), None, Some(3)]);
+        assert_eq!(letter_sources(2, &[]), [Some(0), Some(1)]);
+    }
+
+    #[test]
+    fn shifted_space_judgements() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../resources");
         let corrector = TypoCorrector::packaged(&dir, &["en_US", "ru_RU"]).expect("packaged typo lexicons");
         let tables = TermTables::load(&dir.join("models")).expect("term tables");
-        let ru_words: std::collections::HashSet<&str> = [
-            "не", "что", "если", "меня", "было", "надо", "ты", "вы", "будут", "тогда", "есть", "время", "ест",
-            "уже", "лучше", "знаю", "ил", "ан", "ряд", "кода",
-        ]
-        .into_iter()
-        .collect();
-        let in_ru = |form: &str| ru_words.contains(form);
+        let in_ru = |form: &str| ["не", "есть", "время", "ест", "дня", "серьёзно"].contains(&form);
         let written = |form: &str| tables.term("russian").count(form);
-        let other_known = |reading: &str| {
-            let lower = pystr::casefold(reading);
-            tables.term("english").count(&lower) > 0 || tables.term("latin").count(&lower) >= crate::constants::TYPO_SHORT_OTHER_LATIN_MIN_COUNT
-        };
-        // Short transpositions: 2-4 letters.
-        let hit = corrector
-            .judge_short_russian("ен", "ru_RU", &[("en_US", "ty")], false, &in_ru, &in_ru, &other_known, &written)
-            .expect("ен -> не");
-        assert_eq!(hit.choice.as_ref().map(|c| c.word.as_str()), Some("не"));
-        let cap_hit = corrector
-            .judge_short_russian("Ен", "ru_RU", &[("en_US", "Ty")], true, &in_ru, &in_ru, &other_known, &written)
-            .expect("Ен -> Не at sentence start");
-        assert_eq!(cap_hit.choice.as_ref().map(|c| c.word.as_str()), Some("Не"));
-        assert!(corrector.judge_short_russian("Ен", "ru_RU", &[("en_US", "Ty")], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert_eq!(
-            corrector
-                .judge_short_russian("тчо", "ru_RU", &[("en_US", "nxj")], false, &in_ru, &in_ru, &other_known, &written)
-                .and_then(|j| j.choice.map(|c| c.word)),
-            Some("что".to_owned()),
-        );
-        assert_eq!(
-            corrector
-                .judge_short_russian("елси", "ru_RU", &[("en_US", "tkcb")], false, &in_ru, &in_ru, &other_known, &written)
-                .and_then(|j| j.choice.map(|c| c.word)),
-            Some("если".to_owned()),
-        );
-        // 4-letter single insertion.
-        assert_eq!(
-            corrector
-                .judge_short_russian("бдут", "ru_RU", &[("en_US", ",len")], false, &in_ru, &in_ru, &other_known, &written)
-                .and_then(|j| j.choice.map(|c| c.word)),
-            Some("будут".to_owned()),
-        );
-        // Guards: non-Russian, too short/long, non-alphabet/inner capital, known word, other reading (sd/English), slang, rare target.
-        assert!(corrector.lexicon("ru_RU").unwrap().size() > 0);
-        assert!(corrector.judge_short_russian("ен", "en_US", &[], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("е", "ru_RU", &[], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("ab", "ru_RU", &[], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("еН", "ru_RU", &[], true, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("ил", "ru_RU", &[], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("ыв", "ru_RU", &[("en_US", "sd")], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("ешьу", "ru_RU", &[("en_US", "time")], false, &in_ru, &in_ru, &|_| false, &written).is_none());
-        assert!(corrector.judge_short_russian("чот", "ru_RU", &[], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("ярд", "ru_RU", &[], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("окда", "ru_RU", &[], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        assert!(corrector.judge_short_russian("особ", "ru_RU", &[], false, &in_ru, &in_ru, &other_known, &written).is_none());
-        // Typed-to-candidate ratio guard when typed_written > 0, and 4-letter form already present in subtitle lexicon.
-        let low_ratio_written = |form: &str| match form {
-            "ен" => 10,
-            "не" => 50_000,
-            _ => written(form),
-        };
-        assert!(corrector.judge_short_russian("ен", "ru_RU", &[], false, &in_ru, &in_ru, &other_known, &low_ratio_written).is_none());
-        assert!(corrector.judge_short_russian("мама", "ru_RU", &[], false, &|_| false, &in_ru, &other_known, &|_| 0).is_none());
-        assert!(corrector.judge_short_russian("бдут", "ru_RU", &[], false, &|_| false, &in_ru, &other_known, &|_| 1).is_none());
-        // 4-letter insertion: competing candidates (below threshold, higher, lower) and a low-weight candidate skipped.
-        let multi_insert_in_ru = |form: &str| in_ru(form) || matches!(form, "слава" | "слова");
-        let prefer_first = |form: &str| match form {
-            "слва" => 0,
-            "слава" => 1_000_000,
-            "слова" => 10_000,
-            _ => written(form),
-        };
-        assert_eq!(
-            corrector
-                .judge_short_russian("слва", "ru_RU", &[], false, &|_| false, &multi_insert_in_ru, &|_| false, &prefer_first)
-                .and_then(|j| j.choice.map(|c| c.word)),
-            Some("слава".to_owned()),
-        );
-        let skip_low = |form: &str| match form {
-            "слва" => 0,
-            "слава" => 1,
-            "слова" => 1_000_000,
-            _ => written(form),
-        };
-        assert_eq!(
-            corrector
-                .judge_short_russian("слва", "ru_RU", &[], false, &|_| false, &multi_insert_in_ru, &|_| false, &skip_low)
-                .and_then(|j| j.choice.map(|c| c.word)),
-            Some("слова".to_owned()),
-        );
-        let low_weight_in_ru = |form: &str| form == "бдута" || in_ru(form);
-        let _ = corrector.judge_short_russian("бдут", "ru_RU", &[], false, &|_| false, &low_weight_in_ru, &|_| false, &written);
 
         // Shifted-space judgements: early space (Right) and late space (Left).
         assert_eq!(
@@ -1750,6 +1616,11 @@ mod tests {
         assert_eq!(
             corrector.judge_shifted_space("естьв", "ремя", "ru_RU", false, false, &in_ru, &written),
             Some(ShiftedSpaceChoice { direction: ShiftDirection::Left, first: "есть".to_owned(), second: "время".to_owned() }),
+        );
+        // `ё` is weighed as the list spells the word, with `е`.
+        assert_eq!(
+            corrector.judge_shifted_space("ест", "ьсерьёзно", "ru_RU", true, false, &in_ru, &written),
+            Some(ShiftedSpaceChoice { direction: ShiftDirection::Right, first: "есть".to_owned(), second: "серьёзно".to_owned() }),
         );
         assert_eq!(ShiftDirection::Right.as_str(), "shifted_space_right");
         assert_eq!(ShiftDirection::Left.as_str(), "shifted_space_left");

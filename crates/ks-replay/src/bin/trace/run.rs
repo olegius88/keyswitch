@@ -272,9 +272,14 @@ fn compare_logs(expected: &[Value], actual: &[String]) -> Option<Difference> {
                 model.remove("summary");
             }
         }
-        // The Python engine had no written list to confirm a typo correction with: its typo events say nothing of one.
+        // The Python engine had no written list to confirm a typo correction with, and undid one slip: its typo events say nothing
+        // of either. How many words lie near the typed one, how often the best is written and how much likelier it is are numbers
+        // of the counted list, which is another one now; which word was corrected, by what slip, where and why not are compared.
         if matches!(event_name(expected_line).as_str(), "typo_correction_planned" | "typo_correction_declined") {
-            right.as_object_mut().map(|object| (object.remove("written_order"), object.remove("written_margin")));
+            right.as_object_mut().map(|object| (object.remove("written_order"), object.remove("written_margin"), object.remove("slips")));
+            for side in [&mut left, &mut right] {
+                side.as_object_mut().map(|object| (object.remove("candidates"), object.remove("count_order"), object.remove("margin")));
+            }
         }
         // The Python engine converted a prefix at the model's one threshold and logged none with its decision; the port logs
         // the threshold of the layout the keys were typed in, which a model of one threshold has in both.

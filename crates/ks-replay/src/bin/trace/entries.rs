@@ -355,11 +355,6 @@ pub(crate) fn call(engine: &KeySwitchEngine, name: &str, args: &Args<'_>, record
                 Err(error) => Outcome::Done { returned: None, error: Some(error.to_string()) },
             }
         }
-        "clear_personal_words" => {
-            drop(guard);
-            engine.clear_personal_words();
-            done()
-        }
         "stop" => {
             drop(guard);
             engine.stop();
@@ -602,6 +597,8 @@ mod tests {
         // A plan the engine fixes as the recording did not: the engine's own answer is compared.
         let fixed = calling(&engine, "_fix_double_capitals", &[plan(&Value::Null), key(" ")], &nothing, &json!("no plan"));
         assert!(returned(&fixed).is_some_and(|value| value["original"] == "a"));
+        // A plan carried out as it is given.
+        assert!(matches!(returned(&calling(&engine, "_execute_correction", &[plan(&Value::Null)], &nothing, &nothing)), Some(Value::Bool(_))));
         // A rule that cannot work is refused.
         assert!(failed(&calling(&engine, "add_learning_rule", &[rule(" ", "exact")], &nothing, &nothing)));
         assert!(!failed(&calling(&engine, "stop", &[], &nothing, &nothing)));

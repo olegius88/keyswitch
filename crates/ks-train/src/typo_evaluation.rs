@@ -8,10 +8,11 @@ use crate::physical::{hex_digest, pair};
 use crate::tools::reference_models;
 use flate2::read::MultiGzDecoder;
 use ks_config::personal_words::PersonalWords;
+use ks_context::constants::TYPO_RUSSIAN_LOCALE;
 use ks_context::context_model::TermTables;
 use ks_context::typo_correction::{
-    Candidate, OPERATIONS, Operation, Reason, TypoCorrector, TypoJudgement, TypoLexicon, TypoPolicy, WrittenCandidate, confirm_in_writing, decide_under,
-    known_elsewhere, known_word, written_evidence, written_section,
+    Candidate, OPERATIONS, Operation, Reason, TypoChoice, TypoCorrector, TypoJudgement, TypoLexicon, TypoPolicy, WrittenCandidate, confirm_in_writing, decide_under,
+    known_elsewhere, known_word, plain_spelling, written_evidence, written_section,
 };
 use ks_engine::engine::{PUNCTUATION, WORD_JOINERS};
 use ks_lang::Resources;
@@ -216,12 +217,21 @@ fn judge(corrector: &TypoCorrector, knowledge: &Knowledge, token: &str, locale: 
 }
 
 /// The subtitle list's judgement of a token and the words the written list counts one slip away from it: what `judge`
-/// decides from, kept apart so that every floor of the written list is measured on one pass (`written_floors`).
+/// decides from, kept apart so that every floor of the written list is measured on one pass (`written_floors`). A Russian word is
+/// judged by one rule, and no second list is asked.
 fn judge_apart(corrector: &TypoCorrector, knowledge: &Knowledge, token: &str, locale: &str, capital_allowed: bool) -> (TypoJudgement, Vec<WrittenCandidate>) {
+    if locale == TYPO_RUSSIAN_LOCALE {
+        return (judge(corrector, knowledge, token, locale, capital_allowed), Vec::new());
+    }
     let (other, reading) = other_reading(token, locale);
     let judgement = corrector.judge_counted(token, locale, &[(other, reading.as_str())], capital_allowed, &|text| knowledge.known_word(text, locale), &|text| knowledge.known(text));
     let rivals = if judgement.reason == Reason::Corrected { corrector.written_candidates(&pystr::casefold(token), locale, &|form| knowledge.written(locale, form)) } else { Vec::new() };
     (judgement, rivals)
+}
+
+/// What `judge_apart` came to under `policy`: the choice of the subtitle list held to written text, and a Russian word as judged.
+fn confirmed(policy: &TypoPolicy, locale: &str, judgement: &TypoJudgement, rivals: &[WrittenCandidate]) -> TypoJudgement {
+    if locale == TYPO_RUSSIAN_LOCALE { judgement.clone() } else { confirm_in_writing(policy, judgement.clone(), rivals) }
 }
 
 fn synthetic_samples(directory: &Path, corrector: &TypoCorrector, knowledge: &Knowledge) -> Result<Vec<Sample>, String> {
@@ -245,7 +255,7 @@ fn synthetic_samples(directory: &Path, corrector: &TypoCorrector, knowledge: &Kn
                     continue;
                 }
                 let lexicon = corrector.lexicon(locale).ok_or("a locale without a list")?;
-                let Some(weight) = lexicon.weight(&lower) else { continue };
+                let Some(weight) = lexicon.weight(&plain_spelling(&lower)) else { continue };
                 let operation = OPERATIONS[((seed / SAMPLE_MODULUS) % OPERATIONS.len().to::<u64>()).to::<usize>()];
                 // A slip is never the word itself: a swap of two different letters, a letter more or less, a key's neighbour.
                 let Some(typo) = make_typo(&lowered, operation, seed / SAMPLE_MODULUS / OPERATIONS.len().to::<u64>(), corrector.neighbours_of(locale)) else { continue };
@@ -253,7 +263,10 @@ fn synthetic_samples(directory: &Path, corrector: &TypoCorrector, knowledge: &Kn
                 let typed = if capital { let mut letters = typo.chars(); let first = letters.next().map_or_default(|letter| pystr::upper(letter.encode_utf8(&mut [0; 4]))); format!("{first}{}", letters.as_str()) } else { typo.clone() };
                 let judgement = judge(corrector, knowledge, &typed, locale, true);
                 let mut sample = Sample { half, locale, operation, word: lower, weight, capital, gate: judgement.reason.as_str().to_owned(), candidates: Vec::new(), rivals: Vec::new() };
-                if matches!(judgement.reason, Reason::NoCandidate | Reason::Rare | Reason::Ambiguous | Reason::Unwritten | Reason::Contested | Reason::Corrected) {
+                if let Some(choice) = judgement.choice.as_ref().filter(|_| locale == TYPO_RUSSIAN_LOCALE && judgement.reason == Reason::Corrected) {
+                    // The policies tried are those of the subtitle list: what the rule of Russian came to is the outcome.
+                    if pystr::casefold(&choice.word) == sample.word { "right" } else { "wrong" }.clone_into(&mut sample.gate);
+                } else if locale != TYPO_RUSSIAN_LOCALE && matches!(judgement.reason, Reason::NoCandidate | Reason::Rare | Reason::Ambiguous | Reason::Unwritten | Reason::Contested | Reason::Corrected) {
                     sample.gate = String::new();
                     sample.candidates = corrector.candidates(&typo, locale);
                     sample.rivals = corrector.written_candidates(&typo, locale, &|form| knowledge.written(locale, form));
@@ -373,6 +386,11 @@ fn tune(samples: &[Sample]) -> Result<(TypoPolicy, Vec<Value>), String> {
     best.map(|(_, policy)| (policy, tried)).ok_or_else(|| "no policy keeps the wrong corrections within the allowed share".to_owned())
 }
 
+/// The slips a choice undoes, by name.
+fn operations(choice: &TypoChoice) -> String {
+    choice.slips.iter().map(|slip| slip.operation.as_str()).collect::<Vec<_>>().join("+")
+}
+
 fn tsv_safe(text: &str) -> String {
     text.replace(['\t', '\n'], " ")
 }
@@ -406,15 +424,15 @@ fn clean(directory: &Path, corrector: &TypoCorrector, knowledge: &Knowledge, out
                 }
                 for floor in WRITTEN_MIN_COUNTS {
                     let policy = TypoPolicy { written_min_count: floor, ..corrector.policy.clone() };
-                    if confirm_in_writing(&policy, counted.clone(), rivals).reason == Reason::Corrected {
+                    if confirmed(&policy, locale, counted, rivals).reason == Reason::Corrected {
                         *floors.entry(floor.to_string()).or_default().entry(key.clone()).or_insert(0) += 1;
                     }
                 }
-                let judgement = confirm_in_writing(&corrector.policy, counted.clone(), rivals);
+                let judgement = confirmed(&corrector.policy, locale, counted, rivals);
                 if judgement.reason == Reason::Corrected {
                     let choice = judgement.choice.as_ref().ok_or("a correction without a choice")?;
                     *corrections.entry(key).or_insert(0) += 1;
-                    rows.push([name, kind, locale, &qid, &token, &choice.word, choice.edit.operation.as_str(), &judgement.count_order().to_string(), &format!("{:.2}", choice.margin), &tsv_safe(&text)].join("\t"));
+                    rows.push([name, kind, locale, &qid, &token, &choice.word, &operations(choice), &judgement.count_order().to_string(), &format!("{:.2}", choice.margin), &tsv_safe(&text)].join("\t"));
                 }
             }
         }
@@ -530,7 +548,7 @@ fn field_words(manifest: &Path, corrector: &TypoCorrector, knowledge: &Knowledge
                     add(&mut counts, mark);
                     alone.push((device.clone(), pystr::casefold(&token)));
                 }
-                let judgement = &confirm_in_writing(&corrector.policy, counted.clone(), rivals);
+                let judgement = &confirmed(&corrector.policy, locale, counted, rivals);
                 if !erased && matches!(judgement.reason, Reason::NoCandidate | Reason::Rare | Reason::Ambiguous | Reason::Unwritten | Reason::Contested | Reason::Corrected) && personal.keep(&token) {
                     mine.insert(pystr::casefold(&token));
                 }
@@ -542,7 +560,7 @@ fn field_words(manifest: &Path, corrector: &TypoCorrector, knowledge: &Knowledge
                 let mark = if erased && retyped.contains(&pystr::casefold(&choice.word)) { "erased_retyped_as_correction" } else if erased && !retyped.is_empty() { "erased_retyped_otherwise" } else if erased { "erased" } else { "kept" };
                 add(&mut counts, mark);
                 let again: Vec<&str> = retyped.iter().map(String::as_str).collect();
-                rows.push((device.clone(), pystr::casefold(&token), vec![device.clone(), name.clone(), stream["app"].as_str().unwrap_or("").to_owned(), item["t"].as_str().unwrap_or("").to_owned(), token.clone(), choice.word.clone(), choice.edit.operation.as_str().to_owned(), judgement.count_order().to_string(), format!("{:.2}", choice.margin), mark.to_owned(), again.join(" ")]));
+                rows.push((device.clone(), pystr::casefold(&token), vec![device.clone(), name.clone(), stream["app"].as_str().unwrap_or("").to_owned(), item["t"].as_str().unwrap_or("").to_owned(), token.clone(), choice.word.clone(), operations(choice), judgement.count_order().to_string(), format!("{:.2}", choice.margin), mark.to_owned(), again.join(" ")]));
             }
         }
     }
@@ -628,7 +646,7 @@ fn vocabulary_floor(directory: &Path, inputs: &VocabularyInputs, out: &Path) -> 
                 }
                 let seed = draw(&["typo", name, &qid, &index.to_string()]);
                 let lexicon = corrector.lexicon(locale).ok_or("a locale without a list")?;
-                let Some(weight) = lexicon.weight(&lower) else { continue };
+                let Some(weight) = lexicon.weight(&plain_spelling(&lower)) else { continue };
                 if !seed.is_multiple_of(SAMPLE_MODULUS) || weight < corrector.policy.minimum_weight() {
                     continue;
                 }

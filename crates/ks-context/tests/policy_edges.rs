@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_context::context_model::{ContextAction, ContextModel};
-use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, evidence_for_decision};
+use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, RUSSIAN_SLANG_REASON, evidence_for_decision};
 use ks_context::flat_table::WeightTable;
 use ks_context::input_context::InputContext;
 use ks_lang::Resources;
@@ -130,6 +130,24 @@ fn the_head_that_takes_a_conversion_back_is_told_of_words_one_letter_away() {
     assert!(!said.decision.should_convert && prediction.taken_back && prediction.action == ContextAction::Suggest, "{prediction:?}");
     let far = policy.decide(&baseline(&detector, true, "дудпрк", "leghr", 1), "leghr", 0, &detector, "space", "assist", &options()).expect("an answer");
     assert!(far.decision.should_convert, "{:?}", far.prediction);
+}
+
+/// A Russian abbreviation that Russian technical text uses, and whose Latin keys no text does, stays however sure the model is of the
+/// other layout.
+#[test]
+fn a_russian_abbreviation_whose_keys_no_text_uses_stays_against_the_model() {
+    let resources = resources();
+    let detector = resources.language_detector(&["en_US", "ru_RU"]).expect("the detector");
+    let mut policy = ContextPolicy::new(&resources, None, None, None);
+    let tables = policy.model.as_ref().expect("the model").tables.clone();
+    let weights = [("bias", [0.0, 30.0, 0.0, 0.0]), ("source:char:1:2:вп", [0.0; 4]), ("target:char:1:2:dg", [0.0; 4])];
+    policy.model = Some(ContextModel::new(WeightTable::from_entries(weights.to_vec()), "context-v3-converts", 0.99, tables));
+    let options = DecideOptions { field_override: Some(field("включи ")), boundary_text: " ", ..DecideOptions::default() };
+    let mut word = baseline(&detector, false, "впн", "dgy", 1);
+    word.source_score.known = false;
+    let said = policy.decide(&word, "dgy", 0, &detector, "space", "assist", &options).expect("an answer");
+    let prediction = said.prediction.expect("the model's");
+    assert_eq!((prediction.action, said.decision.should_convert, said.decision.reason.as_str()), (ContextAction::Convert, false, RUSSIAN_SLANG_REASON), "{prediction:?}");
 }
 
 /// An Enter the hook keeps back has not reached the window: shown to the stream, it leaves the text before the word it ends,

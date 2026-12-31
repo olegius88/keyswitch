@@ -75,16 +75,17 @@ fn gz(text: &str) -> Vec<u8> {
     encoder.finish().expect("in memory")
 }
 
-/// Development texts of frequent words, eight to a message, and lines whose draws were searched so that the slip made in
+/// Development texts of frequent words, eight to a message, most of them English, since the policies tuned are those of its list,
+/// and lines whose draws were searched so that the slip made in
 /// them is the one a case needs: a substitution of `ё`, which has no neighbour on the keyboard; transpositions whose
 /// slips the training texts hold; a rare word sampled; words no list holds sampled.
 fn development_texts(folder: &Path) -> std::path::PathBuf {
     let sources = tree().join("model/intent_v1/sources");
     let russian = frequent(&sources.join("ru_RU.lm"), &|character| ('а'..='я').contains(&character) || character == 'ё');
     let english = frequent(&sources.join("en_US.lm"), &|character| character.is_ascii_lowercase());
-    let mut lines: Vec<String> = (0..800)
+    let mut lines: Vec<String> = (0..2400)
         .map(|index| {
-            let words = if index % 2 == 0 { &russian } else { &english };
+            let words = if index % 4 == 0 { &russian } else { &english };
             let text: Vec<&str> = (0..8).map(|place| words[(index * 7 + place * 13) % words.len()].as_str()).collect();
             json!({"qid": index, "text": text.join(" ")}).to_string()
         })

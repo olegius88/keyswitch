@@ -22,6 +22,7 @@ use ks_backend::TextExpansion;
 use ks_config::constants::DETECTION_LAYOUT_BACK;
 use ks_config::selection_commands::{PendingSelection, SelectionCommand};
 use ks_config::snippets::SnippetStore;
+use ks_context::constants::TYPO_MAX_SLIPS;
 use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, Injection, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
 use ks_engine::engine::{CorrectionPlan, EngineCore, QueueItem, Strokes};
 use ks_replay::harness::{Bundle, FakeClock, KEYS, PAUSE_KEYCODE};
@@ -48,8 +49,25 @@ const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 const SETTLE_SECONDS: f64 = 8.0;
 const TIMER_STEP_SECONDS: f64 = 0.05;
 const JOURNAL_LINES: usize = 60;
-/// A typo correction may change this many keys of a word (two letters that changed places are two).
-const TYPO_KEYS: usize = 2;
+
+/// How many slips lie between `rows` cells of the window and `columns` keys typed over them, `same` telling which key is the person's
+/// own: a key left out, one too many, another one, two that changed places.
+fn slips_between(rows: usize, columns: usize, same: impl Fn(usize, usize) -> bool) -> usize {
+    let mut table = vec![vec![0; columns + 1]; rows + 1];
+    for row in 0..=rows {
+        for column in 0..=columns {
+            table[row][column] = if row == 0 || column == 0 {
+                row + column
+            } else {
+                let straight = table[row - 1][column - 1] + usize::from(!same(row - 1, column - 1));
+                let least = straight.min(table[row - 1][column] + 1).min(table[row][column - 1] + 1);
+                let swapped = row > 1 && column > 1 && same(row - 1, column - 2) && same(row - 2, column - 1);
+                if swapped { least.min(table[row - 2][column - 2] + 1) } else { least }
+            };
+        }
+    }
+    table[rows][columns]
+}
 
 /// A small generator with a fixed start: the walk must be the same on every machine.
 struct Dice(u64);
@@ -1098,19 +1116,17 @@ impl InputBackend for Desk {
         let erased_cells: Vec<Cell> = state.cells[start..state.caret].to_vec();
         let erased_text: String = erased_cells.iter().map(|cell| cell.character).collect();
         // What follows the word is typed again key for key. So is the word, unless a typo was corrected in it: then it
-        // is the person's own word, and at most a letter or two of it changed.
+        // is the person's own word, but for a slip or two undone in it.
         let own = |cell: &Cell, (character, origin): &(String, Origin)| cell.origin.is_some_and(|own| own == *origin || meant_by_key(own, character));
         let (tail, retyped_tail) = (&erased_cells[word..], typed.get(strokes.len()..).unwrap_or_default());
         let tail_kept = tail.len() == retyped_tail.len() && tail.iter().zip(retyped_tail).all(|(cell, key)| own(cell, key));
         let own_word = erased_cells.iter().take(word).all(|cell| cell.origin.is_some());
-        let changed = if erased.is_some() {
-            TYPO_KEYS
-        } else {
-            let capitals = typed.len() > 1 && erased_cells.iter().take(2).all(|cell| cell.origin.is_some_and(|own| own.shift)) && typed[0].1.shift && !typed[1].1.shift;
-            let same = |(place, (cell, key)): &(usize, (&Cell, &(String, Origin)))| own(cell, key) || cell.origin.is_some_and(|own| own.keycode == key.1.keycode && capitals && *place == 1);
-            erased_cells.iter().zip(&typed).take(word).enumerate().filter(|pair| !same(pair)).count()
+        let capitals = typed.len() > 1 && erased_cells.iter().take(2).all(|cell| cell.origin.is_some_and(|own| own.shift)) && typed[0].1.shift && !typed[1].1.shift;
+        let same = |cell: usize, key: usize| {
+            own(&erased_cells[cell], &typed[key]) || (capitals && cell == 1 && key == 1 && erased_cells[1].origin.is_some_and(|own| own.keycode == typed[1].1.keycode))
         };
-        let allowed = if state.typos { TYPO_KEYS } else { 0 };
+        let changed = slips_between(word, strokes.len(), same);
+        let allowed = if state.typos { TYPO_MAX_SLIPS } else { 0 };
         if !tail_kept || !own_word || changed > allowed {
             let text = format!("a correction erases «{erased_text}» and types «{typed_text}»: other keys than the person pressed; the window had «{}»", state.shown());
             state.violation(text);
