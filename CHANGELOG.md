@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.98.0 — 2026-12-31
+
 - A message of one short word is put right at Enter, and at the sign that ends it: `ну`, `мы`, `ой`, `эй` typed in the English layout went out as `ye`, `vs`, `jq`, `"q`, and `OK`, `Hey`, `Bye` in the Russian one as `ЩЛ`, `Рун`, `Ину`. The model puts such a word off until the next one, which tells what was meant, and at Enter there is no next one. Of the one-word lines of Russian film subtitles typed in the English layout 0.21 % go out wrong, 2.86 % before, and of the English ones typed in the Russian layout 1.40 %, 12.24 % before; of the same lines typed right 0.03 % and 0.08 %, 0.06 % and 0.17 % before.
 - Windows: `Pause` converts text selected in Notepad++ and other programs with the Scintilla editor. The editor tells UI Automation nothing of its text, so the press only switched the layout and left the word as it was. KeySwitch now asks the editor by its own messages. A line selected as a whole, by a click beside its number or three clicks on it, is converted too, for `Shift+Pause` as well: its line break, which is selected with it, stays in its place.
 - Windows: with nothing typed and nothing selected in such an editor, two taps of `Shift`, or `Pause` given to the selection too, switch the layout as they do elsewhere. KeySwitch read the selection by copying it, and Notepad++ copies the whole line when nothing is selected: the press was refused as for several lines, and the layout stayed.
