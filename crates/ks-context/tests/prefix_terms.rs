@@ -2,6 +2,7 @@
 //! reading of the keys, each reading's own orthotactic score, and a whole word or term at the start of the typed keys.
 use ks_backend::FieldContext;
 use ks_context::TermTables;
+use ks_context::flat_table::{CountTables, load_term_frequency};
 use ks_context::prefix_model::{PrefixInput, PrefixSide};
 use ks_context::prefix_schema::{PrefixReaders, VersionedPrefixModel, features_with_readers};
 use ks_context::prefix_terms::{PrefixTerms, TermEvidence, TermMatch};
@@ -49,6 +50,22 @@ fn recent_names_are_latin_words_but_open_no_word() {
     // The one the program ships.
     let shipped = TermTables::load(&resources().join("models")).expect("the shipped tables");
     assert!(["vllm", "chatgpt", "openai", "ollama", "pnpm"].iter().all(|name| shipped.recent().contains(name) && shipped.term("latin").contains(name)));
+}
+
+/// Words are added to the alphabet they are of: a file without that alphabet stays as it is, and a count a word has stays.
+#[test]
+fn words_are_added_to_their_own_alphabet_alone() {
+    let file = folder().join("counts.json");
+    let table = |text: &str| {
+        std::fs::write(&file, text).expect("a table");
+        load_term_frequency(&file, &["latin"], 1 << 10).expect("the table")
+    };
+    let read = || table(r#"{"latin": {"github": 100}}"#);
+    let added = table(r#"{"latin": {"github": 7, "vllm": 3}}"#).into_alphabet("latin");
+    let counts = |tables: CountTables| ["github", "vllm"].map(|word| tables.alphabet("latin").count(word));
+    assert_eq!(counts(read().with_added("latin", &added)), [100, 3]);
+    assert_eq!(counts(read().with_added("cyrillic", &added)), [100, 0]);
+    assert_eq!(read().into_alphabet("cyrillic").len(), 0);
 }
 
 /// `привет` and `hello`: what the keys of `ghbdtn` and `руддщ` read as in the other layout.
