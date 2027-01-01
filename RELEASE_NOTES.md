@@ -21,7 +21,7 @@
 
 ### Что изменилось
 
-- Короткое слово с опиской программа принимала за английское, набранное не в той раскладке: `кще раз` становилось `rot раз`, `мне кажется этп` — `мне кажется 'ng`. Теперь такое слово остаётся русским, а описку, которую программа умеет исправлять, она исправит: `мне кажется ысё` становится `мне кажется всё`.
+- Короткое слово с опиской программа принимала за английское, набранное не в той раскладке: `кще раз` становилось `rot раз`, `мне кажется этп` — `мне кажется 'ng`. Теперь такое слово обычно остаётся русским, а описку, которую программа умеет исправлять, она исправит: `мне кажется ысё` становится `мне кажется всё`.
 - На 18 966 открытых сообщений с настоящими описками авторов так портились 116 слов, теперь 52.
 - Английские слова, набранные в русской раскладке, исправляются как раньше: в 3600 сообщениях разработчиков неверны 274 слова, столько же, сколько в 0.99.0.
 - Linux: при быстрой печати после английского слова иногда оставался `?` вместо запятой: `docker? на сервер`. Программа читала поле в тот миг, когда нажималась следующая клавиша, и отказывалась от исправления. Теперь она читает поле ещё раз.
@@ -59,7 +59,7 @@ Exactly one Mac archive is the right one: the Apple Silicon build does not run o
 
 ### Changed
 
-- The program took a short word with a slip for an English one typed in the wrong layout: `кще раз` became `rot раз`, `мне кажется этп` `мне кажется 'ng`. Such a word stays Russian now, and a slip the program can put right is put right: `мне кажется ысё` becomes `мне кажется всё`.
+- The program took a short word with a slip for an English one typed in the wrong layout: `кще раз` became `rot раз`, `мне кажется этп` `мне кажется 'ng`. Such a word usually stays Russian now, and a slip the program can put right is put right: `мне кажется ысё` becomes `мне кажется всё`.
 - In 18,966 open messages with the slips their authors really made 116 words were spoiled so, and 52 are now.
 - English words typed in the Russian layout are put right as before: in 3,600 messages of developers 274 words are wrong, as many as in 0.99.0.
 - Linux: in fast typing a `?` sometimes stayed for the comma after an English word: `docker? на сервер`. The program read the field at the moment the next key was pressed and gave the correction up. It reads the field once more now.

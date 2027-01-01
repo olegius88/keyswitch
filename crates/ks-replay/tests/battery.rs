@@ -110,6 +110,9 @@
 //! whose keys are `ВСЕ)`, and `lf,` after the user put the English layout back by hand. The rest change the reading a word was typed in.
 //! Written again the same day, in cycle v124, when a rare Russian word came to go back beside a next word of the other language wherever its keys are the likelier
 //! reading: 6 rows differ in either, `Dhe` right that was `Вру`, and `Нею` between random words and the sign of `at?` wrong that were right.
+//! Written again on 01.01.2027, in cycle v126, with the head that tells a Russian word with a slip (`context-v3-2f3a4411a062`): 3 rows differ in
+//! either, all in one stream of scraps. `иу!` is `be!`, right that was wrong; `ещю`, which is a slip of `ещё` as well as the keys of `to.`, stays
+//! as typed, wrong that was right; and the word after them is typed in the other layout.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use serde_json::Value;
