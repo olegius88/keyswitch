@@ -1,0 +1,40 @@
+name: VirusTotal
+
+# The files of every release and candidate go to VirusTotal, and the links to the reports to the end of the release notes
+# (packaging/virustotal.sh). It is a workflow of its own, started by the end of the run that published them, and not a job
+# of that run: a service that does not answer neither holds a release up nor leaves a mark on the run of a candidate, whose
+# every job has to pass for its files to be released. By hand it is started for one tag: a release made before, or one
+# whose run failed.
+on:
+  workflow_run:
+    workflows: [CI and release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of a published release
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  reports:
+    name: The reports on the files of a release
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.conclusion == 'success'
+      && startsWith(github.event.workflow_run.head_branch, 'v')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Send the files and write the links
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+        run: packaging/virustotal.sh "$TAG"

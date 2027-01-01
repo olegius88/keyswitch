@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- The notes of a release end with links to the VirusTotal reports on each of its files (#102).
+- For developers: `packaging/virustotal.sh` sends the files of a release or a candidate that VirusTotal does not know and writes the links, in a workflow of its own (`virustotal.yml`) that starts at the end of the one that published them. It needs the secret `VT_API_KEY`, the key of a free VirusTotal account.
+
 ## 0.100.0 — 2027-01-01
 
 - A short Russian word with a slip comes out in Latin letters half as often: `кще раз` became `rot раз`, `мне кажется этп` `мне кажется 'ng`, and a slip the program puts right, as in `ысё`, was beyond its reach once the word was Latin. In 18,966 open messages with the slips their authors made 52 words come out so, and 116 did in 0.99.0. English words typed in the Russian layout are put right as before: in 3,600 open messages of developers, typed with no thought of the layout, 274 words are wrong in both versions.
