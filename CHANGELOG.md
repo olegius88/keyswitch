@@ -4,6 +4,10 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- A long name no list of the program holds stays as it was put right: `chatgpt` typed in the Russian layout after a Russian word was switched at its third letter and went back at its space, to `срфепзе`, though the model gave those letters a share of a hundredth. In such small doubt a word longer than four letters stays now, and the next word does not take it back. Short Russian abbreviations (`цфу`, whose keys are `wae`) come back as before: 420 phrases with rare Russian words come out the same.
+- Linux (X11) with an input method such as IBus: a letter no longer comes before the space, the sign or the Backspace typed ahead of it. In a GTK 3 window on a busy machine a correction could type `docker,н а` for `docker, на`. A letter waits 20 ms after such a key; of 480 spaces under heavy load 54 were overtaken before and none is now.
+- A word switched by its first letters is checked at its space when the next one is begun already. Where the program reads the field and the field showed letters typed after that space, the whole of the word was never put to the model, and a switch made too early stayed: `кще раз` typed fast in a GTK 3 entry came out as `rot раз`.
+
 ## 0.100.0 — 2027-01-01
 
 - A short Russian word with a slip comes out in Latin letters half as often: `кще раз` became `rot раз`, `мне кажется этп` `мне кажется 'ng`, and a slip the program puts right, as in `ысё`, was beyond its reach once the word was Latin. In 18,966 open messages with the slips their authors made 52 words come out so, and 116 did in 0.99.0. English words typed in the Russian layout are put right as before: in 3,600 open messages of developers, typed with no thought of the layout, 274 words are wrong in both versions.
