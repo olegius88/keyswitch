@@ -331,6 +331,21 @@ fn one_letter_alone_comes_as_often_as_the_texts_have_it() {
     assert_eq!([framed(true), framed(false)], [34, 23]);
 }
 
+/// The head that knows slips is asked about a word near a Russian one typed with the Russian layout on, which the lists of slips tell: without them
+/// no word is such a one. A Russian word, and the keys of one typed with the English layout on, are none either.
+#[test]
+fn the_head_that_knows_slips_is_asked_by_the_lists_of_slips() {
+    let rows = [question(3, "ыто", "snj", 1, &[]), question(3, "вот", "djn", 1, &[]), question(3, "djn", "вот", 0, &[("label", "convert".into())])];
+    let manifest = manifest_of("slips.jsonl.xz", 3, &rows);
+    let mut wanted = recipe();
+    wanted["slipback_curriculum"] = json!({"captured": {"train": [[manifest, "slips.jsonl.xz"]]}, "sample_weight": 1.0});
+    let framed = |tools: &Tools| own_curriculum(tools, "slipback", "train", &[], &wanted).expect("the frames").0.iter().map(|frame| frame.original.clone()).collect::<Vec<_>>();
+    assert_eq!(framed(&TOOLS), ["ыто"]);
+    let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
+    tools.shared.slips = None;
+    assert!(framed(&tools).is_empty());
+}
+
 #[test]
 fn a_question_asked_again_is_framed_as_the_engine_asked_it() {
     // A converted word asked about again once the next word went the other way, and the first question about it.

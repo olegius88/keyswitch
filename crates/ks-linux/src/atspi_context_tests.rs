@@ -54,6 +54,8 @@ struct Tree {
     slow_children: Duration,
     /// The application itself is slow to come: a walk runs out of its time before it begins.
     slow_application: Duration,
+    /// The field is slow to give its text: a read runs out of its time with the first one.
+    slow_texts: Duration,
     no_application: bool,
     no_field: bool,
     /// The field holds itself as a child: a walk runs out of its nodes.
@@ -88,6 +90,7 @@ impl Fake {
             fail_role: false,
             slow_children: Duration::ZERO,
             slow_application: Duration::ZERO,
+            slow_texts: Duration::ZERO,
             no_application: false,
             no_field: false,
             endless: false,
@@ -175,6 +178,7 @@ impl AtspiApi for Shared {
         Ok(self.0.with(|tree| tree.character_count))
     }
     fn get_text(&self, _node: &NodeRef, start: i32, end: i32) -> AtspiResult<String> {
+        std::thread::sleep(self.0.with(|tree| tree.slow_texts));
         Ok(self.0.with(|tree| {
             tree.texts_asked.push((start, end));
             tree.texts.next()
@@ -262,6 +266,11 @@ fn a_field_typed_in_while_it_is_read_is_read_again() {
     let moving = read(&fake).expect("reads").expect("a field");
     assert!(moving.before.is_empty() && moving.after.is_empty() && moving.role == FieldRole::Unknown);
     assert_eq!(fake.with(|tree| tree.texts_asked.len()), 2 * ATSPI_FIELD_TEXT_READS);
+    let fake = Fake::new();
+    fake.with(|tree| (tree.carets, tree.slow_texts) = (Queue::of(&[40, 41]), Duration::from_secs_f64(ATSPI_FIELD_READ_DEADLINE_SECONDS)));
+    let late = read(&fake).expect("reads").expect("a field");
+    assert!(late.before.is_empty() && late.role == FieldRole::Unknown);
+    assert_eq!(fake.with(|tree| tree.texts_asked.len()), 2);
 }
 
 /// The terminal is a text like any other to AT-SPI, which is not asked then.

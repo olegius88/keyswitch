@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_context::context_model::{ContextAction, ContextModel};
-use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, RUSSIAN_SLANG_REASON, SharedTables, evidence_for_decision};
+use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, RUSSIAN_SLANG_REASON, SharedTables, evidence_for_decision, slip_weight};
 use ks_context::flat_table::WeightTable;
 use ks_context::input_context::InputContext;
 use ks_lang::Resources;
@@ -189,4 +189,8 @@ fn how_likely_a_word_is_a_slip_is_told_of_what_the_russian_layout_typed() {
     for (russian, latin) in [("вот", "djn"), ("я", "z")] {
         assert_eq!(weight(russian, latin, 1, "", &lists), None, "{russian}");
     }
+    // The lists are of Russian words: asked about a layout of another language, they say nothing.
+    let slips = lists.slips.as_ref().expect("the lists of slips");
+    let [english, russian] = ["en_US", "ru_RU"].map(|locale| resources.engine_language_model(locale).expect("a model"));
+    assert!(slip_weight("ыто", &russian, slips).is_some() && slip_weight("ыто", &english, slips).is_none());
 }
