@@ -374,12 +374,23 @@ fn a_word_with_a_sign_of_the_other_layout_after_it_stays() {
 
 /// Before a word English prose writes and Russian technical text hardly does, with no Russian text before the pair, the phrase is
 /// an English one: a doubt takes the Russian word back (`ye who`, typed right, came out as `ну who`, cycle v112). A name after it
-/// leaves it.
+/// leaves it. Keys English prose never writes begin no English sentence (`pf go` is `за go`), initials aside.
 #[test]
 fn a_word_converted_into_russian_goes_back_at_a_doubt_before_a_word_of_an_english_sentence() {
     let mut bundle = Bundle::load(None);
-    for (next, expected) in [("црщ ", "Ye who "), ("цшаш ", "Ну wifi ")] {
-        assert_eq!(asked_again_with(&mut bundle, ENGLISH, "Ye ", next, 0.6), expected);
+    for (first, next, expected) in [("Ye ", "црщ ", "Ye who "), ("Ye ", "цшаш ", "Ну wifi "), ("pf ", "пщ ", "за go "), ("CJ ", "цуте ", "CJ went ")] {
+        assert_eq!(asked_again_with(&mut bundle, ENGLISH, first, next, 0.6), expected);
+    }
+    bundle.clean();
+}
+
+/// Keys no text writes at all make a common Russian word, and it stays however sure of them the model is now; keys somebody writes (`pf`) and
+/// initials go back at that.
+#[test]
+fn a_common_russian_word_whose_keys_nobody_writes_stays_before_any_word() {
+    let mut bundle = Bundle::load(None);
+    for (first, next, expected) in [("gj ", "пщ ", "по go "), ("gj ", "оы ", "по js "), ("pf ", "пщ ", "pf go "), ("GJ ", "цуте ", "GJ went ")] {
+        assert_eq!(asked_again_with(&mut bundle, ENGLISH, first, next, 0.005), expected);
     }
     bundle.clean();
 }

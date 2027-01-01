@@ -861,6 +861,10 @@ pub const LATIN_KEYS_MIN_COMMONER: u64 = 10;
 // (context_action_features::latin_far_commoner).
 pub const LATIN_FAR_COMMONER: u64 = 100;
 
+// The same of a Russian word and its keys (context_action_features::russian_far_commoner): `не` is written 50 000 times as often as `yt`, `из`
+// 6 500 as `bp`, `ну` 1 300 as `ye`; `во` 900 times as `dj`, `ты` 500 as `ns` and `мы` 16 as `vs` are left to the model.
+pub const RUSSIAN_FAR_COMMONER: u64 = 1000;
+
 // It reads counts by steps of an order, and beside other facts by bands of this many orders, zero apart; how many more orders the
 // Latin word has than all Russian text has to say for the keys by bands of `LATIN_KEYS_OVER_ORDERS`.
 pub const LATIN_KEYS_ORDERS: i64 = 4;

@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- A short Russian word typed with the English layout on stays as it was put right when an English word comes after it: `по go` and `за go` at the beginning of a message went out as `gj go` and `pf go`. Of 342 such pairs of a short word and a name (`go`, `ok`, `web`) 15 are taken back to the keys now and 102 were. English phrases keep their words: `open yt and`, `CJ went home`.
+
 ## 0.101.0 — 2027-01-01
 
 - A long name no list of the program holds stays as it was put right: `chatgpt` typed in the Russian layout after a Russian word was switched at its third letter and went back at its space, to `срфепзе`, though the model gave those letters a share of a hundredth. In such small doubt a word longer than four letters stays now, and the next word does not take it back. Short Russian abbreviations (`цфу`, whose keys are `wae`) come back as before: 420 phrases with rare Russian words come out the same.

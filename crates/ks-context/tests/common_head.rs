@@ -3,7 +3,7 @@
 
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::{COMMON_FEATURE_PREFIX, SHORT_FEATURE_PREFIX};
-use ks_context::context_action_features::{LinePlace, common_question, common_shape, english_goes_on, extract_action_features, latin_name_keys, line_place, short_question};
+use ks_context::context_action_features::{LinePlace, common_question, common_shape, english_goes_on, russian_far_commoner, extract_action_features, latin_name_keys, line_place, short_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence, TermTables, SHORT_ALPHABETS, SHORT_FREQUENCY_FILE};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -174,6 +174,19 @@ fn a_word_of_english_prose_goes_on_with_an_english_sentence_and_a_name_does_not(
     }
     for (before, next) in [("", "wifi"), ("", "Code"), ("", "Windows"), ("", "keystoreabc"), ("", ""), ("смотри ", "man"), ("включи ", "who")] {
         assert!(!english_goes_on(before, next, &tables), "{next} after {before:?}");
+    }
+}
+
+/// Keys no text writes are the common Russian word they make wherever they stand, and keys somebody writes are it after Russian text alone,
+/// where the word is so much the commoner.
+#[test]
+fn keys_nobody_writes_are_the_russian_word_they_make() {
+    let tables = tables();
+    for (typed, read, before) in [("gj", "по", ""), ("gj", "по", "open "), ("Gj", "По", ""), ("yt", "не", "смотри, "), ("bp", "из", "образ ")] {
+        assert!(russian_far_commoner(typed, read, before, &tables), "{typed} after {before:?}");
+    }
+    for (typed, read, before) in [("yt", "не", ""), ("yt", "не", "open "), ("vs", "мы", "смотри, "), ("dj", "во", "смотри, ")] {
+        assert!(!russian_far_commoner(typed, read, before, &tables), "{typed} after {before:?}");
     }
 }
 

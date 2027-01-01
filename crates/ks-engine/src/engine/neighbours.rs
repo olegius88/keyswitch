@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::*;
 use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, KEPT_WORD_PROSE_MIN_COUNT, LATIN_WORD_STAYS_PROBABILITY, RARE_RUSSIAN_WORD_LEAVES_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
-use ks_context::context_action_features::{cyrletter_question, english_goes_on, few_keys_question, latin_far_commoner, latin_name_keys, letter_list, second_question, sign_token_asked, term_question, variable_question};
+use ks_context::context_action_features::{cyrletter_question, english_goes_on, few_keys_question, latin_far_commoner, latin_name_keys, letter_list, russian_far_commoner, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
 use ks_context::input_context::CONTEXT_TTL;
@@ -875,6 +875,13 @@ impl EngineCore {
             // p=0.86-0.96), and the pair came out in the keys of the Latin layout.
             return Ok(true);
         }
+        let read = pystr::casefold(&word.replacement);
+        let common = word.target_group == RUSSIAN_LAYOUT_GROUP && (tables.term("russian").count(&read) >= KEPT_WORD_PROSE_MIN_COUNT || tables.term("cyrillic").count(&read) > 0);
+        if common && !in_capitals(&word.original) && russian_far_commoner(&word.original, &word.replacement, before, &tables) {
+            // Keys no text writes were not typed as meant, and the word they make is a common Russian one: `gj` before `go` is `по`. The model
+            // knows a pair of letters by what they are alone, and can be as sure of such keys as it has to be to take the word back.
+            return Ok(true);
+        }
         // The question is how to read the word now that its neighbour went the other
         // way, not what the detector thinks of it alone: it is asked with no baseline
         // conversion, as the model was taught it (train_context_model: short_revisit),
@@ -910,11 +917,14 @@ impl EngineCore {
             // `VS Code` that opens a message still goes back (0.9976), `-m uvicorn` no longer does. Before a word that goes on with an
             // English sentence (`english_goes_on`) the phrase is no Russian one, and any doubt takes the word back: `DJ at Ibiza`,
             // `ye who enter in` and `ER immediately`, typed right, came out of the open sets as `ВО at`, `ну who` and `УК immediately`.
+            // But no English sentence begins with keys English prose never writes, initials (`CJ went home`) aside: `pf go` is `за go`, and a
+            // name that is an English word as well (`go`, `ok`) took back nearly every short Russian word before it where the program saw no
+            // text before the two: 102 of 342 such pairs went out in the keys. English text before them says enough (`open yt and`).
             // A word that Russian texts hardly hold needs no such surety: `Ibn Khaldun`, typed right, came out as `Шит Khaldun` with the model for the keys at 0.988.
-            let read = pystr::casefold(&word.replacement);
-            let common = tables.term("russian").count(&read) >= KEPT_WORD_PROSE_MIN_COUNT || tables.term("cyrillic").count(&read) > 0;
             let leaves = if common { RUSSIAN_WORD_LEAVES_PROBABILITY } else { RARE_RUSSIAN_WORD_LEAVES_PROBABILITY };
-            return Ok(!english_goes_on(before, next, &tables) && !again.prediction.is_some_and(|prediction| prediction.probabilities[0] >= leaves));
+            let begins = in_capitals(&word.original) || tables.term("english").count(&pystr::casefold(&word.original)) > 0;
+            let sentence = english_goes_on(before, next, &tables) && (begins || !pystr::strip(before).is_empty());
+            return Ok(!sentence && !again.prediction.is_some_and(|prediction| prediction.probabilities[0] >= leaves));
         }
         // A name or an abbreviation typed in the Russian layout, which the second look reads, goes back only where the model
         // finds its Latin reading the less likely one. It was converted at the threshold once, and a Russian word after a Latin
