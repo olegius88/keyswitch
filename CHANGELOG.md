@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.100.0 — 2027-01-01
+
 - A short Russian word with a slip comes out in Latin letters half as often: `кще раз` became `rot раз`, `мне кажется этп` `мне кажется 'ng`, and a slip the program puts right, as in `ысё`, was beyond its reach once the word was Latin. In 18,966 open messages with the slips their authors made 52 words come out so, and 116 did in 0.99.0. English words typed in the Russian layout are put right as before: in 3,600 open messages of developers, typed with no thought of the layout, 274 words are wrong in both versions.
 - For developers: a new head, `slipback|` (`slip_back_question`), is fitted onto the whole model of 0.99.0, whose weights stay as they are. It is asked last, about a word typed with the Russian layout on that lies near a Russian one and that all the rest turns into Latin letters, and it can only leave the word as typed. It reads how often web pages are expected to write a Russian word with that very slip (`slip_weight`, by `TypoLexicon::likeliest`, the rule slips are put right by) against how often texts write the Latin word: `ещз` stays `top`. `ContextEvidence::slip_weight` is the evidence, `SharedTables` holds the identifier lexicon and the lists of slips.
 - Linux: a field typed in while it was being read is read again, three times at most and within the time of one read. The key moved the caret under the read, the field then counted as empty, and the correction being checked against it was given up: `docker? на сервер` typed fast kept its `?` for the comma, about once in thirty times in a GTK 3 entry.
