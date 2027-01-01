@@ -725,6 +725,7 @@ fn main() {
     let _ = tree();
     the_release_command();
     the_plan_of_a_run();
+    the_reports_of_virustotal();
     apt_repository();
     apt_landing_page();
     debian_package();
@@ -770,6 +771,67 @@ fn the_plan_of_a_run() {
     // A branch is checked whole, however it was started.
     let (passed, decided, words) = plan("refs/heads/main", "workflow_dispatch");
     assert!(passed && decided.starts_with("mode=full\n"), "{decided}{words}");
+}
+
+/// The links to the reports of VirusTotal (`packaging/virustotal.sh`), over stubs of `gh` and `curl`: a folder stands for
+/// the release, a list of sums for the files VirusTotal knows.
+fn the_reports_of_virustotal() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let folder = scratch("virustotal");
+    let bin = folder.join("stub-bin");
+    let release = folder.join("release");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(&release).unwrap();
+    executable(&bin.join("sleep"), "#!/bin/sh\n");
+    executable(
+        &bin.join("gh"),
+        "#!/bin/sh\nverb=\"$2\"\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --dir) dir=\"$2\" ;;\n    --pattern) pattern=\"$2\" ;;\n    --notes-file) notes=\"$2\" ;;\n  esac\n  shift\ndone\ncase \"$verb\" in\n  download) cp \"$KS_VT/release/$pattern\" \"$dir/\" ;;\n  view) cat \"$KS_VT/notes\" ;;\n  edit) cp \"$notes\" \"$KS_VT/notes\" ;;\nesac\n",
+    );
+    executable(
+        &bin.join("curl"),
+        "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --output) output=\"$2\" ;;\n    --form) sent=\"${2#file=@}\" ;;\n    --header) [ \"$2\" = 'x-apikey: a key' ] || exit 9 ;;\n  esac\n  last=\"$1\"\n  shift\ndone\nif [ -n \"$KS_VT_REFUSES\" ]; then\n  echo 'Wrong API key' > \"$output\"\n  printf 401\nelif [ -n \"$sent\" ]; then\n  echo \"${sent##*/}\" >> \"$KS_VT/sent\"\n  printf \"${KS_VT_SENT:-200}\"\nelif grep -qx \"${last##*/}\" \"$KS_VT/known\"; then\n  printf 200\nelse\n  printf 404\nfi\n",
+    );
+    let mut path = bin.into_os_string();
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap());
+    let sums = ["KeySwitch-Setup-9.9.9-x64.exe", "keyswitch_9.9.9_amd64.deb"].map(|name| {
+        std::fs::write(release.join(name), name).unwrap();
+        (digest(name.as_bytes()), name)
+    });
+    std::fs::write(release.join("SHA256SUMS"), sums.iter().map(|(sum, name)| format!("{sum}  {name}\n")).collect::<String>()).unwrap();
+    let scan = |environment: &[(&str, &str)]| {
+        let _ = std::fs::remove_file(folder.join("sent"));
+        let done = Command::new("bash")
+            .args([root.join("packaging/virustotal.sh").as_os_str(), "v9.9.9".as_ref()])
+            .env("PATH", &path)
+            .env("KS_VT", &folder)
+            .env("GITHUB_REPOSITORY", "owner/keyswitch")
+            .env("VT_API_KEY", "a key")
+            .envs(environment.iter().copied())
+            .output()
+            .unwrap();
+        let sent = std::fs::read_to_string(folder.join("sent")).unwrap_or_default();
+        (done.status.success(), sent, std::fs::read_to_string(folder.join("notes")).unwrap(), said(&done))
+    };
+    let notes = "# KeySwitch 9.9.9\n\n## English\n\n- A change.\n";
+    std::fs::write(folder.join("notes"), notes).unwrap();
+    std::fs::write(folder.join("known"), format!("{}\n", sums[0].0)).unwrap();
+    // A refusal is told in its own words, and the notes stay as they were.
+    let (passed, sent, written, words) = scan(&[("KS_VT_REFUSES", "1")]);
+    assert!(!passed && sent.is_empty() && written == notes && words.contains("401") && words.contains("Wrong API key"), "{words}");
+    let (passed, _, written, words) = scan(&[("KS_VT_SENT", "413")]);
+    assert!(!passed && written == notes && words.contains("413"), "{words}");
+    // Only the file VirusTotal does not know is sent, and every file has its link behind the notes, in the order of the sums.
+    let links: String = sums.iter().map(|(sum, name)| format!("- [`{name}`](https://www.virustotal.com/gui/file/{sum})\n")).collect();
+    let expected = format!("{notes}\n## VirusTotal\n\n{links}");
+    let (passed, sent, written, words) = scan(&[]);
+    assert!(passed && sent == "keyswitch_9.9.9_amd64.deb\n" && written == expected, "{words}{written}");
+    // Run again, it writes the same notes; a file whose first report is not ready yet is as good as a known one.
+    let (passed, _, written, words) = scan(&[("KS_VT_SENT", "409")]);
+    assert!(passed && written == expected, "{words}{written}");
+    // The workflow starts at the end of the one that publishes, which it knows by name.
+    let workflow = |name: &str| std::fs::read_to_string(root.join(".github/workflows").join(name)).unwrap();
+    assert!(workflow("ci.yml").starts_with("name: CI and release\n") && workflow("virustotal.yml").contains("workflows: [CI and release]\n"));
 }
 
 /// A tree of the files a package check reads: the repository's, with what the test changes copied: the model, the notice of
