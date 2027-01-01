@@ -331,21 +331,6 @@ fn one_letter_alone_comes_as_often_as_the_texts_have_it() {
     assert_eq!([framed(true), framed(false)], [34, 23]);
 }
 
-/// The head that knows slips is asked about a word near a Russian one typed with the Russian layout on, which the lists of slips tell: without them
-/// no word is such a one. A Russian word, and the keys of one typed with the English layout on, are none either.
-#[test]
-fn the_head_that_knows_slips_is_asked_by_the_lists_of_slips() {
-    let rows = [question(3, "ыто", "snj", 1, &[]), question(3, "вот", "djn", 1, &[]), question(3, "djn", "вот", 0, &[("label", "convert".into())])];
-    let manifest = manifest_of("slips.jsonl.xz", 3, &rows);
-    let mut wanted = recipe();
-    wanted["slipback_curriculum"] = json!({"captured": {"train": [[manifest, "slips.jsonl.xz"]]}, "sample_weight": 1.0});
-    let framed = |tools: &Tools| own_curriculum(tools, "slipback", "train", &[], &wanted).expect("the frames").0.iter().map(|frame| frame.original.clone()).collect::<Vec<_>>();
-    assert_eq!(framed(&TOOLS), ["ыто"]);
-    let mut tools = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
-    tools.shared.slips = None;
-    assert!(framed(&tools).is_empty());
-}
-
 #[test]
 fn a_question_asked_again_is_framed_as_the_engine_asked_it() {
     // A converted word asked about again once the next word went the other way, and the first question about it.
@@ -403,9 +388,9 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     let mut wanted = recipe();
     let held = ["да", "ща"];
     // The heads that speak last are told of no words to leave out: that of the short words of both languages frames `ща` too.
-    const TOLD_OF_NONE: [&str; 3] = ["fewkeys", "takeback", "whole"];
+    const TOLD_OF_NONE: [&str; 4] = ["fewkeys", "takeback", "whole", "slipback"];
     let mut framed = BTreeMap::new();
-    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys", "fewkeys", "takeback", "whole"] {
+    for head in ["hypothesis", "short", "slip", "common", "signkey", "keys", "signtail", "latinkeys", "digitkeys", "lonekeys", "fewkeys", "takeback", "whole", "slipback"] {
         // The odds are of the head of a whole message alone; the rest pass them by.
         let options = json!({"captured": {"train": [[manifest, "planned.jsonl.xz"]]}, "sample_weight": 1.0, "held_out": held, "other_layout_odds": [3.0, 0.03]});
         let name = format!("{head}_curriculum");
@@ -428,6 +413,12 @@ fn the_heads_on_captured_questions_leave_out_what_they_were_told_to() {
     assert_eq!(names(framed.get("takeback")), BTreeSet::from(["ру", "ща", "да", "вы", "гзч", "теб", "привет", "мы"].map(str::to_owned)));
     // That of a whole message, of one sent alone, whatever the model it is fitted onto says of it.
     assert_eq!(names(framed.get("whole")), BTreeSet::from(["ye".to_owned()]));
+    // That of slips, of the words near a Russian one among those the head that takes conversions back is asked about, which the lists of slips tell:
+    // without them no word is such a one. `гзч` lies near none, and `да`, `вы`, `мы` and `привет` are words.
+    assert_eq!(names(framed.get("slipback")), BTreeSet::from(["ру", "ща", "теб"].map(str::to_owned)));
+    let mut unlisted = Tools::new(&tree(), TOOLS.resources.clone(), TOOLS.portable.clone(), BTreeSet::new()).expect("the tools");
+    unlisted.shared.slips = None;
+    assert!(own_curriculum(&unlisted, "slipback", "train", &[], &wanted).expect("no frames").0.is_empty());
     // Fitted onto a model, the head of the keys of signs frames what that model leaves: onto one that converts the keys, none.
     // That of the keys of a Latin name frames what it leaves and what a rule would refuse.
     let onto = |entries: Vec<(&'static str, [f64; 4])>, head: &str| {
