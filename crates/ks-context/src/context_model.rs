@@ -16,7 +16,7 @@ use crate::constants::{
     TAKE_BACK_CAPITALS_DOUBT, CYRLETTER_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEW_LETTERS, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SLIP_BACK_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX, MAX_CONTEXT_ACTION_MODEL_BYTES,
     MAX_CONTEXT_ACTION_MODEL_FEATURES, MAX_CONTEXT_ALNUM_FREQUENCY_BYTES, MAX_CONTEXT_CAPITALS_FREQUENCY_BYTES,
     MAX_CONTEXT_FEATURE_NAME_CHARACTERS, MAX_CONTEXT_MODEL_BYTES, MAX_CONTEXT_MODEL_VERSION_CHARACTERS, MAX_CONTEXT_SHORT_FREQUENCY_BYTES,
-    MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
+    MAX_CONTEXT_RECENT_TERMS_BYTES, MAX_CONTEXT_TERM_FREQUENCY_BYTES, MAX_CONTEXT_WEIGHT_MAGNITUDE, MAX_DOUBLE_CAPITALS_FREQUENCY_BYTES, MIN_CONTEXT_CONVERSION_THRESHOLD, RESUME_FEATURE_PREFIX,
     SHORT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX,
 };
 use crate::context_action_features::{extract_action_features_for, own_class_among, FeatureError, FittedHeads, OwnClasses, last_class, letter_question, letter_question_legacy, resume_question_for, second_question, learned_both_ways, slip_back_question, take_back_question, turns, typed_reading_is_held, whole_question, FeatureMap};
@@ -104,6 +104,10 @@ pub const TECHNICAL_MARKS: &str = "_/@\\=<>";
 pub const TERM_EDGE_SIGNS: &str = ".,!?:;\"'()[]{}<>«»-";
 /// The file names of the three count tables, in the `models` folder.
 pub const TERM_FREQUENCY_FILE: &str = "context-term-frequency.json";
+/// The names of programs and things that came into use after the text `TERM_FREQUENCY_FILE` counts was written (`vllm`, `chatgpt`), in the
+/// `models` folder. They stand in a file of their own: the lists of the word-start model (`PrefixTerms`) are made without them, for that model
+/// is fitted to the old table and, fitted again with them, switched words of both languages later.
+pub const RECENT_TERMS_FILE: &str = "context-recent-terms.json";
 pub const ALNUM_FREQUENCY_FILE: &str = "context-alnum-frequency.json";
 pub const SHORT_FREQUENCY_FILE: &str = "context-short-frequency.json";
 /// The table of tokens spelled in capitals the upper-case head reads, in the `models` folder.
@@ -592,6 +596,7 @@ impl WrittenCapitals {
 pub struct TermTables {
     dir: PathBuf,
     term: CountTables,
+    recent: CountTable,
     alnum: OnceLock<Result<CountTables, LoadError>>,
     short: OnceLock<Result<CountTables, LoadError>>,
     capitals: OnceLock<Result<CapitalCounts, LoadError>>,
@@ -605,6 +610,7 @@ pub struct TermTables {
 /// running program.
 struct PackagedTerms {
     term: CountTables,
+    recent: CountTable,
     alnum: CountTables,
     short: CountTables,
     capitals: CapitalCounts,
@@ -613,10 +619,22 @@ struct PackagedTerms {
     starts: CountTable,
 }
 
-stored!(struct PackagedTerms { term, alnum, short, capitals, written, endings, starts });
+stored!(struct PackagedTerms { term, recent, alnum, short, capitals, written, endings, starts });
 
-fn read_term(dir: &Path) -> Result<CountTables, LoadError> {
+fn read_old_term(dir: &Path) -> Result<CountTables, LoadError> {
     load_term_frequency(&dir.join(TERM_FREQUENCY_FILE), &TERM_ALPHABETS, MAX_CONTEXT_TERM_FREQUENCY_BYTES)
+}
+
+/// The term table with the recent names among its Latin words, and those names apart. A folder without them has none: the trees of earlier
+/// releases are loaded too, to be compared with.
+fn read_term(dir: &Path) -> Result<(CountTables, CountTable), LoadError> {
+    let term = read_old_term(dir)?;
+    let path = dir.join(RECENT_TERMS_FILE);
+    if !path.exists() {
+        return Ok((term, CountTable::default()));
+    }
+    let recent = load_term_frequency(&path, &["latin"], MAX_CONTEXT_RECENT_TERMS_BYTES)?.into_alphabet("latin");
+    Ok((term.with_added("latin", &recent), recent))
 }
 
 fn read_alnum(dir: &Path) -> Result<CountTables, LoadError> {
@@ -631,10 +649,11 @@ impl TermTables {
     /// `term_frequency()`: read at once, before the keyboard hook starts.
     pub fn load(models_dir: &Path) -> Result<TermTables, LoadError> {
         let dir = models_dir.to_path_buf();
-        if let Some(PackagedTerms { term, alnum, short, capitals, written, endings, starts }) = packaged(&dir.join(TERM_FREQUENCY_FILE))? {
+        if let Some(PackagedTerms { term, recent, alnum, short, capitals, written, endings, starts }) = packaged(&dir.join(TERM_FREQUENCY_FILE))? {
             return Ok(TermTables {
                 dir,
                 term,
+                recent,
                 alnum: Ok(alnum).into(),
                 short: Ok(short).into(),
                 capitals: Ok(capitals).into(),
@@ -643,26 +662,39 @@ impl TermTables {
                 starts: starts.into(),
             });
         }
-        Ok(TermTables {
-            term: read_term(&dir)?,
+        let (term, recent) = read_term(&dir)?;
+        Ok(Self::of_tree(dir, term, recent))
+    }
+
+    /// The tables of a tree without the recent names (`RECENT_TERMS_FILE`): what the weights of the context model were fitted with. Fitted again
+    /// beside those names, its last head knew no more of them and turned over words that lay near its threshold.
+    pub fn load_without_recent(models_dir: &Path) -> Result<TermTables, LoadError> {
+        Ok(Self::of_tree(models_dir.to_path_buf(), read_old_term(models_dir)?, CountTable::default()))
+    }
+
+    const fn of_tree(dir: PathBuf, term: CountTables, recent: CountTable) -> TermTables {
+        TermTables {
             dir,
+            term,
+            recent,
             alnum: OnceLock::new(),
             short: OnceLock::new(),
             capitals: OnceLock::new(),
             written: OnceLock::new(),
             endings: OnceLock::new(),
             starts: OnceLock::new(),
-        })
+        }
     }
 
     /// Writes the table a package carries in `folder` in the place of the count tables of `models_dir`, all of which must
     /// read.
     pub fn write_table(models_dir: &Path, folder: &Path) -> Result<(), LoadError> {
-        let term = read_term(models_dir)?;
+        let (term, recent) = read_term(models_dir)?;
         let russian = term.alphabet("russian");
         let (endings, starts) = (affix_counts(russian, true), affix_counts(russian, false));
         let tables = PackagedTerms {
             term,
+            recent,
             alnum: read_alnum(models_dir)?,
             short: read_short(models_dir)?,
             capitals: CapitalCounts::load(&models_dir.join(CAPITALS_FREQUENCY_FILE))?,
@@ -676,6 +708,11 @@ impl TermTables {
     /// `term_frequency()[alphabet]`.
     pub fn term(&self, alphabet: &str) -> &CountTable {
         self.term.alphabet(alphabet)
+    }
+
+    /// The Latin words of `term("latin")` that came from `RECENT_TERMS_FILE`.
+    pub const fn recent(&self) -> &CountTable {
+        &self.recent
     }
 
     /// `_alnum_frequency()`; a table that does not load is a `ValueError` where the Python reads it.

@@ -178,10 +178,10 @@ fn a_converted_word_taken_back_with_its_neighbour_has_its_capitals_as_typed() {
     // Both words convert alone; asked again with the next word after it, the first one stays.
     let model = session.core.context_policy.model.as_mut().expect("a model");
     model.answer = Some(Arc::new(move |item| prediction(if item.field.after.is_empty() { ContextAction::Convert } else { ContextAction::Keep })));
-    type_keys(&mut session, "DCt ", ENGLISH);
-    assert_eq!(shown(&session), "Все ");
+    type_keys(&mut session, "HErb ", ENGLISH);
+    assert_eq!(shown(&session), "Руки ");
     type_keys(&mut session, "сщву ", RUSSIAN);
-    assert_eq!(shown(&session), "DCt code ");
+    assert_eq!(shown(&session), "HErb code ");
     session.core.context_policy.model.as_mut().expect("a model").answer = None;
     bundle.give_back(session);
     bundle.clean();

@@ -16,12 +16,39 @@ fn resources() -> PathBuf {
 
 /// Term tables of a few words, in a folder of their own.
 fn tables() -> TermTables {
+    TermTables::load(&folder()).expect("the tables")
+}
+
+fn folder() -> PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let folder = std::env::temp_dir().join(format!("ks-prefix-terms-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     std::fs::create_dir_all(&folder).expect("a folder");
     let table = r#"{"cyrillic": {"бд": 3, "лямбду": 7, "руддщ": 2}, "english": {}, "latin": {"cntk": 5, "ghbdtn": 12, "github": 100, "gitlab": 30, "Git": 9}, "russian": {}}"#;
     std::fs::write(folder.join("context-term-frequency.json"), table).expect("a table");
-    TermTables::load(&folder).expect("the tables")
+    folder
+}
+
+/// The names that came after the old table's text are Latin words to all that ask of a whole word, and none to the lists of the word-start
+/// model, which is fitted without them. A word of the old table keeps its count.
+#[test]
+fn recent_names_are_latin_words_but_open_no_word() {
+    let folder = folder();
+    let file = folder.join("context-recent-terms.json");
+    assert_eq!(tables().recent().len(), 0);
+    std::fs::write(&file, r#"{"latin": {"gitea": 6, "github": 7, "vllm": 3}}"#).expect("the recent names");
+    let tables = TermTables::load(&folder).expect("the tables");
+    let counts = |words: [&str; 4]| words.map(|word| tables.term("latin").count(word));
+    assert_eq!(counts(["vllm", "gitea", "github", "gitlab"]), [3, 6, 100, 30]);
+    assert_eq!(tables.term("cyrillic").count("vllm"), 0);
+    let lists = PrefixTerms::build(["kubectl"].into_iter(), ["git"].into_iter(), &tables, known);
+    assert_eq!([lists.lookup("vllm", 0), lists.lookup("gitea", 0)], [TermMatch::default(), TermMatch::default()]);
+    assert_eq!(lists.lookup("gitlab", 0).exact.map(|evidence| evidence.count), Some(30));
+    // A file that is no such table is refused, not passed over.
+    std::fs::write(&file, r#"{"latin": {"vllm": "3"}}"#).expect("the recent names");
+    assert!(TermTables::load(&folder).is_err());
+    // The one the program ships.
+    let shipped = TermTables::load(&resources().join("models")).expect("the shipped tables");
+    assert!(["vllm", "chatgpt", "openai", "ollama", "pnpm"].iter().all(|name| shipped.recent().contains(name) && shipped.term("latin").contains(name)));
 }
 
 /// `привет` and `hello`: what the keys of `ghbdtn` and `руддщ` read as in the other layout.
@@ -32,7 +59,7 @@ fn known(word: &str, group: i64) -> bool {
 #[test]
 fn the_lists_say_what_each_term_and_each_longer_one_a_reading_begins_is() {
     let tables = tables();
-    let terms = PrefixTerms::build(["kubectl", "gthd"].into_iter(), ["git", "Kubectl"].into_iter(), tables.term("latin"), tables.term("cyrillic"), known);
+    let terms = PrefixTerms::build(["kubectl", "gthd"].into_iter(), ["git", "Kubectl"].into_iter(), &tables, known);
     // `ghbdtn` and `руддщ` are words of the other layout typed in the wrong one: left out.
     assert_eq!(terms.len(), [6, 2]);
     assert_eq!(terms.lookup("gi", 0), TermMatch::default());
@@ -61,7 +88,7 @@ fn schema_four_reads_the_lists_both_readings_scores_and_a_word_at_the_start() {
     let sides = [&PrefixSide { index: &en_index, model: &en }, &PrefixSide { index: &ru_index, model: &ru }];
     let ortho = OrthoModel::load(&artifact_path(resources.resource_dir()), None, None, Some(resources.clone())).expect("the orthotactic model");
     let tables = tables();
-    let terms = PrefixTerms::build(["kubectl"].into_iter(), ["git"].into_iter(), tables.term("latin"), tables.term("cyrillic"), known);
+    let terms = PrefixTerms::build(["kubectl"].into_iter(), ["git"].into_iter(), &tables, known);
     let item = |original: &str, alternative: &str, source_group: i64| PrefixInput { original: original.to_owned(), alternative: alternative.to_owned(), source_group, field: FieldContext::new("Editor", "1") };
     let both = PrefixReaders { ortho: Some(&ortho), terms: Some(&terms), typed_terms: None };
     let features = |input: &PrefixInput| features_with_readers(input, sides, 4, both).expect("schema four");
@@ -132,7 +159,7 @@ fn schema_five_scores_short_prefixes_and_per_length_thresholds() {
     std::fs::write(folder.join("context-term-frequency.json"), v5_table).expect("a table");
     let tables = TermTables::load(&folder).expect("the tables");
     let _ = std::fs::remove_dir_all(&folder);
-    let terms = PrefixTerms::build(["kubectl", "go", "vtysh"].into_iter(), ["git", "kubectl"].into_iter(), tables.term("latin"), tables.term("cyrillic"), known);
+    let terms = PrefixTerms::build(["kubectl", "go", "vtysh"].into_iter(), ["git", "kubectl"].into_iter(), &tables, known);
     assert_eq!(terms.lookup_min("g", 0, 2), TermMatch::default());
     assert_eq!(terms.lookup_min("go", 0, 2).exact.map(|ev| ev.identifier), Some(true));
     assert_eq!(terms.lookup_min("gi", 0, 2).begins.map(|ev| ev.count), Some(100));

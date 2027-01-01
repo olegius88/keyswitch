@@ -2,7 +2,7 @@
 //! letters is not decided alone, for what stands around it is not known; it waits for the word after it, which shows the
 //! layout the person is typing in, and goes with that word when the model converts the pair: End after a fix earlier in
 //! the line, then `b ghjdthm`, is `и проверь`. With no word after it, beside a word that stays, or after another caret move
-//! it stays as typed. A longer word is decided by itself.
+//! it stays as typed, unless no text writes its keys (`gj` is `по`). A longer word is decided by itself.
 #![cfg(any(not(debug_assertions), coverage))]
 
 use ks_backend::KeyEvent;
@@ -212,6 +212,30 @@ fn what_is_typed_right_after_a_caret_move_stays_as_typed() {
     assert_eq!(after_the_caret_move(&mut bundle, vec![Keys("b"), Enter, Keys("ghjdthm ")]), "проверь ");
     // Russian typed right after the move, in the layout picked for it.
     assert_eq!(shown(&mut bundle, &[Keys("vs dpzkb "), LeftThenEnd, Keys("b gjnjv ")]), "мы взяли и потом ");
+    bundle.clean();
+}
+
+/// Keys no text writes that are a common Russian word were meant as that word wherever the caret stands, and need no next word to show it:
+/// `go` stays as typed and says nothing, and `gj` before it, typed into a field just emptied with Ctrl+A and Delete, stayed with it. Keys
+/// some text writes (`b`, `dj`, `yt`, `pf`) and capitals still stay beside a word that stays.
+#[test]
+fn keys_no_text_writes_convert_after_a_caret_move_before_a_word_that_stays() {
+    let mut bundle = Bundle::load(None);
+    for (typed, ends) in [
+        ("gj go ", "по go "),
+        ("rfr go ", "как go "),
+        ("ghj docker ", "про docker "),
+        ("gjrf nginx ", "пока nginx "),
+        ("b go ", "b go "),
+        ("dj go ", "dj go "),
+        ("yt go ", "yt go "),
+        ("pf go ", "pf go "),
+        ("GJ go ", "GJ go "),
+    ] {
+        assert_eq!(after_the_caret_move(&mut bundle, vec![Keys(typed)]), format!("мы взяли redis {ends}"), "{typed}");
+    }
+    // The words after the pair go on as they would.
+    assert_eq!(after_the_caret_move(&mut bundle, vec![Keys("gj go ghjdthm ")]), "мы взяли redis по go проверь ");
     bundle.clean();
 }
 

@@ -136,7 +136,7 @@ fn a_package_answers_as_the_repository_does() {
         let (identifiers, own) = (read.identifier_lexicon().0.expect("the lexicon"), mapped.identifier_lexicon().0.expect("the lexicon of the package"));
         assert_eq!((&identifiers.identifiers, &identifiers.version), (&own.identifiers, &own.version));
         let known = |word: &str, group: i64| dictionaries[usize::from(group == 1)].frequencies.contains(word);
-        let terms = PrefixTerms::build(identifiers.identifiers.iter(), read.protected_tokens().iter(), context.tables.term("latin"), context.tables.term("cyrillic"), known);
+        let terms = PrefixTerms::build(identifiers.identifiers.iter(), read.protected_tokens().iter(), &context.tables, known);
         assert_eq!(PrefixTerms::packaged(&package().join("models")).expect("the lists open"), Some(terms));
 
         let load = |resources: &std::sync::Arc<Resources>| OrthoModel::load(&artifact_path(resources.resource_dir()), None, None, None).expect("the orthotactic model");

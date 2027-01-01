@@ -5,7 +5,7 @@
 //! wrong layout as often as a term (`ghbdtn`, `tcnm` in the Latin column), and a list that kept it would teach the model to
 //! keep the commonest layout mistakes. Such tokens are left out, the same way where the model is trained and where it runs.
 use crate::constants::PREFIX_TERM_MIN_CHARACTERS;
-use crate::flat_table::CountTable;
+use crate::context_model::TermTables;
 use ks_lang::packaged::packaged;
 use ks_lang::tables::CompactWords;
 use ks_lang::LoadError;
@@ -134,9 +134,9 @@ impl PrefixTerms {
     }
 
     /// The lists, case-folded, without the tokens whose keys read as a word of the other layout's lexicon
-    /// (`known_word(reading, group)`).
+    /// (`known_word(reading, group)`). The recent names stay out (`RECENT_TERMS_FILE`).
     pub fn build<'a>(
-        identifiers: impl Iterator<Item = &'a str>, protected: impl Iterator<Item = &'a str>, latin: &CountTable, cyrillic: &CountTable, known_word: impl Fn(&str, i64) -> bool,
+        identifiers: impl Iterator<Item = &'a str>, protected: impl Iterator<Item = &'a str>, tables: &TermTables, known_word: impl Fn(&str, i64) -> bool,
     ) -> PrefixTerms {
         let pair = LayoutPair::default();
         let read_as = |term: &str, from: &str, to: &str| pair.translate(term, from, to).unwrap_or_default();
@@ -144,14 +144,14 @@ impl PrefixTerms {
         latin_terms.extend(identifiers.map(|term| (pystr::casefold(term), TermEvidence { identifier: true, ..TermEvidence::default() })));
         latin_terms.extend(protected.map(|term| (pystr::casefold(term), TermEvidence { protected: true, ..TermEvidence::default() })));
         latin_terms.retain(|(term, _)| !known_word(&read_as(term, "us", "ru"), 1));
-        latin.for_each(|term, count| {
+        tables.term("latin").for_each(|term, count| {
             let folded = pystr::casefold(term);
-            if !known_word(&read_as(&folded, "us", "ru"), 1) {
+            if !tables.recent().contains(term) && !known_word(&read_as(&folded, "us", "ru"), 1) {
                 latin_terms.push((folded, TermEvidence { count, ..TermEvidence::default() }));
             }
         });
         let mut cyrillic_terms: Vec<(String, TermEvidence)> = Vec::new();
-        cyrillic.for_each(|term, count| {
+        tables.term("cyrillic").for_each(|term, count| {
             let folded = pystr::casefold(term);
             if !known_word(&read_as(&folded, "ru", "us"), 0) {
                 cyrillic_terms.push((folded, TermEvidence { count, ..TermEvidence::default() }));

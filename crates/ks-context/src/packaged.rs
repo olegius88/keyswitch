@@ -52,7 +52,7 @@ pub fn write_tables(resources: &Path, lexicons: &Path, output: &Path) -> Result<
     let (identifiers, tables) = (IdentifierLexicon::load(&resource_path(resources))?, TermTables::load(&models)?);
     write_table(output, RESOURCE_FILE, &identifiers)?;
     let known = |word: &str, group: i64| dictionaries[usize::from(group == 1)].contains(word);
-    let terms = PrefixTerms::build(identifiers.identifiers.iter(), ProtectedTokens::load(resources).iter(), tables.term("latin"), tables.term("cyrillic"), known);
+    let terms = PrefixTerms::build(identifiers.identifiers.iter(), ProtectedTokens::load(resources).iter(), &tables, known);
     write_table(&folder, PREFIX_TERMS_FILE, &terms)?;
     // The checks a loader makes of a whole model, its sums and thresholds, on the tables themselves.
     ContextModel::load(&folder)?;

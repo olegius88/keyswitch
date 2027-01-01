@@ -41,6 +41,7 @@ pub const MAX_CONTEXT_ACTION_MODEL_BYTES: usize = 18_874_368;
 
 // Largest term frequency table the context model reads with feature schema 7.
 pub const MAX_CONTEXT_TERM_FREQUENCY_BYTES: usize = 8_388_608;
+pub const MAX_CONTEXT_RECENT_TERMS_BYTES: usize = 2_097_152;
 
 // Largest table of tokens of letters and digits the letters-and-digits head reads.
 pub const MAX_CONTEXT_ALNUM_FREQUENCY_BYTES: usize = 2_097_152;
@@ -864,6 +865,8 @@ pub const LATIN_FAR_COMMONER: u64 = 100;
 // The same of a Russian word and its keys (context_action_features::russian_far_commoner): `не` is written 50 000 times as often as `yt`, `из`
 // 6 500 as `bp`, `ну` 1 300 as `ye`; `во` 900 times as `dj`, `ты` 500 as `ns` and `мы` 16 as `vs` are left to the model.
 pub const RUSSIAN_FAR_COMMONER: u64 = 1000;
+// The most letters of such keys that are a name often enough to need Russian text before them: `yt` is YouTube, `pf` a firewall, `rfr` nothing but `как`.
+pub const RUSSIAN_KEYS_OF_A_NAME: usize = 2;
 
 // It reads counts by steps of an order, and beside other facts by bands of this many orders, zero apart; how many more orders the
 // Latin word has than all Russian text has to say for the keys by bands of `LATIN_KEYS_OVER_ORDERS`.

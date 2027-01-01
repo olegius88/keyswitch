@@ -298,12 +298,14 @@ fn questions(e: &ContextEvidence, tables: &TermTables) -> serde_json::Map<String
 fn features_predictions_and_questions() {
     let Some((_, models)) = paths() else { return };
     let model = ContextModel::load(&models).expect("the context model");
+    // The recent names came after the answers were recorded.
+    let tables = TermTables::load_without_recent(&models).expect("the tables");
     let mut failures = Failures::default();
     // The words of the batteries as the engine asked about them, and evidence made for the rare heads.
     let all: Vec<Value> = ["predict.jsonl.gz", "predict_synthetic.jsonl.gz", "predict_decisions.jsonl.gz"].iter().filter_map(|name| rows(name)).flatten().collect();
     for (index, row) in all.iter().enumerate().step_by(STEP) {
         let item = evidence(&row["e"]);
-        let found = match extract_action_features(&item, &model.tables) {
+        let found = match extract_action_features(&item, &tables) {
             Ok(features) => features.iter().map(|(name, &value)| json!([name, hex(value)])).collect::<Vec<_>>().into(),
             Err(_) => json!("ValueError"),
         };
@@ -313,7 +315,7 @@ fn features_predictions_and_questions() {
         if wanted[3] == model.version.as_str() {
             failures.check("prediction", index, &prediction_json(&model.predict(&item)), wanted);
         }
-        let q = questions(&item, &model.tables);
+        let q = questions(&item, &tables);
         for (name, wanted) in row["q"].as_object().expect("questions") {
             failures.check(&format!("question {name}"), index, q.get(name).unwrap_or(&Value::Null), wanted);
         }

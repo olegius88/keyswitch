@@ -4,6 +4,9 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- More names of programs and services are known: `vllm`, `pnpm`, `jadx`, `esim` typed in the Russian layout after a Russian word stayed `мддь`, `зтзь`, `офвч`, `уышь`, for the text their table was counted from ends in 2022. 18,413 words were added from public technical pages in Russian and from the rare words of that text. Of 1,548 phrases with names of programs 180 come out wrong instead of 202. A name whose keys begin common Russian words was left out: `ceo` is the first letters of `существует`, and the program also decides at a pause in the middle of a word. A few rare names (`fzf`) are still unknown.
+- A short Russian word typed with the English layout on right after the caret was moved or the field emptied (Ctrl+A, Delete) is put right before an English word too, where nobody writes such letters: `по go` and `как go` stayed `gj go` and `rfr go`. The program does not see what stands before the caret then and waited for the next word, which shows nothing when it is English.
+
 ## 0.102.0 — 2027-01-01
 
 - A short Russian word typed with the English layout on stays as it was put right when an English word comes after it: `по go` and `за go` at the beginning of a message went out as `gj go` and `pf go`. Of 342 such pairs of a short word and a name (`go`, `ok`, `web`) 15 are taken back to the keys now and 102 were. English phrases keep their words: `open yt and`, `CJ went home`.

@@ -4,7 +4,7 @@ use super::logging::technical_event;
 use super::*;
 use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, KEPT_WORD_PROSE_MIN_COUNT, LATIN_WORD_STAYS_PROBABILITY, RARE_RUSSIAN_WORD_LEAVES_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
 use ks_context::context_action_features::{cyrletter_question, english_goes_on, few_keys_question, latin_far_commoner, latin_name_keys, letter_list, russian_far_commoner, second_question, sign_token_asked, term_question, variable_question};
-use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction};
+use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction, TermTables};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
 use ks_context::input_context::CONTEXT_TTL;
 use ks_lang::intent_model::CorrectionTrigger;
@@ -322,12 +322,19 @@ impl EngineCore {
     /// A word its own question converts, asked only now because no read had shown it at its space (`settle_unread`),
     /// would stand converted already, and is asked what such a word is when the next one goes the other way
     /// (`stays_converted`), whatever its length.
+    ///
+    /// The first word after a caret move (`wait_after_caret_move`) has no question of its own, for what stands before it is not known. It
+    /// converts alone only where that says nothing anyway: in keys no text writes that are a common Russian word (`gj` is `по`). It waited
+    /// for the next word to show its layout, and `go` shows none: `gj go` typed into a field just emptied with Ctrl+A and Delete stayed.
     pub fn decide_with_kept_neighbour(
         &mut self, waiting: &WaitingContextWord, strokes: &[Stroke], boundary: &Stroke, decision: &DetectionDecision, application: &str,
     ) -> EngineResult<Option<PlanRef>> {
         let previous = waiting.plan.clone();
-        let Some(baseline) = &waiting.baseline else {
-            return Ok(None);
+        let by_its_keys = waiting.after_caret_move && self.is_russian_by_its_keys(&previous, "")?;
+        let baseline = match &waiting.baseline {
+            Some(baseline) => baseline,
+            None if by_its_keys => &waiting.decision,
+            None => return Ok(None),
         };
         let Some(previous_boundary) = previous.boundary.clone().filter(|boundary| boundary.character == " ") else {
             return Ok(None);
@@ -342,7 +349,7 @@ impl EngineCore {
         let converts_alone = waiting.decision.should_convert && !waiting.converted;
         if !new_features
             || !(held_action || (boundary.character == " " && !boundary.deferred))
-            || !(converts_alone || (0 < length && length <= KEPT_CONTEXT_WORD_MAX_CHARACTERS))
+            || !(by_its_keys || converts_alone || (0 < length && length <= KEPT_CONTEXT_WORD_MAX_CHARACTERS))
             || decision.original.is_empty()
             || decision.original.chars().any(char_isspace)
             || self.monotonic() > waiting.deadline
@@ -361,7 +368,9 @@ impl EngineCore {
         }
         let group = previous.target_group;
         let alternative = text_for_group(&previous.strokes, group);
-        let confidence = if converts_alone {
+        let confidence = if by_its_keys {
+            Some(waiting.decision.confidence)
+        } else if converts_alone {
             self.stays_converted(&previous, baseline, Some(&waiting.field), &decision.original)?.then_some(waiting.decision.confidence)
         } else {
             let result = self.context_policy.decide(baseline, &alternative, group, &self.detector, "space", "assist", &PolicyOptions {
@@ -833,6 +842,18 @@ impl EngineCore {
             && second_question(&word.original, &word.replacement, field.map_or("", |field| field.before.as_str()), "", next, Self::neighbour_origin(&word.replacement), true)
     }
 
+    /// Whether `word` converts into a Russian word that Russian texts write often enough to know it.
+    fn makes_common_russian(word: &CorrectionPlan, tables: &TermTables) -> bool {
+        let read = pystr::casefold(&word.replacement);
+        word.target_group == RUSSIAN_LAYOUT_GROUP && (tables.term("russian").count(&read) >= KEPT_WORD_PROSE_MIN_COUNT || tables.term("cyrillic").count(&read) > 0)
+    }
+
+    /// Whether `word` is the common Russian word its keys make by those keys alone (`russian_far_commoner`), initials aside.
+    fn is_russian_by_its_keys(&self, word: &CorrectionPlan, before: &str) -> EngineResult<bool> {
+        let tables = self.term_frequency()?;
+        Ok(Self::makes_common_russian(word, &tables) && !in_capitals(&word.original) && russian_far_commoner(&word.original, &word.replacement, before, &tables))
+    }
+
     /// Whether the conversion `word` makes stands before `next`, a word of the layout `word` was typed in.
     fn stays_converted(&self, word: &CorrectionPlan, baseline: &DetectionDecision, field: Option<&FieldContext>, next: &str) -> EngineResult<bool> {
         let tables = self.term_frequency()?;
@@ -875,9 +896,8 @@ impl EngineCore {
             // p=0.86-0.96), and the pair came out in the keys of the Latin layout.
             return Ok(true);
         }
-        let read = pystr::casefold(&word.replacement);
-        let common = word.target_group == RUSSIAN_LAYOUT_GROUP && (tables.term("russian").count(&read) >= KEPT_WORD_PROSE_MIN_COUNT || tables.term("cyrillic").count(&read) > 0);
-        if common && !in_capitals(&word.original) && russian_far_commoner(&word.original, &word.replacement, before, &tables) {
+        let common = Self::makes_common_russian(word, &tables);
+        if self.is_russian_by_its_keys(word, before)? {
             // Keys no text writes were not typed as meant, and the word they make is a common Russian one: `gj` before `go` is `по`. The model
             // knows a pair of letters by what they are alone, and can be as sure of such keys as it has to be to take the word back.
             return Ok(true);

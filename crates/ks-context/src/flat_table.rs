@@ -434,6 +434,28 @@ impl CountTables {
         static EMPTY: std::sync::OnceLock<CountTable> = std::sync::OnceLock::new();
         self.tables.iter().find(|entry| entry.0 == name).map_or_else(|| EMPTY.get_or_init(CountTable::default), |entry| &entry.1)
     }
+
+    /// The table of one alphabet, taken out.
+    #[must_use]
+    pub fn into_alphabet(self, name: &str) -> CountTable {
+        self.tables.into_iter().find(|entry| entry.0 == name).map_or_else(CountTable::default, |entry| entry.1)
+    }
+
+    /// The tables with the words of `added` that the table of `name` does not hold added to it; a count it has stays.
+    #[must_use]
+    pub fn with_added(mut self, name: &str, added: &CountTable) -> CountTables {
+        if let Some(entry) = self.tables.iter_mut().find(|entry| entry.0 == name) {
+            let mut counted = Vec::with_capacity(entry.1.len() + added.len());
+            entry.1.for_each(|word, count| counted.push((word.to_owned(), count.to::<u32>())));
+            added.for_each(|word, count| {
+                if !entry.1.contains(word) {
+                    counted.push((word.to_owned(), count.to::<u32>()));
+                }
+            });
+            entry.1 = CountTable::of(counted);
+        }
+        self
+    }
 }
 
 struct TablesVisitor;

@@ -19,7 +19,7 @@ use crate::tools::{Lexicons, Options, Tools, reference_models};
 use crate::{ACTIONS, DETERMINISTIC_ROUNDING_DECIMALS, LOG_LOSS_PROBABILITY_FLOOR};
 use ks_context::constants::{ALONE_FEATURE_PREFIX, SLIP_BACK_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, TAIL_FEATURE_PREFIX};
 use ks_context::context_action_features::{FeatureMap, extract_action_features, sign_tail_keys, sign_tail_question, tail_question};
-use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel};
+use ks_context::context_model::{ACTIONS as ACTION_NAMES, ContextAction, ContextEvidence, ContextModel, TermTables};
 use ks_context::flat_table::WeightTable;
 use ks_lang::Resources;
 use ks_lang::detector::{IntentClassifier, LanguageDetector, LanguageScorer};
@@ -222,6 +222,7 @@ pub fn load_inputs(root: &Path, resource_dir: &Path, corpus: &Path, options: Val
     let portable = reference_models(root, &resources, false)?;
     let refused = refused_aliases(corpus, ledger)?;
     let mut tools = Tools::new(root, resources.clone(), portable.clone(), refused)?;
+    tools.tables = Arc::new(TermTables::load_without_recent(&models_dir).map_err(|error| error.name.to_string())?);
     let lexicons_spelling = reference_models(root, &resources, true)?;
     let mut source_rows = HashMap::new();
     let mut frames = HashMap::new();
@@ -247,7 +248,7 @@ pub fn load_inputs(root: &Path, resource_dir: &Path, corpus: &Path, options: Val
     let ortho = OrthoModel::load(&artifact_path(resource_dir), None, None, Some(resources)).map_err(|error| error.name.to_string())?;
     let heads = frozen_heads(&options)?;
     tools.fits_last = LAST_HEADS.iter().map(|head| head.1).filter(|prefix| heads.contains_key(*prefix)).collect();
-    let frozen = named_base(root, &models_dir, &options, "frozen_base")?;
+    let frozen = named_base(root, &models_dir, &options, "frozen_base")?.map(|model| ContextModel { tables: tools.tables.clone(), ..model });
     let base = if heads.is_empty() { frozen } else { tools.fitted_onto = frozen; None };
     Ok(FitInputs { options, source_rows, frames, tools, ortho, lexicons_spelling, profiles, base, detectors, models_dir })
 }

@@ -294,7 +294,7 @@ pub fn prefix_terms_of(resource_dir: &Path, models: &Lexicons) -> Result<PrefixT
     let protected = ks_lang::detector::ProtectedTokens::load(resource_dir);
     let tables = ks_context::context_model::TermTables::load(&resource_dir.join("models")).map_err(|error| format!("the term table: {}", error.name))?;
     let known = |word: &str, group: i64| models[usize::from(group == 1)].frequencies.contains(word);
-    Ok(PrefixTerms::build(identifiers.identifiers.iter(), protected.iter(), tables.term("latin"), tables.term("cyrillic"), known))
+    Ok(PrefixTerms::build(identifiers.identifiers.iter(), protected.iter(), &tables, known))
 }
 
 /// The parents of a word corpus's split: each row a word in its own situation, typed in the other layout too when paired.

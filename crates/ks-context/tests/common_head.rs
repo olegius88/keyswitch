@@ -177,15 +177,15 @@ fn a_word_of_english_prose_goes_on_with_an_english_sentence_and_a_name_does_not(
     }
 }
 
-/// Keys no text writes are the common Russian word they make wherever they stand, and keys somebody writes are it after Russian text alone,
-/// where the word is so much the commoner.
+/// Keys no text writes are the common Russian word they make wherever they stand, and so are three letters and more somebody writes now and then,
+/// where the word is so much the commoner; two such letters are it after Russian text alone.
 #[test]
 fn keys_nobody_writes_are_the_russian_word_they_make() {
     let tables = tables();
-    for (typed, read, before) in [("gj", "по", ""), ("gj", "по", "open "), ("Gj", "По", ""), ("yt", "не", "смотри, "), ("bp", "из", "образ ")] {
+    for (typed, read, before) in [("gj", "по", ""), ("gj", "по", "open "), ("Gj", "По", ""), ("yt", "не", "смотри, "), ("bp", "из", "образ "), ("rfr", "как", ""), ("rfr", "как", "open ")] {
         assert!(russian_far_commoner(typed, read, before, &tables), "{typed} after {before:?}");
     }
-    for (typed, read, before) in [("yt", "не", ""), ("yt", "не", "open "), ("vs", "мы", "смотри, "), ("dj", "во", "смотри, ")] {
+    for (typed, read, before) in [("yt", "не", ""), ("yt", "не", "open "), ("vs", "мы", "смотри, "), ("dj", "во", "смотри, "), ("pf", "за", ""), ("ctr", "сек", "смотри, ")] {
         assert!(!russian_far_commoner(typed, read, before, &tables), "{typed} after {before:?}");
     }
 }

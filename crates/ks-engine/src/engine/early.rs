@@ -390,7 +390,7 @@ impl EngineCore {
                 let tables = self.term_frequency().ok()?;
                 let identifiers = self.context_policy.shared_identifiers()?;
                 let known = |word: &str, group: i64| if group == 1 { models.1.frequencies.contains(word) } else { models.0.frequencies.contains(word) };
-                Some(Arc::new(PrefixTerms::build(identifiers.identifiers.iter(), self.detector.protected_tokens.iter(), tables.term("latin"), tables.term("cyrillic"), known)))
+                Some(Arc::new(PrefixTerms::build(identifiers.identifiers.iter(), self.detector.protected_tokens.iter(), &tables, known)))
             })
             .clone()
     }
