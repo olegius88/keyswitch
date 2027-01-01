@@ -48,6 +48,8 @@ pub const DOUBLE_CAPITALS_LEXICON_MIN_LETTERS: usize = 4;
 /// of abbreviations (`IDs` 5, `PCs` 0).
 pub const DOUBLE_CAPITALS_SHORT_WORD_PROSE_MIN_COUNT: u64 = 5000;
 pub const EARLY_SWITCH_CONFIDENCE: f64 = 15.0;
+/// The model's share for a word as typed from which a longer word switched by its first keys is in doubt, and may go back.
+pub const EARLY_SWITCH_DOUBT_SHARE: f64 = 0.2;
 pub const ENGINE_EVENT_QUEUE_MAX_SIZE: usize = 4096;
 pub const JOINED_PART_MIN_LETTERS: usize = 2;
 /// The shortest part before a hyphen that is asked about right there though the list of parts holds none such.

@@ -3,7 +3,7 @@
 use super::logging::technical_event;
 use super::*;
 use super::russian_signs::sign_in_both;
-use crate::constants::{FIELD_CONTRADICTION_SHOWN_CHARACTERS, ORTHO_DECISION_SOURCE, RUSSIAN_LAYOUT_GROUP};
+use crate::constants::{EARLY_SWITCH_DOUBT_SHARE, FIELD_CONTRADICTION_SHOWN_CHARACTERS, ORTHO_DECISION_SOURCE, RUSSIAN_LAYOUT_GROUP};
 use ks_context::constants::{PREFIX_PAIR_CHARACTERS, PREFIX_START_MAX_CHARACTERS};
 use ks_context::context_model::ContextAction;
 use ks_context::context_policy::{DecideOptions as PolicyOptions, STRANDED_SHORT_WORD_REASON};
@@ -396,6 +396,11 @@ impl EngineCore {
     /// as it takes back a word converted at its end (`open yt and`), and one it doubts as it would have had the word that waited
     /// converted (`WaitingContextWord`). Nearly every pair is a word of some lexicon, and `зк` is `pr` far oftener than itself:
     /// one goes back at once only where the model keeps it.
+    ///
+    /// A word longer than the starts that were counted holds letters none of them saw, and the model has read them all. Below
+    /// `EARLY_SWITCH_DOUBT_SHARE` for the keys as typed it is in no doubt worth the name, though it does not convert: the word stays, and the
+    /// next one does not take it back. `chatgpt`, which no list held, came out as `срфепзе` at a share of a hundredth, and the abbreviations the rule
+    /// was made for have a fifth and more.
     #[expect(clippy::too_many_arguments, reason = "what the end of a word is asked with")]
     pub fn settle_early_switch(
         &mut self, shown: DetectionDecision, strokes: &[Stroke], [shown_group, origin]: [i64; 2], application: &str, trigger: CorrectionTrigger,
@@ -427,17 +432,20 @@ impl EngineCore {
         let inline_term = asked.as_ref().is_some_and(|asked| origin == RUSSIAN_LAYOUT_GROUP && asked.decision_source == ORTHO_DECISION_SOURCE);
         let prediction = asked.and_then(|asked| asked.prediction.clone());
         let action = prediction.as_ref().map(|prediction| prediction.action.as_str());
+        // The model's share for the keys as typed (`keep`, the first action), whether it keeps them or doubts.
+        let share = prediction.as_ref().map_or(1.0, |prediction| prediction.probabilities[0]);
         technical_event!(
             self.shared, "early_switch_settled", "verdict": if verdict.should_convert { "convert" } else { action.unwrap_or("baseline") },
-            "word_characters": strokes.len(), "origin_group": origin,
+            "word_characters": strokes.len(), "origin_group": origin, "share_as_typed": share,
         );
+        let doubtful = !verdict.should_convert && (word.len() <= PREFIX_START_MAX_CHARACTERS || share >= EARLY_SWITCH_DOUBT_SHARE);
         let kept = action == Some("keep");
         let written = self.written_as_typed(origin, &typed)?;
         let back = !verdict.should_convert
             && if pair {
                 kept && written
             } else {
-                by_start && (written || !known && pystr::isalpha(&read)) || !known && (kept || verdict.source_score.value > shown.source_score.value)
+                by_start && (written || !known && pystr::isalpha(&read) && doubtful) || !known && (kept || verdict.source_score.value > shown.source_score.value)
             };
         if by_start && !back && !inline_term {
             self.paused_conversion = Some(ProvisionalWord {
@@ -448,7 +456,7 @@ impl EngineCore {
                 between: Vec::new(),
                 window: self.focus_or_zero(),
                 deadline: self.monotonic() + ks_context::input_context::CONTEXT_TTL,
-                doubted: !verdict.should_convert,
+                doubted: doubtful,
             });
         }
         let Some(prediction) = prediction.filter(|_| back) else {

@@ -32,9 +32,9 @@ const PAIRS: [(&str, [f64; 4]); 17] = [
 ];
 
 /// The same for the starts of more keys, those in capitals and those of a name led by a sign.
-const STARTS: [(&str, [f64; 4]); 11] = [
+const STARTS: [(&str, [f64; 4]); 12] = [
     ("pair:1:зрз", SWITCHES), ("pair:1:реез", SWITCHES), ("pair:1:дфи", SWITCHES), ("pair:1:цфо", SWITCHES), ("pair:0:tuj", SWITCHES), ("pair:1:ЗРЗ", SWITCHES), ("pair:1:ФЗШ", SWITCHES),
-    ("pair:1:юпш", SWITCHES), ("pair:1:этщ", SWITCHES), ("pair:1:ине", SWITCHES), ("pair:1:цуи", SWITCHES),
+    ("pair:1:юпш", SWITCHES), ("pair:1:этщ", SWITCHES), ("pair:1:ине", SWITCHES), ("pair:1:цуи", SWITCHES), ("pair:1:срф", SWITCHES),
 ];
 
 /// The weights of an artifact, by the names of its features.
@@ -341,6 +341,23 @@ fn a_word_of_its_start_alone_is_asked_about_at_its_end() {
     play(&mut session, &["з", "р", "з", "/"]);
     assert_eq!(sent(&mut session), "языка типа php.");
     bundle.give_back(session);
+    bundle.clean();
+}
+
+#[test]
+fn a_long_name_in_no_list_stays_where_the_model_hardly_doubts() {
+    let mut bundle = with_starts();
+    let letters = |word: &str| word.chars().map(|letter| letter.to_string()).collect::<Vec<_>>();
+    for (before, keys, text) in [
+        ("спроси у ", "срфепзе ", "спроси у chatgpt "),
+        // Nor does the Russian word behind it take it back.
+        ("спроси у ", "срфепзе про погоду ", "спроси у chatgpt про погоду "),
+        // A Russian word as long, in no list either, goes back: the model keeps it.
+        ("наш ", "цфошник ", "наш цфошник "),
+    ] {
+        let keys = letters(keys);
+        assert_eq!(typed(&mut bundle, before, RUSSIAN, &keys.iter().map(String::as_str).collect::<Vec<_>>()).0, text);
+    }
     bundle.clean();
 }
 
