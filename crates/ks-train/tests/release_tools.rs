@@ -825,7 +825,7 @@ fn the_reports_of_virustotal() {
     let links: String = sums.iter().map(|(sum, name)| format!("- [`{name}`](https://www.virustotal.com/gui/file/{sum})\n")).collect();
     let expected = format!("{notes}\n## VirusTotal\n\n{links}");
     let (passed, sent, written, words) = scan(&[]);
-    assert!(passed && sent == "keyswitch_9.9.9_amd64.deb\n" && written == expected, "{words}{written}");
+    assert!(passed && sent == format!("{}\n", sums[1].1) && written == expected, "{words}{written}");
     // Run again, it writes the same notes; a file whose first report is not ready yet is as good as a known one.
     let (passed, _, written, words) = scan(&[("KS_VT_SENT", "409")]);
     assert!(passed && written == expected, "{words}{written}");
