@@ -90,6 +90,10 @@ pub const INPUT_METHOD_KEY_GAP_MS: u64 = 4;
 /// back from it and the text of a letter from it, one by each way, and a letter sent right behind the Enter could come first:
 /// `ок`, Enter and `да` sent `окда` (IBus in a GNOME 46 session on a loaded machine).
 pub const INPUT_METHOD_ENTER_SETTLE_MS: u64 = 50;
+/// A letter waits this long after the last key without one (a space, a sign), for the same reason: `docker, на` came out as `docker,н а`.
+/// Of 480 spaces typed before a letter into a GTK 3 entry with IBus (GNOME 46, four processors and 24 busy programs) 54 came after it with
+/// 4 ms between them, 16 with 8, 7 with 12, none with 20 and one with 30; with 12 busy programs 26, 2, 0, 0 and 0.
+pub const INPUT_METHOD_LETTER_SETTLE_MS: u64 = 20;
 /// The variables that name the input method of a session: the toolkits' modules by name, and `XMODIFIERS` as `@im=<name>`.
 pub const INPUT_METHOD_MODULE_VARIABLES: [&str; 2] = ["GTK_IM_MODULE", "QT_IM_MODULE"];
 pub const XMODIFIERS_VARIABLE: &str = "XMODIFIERS";

@@ -2451,6 +2451,34 @@ fn with_an_input_method_each_key_waits_for_the_one_before() {
     assert!(calls[first..=last].iter().all(|call| matches!(call, Call::Fake(..))), "{calls:?}");
 }
 
+#[test]
+fn with_an_input_method_a_letter_waits_for_the_space_before_it() {
+    let fake = Fake::new();
+    let backend = opened(&fake);
+    let types = |keycode: u8| backend.shared.types_a_letter(&*fake, keycode);
+    // A comma of the English layout is a letter of the Russian one; a full stop and a slash are signs in both.
+    assert_eq!([A, COMMA].map(types), [Some(true); 2]);
+    assert_eq!([SPACE, BACKSPACE, SLASH].map(types), [Some(false); 3]);
+    assert_eq!(types(SHIFT_L), None);
+    let settle = Duration::from_millis(INPUT_METHOD_LETTER_SETTLE_MS);
+    let send = |keys: &[(bool, u8)]| {
+        let started = Instant::now();
+        backend.shared.fake(&*fake, keys).expect("the keys go out");
+        started.elapsed()
+    };
+    // Without an input method no key is looked at, and none waits.
+    send(&[(true, SPACE), (false, SPACE), (true, A), (false, A)]);
+    assert_eq!(*lock(&backend.shared.last_without_letter), None);
+    backend.pace_for_input_method(|variable: &str| (variable == "GTK_IM_MODULE").then(|| "ibus".to_owned()));
+    // A Shift pressed between the two changes nothing, and letters behind a letter wait for the key before alone.
+    for keys in [&[(true, SPACE), (false, SPACE), (true, A)][..], &[(true, BACKSPACE), (false, BACKSPACE), (true, SHIFT_L), (true, A)]] {
+        assert!(send(keys) >= settle, "the letter did not wait: {keys:?}");
+    }
+    let space = *lock(&backend.shared.last_without_letter);
+    send(&[(false, A), (true, A), (false, A)]);
+    assert_eq!(*lock(&backend.shared.last_without_letter), space);
+}
+
 // ------------------------------------------------------------------------------------------------------------ hold
 
 /// `watched` in a session whose input method paces the keys of a correction.

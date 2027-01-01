@@ -55,7 +55,7 @@ use crate::constants::{
     DESKTOP_SWITCH_SETTLE_MS, ENTER_CHORD_BREAKERS, ENTER_KEY_NAMES, GNOME_DESKTOP_NAME, GNOME_FLASHBACK_DESKTOP_NAME, GNOME_LAYOUTS_PER_KEYMAP, HOLD_RELEASE_ROUNDS,
     HOLD_SETTLE_POLL_MS, HOLD_SETTLE_WATCH_MS, HOLD_WATCHDOG_IDLE_MS, HOLD_WATCHDOG_RETRY_MS, HOLD_WATCHDOG_STUCK_MS,
     INJECTION_SECONDS_PER_EVENT, TAB_KEYSYM, TAB_KEY_NAME, X11_LOCK_MODIFIER, X11_MODIFIER_BITS, X11_NUM_LOCK_MODIFIER,
-    X11_ENTER_MODIFIERS, X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, X11_SHIFT_MODIFIER, INPUT_METHOD_ENTER_SETTLE_MS, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
+    X11_ENTER_MODIFIERS, X11_PASTE_GRABS, X11_PASTE_MODIFIER_KEYS, X11_SHIFT_MODIFIER, INPUT_METHOD_ENTER_SETTLE_MS, INPUT_METHOD_KEY_GAP_MS, INPUT_METHOD_LETTER_SETTLE_MS, INPUT_METHOD_MODULE_VARIABLES, KEYBOARD_LISTENER_START_TIMEOUT_SECONDS,
     KEYBOARD_LISTENER_STOP_TIMEOUT_SECONDS, KP_ENTER_KEYSYM, LEFT_KEYSYM, MAX_TRACKED_FOCUS_WINDOWS, MAX_WINDOW_ANCESTOR_DEPTH, MAX_XKB_GROUPS,
     MIN_INJECTION_DEADLINE_SECONDS, PACED_INPUT_METHODS, RECORD_MARKER_WAIT_MS, RETURN_KEYSYM, SHIFT_L_KEYSYM, SHIFT_R_KEYSYM,
     TEXT_EXPANSION_LATE_KEYS_DELAY_SECONDS, TEXT_EXPANSION_PASTE_SETTLE_SECONDS, V_KEYSYM, X11_BUTTON_PRESS,
@@ -492,6 +492,8 @@ struct Shared {
     desktop: Mutex<Option<Arc<dyn DesktopLayouts>>>,
     /// When the backend last sent a key.
     last_keys: Mutex<Option<Instant>>,
+    /// When it last pressed a key that types no letter, a modifier aside (`types_a_letter`).
+    last_without_letter: Mutex<Option<Instant>>,
     /// When the user last pressed a key, a modifier aside, or a mouse button, on the X server's clock (`decode_event`): an
     /// expansion checks it against the newest key it knows before it erases anything (`typed_after`).
     last_typed: Mutex<Option<u32>>,
@@ -570,6 +572,7 @@ impl X11Backend {
                 selection_source: Mutex::new(None),
                 desktop: Mutex::new(None),
                 last_keys: Mutex::new(None),
+                last_without_letter: Mutex::new(None),
                 last_typed: Mutex::new(None),
                 grab_refusal: Mutex::new(String::new()),
                 screen_locked: AtomicBool::new(false),
@@ -1525,9 +1528,15 @@ impl Shared {
 
     fn fake(&self, api: &dyn X11Api, events: &[(bool, u8)]) -> Result<(), X11Error> {
         let gap = *lock(&self.key_gap);
+        let left = |sent: &Mutex<Option<Instant>>, rest: Duration| lock(sent).and_then(|sent| rest.checked_sub(sent.elapsed())).unwrap_or_default();
         for &(pressed, keycode) in events {
-            let sent = *lock(&self.last_keys);
-            if let Some(remaining) = sent.and_then(|sent| gap.checked_sub(sent.elapsed())).filter(|remaining| !remaining.is_zero()) {
+            // The keys go together without an input method, and none of them is looked at.
+            let letter = if pressed && !gap.is_zero() { self.types_a_letter(api, keycode) } else { None };
+            let mut remaining = left(&self.last_keys, gap);
+            if letter == Some(true) {
+                remaining = remaining.max(left(&self.last_without_letter, Duration::from_millis(INPUT_METHOD_LETTER_SETTLE_MS)));
+            }
+            if !remaining.is_zero() {
                 // The key before reaches the server first, and the input method has it before this one comes.
                 api.sync();
                 thread::sleep(remaining);
@@ -1535,10 +1544,23 @@ impl Shared {
             if !api.fake_key(pressed, keycode) {
                 return Err(failed(format!("XTest отклонил keycode {keycode}")));
             }
-            *lock(&self.last_keys) = Some(Instant::now());
+            let now = Instant::now();
+            *lock(&self.last_keys) = Some(now);
+            if letter == Some(false) {
+                *lock(&self.last_without_letter) = Some(now);
+            }
             self.step();
         }
         Ok(())
+    }
+
+    /// Whether a key types a letter in one of the layouts; None for a modifier, which types nothing. The window gets a letter as text from the
+    /// input method and any other key back as a key (`INPUT_METHOD_LETTER_SETTLE_MS`).
+    fn types_a_letter(&self, api: &dyn X11Api, keycode: u8) -> Option<bool> {
+        if MODIFIER_KEYS.contains(&self.key_name(api, keycode).as_str()) {
+            return None;
+        }
+        Some((0..self.group_count).any(|group| pystr::isalpha(&self.character_for_keycode(api, keycode, group, 0))))
     }
 
     fn desktop(&self) -> Option<Arc<dyn DesktopLayouts>> {
