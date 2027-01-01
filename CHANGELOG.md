@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.102.0 — 2027-01-01
+
 - A short Russian word typed with the English layout on stays as it was put right when an English word comes after it: `по go` and `за go` at the beginning of a message went out as `gj go` and `pf go`. Of 342 such pairs of a short word and a name (`go`, `ok`, `web`) 15 are taken back to the keys now and 102 were. English phrases keep their words: `open yt and`, `CJ went home`.
 
 ## 0.101.0 — 2027-01-01

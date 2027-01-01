@@ -295,8 +295,8 @@
     "crates/ks-config/src/settings_file.rs": "109f07b97cddbb4a9eb6fcde6b5526d7660e17a91deec3233f7246ff86c44504",
     "crates/ks-config/src/snippets.rs": "befbc012d5eb8b7bf34010504a99bb27499e48dc726a3c0871cd2b2a0029769b",
     "crates/ks-context/src/bin/ks-pack.rs": "fb8bea320cefc8618b03eb97a2213180568fb752b1b0ef925252ef41cc4a595c",
-    "crates/ks-context/src/constants.rs": "2831213e0ed83893bdf9ec1cc3b034aee4c25a3ae4f3d3efc7f2d403a733ee70",
-    "crates/ks-context/src/context_action_features.rs": "d741b75e22f4cb99b0ab2f611f820db0f2aa88f778bc54988cf809f506a3b25a",
+    "crates/ks-context/src/constants.rs": "b61a281aa1b0ee87977c67e263c6a23288a6deea7f8a0eb7ed34308acd47fa52",
+    "crates/ks-context/src/context_action_features.rs": "2d403ca63bce8629fb618d32ef6387d5590c0590a7621214edc9d2a1f013eb90",
     "crates/ks-context/src/context_action_features/capitals.rs": "4ef5e99c9c9c008d44aa3c146375bf859f9243f01c9e8c5d30f342f03bdf3596",
     "crates/ks-context/src/context_action_features/clipped.rs": "fac449b5b56e9c55429abeea517c6b6b1dab325629fae03d65ca70ebb6bfeb6f",
     "crates/ks-context/src/context_action_features/digit_keys.rs": "830c8136182899f18aa5e3879e444efcbd1e2d7cbcb0963673f7ade0214e05f6",
@@ -341,7 +341,7 @@
     "crates/ks-engine/src/engine/manual.rs": "ef6d76faa091650a4dcbb80e0425764b908d29fdfff40ec19bba3e75b8355f2b",
     "crates/ks-engine/src/engine/mention.rs": "182a117298519366a8c72d4db747f70a1446bca786e4fb2a651cd73441d1c413",
     "crates/ks-engine/src/engine/mod.rs": "e8025773c5c3c65084032ace84469677c1018feedd141429bef372479ff8ab1a",
-    "crates/ks-engine/src/engine/neighbours.rs": "e3491b85fc6ac071ddaa407d30c9e8cd0a1faebe6166f02bac6b3767186b9ae3",
+    "crates/ks-engine/src/engine/neighbours.rs": "f4e98be5904175bb2370564ec2638f86be6eeb8ca5647e984926237d0b488cf9",
     "crates/ks-engine/src/engine/pause.rs": "f1411ed380885b231091a51ade022baaa979f32966a827261b9f437a7e64498f",
     "crates/ks-engine/src/engine/retyped.rs": "8ff775611fdb0428044975602a18f7ab4b4063e316e5322e43371d2adf6b167e",
     "crates/ks-engine/src/engine/russian_signs.rs": "18b795c29b7ea7764e7429c5a7721afcba56795beabc5af39d35850e79189af6",
@@ -596,8 +596,8 @@
     }
   },
   "runtime_regression": {
-    "previous_report": "model/prefix_v1/engine-history/823fed4bbdd45b9c71cbd6d627dd6fa51bcf9d6298c05dbb28417464444ee17b.json",
-    "previous_sha256": "823fed4bbdd45b9c71cbd6d627dd6fa51bcf9d6298c05dbb28417464444ee17b"
+    "previous_report": "model/prefix_v1/engine-history/31a41086066d17a16aef414b06150109daf9e5df3d407cbc9663cb5473dafb13.json",
+    "previous_sha256": "31a41086066d17a16aef414b06150109daf9e5df3d407cbc9663cb5473dafb13"
   },
   "schema_version": 1,
   "scope": "in-process physical keys/live layout/exact final text/two spaces; separate observed and simulated field contexts; not native OS proof",
