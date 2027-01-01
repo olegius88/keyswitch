@@ -88,6 +88,11 @@
    "name": "devchat-test-18",
    "content_sha256": "5677ca647abeaf95de42925e200884aec6687ca517b9863e1a8310c51733c38b",
    "source": "ru.stackoverflow comments created 5.12.2022 .. 31.3.2023, the rest of each of the four months in order of creation, from the second after the newest comment batch 17 took of it (none of them holds more), and those created from 24.10.2026 on, up to 25 pages of 100, public Stack Exchange API, CC BY-SA 4.0; built 31.12.2026 by `ks-train devchat-messages` with every text of the dump and of the first seventeen builds dropped; the test split alone"
+  },
+  {
+   "name": "devchat-test-19",
+   "content_sha256": "40f0c1129496e1f705f3c2ee539494df9deec688dbb0d239547c0900c9564a60",
+   "source": "ru.stackoverflow comments created 5.12.2022 .. 31.3.2026 under the questions whose half of the split is `dev`, which the test batches 2 to 18 left out and nothing read since, from the Stack Exchange data dump of 31.3.2026, CC BY-SA 2.5 to 4.0; without the questions of the development set, those looked at while the source was chosen and those of the training dump (numbers up to 1474146); built 2.1.2027 by `ks-train devchat-messages` with every text of the dump and of the first eighteen builds dropped"
   }
  ]
 }
