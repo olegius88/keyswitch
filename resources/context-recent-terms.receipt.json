@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "tool": "crates/ks-train/src/recent_terms.rs",
+  "parameters": {
+    "least": 5,
+    "most_of_a_site": 3,
+    "least_sites": 3,
+    "least_people": 5,
+    "often": 50,
+    "slip_rarer": 500,
+    "min_commoner_than_russian": 10,
+    "common_russian": 5000
+  },
+  "messages": {
+    "file": "so-train.jsonl.gz",
+    "sha256": "b22ec01e8e62931f35b171814b68a2192014abb097ed0feffa4eb42d7109b9cd",
+    "origin": "ru.stackoverflow.com via Hugging Face IlyaGusev/ru_stackoverflow@3bfd79e5, the training split of ks-train messages",
+    "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+    "left_out": "what ru.stackoverflow.com wrote after 2022-12-04: messages reserved for the closed tests"
+  },
+  "pages": {
+    "file": "terms/extracts/crawl-words.tsv.gz",
+    "sha256": "8fa5f86c263b68b392daaff4f3035c0a1b3a028355ab0a1208d0ff64587a0897",
+    "origin": "Common Crawl, December 2026, CC-MAIN-2026-51, https://data.commoncrawl.org/crawl-data/CC-MAIN-2026-51/index.html",
+    "license": "Common Crawl Terms of Use, https://commoncrawl.org/terms-of-use; the texts are their authors', and only words with their counts are taken of them",
+    "counted": "21 107 pages the crawl marks as Russian, of 356 sites where a page in twenty and more is technical by the three parts of FineWeb2 named below, two at least, and 200 pages of a site at most, by the digest of their addresses; no site of Stack Exchange or its copies, nor Habr; their messages as `ks-train messages` cuts them, each once: word, and how often each site writes it, the most first",
+    "read": [
+      [
+        "the list of the pages: site, date, file of the crawl, offset",
+        "a10d7a3793622b05b302d824081919ddfff93aab899f4a1bc6d2c46ea120cbf1"
+      ]
+    ]
+  },
+  "people": {
+    "file": "terms/extracts/hacker-news-words.tsv.gz",
+    "sha256": "995c7fbe689ae45e916cd230a9c459e7451ba78196946bda13f5a446a97be1ff",
+    "origin": "Hacker News, 2026, https://huggingface.co/datasets/open-index/hacker-news, revision 73f31385a49c2b5502bf4d810839b5a09d010518",
+    "license": "ODC-By 1.0",
+    "counted": "4 209 014 titles and comments with no code: word, times, people up to fifty and a few more; three times and more",
+    "read": [
+      [
+        "data/2026/2026-01.parquet",
+        "165128bdfdcd92af42dc1196d27db86138adae6c4c717525c8108db1e4184420"
+      ],
+      [
+        "data/2026/2026-02.parquet",
+        "fb5ded2c30989b19bf698fa3339714c9c5ef343290aa6750ea61daa7a30c4c99"
+      ],
+      [
+        "data/2026/2026-03.parquet",
+        "4a45743bb2e7bfebc8daa8959d0442c1945bf93180830b602fbacb7d425ae3ce"
+      ],
+      [
+        "data/2026/2026-04.parquet",
+        "b0f3c5428494423fb114b5f14a85da07b051e33f8289506747b9b7fb926fc292"
+      ],
+      [
+        "data/2026/2026-05.parquet",
+        "208383e221bcfab7325349f74ec8bff40b0a25b3823ff01e19522e50a69c12f4"
+      ],
+      [
+        "data/2026/2026-06.parquet",
+        "ba155e547d9b56335edf2d661748c136da5235b67f00b62dc4761b622efc79a9"
+      ],
+      [
+        "data/2026/2026-07.parquet",
+        "f53644e0bcc95b5fd5017c66453c54eab34561f2fe1ddd1712fd1df0e1477b5f"
+      ],
+      [
+        "data/2026/2026-08.parquet",
+        "b641ff881168377558bdeb8c35694bab304a4926d9b8a8b2086f73caf5f5d27e"
+      ],
+      [
+        "data/2026/2026-09.parquet",
+        "d856146d75b214da344e733327cc7b4ff05b631b7e3f57f228de1f363e8dacf9"
+      ],
+      [
+        "data/2026/2026-10.parquet",
+        "54df7bee26abdf09fd112f44a6f4ae7d4cf8e919686c717c2b56fce106cf3e70"
+      ],
+      [
+        "data/2026/2026-11.parquet",
+        "318006f4ad15f48ca487e3ba87895f6eec216481f2ee4ca662d06af2f2ba1cea"
+      ],
+      [
+        "data/2026/2026-12.parquet",
+        "d8c31f7b2e903ca8387e0dd71914cab5553e72c201267243e6b0bc1027fa9edb"
+      ]
+    ]
+  },
+  "extracts": [
+    {
+      "file": "missing-letter/extracts/web-words.tsv.gz",
+      "sha256": "e44f7dca141386bf3a926cef84df184928a388ddbe313ea3a9f3f50d41982af4",
+      "attribution": "FineWeb2, subset rus_Cyrl (Hugging Face HuggingFaceFW/fineweb-2, ODC-By 1.0), parts 000_00000, 000_00003 and 001_00000: the documents of Russian text (language_score 0.9 and more) that write a word in small letters, and that write it with a capital inside a sentence"
+    },
+    {
+      "file": "more-slips/extracts/web-short.tsv.gz",
+      "sha256": "bc827c857fa33b2f273d01aac8a9332522d538b243d2074fd0de6690118609c7",
+      "attribution": "the same documents: those that write a word of one or two letters"
+    },
+    {
+      "file": "missing-letter/extracts/opencorpora-forms.txt.gz",
+      "sha256": "747e5ed6a04b7dd7a0977d372d2a7ff77033b18fd9999317b0585b55a5f9388c",
+      "attribution": "the word forms of the OpenCorpora dictionary, revision 417150 (opencorpora.org, CC BY-SA 3.0), as pymorphy3-dicts-ru 2.4.417150.4580142 packs them"
+    }
+  ],
+  "tree": [
+    {
+      "path": "resources/models/context-term-frequency.json",
+      "sha256": "4d3afe98dc9382bc6d6e541c613eecd9645f989cd51850e3218479aabbbd6db1"
+    },
+    {
+      "path": "resources/models/context-short-frequency.json",
+      "sha256": "56d4f2e73034f5c4a06f2aacafd21a01beb2e21d90f329ef42000b93bfde4a13"
+    },
+    {
+      "path": "resources/models/context-capitals-frequency.json",
+      "sha256": "b3dceaa1aa8ece48f91de8a5645e251bad4940bc1c62d5e6be16fc6d3fcb3c0c"
+    },
+    {
+      "path": "model/intent_v1/sources/en_US.lm",
+      "sha256": "017a513a23bb37947a3a0e73e307066fa8ec0642075172cdcad6ea204cae68da"
+    }
+  ],
+  "scales": {
+    "page": 5.524590163934426,
+    "together": 0.9046424255123419,
+    "document": 0.02518019233135512
+  },
+  "selection": {
+    "of_the_pages": 3354,
+    "rarer": 16894,
+    "english_slips": 591,
+    "keys_of_russian_words": 1117,
+    "keys_of_dictionary_forms": 5,
+    "keys_of_russian_slips": 23,
+    "keys_of_russian_beginnings": 99,
+    "words": 18413
+  },
+  "file": {
+    "path": "resources/models/context-recent-terms.json",
+    "bytes": 334313,
+    "sha256": "080ababfc4eb23f91ebec071e4392ab8709d6dbbdbeab1b0ca526c53561dcbc8"
+  }
+}

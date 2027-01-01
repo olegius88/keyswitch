@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 const SCHEMA_VERSION: i64 = 1;
 const TOOL: &str = "crates/ks-train/src/hyphen_parts.rs";
 const RECEIPT: &str = "resources/hyphen-parts.receipt.json";
+pub(crate) const MESSAGES_ORIGIN: &str = "ru.stackoverflow.com via Hugging Face IlyaGusev/ru_stackoverflow@3bfd79e5, the training split of ks-train messages";
 const ENGLISH: i64 = 0;
 const RUSSIAN: i64 = 1;
 /// How many times as often as the part its keys are in the other layout a part has to be met.
@@ -258,7 +259,7 @@ pub fn command(root: &Path, paths: &Paths, verify: bool) -> Result<bool, String>
         next_russian_before_met: NEXT_RUSSIAN_BEFORE_MET,
         keys_at_english: KEYS_AT_ENGLISH,
         keys_at_russian: KEYS_AT_RUSSIAN,
-        messages: source(&paths.messages, "ru.stackoverflow.com via Hugging Face IlyaGusev/ru_stackoverflow@3bfd79e5, the training split of ks-train messages", LETTER_SO_LICENSE)?,
+        messages: source(&paths.messages, MESSAGES_ORIGIN, LETTER_SO_LICENSE)?,
         prose: paths.prose.iter().map(|path| source(path, "Leipzig Corpora Collection", LEIPZIG_LICENSE)).collect::<Result<_, String>>()?,
         parts: known.len(),
         sha256: hex_digest(&text),

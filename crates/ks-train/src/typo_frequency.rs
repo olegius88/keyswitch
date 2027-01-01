@@ -43,7 +43,7 @@ pub(crate) const COMMIT: &str = "525f9b560de45753a5ea01069454e72e9aa541c6";
 pub(crate) const ATTRIBUTION: &str = "Hermit Dave, FrequencyWords, from OpenSubtitles 2018 (OPUS, http://opus.nlpl.eu/OpenSubtitles2018.php)";
 pub(crate) const LICENSE: &str = "CC BY-SA 4.0 (content), MIT (code), per the repository README at the commit";
 const VOCABULARY_ATTRIBUTION: &str = "ru.stackoverflow.com posts and their code, training split, CC BY-SA 4.0";
-const MESSAGES_SHA256: &str = "b22ec01e8e62931f35b171814b68a2192014abb097ed0feffa4eb42d7109b9cd";
+pub(crate) const MESSAGES_SHA256: &str = "b22ec01e8e62931f35b171814b68a2192014abb097ed0feffa4eb42d7109b9cd";
 const CODE_SHA256: &str = "8ae3f9d850fb712b78d00aaed1a04d22037a6dd8405909fed0bb4472ea587066";
 /// The dictionary whose words are left as typed though no list counts them: Russian alone, since English slips are
 /// corrected only on request.
@@ -55,25 +55,25 @@ const TOOL: &str = "crates/ks-train/src/typo_frequency.rs";
 
 /// A file made beforehand of a collection too large to be read here, or of a dictionary kept in a form of its own.
 #[derive(Serialize)]
-struct Extract {
-    file: &'static str,
-    sha256: &'static str,
+pub(crate) struct Extract {
+    pub(crate) file: &'static str,
+    pub(crate) sha256: &'static str,
     attribution: &'static str,
 }
 
 /// How many documents write a form, counted in the parts of `FineWeb2` the table of capitals counts too: the words of three letters
 /// and more, and the shorter ones.
-const DOCUMENTS: Extract = Extract {
+pub(crate) const DOCUMENTS: Extract = Extract {
     file: "missing-letter/extracts/web-words.tsv.gz",
     sha256: "e44f7dca141386bf3a926cef84df184928a388ddbe313ea3a9f3f50d41982af4",
     attribution: "FineWeb2, subset rus_Cyrl (Hugging Face HuggingFaceFW/fineweb-2, ODC-By 1.0), parts 000_00000, 000_00003 and 001_00000: the documents of Russian text (language_score 0.9 and more) that write a word in small letters, and that write it with a capital inside a sentence",
 };
-const SHORT: Extract = Extract {
+pub(crate) const SHORT: Extract = Extract {
     file: "more-slips/extracts/web-short.tsv.gz",
     sha256: "bc827c857fa33b2f273d01aac8a9332522d538b243d2074fd0de6690118609c7",
     attribution: "the same documents: those that write a word of one or two letters",
 };
-const FORMS: Extract = Extract {
+pub(crate) const FORMS: Extract = Extract {
     file: "missing-letter/extracts/opencorpora-forms.txt.gz",
     sha256: "747e5ed6a04b7dd7a0977d372d2a7ff77033b18fd9999317b0585b55a5f9388c",
     attribution: "the word forms of the OpenCorpora dictionary, revision 417150 (opencorpora.org, CC BY-SA 3.0), as pymorphy3-dicts-ru 2.4.417150.4580142 packs them",
@@ -488,7 +488,7 @@ pub(crate) fn pinned_text(path: &Path, pin: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn gz_text(bytes: &[u8]) -> Result<String, String> {
+pub(crate) fn gz_text(bytes: &[u8]) -> Result<String, String> {
     let mut text = String::new();
     MultiGzDecoder::new(bytes).read_to_string(&mut text).map_err(|error| error.to_string())?;
     Ok(text)
@@ -526,7 +526,7 @@ impl Paths {
 }
 
 /// The two counts after the form in each line of a table of forms.
-fn counted_twice(text: &str) -> impl Iterator<Item = Result<(String, [i64; 2]), String>> {
+pub(crate) fn counted_twice(text: &str) -> impl Iterator<Item = Result<(String, [i64; 2]), String>> {
     text.lines().map(|line| {
         let mut fields = line.split('\t');
         let form = fields.next().unwrap_or_default().to_owned();

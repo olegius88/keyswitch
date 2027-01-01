@@ -47,6 +47,7 @@ pub mod prefix_zone;
 pub mod rows;
 pub mod promote;
 pub mod receipt;
+pub mod recent_terms;
 pub mod replay;
 pub mod replay_cache;
 pub mod reseal;

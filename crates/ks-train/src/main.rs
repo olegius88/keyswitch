@@ -23,6 +23,7 @@
 //! `devchat-messages --comments <dir> --dump <zst> --out <dir> [--earlier <file>...]` (each with `--tree <root>`)
 //! `ks-train typo-frequency --tree <root> [--private <folder>] [--verify]`, `ks-train yo --tree <root> [--private <folder>] [--verify]`
 //! `ks-train hyphen-parts --tree <root> [--private <folder>] [--verify]`
+//! `ks-train recent-terms --tree <root> [--private <folder>] [--verify|--output <file>]`
 //! `ks-train carry --tree <root> --pair <file> --refit <head>... --output <file>`, `doctor --tree <root> [--corpus <folder>] [--ledger <folder>] [--stage <name>...]`,
 //! `supplement --tree <root> --verify | --input <file> [--output <file>] [--receipt <file>] [--removed-list <file>]`,
 //! `apt-build --tree <root> --repository <folder> --package <file>... [--passphrase-file <file>]`, `apt-verify --tree <root> --repository <folder> --expect-version <version> [--public-key <file>]`
@@ -351,6 +352,13 @@ fn main() {
         let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));
         let private = option(&arguments, "--private").map_or_else(|| root.join(".t"), PathBuf::from);
         std::process::exit(check_status(ks_train::hyphen_parts::command(&root, &ks_train::hyphen_parts::Paths::in_private(&private), flag(&arguments, "--verify"))));
+    }
+    if arguments.first().map(String::as_str) == Some("recent-terms") {
+        use ks_train::recent_terms::{Done, Paths, command};
+        let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));
+        let private = option(&arguments, "--private").map_or_else(|| root.join(".t"), PathBuf::from);
+        let done = if flag(&arguments, "--verify") { Done::Verified } else { option(&arguments, "--output").map_or(Done::Written, |file| Done::To(Path::new(file))) };
+        std::process::exit(check_status(command(&root, &Paths::in_private(&private), &done)));
     }
     if arguments.first().map(String::as_str) == Some("yo") {
         let root = PathBuf::from(option(&arguments, "--tree").expect("--tree is required"));

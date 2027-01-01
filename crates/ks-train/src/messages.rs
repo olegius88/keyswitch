@@ -40,7 +40,7 @@ const TATOEBA_MIN_TOKENS: usize = 2;
 const TATOEBA_MAX_TOKENS: usize = 12;
 const LEIPZIG_WORDS_COLUMNS: usize = 3;
 const SHORT_HEAD_LETTERS: [usize; 2] = [2, 3];
-const TERM_FREQUENCY_LEAST: i64 = 5;
+pub(crate) const TERM_FREQUENCY_LEAST: i64 = 5;
 /// What the share of Latin words after a Russian one (`Following::shares`) is told of: a word seen so often with a word after
 /// it, whose odds of a Latin one are so many times more or less than after any word (one and a half binary orders); the words
 /// added to each count, and how many the share is of.
@@ -48,7 +48,7 @@ const FOLLOWS_LEAST_SEEN: i64 = 100;
 const FOLLOWS_LEAST_ODDS: f64 = 2.0 * std::f64::consts::SQRT_2;
 const FOLLOWS_ADDED: f64 = 2.0;
 const FOLLOWS_OF: f64 = 1_000.0;
-const TERM_EDGE_SIGNS: &str = ".,!?:;\"'()[]{}<>«»-";
+pub(crate) const TERM_EDGE_SIGNS: &str = ".,!?:;\"'()[]{}<>«»-";
 /// The line a capture types above a message of the class `common-opening` (`opens_with_common`), as the class sees it: a
 /// letter before the token, which any line of text gives.
 const OPENING_LINE_ABOVE: &str = "текст\n";
@@ -1091,7 +1091,7 @@ pub fn build_capitals(request: &CapitalsRequest<'_>) -> Result<CapitalsTable, St
 }
 
 /// How the tables of the command are written: sorted, indented, letters as they are.
-fn indented_json() -> JsonOptions {
+pub(crate) fn indented_json() -> JsonOptions {
     JsonOptions { ensure_ascii: false, sort_keys: true, indent: Some(Indent::Spaces(2)), ..JsonOptions::default() }
 }
 
