@@ -687,9 +687,10 @@ impl EngineCore {
         // the other reading is what its keys were typed as.
         let returns = [self.early_switch_origin, self.paused_from].contains(&Some(group));
         let field_read = std::mem::take(&mut self.field_read);
-        // The keys typed after the word: the window may show them already (context_policy.shown_ahead).
+        // The keys typed after the word: the window may show them already (context_policy.shown_ahead). The word asked about is the one in
+        // progress, or ends it. It is not told by its characters: the first keys of a word switched early keep those they typed.
         let result = {
-            let ahead = || self.typed_after(original);
+            let ahead = || self.typed_ahead(&self.strokes);
             self.context_policy.decide(&decision, &alternative, group, &self.detector, trigger.as_str(), &mode, &PolicyOptions {
                 read_field,
                 literal_tail: &literal_tail,

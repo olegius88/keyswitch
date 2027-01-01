@@ -64,13 +64,6 @@ impl EngineCore {
         Self::late_text_key(event) || (space && plan.word_is_over())
     }
 
-    /// The text typed after ``original``: the keys queued, and the word begun since if ``original`` is
-    /// not the word in progress (a decision put off to a later key: the next word's letters are taken).
-    pub fn typed_after(&self, original: &str) -> String {
-        let same = self.strokes.iter().map(|stroke| stroke.character.as_str()).collect::<String>() == original;
-        if same { self.typed_ahead(&self.strokes) } else { self.typed_ahead(&[]) }
-    }
-
     /// The text typed after the given strokes that the field may already show.
     ///
     /// The hook passes every key on to the window as it queues it, and a correction

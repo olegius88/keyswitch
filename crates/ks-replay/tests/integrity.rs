@@ -2523,6 +2523,29 @@ fn what_is_typed_while_a_correction_waits_goes_with_it() {
     bundle.clean();
 }
 
+/// A word its first letters switched is asked about at its space as any other, whatever of the next word the field shows by then: the
+/// keys pressed while the switch was typed reach the window all at once after it, and `rot h` was read as another text than the `rot`
+/// typed. The word was never asked about then, and the switch of a Russian word with a slip stayed.
+#[test]
+fn a_word_switched_early_is_asked_about_with_the_next_word_begun_behind_it() {
+    let mut bundle = Bundle::load(None);
+    for holds in [true, false] {
+        for begun in ["", "h", "hf", "hfp"] {
+            let mut scene = Scene::new(&mut bundle, holds, true);
+            scene.desk.lock().group = 1;
+            scene.text("rot", 0);
+            assert_eq!(scene.shown(), "rot|", "switched by its first letters");
+            scene.behind(&format!(" {begun}"), 0);
+            assert_eq!(scene.shown(), format!("rot {begun}|"), "the engine has taken none of them");
+            drain(&mut scene.core);
+            scene.text(&format!("{} ", "hfp".strip_prefix(begun).expect("its first letters")), 0);
+            assert_eq!(scene.shown(), "кще раз |", "holds {holds}, {begun:?} behind the space");
+            scene.ends_clean(&mut bundle);
+        }
+    }
+    bundle.clean();
+}
+
 /// The Enter of a message whose words were typed without a gap between the keys comes before the correction of its first word was made. It
 /// waits for that correction with the words after it, and is read after them. Read at once, every word dropped the correction of the one
 /// before it, and the message went out with the last word alone put right.
