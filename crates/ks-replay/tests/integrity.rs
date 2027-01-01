@@ -20,8 +20,9 @@ use ks_backend::constants::{ALT_MASK, CONTROL_MASK, PASTE_CHORDS, SHIFT_MASK};
 use ks_backend::selected_text::{RefusalReason, ReportedSelection, SelectedText, SelectionError, SelectionRefused};
 use ks_backend::TextExpansion;
 use ks_config::constants::DETECTION_LAYOUT_BACK;
+use ks_config::logsetup::{LocalTime, set_local_clock};
 use ks_config::selection_commands::{PendingSelection, SelectionCommand};
-use ks_config::snippets::SnippetStore;
+use ks_config::snippets::{SnippetStore, render_snippet};
 use ks_context::constants::TYPO_MAX_SLIPS;
 use ks_backend::{BackendError, BackendProbe, FieldContext, FieldReader, FieldRole, FocusInfo, Injection, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
 use ks_engine::engine::{CorrectionPlan, EngineCore, QueueItem, Strokes};
@@ -1722,6 +1723,11 @@ const ABBREVIATIONS: &[(&str, &str)] = &[
     (";sig", "С уважением,\nИван"), ("btw", "by the way"), ("addr", "Long Street 5"), ("т.е.", "то есть"), ("->", "→"), ("спс", "спасибо большое"), ("ps1", "PowerShell"), (";now", "{date}"), (";clip", "{clipboard}"), ("ок", "хорошо, договорились"),
 ];
 
+/// The moment of every walk: the date an abbreviation writes is the same on any day the walks are run.
+fn the_day() -> LocalTime {
+    LocalTime { year: 2026, month: 12, day: 2, hour: 14, minute: 35, second: 9, millisecond: 0 }
+}
+
 /// The settings of a wide walk, drawn for it.
 fn widen(core: &mut EngineCore, desk: &Arc<Desk>) {
     let mut dice = Dice(desk.lock().dice.0 ^ 0x9e37_79b9);
@@ -1734,7 +1740,8 @@ fn widen(core: &mut EngineCore, desk: &Arc<Desk>) {
             }
         }
     }
-    desk.lock().texts.push("2026".to_owned());
+    set_local_clock(the_day);
+    desk.lock().texts.push(render_snippet("{date}", &the_day(), None));
     core.shared.set_snippets_active(store.active());
     core.snippets = store;
     let settings = core.settings.clone();
