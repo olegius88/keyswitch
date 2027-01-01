@@ -6,7 +6,7 @@ use crate::curricula::{self, Curriculum};
 use crate::physical::reading;
 use crate::rows::ActionRow;
 use crate::tools::{Options, Tools};
-use ks_context::constants::{CAPITALS_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX, DOTTED_FEATURE_PREFIX, ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, HYPOTHESIS_FEATURE_PREFIX, SHORT_FEATURE_PREFIX, SLIP_FEATURE_PREFIX, SIGN_FEATURE_PREFIX, RESUME_FEATURE_PREFIX, CYRLETTER_FEATURE_PREFIX, DASH_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, QUOTE_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
+use ks_context::constants::{CAPITALS_FEATURE_PREFIX, SLIP_BACK_FEATURE_PREFIX, CLIPPED_FEATURE_PREFIX, KEYS_FEATURE_PREFIX, DIGIT_KEYS_FEATURE_PREFIX, LATIN_KEYS_FEATURE_PREFIX, FEW_KEYS_FEATURE_PREFIX, LONE_KEYS_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX, SIGN_KEY_FEATURE_PREFIX, SIGN_TAIL_FEATURE_PREFIX, ALONE_FEATURE_PREFIX, START_FEATURE_PREFIX, LETTER_FEATURE_PREFIX, ABBREVIATION_FEATURE_PREFIX, LATIN_ABBREVIATION_FEATURE_PREFIX, UNKNOWN_FEATURE_PREFIX, JOINED_FEATURE_PREFIX, TERM_FEATURE_PREFIX, BRIEF_FEATURE_PREFIX, FIRST_FEATURE_PREFIX, VARIABLE_FEATURE_PREFIX, DOTTED_FEATURE_PREFIX, ALNUM_FEATURE_PREFIX, NUMBERED_FEATURE_PREFIX, SERIAL_FEATURE_PREFIX, HYPOTHESIS_FEATURE_PREFIX, SHORT_FEATURE_PREFIX, SLIP_FEATURE_PREFIX, SIGN_FEATURE_PREFIX, RESUME_FEATURE_PREFIX, CYRLETTER_FEATURE_PREFIX, DASH_FEATURE_PREFIX, DIGIT_DOT_FEATURE_PREFIX, QUOTE_FEATURE_PREFIX, KNOWN_REPLY_FEATURE_PREFIX, REPLY_FEATURE_PREFIX, SECOND_FEATURE_PREFIX, TAIL_FEATURE_PREFIX, KEPT_FEATURE_PREFIX, UPPER_FEATURE_PREFIX, UPPER_RUSSIAN_FEATURE_PREFIX, COMMON_FEATURE_PREFIX, FEEL_FEATURE_PREFIX};
 use ks_context::context_action_features as f;
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence};
 use ks_text::pystr;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 /// The heads a frozen base can carry besides the kept-neighbour question, by the recipe's name.
-pub const HEAD_PREFIXES: [(&str, &str); 43] = [
+pub const HEAD_PREFIXES: [(&str, &str); 44] = [
     ("capitals", CAPITALS_FEATURE_PREFIX),
     ("alone", ALONE_FEATURE_PREFIX),
     ("start", START_FEATURE_PREFIX),
@@ -55,6 +55,7 @@ pub const HEAD_PREFIXES: [(&str, &str); 43] = [
     ("fewkeys", FEW_KEYS_FEATURE_PREFIX),
     ("takeback", TAKE_BACK_FEATURE_PREFIX),
     ("whole", WHOLE_FEATURE_PREFIX),
+    ("slipback", SLIP_BACK_FEATURE_PREFIX),
     ("common", COMMON_FEATURE_PREFIX),
     ("feel", FEEL_FEATURE_PREFIX),
     ("tail", TAIL_FEATURE_PREFIX),
@@ -63,7 +64,7 @@ pub const HEAD_PREFIXES: [(&str, &str); 43] = [
 
 /// The heads whose own frames of DEVELOPMENT choose their epoch, by feature prefix: the name their epoch goes by in the
 /// seal and the recipe's key of their curriculum.
-pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 37] = [
+pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 38] = [
     (LETTER_FEATURE_PREFIX, "letter", "letter_curriculum"),
     (JOINED_FEATURE_PREFIX, "joined", "joined_token_curriculum"),
     (TERM_FEATURE_PREFIX, "term", "term_curriculum"),
@@ -97,6 +98,7 @@ pub const OWN_EPOCH_HEADS: [(&str, &str, &str); 37] = [
     (FEW_KEYS_FEATURE_PREFIX, "fewkeys", "fewkeys_curriculum"),
     (TAKE_BACK_FEATURE_PREFIX, "takeback", "takeback_curriculum"),
     (WHOLE_FEATURE_PREFIX, "whole", "whole_curriculum"),
+    (SLIP_BACK_FEATURE_PREFIX, "slipback", "slipback_curriculum"),
     (COMMON_FEATURE_PREFIX, "common", "common_curriculum"),
     (FEEL_FEATURE_PREFIX, "feel", "feel_curriculum"),
     (TAIL_FEATURE_PREFIX, "tail", "tail_curriculum"),
@@ -174,6 +176,8 @@ pub fn own_curriculum(tools: &Tools, label: &str, split: &str, source_rows: &[Co
         "fewkeys" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, FEW_KEYS_FEATURE_PREFIX), "fewkeys"),
         // The head that takes a conversion back is asked about those of the model it is fitted onto.
         "takeback" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, TAKE_BACK_FEATURE_PREFIX), "takeback"),
+        // So is the head that knows slips, about those left after it.
+        "slipback" => captured_head_curriculum(tools, split, options, &|item| last_asked(tools, item, SLIP_BACK_FEATURE_PREFIX), "slipback"),
         "whole" => whole_curriculum(tools, split, &WholeOptions::deserialize(options).map_err(|error| format!("the recipe's whole_curriculum: {error}"))?, &|item| last_asked(tools, item, WHOLE_FEATURE_PREFIX), "whole"),
         "upperru" => {
             let held = options.held_out();

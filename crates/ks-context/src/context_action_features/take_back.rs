@@ -5,8 +5,9 @@
 //! speaks for either reading, and leaves the word as typed where it does not confirm the conversion.
 use super::latin_keys::around;
 use super::{Checked, ContextEvidence, FeatureError, Pairs, TermTables, bucket_of, flag, head_pairs, joined_question, lean_evidence, letters_and_digits, magnitude, measures, nearest_count, short_case, short_counts};
-use crate::constants::{SHORT_HEAD_LETTERS, SHORT_HEAD_MAX_LATIN_BUCKET, SIGN_KEY_LETTERS_CAP, TAKE_BACK_FEATURE_PREFIX, TAKE_BACK_MIN_LETTERS, TAKE_BACK_NEAR_ORDERS, TAKE_BACK_WORD_VALUE, UPPER_MAGNITUDE_MAX};
+use crate::constants::{SHORT_HEAD_LETTERS, SHORT_HEAD_MAX_LATIN_BUCKET, SIGN_KEY_LETTERS_CAP, TAKE_BACK_FEATURE_PREFIX, SLIP_BACK_COMMONEST, SLIP_BACK_FEATURE_PREFIX, SLIP_BACK_RAREST, TAKE_BACK_MIN_LETTERS, TAKE_BACK_NEAR_ORDERS, TAKE_BACK_WORD_VALUE, UPPER_MAGNITUDE_MAX};
 use crate::context_model::{ContextAction, SHORT_AFTER_CYRILLIC, TERM_EDGE_SIGNS};
+use ks_cast::To as _;
 use ks_text::{pystr, ucd};
 use std::collections::BTreeSet;
 
@@ -59,6 +60,23 @@ fn inside_a_russian_sentence(before: &str) -> bool {
 #[must_use]
 pub fn turns(answer: ContextAction, item: &ContextEvidence) -> bool {
     answer == ContextAction::Convert || answer == ContextAction::Suggest && (item.source_group == 0 || item.baseline_convert)
+}
+
+/// Whether a token is one the head that knows slips is asked about (cycle v126 on), where the answer of all the rest turns it into the other layout: one typed
+/// with the Russian layout on, among those the head that takes conversions back is asked about, that lies near a Russian word (`ContextEvidence::slip_weight`).
+#[must_use]
+pub fn slip_back_question(item: &ContextEvidence) -> bool {
+    item.slip_weight.is_some() && take_back_question(item)
+}
+
+/// How much oftener a token is written as a slip of a Russian word than its other reading as a word, in steps of the natural logarithm from 1, far
+/// rarer, up. `ыто` is `это` or `что` and no text writes `snj`; of `ещз` texts write `top` hundreds of times as often.
+fn slip_over(item: &ContextEvidence, tables: &TermTables) -> i64 {
+    // No Latin word ends with the sign on the key of `ё`.
+    let read = if item.literal_tail.starts_with('ё') { String::new() } else { pystr::casefold(&item.alternative) };
+    let latin = tables.term("english").count(&read).max(tables.term("latin").count(&read));
+    let over = item.slip_weight.unwrap_or(f64::NEG_INFINITY) - (latin + 1).to::<f64>().ln();
+    over.floor().clamp(SLIP_BACK_RAREST, SLIP_BACK_COMMONEST).to::<i64>() - SLIP_BACK_RAREST.to::<i64>() + 1
 }
 
 /// Whether a head of the rest of the model has learned both readings of a token, so that its conversion stands whatever this head answers, which learned such
@@ -136,6 +154,16 @@ fn capitals_inside(typed: &str) -> &'static str {
 /// around it (`around`), whether it opens the field and what ended it; the word itself in its case (`СМУ` is a firm, `сму` no word); and how far the rest of the model leans to the other
 /// reading (`lean`). Each fact is read alone, beside each other and beside the lean.
 pub(super) fn take_back_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
+    evidence_of(TAKE_BACK_FEATURE_PREFIX, item, tables, lean, None)
+}
+
+/// What the head that knows slips reads: the same, and beside each fact of it how much oftener the token is a slip of a Russian word than the other reading
+/// a word (`slip_over`).
+pub(super) fn slip_back_evidence(item: &ContextEvidence, tables: &TermTables, lean: Option<f64>) -> Checked<Pairs> {
+    evidence_of(SLIP_BACK_FEATURE_PREFIX, item, tables, lean, Some(slip_over(item, tables)))
+}
+
+fn evidence_of(prefix: &str, item: &ContextEvidence, tables: &TermTables, lean: Option<f64>, slip: Option<i64>) -> Checked<Pairs> {
     let (typed, read) = (pystr::strip_chars(&item.original, TERM_EDGE_SIGNS), pystr::strip_chars(&item.alternative, TERM_EDGE_SIGNS));
     let order = |value: u64| magnitude(value, UPPER_MAGNITUDE_MAX);
     let counted = |reading: &str, russian: bool, best: bool| -> Checked<[i64; 2]> {
@@ -183,6 +211,7 @@ pub(super) fn take_back_evidence(item: &ContextEvidence, tables: &TermTables, le
         format!("ended:{}:{}", item.trigger, flag(item.revisit)),
         format!("opens:{}", flag(item.field.before.trim().is_empty())),
     ];
+    facts.extend(slip.map(|slip| format!("slip:{slip}")));
     let case = short_case(typed);
     let (typed, read) = (pystr::casefold(typed), pystr::casefold(read));
     let follows = around(item, [&typed, &read], tables, &mut facts)?;
@@ -194,17 +223,17 @@ pub(super) fn take_back_evidence(item: &ContextEvidence, tables: &TermTables, le
     ];
     let mut names = vec!["bias".to_owned()];
     names.extend(spelling(&typed));
-    for (name, value) in steps {
+    for (name, value) in steps.into_iter().chain(slip.map(|slip| ("slip", slip))) {
         names.extend((1..=value).map(|step| format!("{name}:from:{step}")));
     }
     for (place, fact) in facts.iter().enumerate() {
         names.extend(facts.iter().skip(place + 1).map(|beside| format!("{fact}:{beside}")));
     }
-    let mut pairs = lean_evidence(TAKE_BACK_FEATURE_PREFIX, suffix, lean, &facts.iter().collect::<Vec<_>>())?;
+    let mut pairs = lean_evidence(prefix, suffix, lean, &facts.iter().collect::<Vec<_>>())?;
     names.extend(facts);
-    pairs.extend(head_pairs(TAKE_BACK_FEATURE_PREFIX, &names, suffix));
-    pairs.push((format!("{TAKE_BACK_FEATURE_PREFIX}word:{typed}:{case}{suffix}"), TAKE_BACK_WORD_VALUE));
-    let measured: Vec<(&str, i64)> = steps.into_iter().filter(|step| step.0 != "follows").chain([("over", over)]).collect();
-    pairs.extend(measures(TAKE_BACK_FEATURE_PREFIX, suffix, &measured, item.score_delta)?);
+    pairs.extend(head_pairs(prefix, &names, suffix));
+    pairs.push((format!("{prefix}word:{typed}:{case}{suffix}"), TAKE_BACK_WORD_VALUE));
+    let measured: Vec<(&str, i64)> = steps.into_iter().filter(|step| step.0 != "follows").chain([("over", over)]).chain(slip.map(|slip| ("slip", slip))).collect();
+    pairs.extend(measures(prefix, suffix, &measured, item.score_delta)?);
     Ok(pairs)
 }

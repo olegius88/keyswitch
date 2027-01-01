@@ -8,7 +8,8 @@ use crate::rows::{ActionRow, APPLICATIONS, cyrillic_letter, field_of, has_word, 
 use crate::tools::{Options, Tools};
 use ks_backend::FieldRole;
 use ks_context::context_action_features as features;
-use ks_context::constants::{TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX};
+use ks_context::constants::{SLIP_BACK_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, TYPO_RUSSIAN_LOCALE, WHOLE_FEATURE_PREFIX};
+use ks_context::context_policy::slip_weight;
 use ks_context::context_model::{ACTIONS, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ALONE_CYRILLIC, ALONE_LATIN, SHORT_AFTER_CYRILLIC, SHORT_SMALL, SHORT_TITLE};
 use ks_lang::short_words::TRUSTED_SINGLE_LETTER_WORDS;
 use ks_text::pystr;
@@ -173,6 +174,18 @@ pub fn captured_rows(source: &CapturedSource) -> Result<Vec<(ContextEvidence, us
     Ok(rows)
 }
 
+/// The questions of a file (`captured_rows`), each told how often its word is written as a slip of a Russian one (`slip_weight`), as the
+/// engine tells: a capture does not hold it. The word itself says it, whatever stands around it.
+fn questions(tools: &Tools, source: &CapturedSource) -> Result<Vec<(ContextEvidence, usize)>, String> {
+    let mut rows = captured_rows(source)?;
+    let Some((slips, model)) = tools.shared.slips.as_ref().zip(tools.resources.engine_language_model(TYPO_RUSSIAN_LOCALE).ok()) else { return Ok(rows) };
+    let mut told: HashMap<String, Option<f64>> = HashMap::new();
+    for (item, _) in rows.iter_mut().filter(|(item, _)| item.source_group == 1 && features::take_back_question(item)) {
+        item.slip_weight = *told.entry(item.typed_letters()).or_insert_with_key(|word| slip_weight(word, &model, slips));
+    }
+    Ok(rows)
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_default(|name| name.to_string_lossy().into_owned())
 }
@@ -204,7 +217,7 @@ pub fn captured_source_curriculum(tools: &Tools, source: &CapturedSource, option
     }
     let mut ranked: [Vec<([u8; 32], ContextEvidence)>; 2] = [Vec::new(), Vec::new()];
     let mut skipped_short = 0;
-    for (item, label) in captured_rows(source)? {
+    for (item, label) in questions(tools, source)? {
         let action = ACTIONS[label];
         if !matches!(action, Keep | Convert) {
             continue;
@@ -577,6 +590,8 @@ pub fn last_asked(tools: &Tools, item: &ContextEvidence, prefix: &str) -> bool {
     framed_question(item).is_some_and(|item| {
         let of_its_class = if prefix == TAKE_BACK_FEATURE_PREFIX {
             features::take_back_question(&item)
+        } else if prefix == SLIP_BACK_FEATURE_PREFIX {
+            features::slip_back_question(&item)
         } else if prefix == WHOLE_FEATURE_PREFIX {
             features::whole_question(&item, &tools.tables) == Ok(true)
         } else {
@@ -630,7 +645,7 @@ fn captured_head_frames(
     for (manifest, name) in &named {
         let sources = captured_sources(&manifest_of(&tools.root, manifest))?;
         let source = sources.iter().find(|item| file_name(&item.path) == *name).ok_or_else(|| format!("no captured file {name}"))?;
-        let captured = captured_rows(source)?;
+        let captured = questions(tools, source)?;
         let taken = taken(&captured, &|(item, _)| question(item));
         let asked = captured.into_iter().zip(taken).filter_map(|(row, taken)| taken.then_some(row));
         for (item, label) in asked.flat_map(|(item, label)| with_other_tails(item, label, &options.kept_tails, question)) {

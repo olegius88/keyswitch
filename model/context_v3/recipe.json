@@ -182,7 +182,7 @@
     "scope": "TRAIN only: the word decided at its own boundary (after_origin none). Russian abbreviations the term table counts in Russian technical text at least minimum_abbreviation_count times and abbreviation_dominance times as often as their Latin keys (`тз`, not `зк`), no lexicon word, typed as intended after the left context of a Russian row, keep; Latin terms counted at least minimum_term_count times whose Cyrillic reading is nothing, typed in the Russian layout in the same place, convert; three frames for every such term and abbreviation (the budgets cover both classes whole: a candidate that framed 800 of the 1752 terms and all 802 abbreviations kept `тз` but missed `тзь` for `npm`), the boundaries of the capital citations. Motivation: the corpus v27 candidate converted `тз` to `np` (p=0.993), `2фа`, `кз` and `ви` in the owner's typing while the token's count pulled the other way without a frame to learn from (tools/train_context_action_model.counted_token_curriculum). Not used while a frozen base is named: its frames moved the shared frequency features, and the `ша` before `hello` stayed `ша` (corpus v27 and v28 candidates)."
   },
   "frozen_base": {
-    "artifact": "model/context_v3/frozen-base-b9bf6a426b90-v122.json",
+    "artifact": "model/context_v3/frozen-base-cf32c9325d1f-v125.json",
     "carried": {
       "alone": {
         "dominance": 5,
@@ -193,14 +193,14 @@
       }
     },
     "heads": {
-      "whole": {
-        "maximum_features": 2500,
+      "slipback": {
+        "maximum_features": 8000,
         "mean_of": {
           "fits": 8,
           "share": 0.7,
           "ranking_epochs": 1,
-          "epochs": 40,
-          "learning_rate": 0.01
+          "epochs": 20,
+          "learning_rate": 0.02
         }
       }
     },
@@ -208,8 +208,8 @@
       "artifact": "model/context_v3/frozen-base.json",
       "sha256": "5129029cdda9ffc2c6e67d8212ea8a7ede710764089ebde53c00b0ddc30ff6ae"
     },
-    "scope": "Cycle v123: the final of cycle v122 (context-v3-b9bf6a426b90), every weight fixed: the model of 0.97.0. Onto it the head `whole|` is fitted: a word of up to four letters that is a whole message, or stands before its first sign (`ну` for `ye`, `эй` for `\"q`, `OK` for `ЩЛ`). It comes after all the rest and answers for it, converting the word or keeping it; in a doubt of its, and where no text holds the word typed, the answer of the rest stands. It is not asked at a space or a pause, in a terminal, or about a word neither reading of which some text holds. The weights are the mean of eight fits, each on seven families in ten.",
-    "sha256": "4fd246b6105a6e4d6b8e63dcd764b3a3d9aa9987e43b6f60a53280b805a435de"
+    "scope": "Cycle v126: the model of 0.98.0 and 0.99.0 (context-v3-cf32c9325d1f), every weight fixed. Onto it the head `slipback|` is fitted. It is asked last, about a word typed with the Russian layout on that lies near a Russian one and that all the rest turns into Latin letters, and reads how much oftener the word is written with that slip than the Latin one is written at all (`slip_weight`): `ыто` is `это` or `что` and not `snj`, `кще` is `ещё` and not `rot`, and `ещз` is `top`. It leaves the word as typed or says nothing. The weights are the mean of eight fits, each on seven families in ten.",
+    "sha256": "284b5221cdc50e1800f79bd21b15a4cf9a0f7e17c8c6a71b705f3ef5819e9e54"
   },
   "letter_curriculum": {
     "term_sentences": 3000,
@@ -2060,116 +2060,174 @@
     "held_out_file": "model/context_v3/feel-held-out.json",
     "scope": "TRAIN and DEVELOPMENT for the feel head's own epoch: real focus words of at least four letters from the split's documents that neither reading's portable lexicon, the identifier index, nor the shipped term frequency tables know, alone in a field, typed as meant (keep) and in the other layout (convert), at a space and one more boundary; frames whose decisive orthotactic per-key gap contradicts their label are left out symmetrically so the head cannot learn backwards weights; the words of model/context_v3/feel-held-out.json are excluded by digest."
   },
-  "whole_curriculum": {
+  "slipback_curriculum": {
     "captured": {
       "train": [
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-common-english-held.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-encyclopedia-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-common-english-train.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-names-encyclopedia-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-common-russian-held.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-news-2019-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-common-russian-train.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-names-news-2019-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-rare-english-held.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-news-2020-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-rare-english-train.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-news-2021-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-rare-russian-held.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-names-news-2021-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-rare-russian-train.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-news-2022-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-scraps-english-held.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-names-news-2022-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-scraps-english-train.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-web-2019-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-scraps-russian-held.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-names-web-2019-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-scraps-russian-train.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-news-2018-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-terms-english-held.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-names-news-2018-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-terms-english-train.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-web-2002-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-terms-russian-held.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-next-train.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-terms-russian-train.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-names-next-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-english-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-english-next-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-latin-1-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-latin-2-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-latin-3-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-latin-4-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-latin-5-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-opens-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-latin-abbreviations-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-latin-letters-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-latin-letters-slipped-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-roman-numbers-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-russian-abbreviations-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-russian-abbreviations-slipped-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-opens-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-latin-next-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-right-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-slips-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-abbreviations-train.jsonl.xz"
+        ],
+        [
+          "model/context_v3/captured/manifest-slipback.json",
+          "slipback-names-train.jsonl.xz"
         ]
       ],
       "development": [
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-common-english-dev.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-pieces-encyclopedia-dev.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-common-russian-dev.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-latin-dev.jsonl.xz"
         ],
         [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-rare-english-dev.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-rare-russian-dev.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-scraps-english-dev.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-scraps-russian-dev.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-terms-english-dev.jsonl.xz"
-        ],
-        [
-          "model/context_v3/captured/manifest-whole.json",
-          "whole-terms-russian-dev.jsonl.xz"
+          "model/context_v3/captured/manifest-slipback.json",
+          "takeback-chat-slips-dev.jsonl.xz"
         ]
       ]
     },
     "sample_weight": 1.0,
-    "convert_weight": 60.0,
-    "token_cap": 20000,
-    "other_layout_odds": [
-      3.0,
-      0.03
-    ],
-    "scope": "The questions about a word that is a whole message, sent with Enter or standing before its first sign, while such words were typed in an empty field. Typed as meant and in the other layout: words of up to four letters that lines of film subtitles are forty times or more, as spelled there, bare and with a capital, and words texts write sixty times or more that subtitles never hold alone (`вк`, `js`), with abbreviations in capitals; English ones with the signs of either layout. Typed as meant alone: rarer words, pieces of longer ones and letters repeated, which people type and nobody says: without them the head converted such scraps. A token typed both ways weighs what either answer is worth in life: how often each reading is said alone, or written, a letter as meant for a prompt or a command besides (`ONE_LETTER_PRESSED`), times other_layout_odds, how many messages are typed in the other layout for one typed as meant, with the English layout on and with the Russian one (`whole_curriculum`). A converted frame weighs convert_weight, 60, so that the threshold stands where the other reading is about twice as likely."
+    "convert_weight": 12.0,
+    "token_cap": 1200,
+    "token_cap_whole": true,
+    "letters_uncapped": true,
+    "scope": "The questions of the head that takes conversions back of cycle v122 about words that lie near a Russian one: the questions about words of two letters or more typed with the Russian layout on that the model converts, and about capitals alone typed with the English one: an abbreviation, a name with a number, one letter inside a Russian sentence. Kept: pieces of open sentences around rare names, short words and abbreviations typed as meant, and open messages of developers typed as meant, many with a slip in a word or a stop inside one, which the model made Latin letters of (`РВК` became `HDR`, `чеез` `xttp`), and Latin abbreviations and letters of Russian sentences (`ITG` became `ШЕП`). Converted: Latin words of the same messages and of Russian sentences, and English sentences, typed with that layout on, and short messages written for KeySwitch around abbreviations old collections hardly hold (`tg`, `llm`) and around 1,500 names of programs people install now, and Russian abbreviations and letters typed with the English one on. Some are asked once more beside the next word. Those asked again about a conversion that was made (`revisit`), about words joined by hyphens and about short words both languages write are no questions of the head and are passed over. At most token_cap frames of one word whatever their answers, 1200, so that a word keeps the share of each (`ГШ` is `UI` five times out of six); one letter alone comes as often as the texts have it (`letters_uncapped`). A converted frame weighs convert_weight, 12: the head takes a conversion back only where it is sure."
   }
 }

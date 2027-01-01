@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
 use ks_context::context_model::{ContextAction, ContextModel};
-use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, RUSSIAN_SLANG_REASON, evidence_for_decision};
+use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, RUSSIAN_SLANG_REASON, SharedTables, evidence_for_decision};
 use ks_context::flat_table::WeightTable;
 use ks_context::input_context::InputContext;
 use ks_lang::Resources;
@@ -51,9 +51,9 @@ fn a_layout_with_no_orthotactic_side_is_read_by_no_orthotactic_model() {
     let third = baseline(&detector, false, "ghbdtn", "привет", 2);
     // Without an orthotactic model at hand, and with one, a third layout has no reading of its keys.
     let shown = field("x ");
-    let plain = evidence_for_decision(&third, "привет", 0, &detector, &shown, "space", &EvidenceOptions::default(), None).expect("evidence");
+    let plain = evidence_for_decision(&third, "привет", 0, &detector, &shown, "space", &EvidenceOptions::default(), &SharedTables::default()).expect("evidence");
     assert!(plain.ortho_score.is_none());
-    let read = evidence_for_decision(&third, "привет", 0, &detector, &shown, "space", &EvidenceOptions { ortho: ortho.as_deref(), ..EvidenceOptions::default() }, None).expect("evidence");
+    let read = evidence_for_decision(&third, "привет", 0, &detector, &shown, "space", &EvidenceOptions { ortho: ortho.as_deref(), ..EvidenceOptions::default() }, &SharedTables::default()).expect("evidence");
     assert!(read.ortho_score.is_none());
     assert!(policy.orthotactic(&third, "привет", 0, &shown, Some(&detector)).is_none());
     // Asked with no detector, for a word of the layouts it knows, and for a shape it does not score.
@@ -163,4 +163,30 @@ fn a_kept_enter_leaves_the_text_and_one_let_through_ends_it() {
     assert_eq!(stream.before_word("мир"), "привет ");
     stream.observe(&KeyEvent { deferred: false, ..enter });
     assert_eq!(stream.before_word("мир"), "");
+}
+
+/// The evidence says of a word typed with the Russian layout on how often it is written as a slip of a Russian one: `вдеь` is `ведь`, `этп`
+/// `эти` or `это`, `ысё`, asked about without its last letter, which is a sign on the other layout, `всё`; and `ещз`, which is `top` too,
+/// is `ещё` far more rarely than `ещн`. A word of its own, the keys of a Russian word typed with the English layout on, and a letter alone, which the
+/// head that takes conversions back is not asked about, have no such weight, and without the lists nothing has.
+#[test]
+fn how_likely_a_word_is_a_slip_is_told_of_what_the_russian_layout_typed() {
+    let resources = resources();
+    let models: Vec<(i64, Arc<dyn LanguageScorer>)> = vec![(0, resources.engine_language_model("en_US").expect("en")), (1, resources.engine_language_model("ru_RU").expect("ru"))];
+    let detector = LanguageDetector::new(models, None, Arc::new(ProtectedTokens::default())).expect("two models");
+    let lists = SharedTables::of(&resources);
+    let weight = |original: &str, alternative: &str, group: i64, literal_tail: &str, tables: &SharedTables| {
+        let typed = baseline(&detector, false, original, alternative, group);
+        let options = EvidenceOptions { literal_tail, ..EvidenceOptions::default() };
+        evidence_for_decision(&typed, alternative, 1 - group, &detector, &field("если "), "space", &options, tables).expect("evidence").slip_weight
+    };
+    for (russian, latin, tail) in [("ыто", "snj", ""), ("вдеь", "dltm", ""), ("еесли", "ttckb", ""), ("этп", "'ng", ""), ("ыс", "sc", "ё"), ("ыто", "snj", ", ")] {
+        assert!(weight(russian, latin, 1, tail, &lists).is_some_and(|weight| weight > 1.0), "{russian}{tail}");
+        assert_eq!(weight(russian, latin, 1, tail, &SharedTables::default()), None, "{russian}{tail}");
+        assert_eq!(weight(latin, russian, 0, tail, &lists), None, "{latin}{tail}");
+    }
+    assert!(weight("ещн", "toy", 1, "", &lists) > weight("ещз", "top", 1, "", &lists).map(|weight| weight + 2.0));
+    for (russian, latin) in [("вот", "djn"), ("я", "z")] {
+        assert_eq!(weight(russian, latin, 1, "", &lists), None, "{russian}");
+    }
 }

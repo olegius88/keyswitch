@@ -1523,7 +1523,7 @@ pub fn feel_curriculum(tools: &Tools, split: &str, source_rows: &[CorpusRow], op
     let held: FeelHeldOut = ks_text::json::loads(&std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?).map_err(|error| format!("{}: {error}", path.display()))?;
     let known = |word: &str, group: i64| tools.portable[group.to::<usize>()].score(word).known;
     let counted = |word: &str| ["russian", "english", "latin", "cyrillic"].iter().any(|alphabet| tools.count(alphabet, &pystr::casefold(word)) > 0);
-    let identifier = |word: &str| tools.identifiers.as_ref().is_some_and(|lexicon| lexicon.contains(word));
+    let identifier = |word: &str| tools.shared.identifiers.as_ref().is_some_and(|lexicon| lexicon.contains(word));
     let free = |word: &str, other: &str| !held.holds(word) && !held.holds(other) && !tools.is_refused(&[word, other]);
     let term_known = |word: &str, other: &str, group: i64| {
         let (latin, cyrillic) = if group == 0 { (word, other) } else { (other, word) };

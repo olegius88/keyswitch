@@ -3,13 +3,14 @@
 use ks_cast::To as _;
 use crate::constants::{
     CONTEXT_TYPO_MIN_CHARACTERS, FIELD_CARET_LAG_MAX_CHARACTERS, FIELD_PENDING_MAX_CHARACTERS, MINIMUM_SHAPED_TOKEN_CHARACTERS, QUOTED_WORD_CLOSING_SIGNS,
-    RUSSIAN_SLANG_MIN_TERM_BUCKET, WORD_BRACKETS, WORD_QUOTES,
+    RUSSIAN_SLANG_MIN_TERM_BUCKET, TYPO_RUSSIAN_LOCALE, WORD_BRACKETS, WORD_QUOTES,
 };
 use crate::context_action_features::{
     alnum_question, cyrletter_question, digit_dot_question, reads_typos, sign_tail_keys, take_back_question, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
 };
 use crate::context_model::{one_typo_from_word, term_bucket, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, TermTables};
 use crate::input_context::{Clock, FieldContext, FieldReader, InputContext};
+use crate::typo_correction::{TypoCorrector, plain_spelling};
 use ks_lang::detector::{DetectionDecision, DetectorError, LanguageDetector};
 use ks_lang::identifier_lexicon::IdentifierLexicon;
 use ks_lang::ortho_model::{artifact_path, shape_of, KnownWord, OrthoEvidence, OrthoModel};
@@ -205,9 +206,41 @@ pub fn reads_as_a_word(original: &str, reading: &str) -> bool {
     !pystr::isalpha(original) || pystr::isalpha(body) || word_shaped(body) || body.split('.').all(pystr::isalpha) || quoted_or_scoped(body, original)
 }
 
+/// The packaged tables the engine, the trainer and the evaluator share, beside those of the model.
+#[derive(Clone, Default)]
+pub struct SharedTables {
+    pub identifiers: Option<Arc<IdentifierLexicon>>,
+    /// The lists of words slips are put right by.
+    pub slips: Option<Arc<TypoCorrector>>,
+}
+
+/// The languages whose lists of words the program reads; `TypoCorrector::shared` holds one corrector for them all.
+const SLIP_LOCALES: [&str; 2] = ["en_US", "ru_RU"];
+
+impl SharedTables {
+    /// Those of a folder of resources, each read once per process. A folder without the lists knows no slips.
+    #[must_use]
+    pub fn of(resources: &Resources) -> Self {
+        SharedTables { identifiers: resources.identifier_lexicon().0, slips: TypoCorrector::shared(resources.resource_dir(), &SLIP_LOCALES).ok() }
+    }
+}
+
 /// `_one_typo_from_word`: the typo check reads a frequency lexicon; a scorer without one never reports a typo.
 fn typo_of(text: &str, detector: &LanguageDetector, group: i64) -> Result<bool, DetectorError> {
     Ok(detector.model_for(group)?.as_language_model().is_some_and(|model| one_typo_from_word(text, model)))
+}
+
+/// The natural logarithm of how many web pages are expected to write a Russian word with the very slip that makes `text` of it, any of the
+/// words near together (`TypoLexicon::likeliest`); None of a word the program knows and of a form no word lies near. The keys of a Latin word
+/// are weighed by it (`slip_back_question`): `кще` is `ещё` with a slip far oftener than `rot`, and `ещз` far oftener `top`. Which word was
+/// meant is of no matter here, so a form near two of them (`этп`, `эти` or `это`), which the program does not put right, is weighed as well.
+#[must_use]
+pub fn slip_weight(text: &str, model: &LanguageModel, slips: &TypoCorrector) -> Option<f64> {
+    if model.locale != TYPO_RUSSIAN_LOCALE || model.frequencies.get_or_zero(&LanguageModel::normalize(text)) != 0 {
+        return None;
+    }
+    let slip = slips.lexicon(TYPO_RUSSIAN_LOCALE)?.likeliest(&plain_spelling(&pystr::casefold(text)))?;
+    Some(slip.expected + (-slip.margin).exp().ln_1p())
 }
 
 /// Whether `text` ends with what was `typed`, its first letter in either case.
@@ -393,21 +426,21 @@ pub fn one_edit_from_identifier(token: &str, lexicon: &IdentifierLexicon) -> boo
 }
 
 /// Build the same lexical and optional orthotactic evidence for any caller. `shared` is the packaged identifier lexicon
-/// the engine, the trainer and the evaluator share (`shared_identifiers()`), used when `identifiers` is not given.
+/// the engine, the trainer and the evaluator share (`shared_identifiers()`), used when `identifiers` is not given, and the lists of slips.
 pub fn evidence_for_decision(
     baseline: &DetectionDecision, alternative: &str, target_group: i64, detector: &LanguageDetector, field: &FieldContext, trigger: &str,
-    options: &EvidenceOptions<'_>, shared: Option<&IdentifierLexicon>,
+    options: &EvidenceOptions<'_>, shared: &SharedTables,
 ) -> Result<ContextEvidence, DetectorError> {
     evidence_for_decision_with_typos(baseline, alternative, target_group, detector, field, trigger, options, shared, |_| true)
 }
 
 fn evidence_for_decision_with_typos(
     baseline: &DetectionDecision, alternative: &str, target_group: i64, detector: &LanguageDetector, field: &FieldContext, trigger: &str,
-    options: &EvidenceOptions<'_>, shared: Option<&IdentifierLexicon>, need_typos: impl FnOnce(&ContextEvidence) -> bool,
+    options: &EvidenceOptions<'_>, shared: &SharedTables, need_typos: impl FnOnce(&ContextEvidence) -> bool,
 ) -> Result<ContextEvidence, DetectorError> {
     let source = detector.model_for(baseline.source_group)?.score(&baseline.original);
     let target = detector.model_for(target_group)?.score(alternative);
-    let lexicon = options.identifiers.or(shared);
+    let lexicon = options.identifiers.or(shared.identifiers.as_deref());
     let source_identifier = lexicon.is_some_and(|lexicon| lexicon.contains(&baseline.original));
     // Asked of a first word only, the feel head's class: the index is searched a few hundred times for it.
     let first = crate::context_action_features::start_question(&baseline.original, alternative, &field.before, &field.after);
@@ -445,6 +478,9 @@ fn evidence_for_decision_with_typos(
     if need_typos(&evidence) {
         evidence.source_typo = typo_of(&baseline.original, detector, baseline.source_group)?;
         evidence.target_typo = typo_of(alternative, detector, target_group)?;
+    }
+    if let Some(slips) = shared.slips.as_deref().filter(|_| evidence.source_group == 1 && take_back_question(&evidence)) {
+        evidence.slip_weight = detector.model_for(1)?.as_language_model().and_then(|model| slip_weight(&evidence.typed_letters(), model, slips));
     }
     Ok(evidence.finished())
 }
@@ -505,7 +541,7 @@ pub struct ContextPolicy {
     pub ortho: Option<Arc<OrthoModel>>,
     pub ortho_status: String,
     pub reader: Option<Arc<dyn FieldReader>>,
-    identifiers: Option<Arc<IdentifierLexicon>>,
+    shared: SharedTables,
 }
 
 /// The orthotactic model and its status, as the Python shares them between policies (`ContextPolicy._shared_ortho`).
@@ -540,12 +576,12 @@ impl ContextPolicy {
     /// The same with the context model read by the caller as well (`ContextModel::try_load`): the program reads its
     /// largest files side by side as it starts (`KeySwitchEngine::new`).
     pub fn with_models(
-        resources: &Arc<Resources>, reader: Option<Arc<dyn FieldReader>>, shared: SharedOrtho, loaded: (Option<ContextModel>, String), clock: Option<Clock>,
+        resources: &Arc<Resources>, reader: Option<Arc<dyn FieldReader>>, orthotactic: SharedOrtho, loaded: (Option<ContextModel>, String), clock: Option<Clock>,
     ) -> Self {
         let stream = clock.map_or_else(InputContext::new, InputContext::with_clock);
         let (model, status) = loaded;
-        let (ortho, ortho_status) = shared;
-        let identifiers = resources.identifier_lexicon().0;
+        let (ortho, ortho_status) = orthotactic;
+        let shared = SharedTables::of(resources);
         if model.is_some() {
             // Every question to the model asks whether a reading is a known identifier, and scores it with the
             // orthotactic model, which binds the engine's dictionaries at its first score. Both are done here, before the
@@ -554,7 +590,7 @@ impl ContextPolicy {
                 ortho.score(&OrthoEvidence { keys: "ghbdtn", shape: "lower", source_script: "en" }, None);
             }
         }
-        ContextPolicy { stream, model, status, ortho, ortho_status, reader, identifiers }
+        ContextPolicy { stream, model, status, ortho, ortho_status, reader, shared }
     }
 
     /// A sibling policy sharing the loaded models and tables, with a fresh input stream and no reader.
@@ -567,14 +603,14 @@ impl ContextPolicy {
             ortho: self.ortho.clone(),
             ortho_status: self.ortho_status.clone(),
             reader: None,
-            identifiers: self.identifiers.clone(),
+            shared: self.shared.clone(),
         }
     }
 
     /// `shared_identifiers()`.
     #[must_use]
     pub fn shared_identifiers(&self) -> Option<&IdentifierLexicon> {
-        self.identifiers.as_deref()
+        self.shared.identifiers.as_deref()
     }
 
     fn tables(&self) -> &TermTables {
@@ -697,7 +733,7 @@ impl ContextPolicy {
             &field,
             trigger,
             &evidence_options,
-            self.shared_identifiers(),
+            &self.shared,
             |item| {
                 let unknown = || options.after_origin != AfterOrigin::KeptNextWord && !item.source_known && unknown_question(&baseline.original, &field.before, &model.tables);
                 let keys = || reads_typos(&baseline.original, alternative, baseline.source_group, &field.before, sign_tail_keys(options.literal_tail, options.boundary_text), &model.tables);

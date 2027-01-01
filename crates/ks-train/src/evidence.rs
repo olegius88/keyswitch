@@ -93,7 +93,7 @@ pub fn evidence(tools: &Tools, row: &ActionRow, detector: &LanguageDetector, ort
             placed: false,
             before_origin: row.before_origin,
         },
-        tools.identifiers.as_deref(),
+        &tools.shared,
     )
     .expect("both lexicons are given")
 }

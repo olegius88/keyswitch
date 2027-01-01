@@ -3,11 +3,11 @@
 use ks_cast::To as _;
 use crate::corpus::{checksum, read_json};
 use crate::physical::{expanded_aliases, translated};
-use ks_context::constants::{TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX};
+use ks_context::constants::{SLIP_BACK_FEATURE_PREFIX, TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX};
 use ks_context::context_action_features as features;
 use ks_context::context_action_features::FeatureMap;
 use ks_context::context_model::{ContextEvidence, ContextModel, TermTables, term_bucket};
-use ks_lang::identifier_lexicon::IdentifierLexicon;
+use ks_context::context_policy::SharedTables;
 use ks_lang::{LanguageModel, Resources, WordList};
 use ks_text::pystr;
 use serde_json::Value;
@@ -27,7 +27,8 @@ pub struct Tools {
     /// The packaged resources, with Hunspell: what the engine's own dictionaries are.
     pub resources: Arc<Resources>,
     pub tables: Arc<TermTables>,
-    pub identifiers: Option<Arc<IdentifierLexicon>>,
+    /// The identifier lexicon and the lists of slips, as the program reads them.
+    pub shared: SharedTables,
     /// `reference_models(False)`.
     pub portable: Lexicons,
     pub refused: BTreeSet<String>,
@@ -41,8 +42,8 @@ pub struct Tools {
 impl Tools {
     pub fn new(root: &Path, resources: Arc<Resources>, portable: Lexicons, refused: BTreeSet<String>) -> Result<Tools, String> {
         let tables = TermTables::load(&resources.resource_dir().join("models")).map_err(|error| error.name.to_string())?;
-        let identifiers = resources.identifier_lexicon().0;
-        Ok(Tools { root: root.to_path_buf(), resources, tables: Arc::new(tables), identifiers, portable, refused, onboard_capitals: OnceLock::new(), fitted_onto: None, fits_last: Vec::new() })
+        let shared = SharedTables::of(&resources);
+        Ok(Tools { root: root.to_path_buf(), resources, tables: Arc::new(tables), shared, portable, refused, onboard_capitals: OnceLock::new(), fitted_onto: None, fits_last: Vec::new() })
     }
 
     /// The features of a frame as the model being fitted reads them.
@@ -55,7 +56,7 @@ impl Tools {
     /// that answer is made of (of the conversions of calibration a fit then counted 87 in a hundred, and 97 without it).
     pub fn features_of_a_head(&self, item: &ContextEvidence, head: Option<&str>) -> FeatureMap {
         let onto = |model: &ContextModel| {
-            for class in self.fits_last.iter().filter(|&&class| head.map_or(![TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX].contains(&class), |head| head == class)) {
+            for class in self.fits_last.iter().filter(|&&class| head.map_or(![TAKE_BACK_FEATURE_PREFIX, WHOLE_FEATURE_PREFIX, SLIP_BACK_FEATURE_PREFIX].contains(&class), |head| head == class)) {
                 if let Some(features) = model.last_features_fitted_onto(item, class)? {
                     return Ok(features);
                 }
@@ -88,7 +89,7 @@ impl Tools {
         if self.portable[group.to::<usize>()].score(text).known {
             return true;
         }
-        self.identifiers.as_ref().is_some_and(|identifiers| identifiers.contains(text))
+        self.shared.identifiers.as_ref().is_some_and(|identifiers| identifiers.contains(text))
     }
 
     /// `deferred_isolated`: whether an isolated reading has no observable intent label and is deferred.

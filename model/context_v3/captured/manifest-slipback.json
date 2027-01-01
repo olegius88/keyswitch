@@ -1,0 +1,3384 @@
+{
+ "schema_version": 3,
+ "columns": [
+  "count",
+  "original",
+  "alternative",
+  "source_group",
+  "trigger",
+  "baseline_convert",
+  "source_known",
+  "target_known",
+  "score_delta",
+  "literal_tail",
+  "boundary_text",
+  "after_origin",
+  "before_origin",
+  "source_typo",
+  "target_typo",
+  "source_opening",
+  "target_opening",
+  "inside",
+  "revisit",
+  "before",
+  "after",
+  "role",
+  "label"
+ ],
+ "sources": [
+  {
+   "file": "takeback-pieces-encyclopedia-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian Wikipedia of 2021",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation, up to five words before it or none and up to four after, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "part-rus_wikipedia_2021_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_wikipedia_2021_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus_wikipedia_2021_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_wikipedia_2021_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus_wikipedia_2021_1M-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_wikipedia_2021_1M-2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus_wikipedia_2021_1M-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_wikipedia_2021_1M-3",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus_wikipedia_2021_1M-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_wikipedia_2021_1M-4",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_wikipedia_2021_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_wikipedia_2021_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_wikipedia_2021_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_wikipedia_2021_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_wikipedia_2021_1M-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_wikipedia_2021_1M-2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "caps-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 110000,
+      "seed": "tb-caps-rus_wikipedia_2021_1M",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "4261cbfa0f9edd75b252eaf5a825a094ce3d7d27073f2af5a6be71262ff7c41e",
+   "rows": 473,
+   "unique": 417
+  },
+  {
+   "file": "takeback-names-encyclopedia-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around a word of Latin letters, typed as if the Russian layout were on all along, those of web pages and of news of 2022 once more with the signs after such a word on their keys of that layout, those of news of 2019 with stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "lat-rus_wikipedia_2021_1M.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 22000,
+    "seed": "tb-latin-rus_wikipedia_2021_1M",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.05,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback"
+   },
+   "sha256": "e82185883e6d9739d1e549fde1be14acafca89976355dfdd3a953b43c171baa0",
+   "rows": 1859,
+   "unique": 1853
+  },
+  {
+   "file": "takeback-pieces-news-2019-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation, up to five words before it or none and up to four after, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "s2-rus_news_2019_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_news_2019_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_news_2019_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_news_2019_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_news_2019_1M-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_news_2019_1M-2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "caps-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 110000,
+      "seed": "tb-caps-rus_news_2019_1M",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "091ffde3488cd7f871929dbbaf8b315099ba285f4d160fe703d587a4df3fe719",
+   "rows": 260,
+   "unique": 248
+  },
+  {
+   "file": "takeback-names-news-2019-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019",
+   "typing": "pieces of Russian sentences around a word of Latin letters, typed as if the Russian layout were on all along, those of web pages and of news of 2022 once more with the signs after such a word on their keys of that layout, those of news of 2019 with stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "lat-rus_news_2019_1M.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 22000,
+    "seed": "tb-stops-latnews19",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.4,
+    "questions": "takeback"
+   },
+   "sha256": "70f2b25d3c4d451ac77c40707440e9f84ed6ecb9a549f7f5447174ebd50ca8db",
+   "rows": 2608,
+   "unique": 2548
+  },
+  {
+   "file": "takeback-pieces-news-2020-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2020",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation, up to five words before it or none and up to four after, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "part-rus_news_2020_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_news_2020_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus_news_2020_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_news_2020_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus_news_2020_1M-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_news_2020_1M-2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus_news_2020_1M-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_news_2020_1M-3",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus_news_2020_1M-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus_news_2020_1M-4",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "caps-rus_news_2020_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 110000,
+      "seed": "tb-caps-rus_news_2020_1M",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "40970c8c250ae811d24b104fd34d832f0565e8046cabc2f3992fd2e84ab9f153",
+   "rows": 110,
+   "unique": 101
+  },
+  {
+   "file": "takeback-pieces-news-2021-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2021",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation, up to five words before it or none and up to four after, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "s2-rus_news_2021_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_news_2021_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_news_2021_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_news_2021_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "caps-rus_news_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 110000,
+      "seed": "tb-caps-rus_news_2021_1M",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "ea6fdc0f0c42a01cb7c2f47ad432532400785047e615332061861cd720f7c2be",
+   "rows": 211,
+   "unique": 205
+  },
+  {
+   "file": "takeback-names-news-2021-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2021",
+   "typing": "pieces of Russian sentences around a word of Latin letters, typed as if the Russian layout were on all along, those of web pages and of news of 2022 once more with the signs after such a word on their keys of that layout, those of news of 2019 with stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "lat-rus_news_2021_1M.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 22000,
+    "seed": "tb-latin-rus_news_2021_1M",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.05,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback"
+   },
+   "sha256": "f0c4bc0d6238f6562f6f27e70f59429e0eec4a4dfff0486cf50f2bb1d13708e6",
+   "rows": 1468,
+   "unique": 1451
+  },
+  {
+   "file": "takeback-pieces-news-2022-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2022",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation, up to five words before it or none and up to four after, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "s2-rus_news_2022_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_news_2022_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_news_2022_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_news_2022_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "caps-rus_news_2022_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 110000,
+      "seed": "tb-caps-rus_news_2022_1M",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "f65470381a658e0820544da644cb170f0cfcced8e82bd77d68eca44e4517d02d",
+   "rows": 182,
+   "unique": 175
+  },
+  {
+   "file": "takeback-names-news-2022-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2022",
+   "typing": "pieces of Russian sentences around a word of Latin letters, typed as if the Russian layout were on all along, those of web pages and of news of 2022 once more with the signs after such a word on their keys of that layout, those of news of 2019 with stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "lat-rus_news_2022_1M.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 22000,
+    "seed": "tb-signs-latnews",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "7323d7bc4de43d63240cb10d855d84a4815c2805bfba201b0ed1e4e250a0fecb",
+   "rows": 2093,
+   "unique": 1756
+  },
+  {
+   "file": "takeback-pieces-web-2019-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian web pages of 2019",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation, up to five words before it or none and up to four after, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "part-rus-ru_web-public_2019_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus-ru_web-public_2019_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus-ru_web-public_2019_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus-ru_web-public_2019_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus-ru_web-public_2019_1M-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus-ru_web-public_2019_1M-2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus-ru_web-public_2019_1M-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus-ru_web-public_2019_1M-3",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "part-rus-ru_web-public_2019_1M-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-rus-ru_web-public_2019_1M-4",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "caps-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 110000,
+      "seed": "tb-caps-rus-ru_web-public_2019_1M",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "ad5040f0f3fb837e334faa12757d517514b78997cdfe9b14f52b42e4fb819425",
+   "rows": 135,
+   "unique": 123
+  },
+  {
+   "file": "takeback-names-web-2019-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian web pages of 2019",
+   "typing": "pieces of Russian sentences around a word of Latin letters, typed as if the Russian layout were on all along, those of web pages and of news of 2022 once more with the signs after such a word on their keys of that layout, those of news of 2019 with stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "lat-rus-ru_web-public_2019_1M.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 22000,
+    "seed": "tb-signs-latweb",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "89839f93b2694f36d0a28724c649c21c8cbfbc9a36c5e83ccab6f896fc56bdb8",
+   "rows": 1827,
+   "unique": 1535
+  },
+  {
+   "file": "takeback-pieces-news-2018-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation, up to five words before it or none and up to four after, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "s2-rus_newscrawl-public_2018_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_newscrawl-public_2018_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_newscrawl-public_2018_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_newscrawl-public_2018_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_newscrawl-public_2018_1M-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_newscrawl-public_2018_1M-2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "caps-rus_newscrawl-public_2018_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 110000,
+      "seed": "tb-caps-rus_newscrawl-public_2018_1M",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "fb9fe9eddff80591fcc0dd12f576ec74b95dd4bec374b4e78820d955dfeb9e5f",
+   "rows": 205,
+   "unique": 197
+  },
+  {
+   "file": "takeback-names-news-2018-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018",
+   "typing": "pieces of Russian sentences around a word of Latin letters, typed as if the Russian layout were on all along, those of web pages and of news of 2022 once more with the signs after such a word on their keys of that layout, those of news of 2019 with stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "lat-rus_newscrawl-public_2018_1M.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 22000,
+    "seed": "tb-latin-rus_newscrawl-public_2018_1M",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.05,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback"
+   },
+   "sha256": "e9b95465fd70881e55b16153daf55a4e6ad6f4feec351e31f79bc4a34fdbb668",
+   "rows": 1375,
+   "unique": 1344
+  },
+  {
+   "file": "takeback-pieces-web-2002-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian web pages of 2002",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation, up to five words before it or none and up to four after, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "s2-rus_web_2002_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_web_2002_1M-0",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_web_2002_1M-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_web_2002_1M-1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "s2-rus_web_2002_1M-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-s2-rus_web_2002_1M-2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "caps-rus_web_2002_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 110000,
+      "seed": "tb-caps-rus_web_2002_1M",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "3330028c00a23a3fb9980e96348374b3b47b8f4fdcc3d7c1d3b4902cf40be6e4",
+   "rows": 322,
+   "unique": 314
+  },
+  {
+   "file": "takeback-pieces-next-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian Wikipedia of 2021 and news of 2019",
+   "typing": "the same pieces typed as meant, each word asked about once more beside the next one; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "part-rus_wikipedia_2021_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 60000,
+      "seed": "tb-heldnext-wiki",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "s2-rus_news_2019_1M-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 50000,
+      "seed": "tb-heldnext-news",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     }
+    ]
+   },
+   "sha256": "c856c90e889fb0d7fde2cd644af8182b6aee860cf3897aeb251455cdd6b21d6c",
+   "rows": 190,
+   "unique": 183
+  },
+  {
+   "file": "takeback-names-next-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian web pages of 2019 and news of 2021",
+   "typing": "pieces of Russian sentences around a word of Latin letters, typed as if the Russian layout were on all along, each word asked about once more beside the next one; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "lat-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 22000,
+      "seed": "tb-heldnext-latweb",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.05,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "lat-rus_news_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 22000,
+      "seed": "tb-heldnext-latnews",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.05,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     }
+    ]
+   },
+   "sha256": "c6c82b15c788dbb5a5b7c798fce8b161b9b1fe0a4ea8ca052589c6fd217291d8",
+   "rows": 8075,
+   "unique": 7929
+  },
+  {
+   "file": "takeback-english-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig), CC BY 2.0 (Tatoeba)",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): English Wikipedia of 2016; Tatoeba, English sentences outside every sealed namespace",
+   "typing": "pieces of English sentences around a short word or an abbreviation typed from the start in the Russian layout, half of them with slips; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "wrong-eng_wikipedia_2016_300K.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9000,
+      "seed": "tb-wrong-enwiki",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "wrong-tatoeba-eng.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9000,
+      "seed": "tb-wrong-entat",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "wrong-eng_wikipedia_2016_300K.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9000,
+      "seed": "tb-slipwrong-eng_wikipedia_2016_300K",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.4,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "wrong-tatoeba-eng.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9000,
+      "seed": "tb-slipwrong-tatoeba-eng",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.4,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "cb32b54693728a88092c1ffa65ab6280196bf2fd9ccf517be7feb57716084798",
+   "rows": 12146,
+   "unique": 4887
+  },
+  {
+   "file": "takeback-english-next-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0 (Leipzig), CC BY 2.0 (Tatoeba)",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): English Wikipedia of 2016; Tatoeba, English sentences outside every sealed namespace",
+   "typing": "the same pieces, each word asked about once more beside the next one; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "wrong-eng_wikipedia_2016_300K.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9000,
+      "seed": "tb-heldnext-enwiki",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.05,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "wrong-tatoeba-eng.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9000,
+      "seed": "tb-heldnext-entat",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.05,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     }
+    ]
+   },
+   "sha256": "ddde03c8773eacdf37c054e7a338b2b511c50a42f7a968b814ec621cdb221d4e",
+   "rows": 41535,
+   "unique": 36694
+  },
+  {
+   "file": "takeback-chat-latin-1-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with Latin words typed as if the Russian layout were on all along, once more with the signs after a Latin word on their keys of that layout, and with one switch forgotten; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "chat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 12000,
+      "seed": "tb-signs-chat0",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "russian_signs_share": 1.0
+     },
+     {
+      "messages": "chat-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 12000,
+      "seed": "tb-chat1",
+      "modes": [
+       "believe_ru",
+       "forget_en"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "52cd9b47aea0177bf77925a40e4de703f88f05cee918230a543075a5c3893ced",
+   "rows": 5738,
+   "unique": 3714
+  },
+  {
+   "file": "takeback-chat-latin-2-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with Latin words typed as if the Russian layout were on all along, once more with the signs after a Latin word on their keys of that layout, and from the start in the other layout; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "chat-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 12000,
+      "seed": "tb-chat2",
+      "modes": [
+       "believe_ru",
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "few-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-signs-few0",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "russian_signs_share": 1.0
+     }
+    ]
+   },
+   "sha256": "967be84acb3f599060b7252cbb7efd152b80e0f93c4ced26dd98035018d263b0",
+   "rows": 5643,
+   "unique": 4840
+  },
+  {
+   "file": "takeback-chat-latin-3-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with Latin words typed as if the Russian layout were on all along, once more with the signs after a Latin word on their keys of that layout; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "chatb-0.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 32000,
+    "seed": "tb-signs-chatb0",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "d73f4e0411ce2ff4d4f4a7eb69c313327494b31843d05e541cff8a92bb634c16",
+   "rows": 6517,
+   "unique": 5470
+  },
+  {
+   "file": "takeback-chat-latin-4-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with Latin words typed as if the Russian layout were on all along, with stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "chatb-1.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 32000,
+    "seed": "tb-stops-chatb1",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.4,
+    "questions": "takeback"
+   },
+   "sha256": "010c22fa47f59cbfb4440fb5123377cd6cb320f53c42efd32f7af5d586b07089",
+   "rows": 6083,
+   "unique": 6008
+  },
+  {
+   "file": "takeback-chat-latin-5-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with Latin words typed as if the Russian layout were on all along; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "chatb-2.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 32000,
+    "seed": "tb-chatb2",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback"
+   },
+   "sha256": "dfee8d3191ab478a83619e1aa95ee20c2fa168b2148203259b74c3c4dadc9210",
+   "rows": 4379,
+   "unique": 4366
+  },
+  {
+   "file": "takeback-chat-opens-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "the first words of messages that open with a Latin word, typed from the start with the Russian layout on, once more with the signs after such a word on their keys of that layout, and with each word asked about beside the next one; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "opens-chat.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 25753,
+      "seed": "tb-opens-chat",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.1,
+      "questions": "takeback",
+      "russian_signs_share": 1.0
+     },
+     {
+      "messages": "opens-chat.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 25753,
+      "seed": "tb-opensnext-chat",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     }
+    ]
+   },
+   "sha256": "fbd6ae96743520bf4d903aed24b451241e9da63d0e1f2e212786045fc1dd2ce6",
+   "rows": 10533,
+   "unique": 5799
+  },
+  {
+   "file": "takeback-latin-abbreviations-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018 to 2022, web pages of 2002 and 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around a Latin abbreviation or a letter with a number, or opening with one, typed as meant with the layout switched and no manual choice protected; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "capslat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps2",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps3",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps4",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-5.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps5",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-6.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps6",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-7.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps7",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-8.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-caps8",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capslat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-next0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capslat-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-next4",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capslat-7.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 9800,
+      "seed": "tb-g0k-next7",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openlat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2426,
+      "seed": "tb-g0k-onext0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openlat-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2426,
+      "seed": "tb-g0k-onext1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openlat-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2426,
+      "seed": "tb-g0k-open0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "openlat-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2426,
+      "seed": "tb-g0k-open1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "a7004b02c65ef0878285e51f020f24500dea41d3f09e042391908300d6f7a19a",
+   "rows": 59,
+   "unique": 48
+  },
+  {
+   "file": "takeback-latin-letters-train.jsonl.xz",
+   "weight": 3.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019, web pages of 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around one Latin letter alone, typed as meant with the layout switched and no manual choice protected; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "lonelat-rus_news_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1313,
+      "seed": "tb-g0l-news1M",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonelat-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 4621,
+      "seed": "tb-g0l-next",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "lonelat-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1984,
+      "seed": "tb-g0l-web",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonelat-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 4621,
+      "seed": "tb-g0l-wikipedia20",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "19a350e7de916d1d9c44d4c6cf9958138c1aa519dc9fe234968cb869e71f5e59",
+   "rows": 15,
+   "unique": 13
+  },
+  {
+   "file": "takeback-latin-letters-slipped-train.jsonl.xz",
+   "weight": 0.35,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019 and 2021 and Wikipedia of 2021",
+   "typing": "the same kind of pieces typed as if the Russian layout were on all along; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "lonelat-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1254,
+      "seed": "tb-llc-news19_1M",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonelat-rus_news_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1313,
+      "seed": "tb-llc-news21_1M",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonelat-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 4621,
+      "seed": "tb-llc-wikipedia21_1M",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "a1a5ffce16ee32060e282ada4e4f6e16e4cd424582ba18f9fc6520d7b5428766",
+   "rows": 1522,
+   "unique": 1504
+  },
+  {
+   "file": "takeback-roman-numbers-train.jsonl.xz",
+   "weight": 1.5,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019 and 2021, web pages of 2002 and 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around a Roman number and what follows it (`XI-XII вв.`), typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "roman-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 5760,
+      "seed": "tb-rom0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "roman-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 5760,
+      "seed": "tb-rom1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "roman-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 5760,
+      "seed": "tb-rom2",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "roman-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 5760,
+      "seed": "tb-rom3",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "83d9e7592eaa2c52795758c5bf69f8486f19f6e397c7c0b17b8c47a20ff0ab8a",
+   "rows": 121,
+   "unique": 114
+  },
+  {
+   "file": "takeback-russian-abbreviations-train.jsonl.xz",
+   "weight": 2.6,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2018 to 2022, web pages of 2002 and 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around an abbreviation or one letter alone, or opening with one, as often as the sentences write it, typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "capsnat-00.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat00",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-01.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat01",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-02.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat02",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-03.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat03",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-04.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat04",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-05.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat05",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-06.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat06",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-07.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat07",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-08.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat08",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-09.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat09",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-10.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat10",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-11.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat11",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-12.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat12",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-13.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat13",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-14.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat14",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsnat-15.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat15",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsnat-16.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat16",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsnat-17.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat17",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsnat-18.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat18",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsnat-19.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 15020,
+      "seed": "tb-g1k-nat19",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openrus-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g1k-open0",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "openrus-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g1k-open1",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1686,
+      "seed": "tb-lru-news19_1M",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_news_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1483,
+      "seed": "tb-lru-news21_1M",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 2213,
+      "seed": "tb-lru-web",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1972,
+      "seed": "tb-lru-wikipedia21_1M",
+      "modes": [
+       "unprotected"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "e8d0e0bd71cbf5bae3df92e458e350b8bb1d6d9c4e10a74f4208c27f6dd693e5",
+   "rows": 52,
+   "unique": 51
+  },
+  {
+   "file": "takeback-russian-abbreviations-slipped-train.jsonl.xz",
+   "weight": 0.55,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian news of 2019, web pages of 2019 and Wikipedia of 2021",
+   "typing": "pieces of Russian sentences around a Russian abbreviation or one letter alone, that word typed with the English layout on, and those that open with one, typed from the start with that layout; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "capsrus-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-g0c-capsnews",
+      "modes": [
+       "slip_capitals"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsrus-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-g0c-capsweb",
+      "modes": [
+       "slip_capitals"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "capsrus-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-g0c-capswiki",
+      "modes": [
+       "slip_capitals"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_news_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1900,
+      "seed": "tb-g0c-lonenews",
+      "modes": [
+       "slip_letter"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "lonerus-rus_wikipedia_2021_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 1900,
+      "seed": "tb-g0c-lonewiki",
+      "modes": [
+       "slip_letter"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "openrus-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g0c-next1",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "capsrus-rus-ru_web-public_2019_1M.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 14000,
+      "seed": "tb-g0c-nextw",
+      "modes": [
+       "slip_capitals"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openrus-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g0c-onext0",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "openrus-0.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g0c-open0",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "openrus-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 7110,
+      "seed": "tb-g0c-open1",
+      "modes": [
+       "start_wrong"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "f82e6ea681c6fe01ab934ba641c5330a949f85512639090fc5269952e54d09ee",
+   "rows": 6,
+   "unique": 6
+  },
+  {
+   "file": "takeback-pieces-opens-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian Wikipedia of 2021, news of 2018 to 2022 and web pages of 2019",
+   "typing": "pieces of Russian sentences that open with a word of Latin letters, typed so too; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "opens-pieces.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 35401,
+    "seed": "tb-opens-pieces",
+    "modes": [
+     "start_wrong"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.1,
+    "questions": "takeback",
+    "russian_signs_share": 1.0
+   },
+   "sha256": "9db6a14b76aebfa6c6731ad0f4eb84a7ca190b9cca716d89b76a89ac53600948",
+   "rows": 5600,
+   "unique": 2386
+  },
+  {
+   "file": "takeback-chat-latin-next-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with Latin words typed as if the Russian layout were on all along, each word asked about once more beside the next one; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "chat-0.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 12000,
+    "seed": "tb-heldnext-chat",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback",
+    "hold_share": 1.0
+   },
+   "sha256": "0084fabc8f27e665ddab0d1ce43dab2047ce0a5fc927b6f42dedc7880e5050a6",
+   "rows": 4947,
+   "unique": 4937
+  },
+  {
+   "file": "takeback-chat-right-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages typed as meant with the layout switched by hand; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "chatmix-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 40000,
+      "seed": "tb-rightmix1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatmix-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 40000,
+      "seed": "tb-rightmix2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatmix-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 40000,
+      "seed": "tb-rightmix3",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-rightru1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-rightru2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-rightru3",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-rightru4",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     }
+    ]
+   },
+   "sha256": "64071116f741445fbb9351bea9e7c8df10885340b2209cf1b666c876a7689d49",
+   "rows": 88,
+   "unique": 87
+  },
+  {
+   "file": "takeback-chat-slips-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages typed as meant with a slip in one of three (a letter missed, doubled, extra, of a neighbouring key, two swapped, a word split by a space) and stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "chatmix-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 40000,
+      "seed": "tb-slipmix1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.2,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatmix-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 40000,
+      "seed": "tb-slipmix2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.2,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-sliprut1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.2,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-sliprut2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.2,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-sliprut3",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.2,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-4.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-sliprut4",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.2,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-5.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-sliprut5",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.2,
+      "questions": "takeback"
+     },
+     {
+      "messages": "chatru-1.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-heldnext-slip1",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "chatru-2.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 20000,
+      "seed": "tb-heldnext-slip2",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     },
+     {
+      "messages": "chatmix-3.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 30000,
+      "seed": "tb-heldnext-slip3",
+      "modes": [
+       "correct"
+      ],
+      "typo_rate": 0.35,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     }
+    ]
+   },
+   "sha256": "e2d3522fbe4b137f73a76186a0ac9f6ef11960d1130edfe967af83540267662a",
+   "rows": 10347,
+   "unique": 8309
+  },
+  {
+   "file": "takeback-abbreviations-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "written for KeySwitch",
+   "origin": "written for KeySwitch",
+   "typing": "short messages around abbreviations people type now and old collections hardly hold (messengers, tools, commands, formats, devices), typed as if the Russian layout were on all along, with and without a stop after such a word; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "abbr.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 3064,
+      "seed": "tb-signs-abbr",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "russian_signs_share": 1.0
+     },
+     {
+      "messages": "abbr.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 3064,
+      "seed": "tb-stops-abbr",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 1.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "abbr.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 3064,
+      "seed": "tb-abbrstop",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 1.0,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "abbr.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 3064,
+      "seed": "tb-heldnext-abbr",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     }
+    ]
+   },
+   "sha256": "a740687f4644d92bae7f1776c6a53cdf68d19f899b4ed0ea9768529a210c9184",
+   "rows": 2941,
+   "unique": 1885
+  },
+  {
+   "file": "takeback-pieces-encyclopedia-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY 4.0",
+   "origin": "Leipzig Corpora Collection (D. Goldhahn, T. Eckart, U. Quasthoff, LREC 2012): Russian Wikipedia of 2021",
+   "typing": "pieces of sentences around a rare word, a short one or an abbreviation typed as meant; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "frag-rus_wikipedia_2021_1M.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 100000,
+    "seed": "tb-ruwiki",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback"
+   },
+   "sha256": "5c1997355d75d6fe8b6800b19010953cc20188affc320e668e90f11116372016",
+   "rows": 65,
+   "unique": 64
+  },
+  {
+   "file": "takeback-chat-latin-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages with Latin words typed as if the Russian layout were on all along; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "chatdev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 5000,
+    "seed": "tb-chatdev",
+    "modes": [
+     "believe_ru"
+    ],
+    "typo_rate": 0.0,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.0,
+    "questions": "takeback"
+   },
+   "sha256": "d513d35351e191b8923849d4fa56b28100dde54a744828dc18b314f72112e904",
+   "rows": 673,
+   "unique": 672
+  },
+  {
+   "file": "takeback-chat-slips-dev.jsonl.xz",
+   "weight": 1.0,
+   "license": "CC BY-SA 4.0 (ru.stackoverflow.com texts: CC BY-SA 2.5, 3.0 or 4.0 by publication date)",
+   "origin": "ru.stackoverflow.com questions, answers and comments of so-train of research-2026-09-29, every developer-chat question left out, split by question",
+   "typing": "messages typed as meant with a slip in one of three and stops inside words; of these the questions about words near a Russian one (`slip_back_question`)",
+   "recipe": {
+    "messages": "slipdev.jsonl.gz",
+    "kinds": [
+     "comment",
+     "title",
+     "prose"
+    ],
+    "count": 9000,
+    "seed": "tb-slipdev",
+    "modes": [
+     "correct"
+    ],
+    "typo_rate": 0.35,
+    "enter_share": 0.2,
+    "pause_share": 0.1,
+    "stop_share": 0.2,
+    "questions": "takeback"
+   },
+   "sha256": "b03f62cea9a97f651194137805d7b5e94cb0c95eaefc92579a32132d70eedabe",
+   "rows": 379,
+   "unique": 359
+  },
+  {
+   "file": "slipback-names-train.jsonl.xz",
+   "weight": 1.0,
+   "license": "written for KeySwitch",
+   "origin": "written for KeySwitch around names of programs people install now (the public count of installs of Homebrew, 2026)",
+   "typing": "short messages around such a name, typed as if the Russian layout were on all along: with the signs of that layout, with stops inside words, with a pause after each word, and each word asked about once more beside the next one",
+   "recipe": {
+    "parts": [
+     {
+      "messages": "names.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 18000,
+      "seed": "sb-signs",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "russian_signs_share": 1.0
+     },
+     {
+      "messages": "names.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 18000,
+      "seed": "sb-stops",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 1.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "names.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 18000,
+      "seed": "sb-pauses",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 1.0,
+      "stop_share": 0.0,
+      "questions": "takeback"
+     },
+     {
+      "messages": "names.jsonl.gz",
+      "kinds": [
+       "comment",
+       "title",
+       "prose"
+      ],
+      "count": 18000,
+      "seed": "sb-next",
+      "modes": [
+       "believe_ru"
+      ],
+      "typo_rate": 0.0,
+      "enter_share": 0.2,
+      "pause_share": 0.1,
+      "stop_share": 0.0,
+      "questions": "takeback",
+      "hold_share": 1.0
+     }
+    ]
+   },
+   "sha256": "030a9871d21e9a21fbaec5cfa35f7f2112fafc97ea1a765960dcdb7040795b33",
+   "rows": 53192,
+   "unique": 37824
+  }
+ ]
+}

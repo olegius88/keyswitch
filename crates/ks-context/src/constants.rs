@@ -794,6 +794,15 @@ pub const TAKE_BACK_NEAR_ORDERS: i64 = 3;
 // (context_action_features::whole): of so many letters at most, ended by one of these. At a space the next word says what it was, and at a pause
 // it may go on.
 pub const WHOLE_FEATURE_PREFIX: &str = "whole|";
+
+/// The feature prefix of the head that knows slips (`slip_back_question`).
+pub const SLIP_BACK_FEATURE_PREFIX: &str = "slipback|";
+
+/// The bounds of how much oftener, by the natural logarithm, a token is written as a slip of a Russian word than its Latin reading as a word
+/// (`slip_over`): beyond them it is as good as certain. Of the short Russian words with a slip that came out in Latin letters all but a few lie
+/// above -3, of short Latin words typed with the Russian layout on all but a few below.
+pub const SLIP_BACK_RAREST: f64 = -8.0;
+pub const SLIP_BACK_COMMONEST: f64 = 6.0;
 pub const WHOLE_MOST_LETTERS: usize = 4;
 pub const WHOLE_TRIGGERS: &[&str] = &["enter", "punctuation"];
 /// The signs that end such a word: those a sentence or a part of it ends with, and the keys of the Russian ones in the English layout (`/` is the full stop,

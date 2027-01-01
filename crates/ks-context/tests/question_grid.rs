@@ -146,6 +146,7 @@ fn evidence(original: &str, alternative: &str, before: &str, after: &str, trigge
         source_near_identifier: false,
         source_typo: false,
         target_typo: false,
+        slip_weight: None,
         source_opening: false,
         target_opening: false,
         inside: false,

@@ -46,8 +46,8 @@ pub use serial::{serial_pattern, serial_question, serial_token};
 use sign_key::{keys_evidence, sign_key_evidence, sign_tail_evidence};
 pub use sign_key::{keys_question, sign_key_question, sign_tail_keys, sign_tail_question};
 use tail::tail_evidence;
-use take_back::take_back_evidence;
-pub use take_back::{learned_both_ways, take_back_question, turns};
+use take_back::{slip_back_evidence, take_back_evidence};
+pub use take_back::{learned_both_ways, slip_back_question, take_back_question, turns};
 use whole::whole_evidence;
 pub use whole::{typed_reading_is_held, whole_question, whole_token};
 pub use tail::{sign_key_ending, tail_question, word_goes_on};
@@ -530,6 +530,9 @@ pub(crate) struct FittedHeads {
     /// The head of a word that is a whole message is asked (`whole_question`), after that one, which reads its own evidence alone, with this lean of
     /// what was answered; None where it is not.
     pub(crate) whole: Option<f64>,
+    /// The head that knows slips is asked (`slip_back_question`), last of all, which reads its own evidence alone, with this lean of what was answered;
+    /// None where it is not.
+    pub(crate) slip_back: Option<f64>,
 }
 
 /// How a model answers a token in capitals typed in Russian letters (`upper_russian_question`), one whose parts a hyphen or a
@@ -547,7 +550,7 @@ pub(crate) enum OwnClasses {
 }
 
 impl FittedHeads {
-    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone { lean: None, sign_tails: true }, second: None, last: None, take_back: None, whole: None };
+    pub(crate) const TODAY: FittedHeads = FittedHeads { compact_letter: true, own_classes: OwnClasses::Alone { lean: None, sign_tails: true }, second: None, last: None, take_back: None, whole: None, slip_back: None };
 }
 
 /// Extract action features as the heads of a model were fitted to read them.
@@ -555,6 +558,11 @@ pub(crate) fn extract_action_features_for<R>(
     item: &ContextEvidence, tables: &TermTables, heads: FittedHeads, consume: impl FnOnce(&FeatureArena) -> R,
 ) -> Checked<R> {
     with_two_arenas(|features, kept| {
+        if let Some(lean) = heads.slip_back {
+            reachable_direction(item)?;
+            features.extend_pairs(slip_back_evidence(item, tables, Some(lean))?);
+            return Ok(consume(features));
+        }
         if let Some(lean) = heads.whole {
             reachable_direction(item)?;
             features.extend_pairs(whole_evidence(item, tables, Some(lean))?);
