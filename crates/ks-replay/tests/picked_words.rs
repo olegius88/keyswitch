@@ -88,6 +88,56 @@ fn a_waiting_word_converts_before_a_word_typed_in_the_layout_picked_for_it() {
     bundle.clean();
 }
 
+/// A common Russian word whose keys no text writes, typed in the English layout picked by hand, is put right as if nobody had picked it, at its
+/// space and at a pause. A short word, a name and a word the tables do not know stay, and so does a Russian word in any case.
+#[test]
+fn a_common_russian_word_typed_in_the_english_layout_picked_by_hand_is_put_right() {
+    let mut bundle = Bundle::load(None);
+    for (keys, shown, layout) in [
+        ("gjxtve ", "почему ", 1),
+        ("gjxtve", "почему", 1),
+        ("gjxtve? ", "почему, ", 1),
+        ("gjxtve ghbikj ", "почему пришло ", 1),
+        ("tot ", "tot ", 0),
+        ("xnj, ", "xnj, ", 0),
+        ("GJXTVE ", "GJXTVE ", 0),
+        ("brew ", "brew ", 0),
+        ("herb ", "herb ", 0),
+    ] {
+        assert_eq!(typed(&mut bundle, 1, &[(None, "yf "), (Some(0), keys)], After::Nothing), (format!("на {shown}"), layout), "{keys}");
+    }
+    assert_eq!(typed(&mut bundle, 1, &[(None, "yf "), (Some(0), "gjxtve ")], After::Undo), ("на gjxtve ".to_owned(), 0));
+    bundle.clean();
+}
+
+/// What the person has said of the word itself stands: the word converted with the hotkey while it was typed, and the word typed again in the
+/// layout they brought back after a correction they did not want.
+#[test]
+fn a_word_the_person_put_into_the_english_layout_stays_there() {
+    let mut bundle = Bundle::load(None);
+    let mut session = bundle.session("firefox", 1, Vec::new());
+    "gjxtve".chars().for_each(|character| press(&mut session, character));
+    session.tap_named("Pause");
+    session.idle(2.0);
+    press(&mut session, ' ');
+    session.idle(3.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "gjxtve ");
+    bundle.give_back(session);
+    let mut session = bundle.session("firefox", 0, Vec::new());
+    "gjxtve ".chars().for_each(|character| press(&mut session, character));
+    session.idle(1.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "почему ");
+    (0..7).for_each(|_| session.tap_named("BackSpace"));
+    session.tap_named("Pause");
+    session.idle(1.0);
+    assert_eq!((session.backend.text().len(), session.backend.group()), (0, 0));
+    "gjxtve ".chars().for_each(|character| press(&mut session, character));
+    session.idle(3.0);
+    assert_eq!(session.backend.text().iter().collect::<String>(), "gjxtve ");
+    bundle.give_back(session);
+    bundle.clean();
+}
+
 #[test]
 fn a_waiting_capital_letter_stays_before_a_word_typed_in_the_layout_picked_for_it() {
     let mut bundle = Bundle::load(None);

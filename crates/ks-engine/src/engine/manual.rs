@@ -2,6 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
+use crate::constants::CORRECTION_UNDONE_SOURCE;
 use ks_config::indicator::{alternate_layout_group, layout_label};
 use ks_config::learning::RuleAction;
 
@@ -539,7 +540,7 @@ impl EngineCore {
         if protects {
             self.manual_layout_group = Some(target);
             self.manual_layout_observed_at = Some(self.monotonic());
-            "correction_undone".clone_into(&mut self.manual_layout_source);
+            CORRECTION_UNDONE_SOURCE.clone_into(&mut self.manual_layout_source);
             self.manual_layout_word = false;
         }
         technical_event!(

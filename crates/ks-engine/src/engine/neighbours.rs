@@ -2,7 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, KEPT_WORD_PROSE_MIN_COUNT, LATIN_WORD_STAYS_PROBABILITY, LETTERS_BETWEEN_NAMES, RARE_RUSSIAN_WORD_LEAVES_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
+use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, CORRECTION_UNDONE_SOURCE, KEPT_WORD_PROSE_MIN_COUNT, LATIN_WORD_STAYS_PROBABILITY, LETTERS_BETWEEN_NAMES, PICKED_LAYOUT_MISSED_MIN_LETTERS, RARE_RUSSIAN_WORD_LEAVES_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
 use ks_context::context_action_features::{cyrletter_question, english_goes_on, few_keys_question, latin_far_commoner, latin_name_keys, letter_list, russian_far_commoner, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction, TermTables};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
@@ -876,6 +876,20 @@ impl EngineCore {
     fn is_russian_by_its_keys(&self, word: &CorrectionPlan, before: &str) -> EngineResult<bool> {
         let tables = self.term_frequency()?;
         Ok(Self::makes_common_russian(word, &tables) && !in_capitals(&word.original) && russian_far_commoner(&word.original, &word.replacement, before, &tables))
+    }
+
+    /// Whether the keys of `original` say that the layout picked by hand was not meant for it: a common Russian word that no text writes in
+    /// Latin letters (`gjxtve` is `почему`), typed by a person who has picked the layout for another word or has not noticed which one it is. The
+    /// keys of a shorter word are a name or a word of chat as often (`yj`, `tot`). What the person has said of the word itself stands: an early switch undone, a correction undone or made with the hotkey.
+    pub(super) fn picked_layout_missed(&self, original: &str, alternatives: &Alternatives) -> EngineResult<bool> {
+        let said_of_the_word = self.early_switch_undone || self.manual_layout_word || self.manual_layout_source == CORRECTION_UNDONE_SOURCE;
+        let tables = self.term_frequency()?;
+        Ok(!said_of_the_word
+            && original.chars().filter(|character| character.is_alphabetic()).count() >= PICKED_LAYOUT_MISSED_MIN_LETTERS
+            && !in_capitals(original)
+            && alternatives.first().is_some_and(|(_, reading)| {
+                tables.term("russian").count(&pystr::casefold(reading)) >= KEPT_WORD_PROSE_MIN_COUNT && russian_far_commoner(original, reading, "", &tables)
+            }))
     }
 
     /// Whether the conversion `word` makes stands before `next`, a word of the layout `word` was typed in.

@@ -94,8 +94,8 @@ fn a_layout_picked_by_hand_keeps_the_word_up_to_the_hyphen() {
     assert_eq!(typed(&mut bundle, 1, "yjdsq ", Some((0, "frontend-vfufpby ")), no_space), "новый frontend-vfufpby ");
     let excluded = |settings: &SettingsStore| settings.write(EXCLUSIONS_APPLICATIONS, vec!["firefox".to_owned()], false).expect("in memory");
     assert_eq!(typed(&mut bundle, 1, "yjdsq ", Some((0, "frontend-vfufpby ")), excluded), "новый frontend-vfufpby ");
-    // A path keeps its literal head, and a sign split off the end of the word keeps the token as typed.
-    assert_eq!(typed(&mut bundle, 1, "yjdsq ", Some((0, "docs/vfufpby ")), as_shipped), "новый docs/vfufpby ");
+    // A path keeps its literal head, and the common Russian word after it is put right; a sign split off the end of the word keeps the token.
+    assert_eq!(typed(&mut bundle, 1, "yjdsq ", Some((0, "docs/vfufpby ")), as_shipped), "новый docs/магазин ");
     assert_eq!(typed(&mut bundle, 1, "yjdsq ", Some((0, "hello. ")), as_shipped), "новый hello. ");
     bundle.clean();
 }

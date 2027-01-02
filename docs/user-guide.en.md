@@ -253,7 +253,8 @@ KDE whatever the keyboard layout settings say), on macOS `Control+Space` or the
   default). `Shift` with a letter, a click or a turn of the
   wheel with the key held, `Ctrl+C` and a hold longer than half a second switch
   nothing, and the key itself reaches the program as usual. The first word after
-  such a switch stays as typed, as after any manual switch. Leave it off where
+  such a switch stays as typed, as after any manual switch, unless it is a
+  frequent Russian word typed in the English layout (`gjxtve`). Leave it off where
   the system already switches the layout on this key. It does not work together
   with Sticky Keys. With «Ввод от других программ» (input from other programs)
   on, a tap that comes from a remote computer switches the layout too. On

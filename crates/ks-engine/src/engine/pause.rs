@@ -270,12 +270,11 @@ impl EngineCore {
                 signs = strokes.split_off(strokes.len() - count);
             }
         }
-        let manual_layout_selected = self.word_protected(source_group);
         let mut original = text_for_group(&strokes, source_group);
         let mut literal_head = text_for_group(&typed[..head], source_group);
         let mut alternatives = self.alternatives_of(&strokes, source_group);
         let mut excluded = self.application_excluded(&application);
-        if manual_layout_selected {
+        if self.word_protected(source_group) && !self.picked_layout_missed(&original, &alternatives)? {
             let protection = self.protection_details();
             self.log_word_evaluation(WordEvaluation {
                 trigger: "pause",

@@ -140,8 +140,8 @@ impl EngineCore {
             && !self.early_switch_undone;
         let manual_layout_selected = self.word_protected(source_group);
         // An explicit layout selection is the strongest available user intent.
-        // It protects exactly one word even when an older learned rule exists.
-        let manual_layout_protected = manual_layout_selected;
+        // It protects exactly one word even when an older learned rule exists, unless the keys say the layout was not meant for it.
+        let manual_layout_protected = manual_layout_selected && !self.picked_layout_missed(&original, &alternatives)?;
         // Whether the word before this one stayed in a layout picked by hand; the next word reads this one's.
         let after_picked = std::mem::replace(&mut self.last_word_picked, manual_layout_protected);
         let protection = manual_layout_selected.then(|| self.protection_details());

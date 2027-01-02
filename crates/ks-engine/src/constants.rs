@@ -99,6 +99,10 @@ pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана �
 /// Why a word the engine turned at its space stays so when its space is typed again.
 pub const TURNED_WORD_KEPT_REASON: &str = "слово уже исправлено на своём пробеле";
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;
+/// The fewest letters of a word typed in a layout picked by hand that its keys alone show to be a Russian one (`picked_layout_missed`).
+pub const PICKED_LAYOUT_MISSED_MIN_LETTERS: usize = 4;
+/// `manual_layout_source` of a layout that came back with the word a correction was undone for.
+pub const CORRECTION_UNDONE_SOURCE: &str = "correction_undone";
 /// The keys of the Russian words of one letter that stand between two names («и», «в») and that hardly anybody writes there in Latin letters. The
 /// other Russian words of one letter stand there seldom, and their keys are names and variables too (`c`, `r`, `e`).
 pub const LETTERS_BETWEEN_NAMES: [&str; 2] = ["b", "d"];
