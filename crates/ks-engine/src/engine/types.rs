@@ -15,9 +15,12 @@ pub type PlanRef = Arc<CorrectionPlan>;
 /// `dict[int, str]` in its order.
 pub type Alternatives = Vec<(i64, String)>;
 
-pub const MODIFIER_KEYS: [&str; 12] = [
+/// The last three are keys an option of X11 gives to switching the layout (`grp:caps_toggle`, `grp:ctrl_select`): like the
+/// modifiers they type nothing. Taken for a key nobody knows (`untracked_key`), such a key ended the word before it, and the
+/// word after it was lost.
+pub const MODIFIER_KEYS: [&str; 15] = [
     "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R", "Meta_L", "Meta_R", "Super_L", "Super_R", "ISO_Level3_Shift",
-    "Caps_Lock",
+    "Caps_Lock", "ISO_Next_Group", "ISO_First_Group", "ISO_Last_Group",
 ];
 pub const NAVIGATION_KEYS: [&str; 12] =
     ["Left", "Right", "Up", "Down", "Home", "End", "Page_Up", "Page_Down", "Escape", "Delete", "Insert", "Pointer"];

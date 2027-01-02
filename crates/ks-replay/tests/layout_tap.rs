@@ -354,6 +354,34 @@ fn the_system_switches_with_another_key_held() {
     bundle.clean();
 }
 
+/// A key an option of the system gives to switching the layout (XKB `grp:caps_toggle`, `grp:ctrl_select`) comes under a name
+/// of its own: the switch is the person's as with Alt+Shift, the next word stays as typed and the one after it is followed.
+#[test]
+fn a_key_the_system_switches_the_layout_with_ends_no_word_but_its_own() {
+    let mut bundle = Bundle::load(None);
+    for key in ["ISO_Next_Group", "ISO_First_Group", "ISO_Last_Group"] {
+        let system_switch = |field: &mut Session| {
+            down(field, key);
+            field.backend.set_group(1 - field.backend.group());
+            up(field, key);
+            field.idle(0.1);
+        };
+        let mut after = session(&mut bundle, "");
+        type_keys(&mut after, "hello ");
+        system_switch(&mut after);
+        assert_eq!((after.core.manual_layout_group, after.core.untracked_token), (Some(1), false), "{key}");
+        type_keys(&mut after, "hello hello ");
+        assert_eq!(after.backend.text().iter().collect::<String>(), "hello руддщ hello ", "{key}");
+        bundle.give_back(after);
+        let mut middle = session(&mut bundle, "");
+        type_keys(&mut middle, "hel");
+        system_switch(&mut middle);
+        assert_eq!(middle.core.strokes.len(), 3, "{key}");
+        bundle.give_back(middle);
+    }
+    bundle.clean();
+}
+
 #[test]
 fn what_comes_between_the_press_and_the_release() {
     let mut bundle = Bundle::load(None);
