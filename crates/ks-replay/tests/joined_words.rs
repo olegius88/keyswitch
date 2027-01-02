@@ -365,6 +365,22 @@ fn a_letter_after_a_name_joined_by_hyphens_reads_the_part_next_to_it() {
     bundle.clean();
 }
 
+/// The same between two names with no Russian word on the line yet, where the model is not sure: English sentences keep their letters.
+#[test]
+fn a_russian_letter_in_a_line_that_begins_with_names_is_put_right() {
+    let mut bundle = Bundle::load(None);
+    for (english, shown) in [
+        ("docker b run ", "docker и run "),
+        ("postgres d docker ", "postgres в docker "),
+        ("app.js b index.js ", "app.js и index.js "),
+        ("plan b is ready ", "plan b is ready "),
+        ("take vitamin d every day ", "take vitamin d every day "),
+    ] {
+        assert_eq!(typed(&mut bundle, 0, english, None, as_shipped), shown, "{english}");
+    }
+    bundle.clean();
+}
+
 /// A letter that waits for its next word, the next word kept as typed and sent with Enter that the backend holds back
 /// until the correction is made (Windows, macOS, Wayland): the letter is asked with that word as at a space, and Enter
 /// goes on once, after the correction. Asked at a space alone, the letter went out as typed: `nats b redis` and Enter

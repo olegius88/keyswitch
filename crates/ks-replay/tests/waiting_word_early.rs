@@ -71,7 +71,7 @@ fn the_word_after_a_waiting_word_switches_while_it_is_typed() {
             assert_eq!(after, format!("{start}{ends}"), "{start}{keys}");
         }
         // The letter of an English phrase: nothing switches, while it is typed or after.
-        for keys in ["c programming ", "b testing "] {
+        for keys in ["c programming ", "b would "] {
             let (before, after) = typed(&mut bundle, &format!("{start}{keys}"));
             assert!(!cyrillic(&before), "{start}{keys}: {before:?}");
             assert_eq!(after, format!("{start}{keys}"), "{start}{keys}");

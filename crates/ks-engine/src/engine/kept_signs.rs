@@ -42,13 +42,18 @@ impl EngineCore {
         self.line_typed().chars().any(|character| matches!(character, 'а'..='я' | 'А'..='Я' | 'ё' | 'Ё'))
     }
 
-    /// Whether no word of that line is one of English prose: each is written in technical texts as often or more, or in neither.
+    /// Whether no word of that line is one of English prose.
     fn line_of_names(&self) -> bool {
+        self.of_names(&self.line_typed())
+    }
+
+    /// Whether no word of `line` is one of English prose: each is written in technical texts as often or more, or in neither.
+    pub(super) fn of_names(&self, line: &str) -> bool {
         let prose = |tables: &TermTables, word: &str| {
             let word = pystr::casefold(word.trim_matches(|sign: char| !sign.is_alphanumeric()));
             tables.term("english").count(&word) > tables.term("latin").count(&word)
         };
-        self.term_frequency().is_ok_and(|tables| !self.line_typed().split_whitespace().any(|word| prose(&tables, word)))
+        self.term_frequency().is_ok_and(|tables| !line.split_whitespace().any(|word| prose(&tables, word)))
     }
 
     /// Whether a remembered comma still stands right before what was typed since: in the same program, soon enough, and with its space.

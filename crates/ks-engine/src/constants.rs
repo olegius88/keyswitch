@@ -99,6 +99,9 @@ pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана �
 /// Why a word the engine turned at its space stays so when its space is typed again.
 pub const TURNED_WORD_KEPT_REASON: &str = "слово уже исправлено на своём пробеле";
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;
+/// The keys of the Russian words of one letter that stand between two names («и», «в») and that hardly anybody writes there in Latin letters. The
+/// other Russian words of one letter stand there seldom, and their keys are names and variables too (`c`, `r`, `e`).
+pub const LETTERS_BETWEEN_NAMES: [&str; 2] = ["b", "d"];
 /// Of how many letters a token that ends with the key of `ё` is a word whatever its letters are (`word_parts::ends_with_yo`): a shorter one is
 /// where texts write it (`её`), not `пё`.
 pub const YO_WORD_MIN_LETTERS: usize = 3;

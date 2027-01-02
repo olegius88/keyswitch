@@ -150,6 +150,37 @@ fn a_word_whose_space_is_typed_again_is_not_turned_back() {
     bundle.clean();
 }
 
+/// «и» and «в» typed in the English layout between two names of a line of names are put right though the model, asked with the next name after
+/// them, keeps them: in Latin letters hardly anybody writes them there. A letter that is a name itself, one beside a sign, a letter or a number,
+/// and one of an English sentence stay as the model says.
+#[test]
+fn a_russian_letter_between_two_names_is_put_right_by_its_key() {
+    let mut bundle = Bundle::load(None);
+    for (typed, expected) in [
+        ("docker b run ", "docker и run "),
+        ("nginx.conf d docker ", "nginx.conf в docker "),
+        ("docker c run ", "docker c run "),
+        ("docker b 15 ", "docker b 15 "),
+        ("docker b x ", "docker b x "),
+        ("docker: b run ", "docker: b run "),
+        ("docker x b run ", "docker x b run "),
+        ("docker 2024 b run ", "docker 2024 b run "),
+        ("the plan b run ", "the plan b run "),
+        ("option b is ", "option b is "),
+    ] {
+        let mut session = bundle.session("app", 0, Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+        session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(|item| {
+            prediction(if item.field.after.is_empty() && matches!(item.original.as_str(), "b" | "c" | "d") { ContextAction::Suggest } else { ContextAction::Keep })
+        }));
+        type_keys(&mut session, typed, ENGLISH);
+        assert_eq!(shown(&session), expected);
+        session.core.context_policy.model.as_mut().expect("a model").answer = None;
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
 #[test]
 fn a_converted_word_the_model_still_converts_stays_and_its_neighbour_keeps_its_sign() {
     let mut bundle = Bundle::load(None);

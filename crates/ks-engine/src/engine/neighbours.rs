@@ -2,7 +2,7 @@
 
 use super::logging::technical_event;
 use super::*;
-use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, KEPT_WORD_PROSE_MIN_COUNT, LATIN_WORD_STAYS_PROBABILITY, RARE_RUSSIAN_WORD_LEAVES_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
+use crate::constants::{CAPITALS_STAY_MIN_LETTERS, CONTEXT_PHRASE_PLAN_MODE, KEPT_WORD_PROSE_MIN_COUNT, LATIN_WORD_STAYS_PROBABILITY, LETTERS_BETWEEN_NAMES, RARE_RUSSIAN_WORD_LEAVES_PROBABILITY, RUSSIAN_LAYOUT_GROUP, RUSSIAN_WORD_LEAVES_PROBABILITY};
 use ks_context::context_action_features::{cyrletter_question, english_goes_on, few_keys_question, latin_far_commoner, latin_name_keys, letter_list, russian_far_commoner, second_question, sign_token_asked, term_question, variable_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextAction, TermTables};
 use ks_context::context_policy::{DecideOptions as PolicyOptions, PolicyError, STRANDED_SHORT_WORD_REASON};
@@ -381,7 +381,7 @@ impl EngineCore {
                 after_origin: AfterOrigin::KeptNextWord,
                 ..PolicyOptions::default()
             })?;
-            result.decision.should_convert.then_some(result.decision.confidence)
+            (result.decision.should_convert || self.joins_names(&previous, &waiting.field.before, &decision.original)).then_some(result.decision.confidence)
         };
         let Some(confidence) = confidence else {
             self.log_context_wait("context_wait_cancelled", Some(waiting), "kept_neighbour_declined", &[]);
@@ -856,6 +856,20 @@ impl EngineCore {
         Ok(word.source_group == RUSSIAN_LAYOUT_GROUP
             && tables.term("russian").count(&pystr::casefold(&word.original)) >= KEPT_WORD_PROSE_MIN_COUNT
             && russian_far_commoner(&word.replacement, &word.original, "", &tables))
+    }
+
+    /// Whether `word` is the Russian letter between two names, `before` and `next`, by its key alone: `docker b run` is `docker и run`. In 315
+    /// thousand open messages «и» stands between two Latin words 2089 times and `b` twice, «в» 1053 times and `d` twice; of two million English
+    /// sentences none has such a letter after a line of names. Before a word of English prose it is a letter (`option b is`). The model, which has no
+    /// Russian text before it there, kept half of them.
+    fn joins_names(&self, word: &CorrectionPlan, before: &str, next: &str) -> bool {
+        let line = before.rsplit('\n').next().unwrap_or_default();
+        let name = |word: &str| word.len() > 1 && word.starts_with(|character: char| character.is_ascii_alphabetic());
+        LETTERS_BETWEEN_NAMES.contains(&word.original.as_str())
+            && line.split_whitespace().last().is_some_and(|last| name(last) && last.ends_with(|character: char| character.is_ascii_alphanumeric()))
+            && name(next)
+            && self.of_names(line)
+            && self.of_names(next)
     }
 
     /// Whether `word` is the common Russian word its keys make by those keys alone (`russian_far_commoner`), initials aside.
