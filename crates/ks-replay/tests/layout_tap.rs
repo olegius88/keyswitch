@@ -355,11 +355,12 @@ fn the_system_switches_with_another_key_held() {
 }
 
 /// A key an option of the system gives to switching the layout (XKB `grp:caps_toggle`, `grp:ctrl_select`) comes under a name
-/// of its own: the switch is the person's as with Alt+Shift, the next word stays as typed and the one after it is followed.
+/// of its own on X11, and as the key it is on Wayland and macOS: the switch is the person's as with Alt+Shift, the next word
+/// stays as typed and the one after it is followed.
 #[test]
 fn a_key_the_system_switches_the_layout_with_ends_no_word_but_its_own() {
     let mut bundle = Bundle::load(None);
-    for key in ["ISO_Next_Group", "ISO_First_Group", "ISO_Last_Group"] {
+    for key in ["ISO_Next_Group", "ISO_First_Group", "ISO_Last_Group", "Caps_Lock"] {
         let system_switch = |field: &mut Session| {
             down(field, key);
             field.backend.set_group(1 - field.backend.group());
