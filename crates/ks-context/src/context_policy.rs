@@ -5,7 +5,7 @@ use crate::constants::{
     CONTEXT_TYPO_MIN_CHARACTERS, FIELD_CARET_LAG_MAX_CHARACTERS, FIELD_PENDING_MAX_CHARACTERS, MINIMUM_SHAPED_TOKEN_CHARACTERS, QUOTED_WORD_CLOSING_SIGNS,
     RUSSIAN_SLANG_MIN_TERM_BUCKET, TYPO_RUSSIAN_LOCALE, WORD_BRACKETS, WORD_QUOTES,
 };
-use crate::context_action_features::{name_known_alone, 
+use crate::context_action_features::{dotted_name_known, name_known_alone, 
     alnum_question, cyrletter_question, digit_dot_question, reads_typos, sign_tail_keys, take_back_question, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
 };
 use crate::context_model::{one_typo_from_word, term_bucket, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, TermTables};
@@ -866,6 +866,10 @@ impl ContextPolicy {
             // Of 558 phrases with new names 6 more come out right, and of 102 thousand sentences and 420 phrases with rare Russian words typed
             // right none changes. Of the 39 thousand names the table knows two are the letters of a word a dictionary holds (`abab`, `petr`).
             // A Russian word with a slip in it is no name either, for the keys of one may spell a name of the table.
+            converted(NAME_KNOWN_ALONE_REASON)
+        } else if action_model && !source.known && dotted_name_known(&baseline.original, alternative, tables) {
+            // The model reads such a token by its letters, and where the first name is the keys of a Russian word or abbreviation it was sure of
+            // it: `пишу на vue.js` stayed `мгуюоы`.
             converted(NAME_KNOWN_ALONE_REASON)
         } else if !prediction.taken_back && (is_short_word_override(&baseline)
             && (baseline.reason == ISOLATED_SHORT_WORD_REASON || trigger == "pause" || (prediction.action != ContextAction::Wait && model.feature_version != 3)))

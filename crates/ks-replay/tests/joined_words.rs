@@ -381,6 +381,22 @@ fn a_russian_letter_in_a_line_that_begins_with_names_is_put_right() {
     bundle.clean();
 }
 
+/// A name with a full stop typed in the Russian layout, where the model is sure of the letters: `мгу` is a university. A Russian word whose keys
+/// have a full stop in the same place stays.
+#[test]
+fn a_name_with_a_full_stop_typed_in_the_russian_layout_is_put_right() {
+    let mut bundle = Bundle::load(None);
+    for (keys, shown) in [
+        ("gbie yf vue.js ", "пишу на vue.js "),
+        ("jnrhjq mail.ru ", "открой mail.ru "),
+        ("yfqlb google.kz ", "найди google.kz "),
+        ("dtxyj ce.cm ", "вечно суюсь "),
+    ] {
+        assert_eq!(typed(&mut bundle, 1, keys, None, as_shipped), shown, "{keys}");
+    }
+    bundle.clean();
+}
+
 /// A letter that waits for its next word, the next word kept as typed and sent with Enter that the backend holds back
 /// until the correction is made (Windows, macOS, Wayland): the letter is asked with that word as at a space, and Enter
 /// goes on once, after the correction. Asked at a space alone, the letter went out as typed: `nats b redis` and Enter

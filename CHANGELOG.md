@@ -4,6 +4,10 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- A name with a full stop and a common kind after it is put right in any phrase: `пишу на vue.js` typed in the Russian layout stayed `пишу на мгуюоы`, for the model was sure of the letters where the name alone is the keys of a Russian word. In 330 thousand open messages such names stand 2177 times, and an unknown Russian word reads as two known names 8 times. What stands after the full stop must be a kind of files or sites people write (`js`, `py`, `ru`, `kz`): `суюсь` is no `ce.cm`.
+- A version after a name that opens a message keeps its full stops: `python 2.7 не работает`, typed by someone who never switches the layout, went out as `python 2/7 не работает`, and `ubuntu 22.04.3` as `22/04/3`. After Russian text it came out right before. In 370 thousand messages the number after an English word holds a full stop 535 times and a slash 8 times.
+- A comma between names that open a message comes back before a capital letter and a number too (`Redis, Kafka и`), and a question mark is no longer `&` there (`how are you? I am fine и`). Of 1500 real lines that begin in English and go on in Russian, set aside while the rules were made, 148 come out wrong, 169 before.
+
 ## 0.104.0 — 2027-01-02
 
 - `еще`, typed as meant, stays before a name the program puts right: `еще web сервер` typed in the Russian layout came out as `tot web сервер`. The word went with its neighbour, for a few texts hold a `tot`. Of the 400 commonest short Russian words before `web` and `docker` none is spoiled now.

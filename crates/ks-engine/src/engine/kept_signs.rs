@@ -93,10 +93,10 @@ impl EngineCore {
             return;
         };
         let word = typed.iter().any(|stroke| stroke.character.chars().any(char::is_alphanumeric));
-        // No line tells by its first words whether it will be a Russian one, but a list of names opens one: in 276 thousand messages with
-        // words of both scripts a comma stands so before a small letter and any Russian one 536 times (`react, vue и`) and a question mark
-        // never. Before a capital it may be either (`WPF? Winforms?`), and so it may in English prose (`how are you? i am fine`).
-        let goes_on = typed.first().is_some_and(|stroke| stroke.character.starts_with(char::is_lowercase)) && self.line_of_names();
+        // No line tells by its first words whether it will be a Russian one, but a list of names opens one: in 370 thousand messages with
+        // words of both scripts a comma stands so before any Russian letter 242 times, before a small letter (`react, vue и`), a capital
+        // (`Redis, Kafka и`) and a number alike, and a question mark never. In English prose it may be either (`how are you? i am fine`).
+        let goes_on = self.line_of_names();
         if !word || self.pending.is_some() || self.context_waiting.is_some() || !(goes_on || self.russian_line()) {
             return;
         }
@@ -267,10 +267,11 @@ impl EngineCore {
     }
 
     /// A version after an English word, typed with the full stops of the Russian layout where the program left the English one on:
-    /// `Qt 5/8` is `Qt 5.8`. In 282 thousand messages the number after an English word holds a full stop 50 times as often as a slash.
+    /// `Qt 5/8` is `Qt 5.8`. In 370 thousand messages the number after an English word holds a full stop 535 times and a slash 8 times, so in a
+    /// line with no Russian letter yet too: `python 3/12` opens one.
     pub(super) fn version_with_stops(&mut self, typed: &[Stroke], boundary: &Stroke, application: &str) {
         let group = i64::from(boundary.group);
-        let Some(&target) = self.other_groups(group).first().filter(|_| self.pending.is_none() && self.program_left_english(group) && self.russian_line()) else { return };
+        let Some(&target) = self.other_groups(group).first().filter(|_| self.pending.is_none() && self.program_left_english(group)) else { return };
         let shown = text_for_group(typed, group);
         let stops = text_for_group(typed, target);
         let number = stops.trim_end_matches(RUSSIAN_FULL_STOP);
@@ -359,8 +360,9 @@ impl EngineCore {
         let token = if quoted.is_some() { quotation } else { token };
         let ended = Ended { token, opened: quoted.is_some() || open_quote(before.strip_suffix(token).unwrap_or_default(), token), action: event.deferred };
         // Whoever forgot to switch before an English line means the signs of its layout, and no line tells that by its first words. Of
-        // these three none ends a word there: in 280 thousand messages a word before any Russian letter ends with a colon 1 366 times as
-        // often as with `^`, with a semicolon 68 times as often as with `$`, with a quote 41 times as often as with `@`.
+        // these four none ends a word there: in 280 thousand messages a word before any Russian letter ends with a colon 1 366 times as
+        // often as with `^`, with a semicolon 68 times as often as with `$`, with a quote 41 times as often as with `@`, and with a question
+        // mark 18 times in 370 thousand and never with `&` (`how are you? I am fine` came out as `how are you& I am fine`).
         let russian = self.russian_line();
         let wrong = |index: usize| ended.wrong(&run, index, target) && (russian || KEPT_SIGNS_IN_ANY_LINE.contains(&run[index].character_for(target.to::<i32>())));
         let Some(first) = (0..run.len()).find(|&index| wrong(index)) else { return };

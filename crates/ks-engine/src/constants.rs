@@ -263,7 +263,7 @@ pub const SIGNS_BACK_PLAN_MODE: &str = "signs_back";
 /// The signs of the Russian layout such a plan types at the space or Enter after a word.
 pub const KEPT_SIGNS_AT_A_SPACE: [&str; 2] = ["?", ":"];
 /// Those typed again in a line without a Russian letter too.
-pub const KEPT_SIGNS_IN_ANY_LINE: [&str; 3] = [":", ";", "\""];
+pub const KEPT_SIGNS_IN_ANY_LINE: [&str; 4] = [":", ";", "\"", "?"];
 /// The signs of the Russian layout no Russian word begins with, on the keys of signs an English name does: `$match` and `#include`.
 /// The Russian layout of macOS has `%` on the key of the dollar.
 pub const SIGNS_BEFORE_A_NAME: [(&str, &str); 3] = [(";", "$"), ("%", "$"), ("№", "#")];

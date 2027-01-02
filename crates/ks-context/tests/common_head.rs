@@ -3,7 +3,7 @@
 
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::{COMMON_FEATURE_PREFIX, SHORT_FEATURE_PREFIX};
-use ks_context::context_action_features::{LinePlace, common_question, common_shape, english_goes_on, name_known_alone, russian_far_commoner, extract_action_features, latin_name_keys, line_place, short_question};
+use ks_context::context_action_features::{LinePlace, common_question, common_shape, dotted_name_known, english_goes_on, name_known_alone, russian_far_commoner, extract_action_features, latin_name_keys, line_place, short_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence, TermTables, SHORT_ALPHABETS, SHORT_FREQUENCY_FILE};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -214,5 +214,17 @@ fn a_name_whose_letters_no_russian_text_writes_is_known_alone() {
     }
     for (typed, read) in [("йгд", "qul"), ("зтзь2", "pnpm2"), ("хуже", "[e;t"), ("седзед", "ctlptl"), ("луны", "keys")] {
         assert!(!name_known_alone(typed, read, &tables), "{typed}");
+    }
+}
+
+#[test]
+fn a_name_with_a_full_stop_and_a_common_kind_is_known_by_its_parts() {
+    let tables = tables();
+    for (typed, read) in [("мгуюоы", "vue.js"), ("тщвуюоы", "node.js"), ("ьфшдюкг", "mail.ru"), ("ащкьыюзн", "forms.py"), ("пщщпдуюля", "google.kz"), ("ШтвучюЬВ", "Index.MD")] {
+        assert!(dotted_name_known(typed, read, &tables), "{typed}");
+    }
+    // A sign, no full stop, a name of one letter or one nobody knows, a kind of one letter or a rare one, a word of Russian texts.
+    for (typed, read) in [("мгуюоы2", "vue.js2"), ("зтзь", "pnpm"), ("мюоы", "v.js"), ("йгдйюоы", "qulq.js"), ("вщслукюа", "docker.f"), ("суюсь", "ce.cm"), ("шлюзы", "ik.ps")] {
+        assert!(!dotted_name_known(typed, read, &tables), "{typed}");
     }
 }

@@ -406,15 +406,16 @@ fn two_names_with_a_slash_end_with_a_full_stop() {
     bundle.clean();
 }
 
-/// Where no Russian letter stands on the line yet, the comma comes back between names, before a small letter; before a capital, and in English
-/// prose, it may be a question mark.
+/// Where no Russian letter stands on the line yet, the comma comes back between names, whatever the next one begins with; in English prose it
+/// may be a question mark.
 #[test]
-fn a_comma_between_names_that_open_a_line_comes_back_before_a_small_letter() {
+fn a_comma_between_names_that_open_a_line_comes_back() {
     let mut bundle = Bundle::load(None);
     for early in [true, false] {
         for (text, expected) in [
             ("docker, nginx и redis ", "docker, nginx и redis "),
-            ("docker, Firefox тоже ", "docker? Firefox тоже "),
+            ("docker, Firefox тоже ", "docker, Firefox тоже "),
+            ("docker, 20 серверов ", "docker, 20 серверов "),
             ("really, docker тоже ", "really? docker тоже "),
         ] {
             assert_eq!(typed(&mut bundle, early, text), expected, "early={early}");
@@ -423,12 +424,13 @@ fn a_comma_between_names_that_open_a_line_comes_back_before_a_small_letter() {
     bundle.clean();
 }
 
-/// Where no Russian letter stands on the line yet, a colon, a semicolon and a closing quote are those of the Russian layout too; the full stop
-/// is not taken for one, which an English line holds as often.
+/// Where no Russian letter stands on the line yet, a colon, a semicolon, a closing quote, a question mark and the full stops of a version are
+/// those of the Russian layout too; the full stop after a word is not taken for one, for a folder in a command ends with the slash of its key.
 #[test]
 fn signs_no_english_line_ends_a_word_with_come_back_in_any_line() {
     let mut bundle = Bundle::load(None);
-    for text in ["docker: вот так ", "docker server; вот так ", "docker LNK2019: вот так ", "\"nginx server\" и всё ", "это docker str1; вот так "] {
+    for text in ["docker: вот так ", "docker server; вот так ", "docker LNK2019: вот так ", "\"nginx server\" и всё ", "это docker str1; вот так ",
+        "docker? Yes и всё ", "how are you? I am fine и всё ", "python 2.7 не работает ", "Ubuntu 22.04.3 стоит "] {
         assert_eq!(typed(&mut bundle, true, text), text);
     }
     bundle.clean();

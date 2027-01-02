@@ -870,6 +870,11 @@ pub const RUSSIAN_KEYS_OF_A_NAME: usize = 2;
 // The least letters of a name of the table that is believed at a suggestion of the model where no Russian text writes its keys
 // (context_action_features::name_known_alone).
 pub const NAME_KNOWN_ALONE_MIN_CHARACTERS: usize = 4;
+// How often technical texts write what stands after the full stop of a name of two parts (`js`, `ru`, `io`; context_action_features::dotted_name_known).
+pub const NAME_KIND_MIN_COUNT: u64 = 400;
+// Kinds of files and sites that stand as words of their own less often than that. In 357 thousand open messages no unknown Russian word reads as a
+// known name with one of them.
+pub const RARE_NAME_KINDS: [&str; 20] = ["cfg", "conf", "cs", "gz", "ini", "jsx", "kg", "kz", "md", "me", "org", "rs", "su", "toml", "tsx", "tv", "ua", "uz", "yaml", "yml"];
 
 // It reads counts by steps of an order, and beside other facts by bands of this many orders, zero apart; how many more orders the
 // Latin word has than all Russian text has to say for the keys by bands of `LATIN_KEYS_OVER_ORDERS`.
