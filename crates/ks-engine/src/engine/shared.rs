@@ -4,7 +4,7 @@ use super::logging::technical_event;
 use super::snippet::AddedSnippet;
 use super::types::{Stroke, EngineSnapshot, CorrectionPlan, LearningPrompt, Hotkey, SnippetGhost, is_modifier_key, PROMPT_KEYS, Update};
 use super::layout_tap::{any_language_key, both_shifts_toggle, configured_convert_last_key, configured_layout_switch_key};
-use crate::constants::{ENGINE_EVENT_QUEUE_MAX_SIZE, LEARNING_PROMPT_TIMEOUT_SECONDS, POINTER_KEY_NAME, WHEEL_KEY_NAME};
+use crate::constants::{CAPS_LOCK_KEY, ENGINE_EVENT_QUEUE_MAX_SIZE, LEARNING_PROMPT_TIMEOUT_SECONDS, POINTER_KEY_NAME, WHEEL_KEY_NAME};
 use ks_backend::constants::CHORD_MODIFIERS_MASK;
 use ks_backend::{FocusInfo, InputBackend, KeyDisposition, KeyEvent, KeyFilter, KeyListener};
 use ks_config::config::SettingsStore;
@@ -207,6 +207,9 @@ pub struct Shared {
     injected_input: AtomicBool,
     // Whether a layout switch key or a conversion key is set: only then is a turned wheel queued (`enqueue_wheel`).
     layout_tap_enabled: AtomicBool,
+    /// Caps Lock switches the layout now: it is the key chosen for it, the backend can keep it from the system, and the
+    /// automatic switching is not paused. Paused, KeySwitch leaves the key its own meaning.
+    caps_lock_switches: AtomicBool,
     sensitive_context_window: AtomicI64,
     focus_window: AtomicI64,
     /// The program in front is one of the user's exclusions, as the engine saw it last (`set_front_excluded`).
@@ -260,6 +263,7 @@ impl Shared {
             test_field_focused: AtomicBool::new(false),
             injected_input: AtomicBool::new(false),
             layout_tap_enabled: AtomicBool::new(false),
+            caps_lock_switches: AtomicBool::new(false),
             sensitive_context_window: AtomicI64::new(NO_WINDOW),
             focus_window: AtomicI64::new(NO_WINDOW),
             front_excluded: AtomicBool::new(false),
@@ -317,17 +321,21 @@ impl Shared {
         self.settings.with_value(path, |value| value.map_or(default, truthy))
     }
 
-    /// `action_keys`, `own_hotkeys`, `injected_input` and `layout_tap_enabled`, read from the settings for the hook.
+    /// `action_keys`, `own_hotkeys`, `injected_input`, `layout_tap_enabled` and `caps_lock_switches`, read from the settings
+    /// for the hook.
     pub fn refresh_hook_settings(&self) {
         self.action_keys.store(self.configured_action_keys(), Ordering::Relaxed);
         let hotkeys = Arc::new(self.configured_hotkeys());
         *self.own_hotkeys.write().unwrap_or_else(PoisonError::into_inner) = hotkeys;
         self.injected_input.store(self.flag("detection.injected_input", false), Ordering::Relaxed);
-        let tap_key_set = configured_layout_switch_key(&self.settings).is_some()
+        let switch_key = configured_layout_switch_key(&self.settings);
+        let tap_key_set = switch_key.is_some()
             || configured_convert_last_key(&self.settings).is_some()
             || any_language_key(&self.settings)
             || both_shifts_toggle(&self.settings);
         self.layout_tap_enabled.store(tap_key_set, Ordering::Relaxed);
+        let caps_lock_switches = switch_key == Some(CAPS_LOCK_KEY) && self.flag("enabled", true) && self.backend.keeps_caps_lock();
+        self.caps_lock_switches.store(caps_lock_switches, Ordering::Relaxed);
     }
 
     fn configured_action_keys(&self) -> u8 {
@@ -487,6 +495,12 @@ Value::Object(_)) => Hotkey::new(&other.to_string()),
         }
         if self.input_suspended() || (event.foreign && !self.accepts_injected(event)) {
             return KeyDisposition::Pass;
+        }
+        // Caps Lock chosen as the layout switch key (`EngineCore::switch_by_caps_lock`). A password is typed in a layout too,
+        // and an excluded program has one: kept from the system there as well. With another modifier the key goes on, and
+        // Shift+Caps Lock turns capitals on and off.
+        if event.key_name == CAPS_LOCK_KEY && event.state & CHORD_MODIFIERS_MASK == 0 && self.caps_lock_switches.load(Ordering::Relaxed) {
+            return KeyDisposition::Consume;
         }
         if self.sensitive_context_window.load(Ordering::Relaxed) != NO_WINDOW {
             return KeyDisposition::Pass;

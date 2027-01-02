@@ -261,6 +261,29 @@ KDE whatever the keyboard layout settings say), on macOS `Control+Space` or the
   Wayland KeySwitch notices a touchpad scroll by the touch: a scroll whose
   fingers were down before the key does not end the tap.
 
+On Windows `Caps Lock` can switch the layout too: it is in the same list. It
+switches as soon as it is pressed, turns no capitals on and leaves its light
+off. `Shift+Caps Lock` turns capitals on and off, also where they were on
+already when you chose the key. Chords with `Ctrl`, `Alt` and `Win` are left to
+the system. A double press converts the word where the setting below is on, and
+the word after a press stays as typed. Where a third layout is on, neither
+English nor Russian, a press changes nothing. While automatic switching is
+paused, `Caps Lock` works as usual; so it does in the windows of programs run as
+administrator, which KeySwitch does not see, and in the rule window.
+
+On Linux and macOS the list does not have the key, for the system itself has
+such a setting. KeySwitch takes a switch made by it for your own choice, as any
+manual switch:
+
+- on Linux it is the XKB option `grp:caps_toggle`: "Caps Lock" under "Switching
+  to another layout" in the additional options of the keyboard layout. In GNOME
+  this command turns it on:
+  `gsettings set org.gnome.desktop.input-sources xkb-options "['grp:caps_toggle']"`
+  (it replaces the options set before). `Shift+Caps Lock` turns capitals on and
+  off;
+- on macOS, System Settings → Keyboard → Text Input → Edit → "Use the Caps Lock
+  key to switch to and from …". A long press turns capitals on.
+
 The setting «Двойное нажатие переводит слово» (a double tap converts the word)
 below it: two quick taps of that key (the second at most half a second after the
 first) do what `Pause` does (`Control+Option+K` on macOS): they convert the last

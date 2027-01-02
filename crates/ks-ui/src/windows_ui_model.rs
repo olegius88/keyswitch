@@ -10,8 +10,8 @@ use std::sync::{Mutex, PoisonError};
 
 use ks_config::app_quirks::MENTION_HEADS;
 use ks_config::constants::{
-    APPEARANCE_ACCENT, APPEARANCE_ACCENT_KEYSWITCH, APPEARANCE_ACCENT_WINDOWS, APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, APPEARANCE_WINDOW_SCALE, DETECTION_BOTH_SHIFTS_TOGGLE,
-    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_LAYOUT_BACK, DETECTION_REMEMBER_RETYPED, DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_POINTER_ASIDE, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
+    APPEARANCE_ACCENT, APPEARANCE_ACCENT_KEYSWITCH, APPEARANCE_ACCENT_WINDOWS, APPEARANCE_BACKDROP, APPEARANCE_BACKDROP_ACRYLIC, APPEARANCE_BACKDROP_MICA, APPEARANCE_BACKDROP_SOLID, APPEARANCE_THEME, APPEARANCE_WINDOW_SCALE, CAPS_LOCK_KEY, DETECTION_BOTH_SHIFTS_TOGGLE,
+    DETECTION_CONVERT_LAST_KEY, DETECTION_DOUBLE_TAP_CONVERTS, DETECTION_ENGLISH_KEY, DETECTION_INJECTED_INPUT, DETECTION_LAYOUT_BACK, DETECTION_LAYOUT_SWITCH_KEY, DETECTION_REMEMBER_RETYPED, DETECTION_RESTORE_YO, DETECTION_RUSSIAN_KEY, GENERAL_POINTER_ASIDE, GENERAL_SNIPPETS, GENERAL_SNIPPETS_GHOST, GENERAL_SNIPPETS_INSTANT, GENERAL_SOUND_FILE, HINTS_SETTING,
     HOTKEYS_CONVERT_LAST, HOTKEYS_SELECTION_CASE, HOTKEYS_SELECTION_LAYOUT, HOTKEYS_SELECTION_SNIPPET, HOTKEYS_SELECTION_TRANSLITERATE, HOTKEYS_TOGGLE, HOTKEYS_UNDO,
 };
 use ks_config::config::SettingsStore;
@@ -129,6 +129,10 @@ pub const POINTER_ASIDE_TITLE: &str = "Убирать указатель мыш�
 pub const POINTER_ASIDE_DESCRIPTION: &str =
     "Когда текст доходит до указателя мыши, указатель поднимается над строкой и не закрывает буквы";
 const POINTER_ASIDE_WAYLAND_DESCRIPTION: &str = "Недоступно в сеансе Wayland: он не сообщает программам, где стоит указатель мыши";
+/// What the Windows window adds to the description of `detection.layout_switch_key`, whose list has Caps Lock there.
+const CAPS_LOCK_SWITCH_DESCRIPTION: &str = "Caps Lock, в отличие от них, переключает раскладку сразу, как нажат, и не \
+                                            включает заглавные буквы: их включает и выключает Shift+Caps Lock. Пока \
+                                            KeySwitch на паузе, Caps Lock работает как обычно";
 /// What every settings window says of `detection.double_tap_converts` and `detection.both_shifts_toggle`, on the hotkeys
 /// page right after the layout switch key.
 pub const DOUBLE_TAP_CONVERTS_TITLE: &str = "Двойное нажатие переводит слово";
@@ -508,6 +512,18 @@ pub fn hotkey_settings() -> Vec<SettingSpec> {
             &format!("{}.", find(&SELECTION_HOTKEY_DESCRIPTIONS)),
             Text,
         ));
+    }
+    specs
+}
+
+/// The hotkeys page as the Windows window shows it: the layout switch key may be Caps Lock there and on no other system
+/// (`InputBackend::keeps_caps_lock`).
+#[must_use]
+pub fn windows_hotkey_settings() -> Vec<SettingSpec> {
+    let mut specs = hotkey_settings();
+    for spec in specs.iter_mut().filter(|spec| spec.path == DETECTION_LAYOUT_SWITCH_KEY.path()) {
+        spec.choices.push((CAPS_LOCK_KEY.to_owned(), "Caps Lock".to_owned()));
+        spec.description = format!("{} {CAPS_LOCK_SWITCH_DESCRIPTION}.", spec.description);
     }
     specs
 }
@@ -2211,6 +2227,7 @@ mod tests {
             manual_switch_settings(),
             trigger_settings(),
             hotkey_settings(),
+            windows_hotkey_settings(),
             snippet_settings(true, true, true),
             system_settings(),
             vec![windows_backdrop_setting(), windows_accent_setting("keyswitch"), windows_scale_setting()],
@@ -2588,6 +2605,22 @@ mod tests {
         assert!(named("detection.hold_after_caret_move") && CONVERT_HOTKEY_NAME == if cfg!(target_os = "macos") { "Control+Option+K" } else { "Pause" });
         assert!(find(&autocorrection_settings(), "detection.learning").description.contains(&format!("({CONVERT_HOTKEY_NAME})")));
         assert!(capture_hint_text().ends_with("через 3 секунды."));
+    }
+
+    /// Caps Lock is offered as the layout switch key on Windows alone, and as no other key there.
+    #[test]
+    fn the_windows_window_offers_caps_lock_as_the_layout_switch_key() {
+        let (shared, windows) = (hotkey_settings(), windows_hotkey_settings());
+        assert!(shared.iter().all(|spec| spec.choices.iter().all(|(key, _)| key != "Caps_Lock")));
+        let tap = find(&windows, "detection.layout_switch_key");
+        assert_eq!((control_text(tap, Some(&json!("Caps_Lock"))), choice_value(tap, "Caps Lock")), ("Caps Lock".to_owned(), "Caps_Lock".to_owned()));
+        let before = find(&shared, "detection.layout_switch_key");
+        assert_eq!(tap.choices.split_last().map(|(_, others)| others), Some(before.choices.as_slice()));
+        assert!(tap.description.starts_with(&before.description) && tap.description.ends_with("Caps Lock работает как обычно."), "{}", tap.description);
+        for (here, there) in windows.iter().zip(&shared).filter(|(spec, _)| spec.path != "detection.layout_switch_key") {
+            assert_eq!((&here.path, &here.choices, &here.description), (&there.path, &there.choices, &there.description));
+        }
+        assert_eq!(windows.len(), shared.len());
     }
 
     #[test]

@@ -34,7 +34,7 @@ mod scenario {
     use ks_ui::hints::{Click, HINT_NEVER_LABEL, HINT_OK_LABEL, HINT_UNDO_REMEMBERED_LABEL, REMEMBERED_HINT_ID};
     use ks_ui::tray_model::{SETTINGS_LABEL, TROUBLE_PREFIX};
     use ks_ui::trouble::Trouble;
-    use ks_win::constants::{BAR_CLASS, BASE_DPI, CF_UNICODETEXT, CLIPBOARD_SNAPSHOT_MAX_BYTES, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SCI_GETCHARAT, SCI_GETCODEPAGE, SCI_GETLENGTH, SCI_GETSELECTIONEMPTY, SCI_GETSELECTIONEND, SCI_GETSELECTIONS, SCINTILLA_WINDOW_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
+    use ks_win::constants::{BAR_CLASS, BASE_DPI, CF_UNICODETEXT, CLIPBOARD_SNAPSHOT_MAX_BYTES, CHOICE_CONTROL_WIDTH_PIXELS, HINT_CARD_CLASS, MAIN_WINDOW_MIN_WIDTH_PIXELS, PAGE_CLASS, SCI_GETCHARAT, SCI_GETCODEPAGE, SCI_GETLENGTH, SCI_GETSELECTIONEMPTY, SCI_GETSELECTIONEND, SCI_GETSELECTIONS, SCINTILLA_WINDOW_CLASS, SETTINGS_WINDOW_CLASS, SHELL_TRAY_WINDOW_CLASSES, VK_BACK, VK_CAPITAL, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LSHIFT, VK_LCONTROL, VK_PAUSE, VK_RCONTROL, VK_RETURN, VK_RSHIFT, VK_SHIFT, VK_TAB, WM_TRAY, PICK_HOTKEY_LABEL, PICK_HOTKEY_PROMPT, PICK_HOTKEY_MODIFIER_PROMPT, VK_CONTROL, VK_MENU};
     use ks_win::hint_card::link_areas;
     use ks_win::hint_layout::Area;
     use ks_win::pointer_win;
@@ -99,6 +99,7 @@ mod scenario {
     const SCAN_ENTER: u32 = 0x1C;
     const SCAN_LEFT_SHIFT: u32 = 0x2A;
     const SCAN_RIGHT_SHIFT: u32 = 0x36;
+    const SCAN_CAPS_LOCK: u32 = 0x3A;
     const PRIVET: [u32; 6] = [SCAN_G, SCAN_H, SCAN_B, SCAN_D, SCAN_T, SCAN_N];
     const HELLO: [u32; 5] = [SCAN_H, SCAN_E, SCAN_L, SCAN_L, SCAN_O];
     /// `поставь` and `docker`.
@@ -2329,6 +2330,123 @@ setInterval(() => {
         outcome.map_err(|error| format!("a word in capitals under its Shift: {error}"))
     }
 
+    /// Caps Lock as the layout switch key, in a program started for it: a press switches the layout once however long it is
+    /// held and turns no capitals on, Shift+Caps Lock turns them on and off, a double tap converts the word; paused, the
+    /// program leaves the key its own meaning, and so does Windows once the program is gone.
+    fn caps_lock_key(editor: &Editor, binary: &Path) -> Result<(), String> {
+        let root = std::env::temp_dir().join(format!("keyswitch-e2e-caps-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        editor.empty();
+        std::fs::create_dir_all(root.join("data")).map_err(|error| error.to_string())?;
+        configure(&root, &[
+            ("detection.layout_switch_key", json!("Caps_Lock")),
+            ("detection.double_tap_converts", json!(true)),
+            ("detection.correct_on_pause", json!(false)),
+        ])?;
+        let mut child = start(binary, &root)?;
+        let caps = |pressed: bool| NativeInput { virtual_key: VK_CAPITAL, scan_code: SCAN_CAPS_LOCK, ..user(pressed) };
+        let shift = |pressed: bool| NativeInput { virtual_key: VK_LSHIFT, scan_code: SCAN_LEFT_SHIFT, ..user(pressed) };
+        let capitals = |wanted: bool, when: &str| {
+            if editor.pump_until(STANDARD, |editor| editor.api.caps_lock_enabled() == wanted) {
+                Ok(())
+            } else {
+                Err(format!("{when}: capitals are {}", if wanted { "off" } else { "on" }))
+            }
+        };
+        let layout = |wanted: i32, when: &str| {
+            if !editor.pump_until(LONG, |editor| editor.group() == wanted) {
+                return Err(format!("{when}: the layout is {}", editor.group()));
+            }
+            editor.pump(TAPS_APART);
+            if editor.group() == wanted { Ok(()) } else { Err(format!("{when}: the layout went on to {}", editor.group())) }
+        };
+        let with_shift = [shift(true), caps(true), caps(false), shift(false)];
+        let enabled = || SettingsStore::new(Some(root.join("config/config.json"))).read(ENABLED);
+        let pause = |wanted: bool| {
+            editor.virtual_key(VK_F9)?;
+            if editor.pump_until(LONG, |_| enabled() == Some(wanted)) {
+                Ok(())
+            } else {
+                Err(format!("F9 did not turn the automatic switching {}", if wanted { "on" } else { "off" }))
+            }
+        };
+        let typed = || -> Result<(), String> {
+            // What an attempt given up half-way left: the pause, and the capitals of a press the hook was not yet there for.
+            if enabled() == Some(false) {
+                pause(true)?;
+            }
+            if editor.api.caps_lock_enabled() {
+                editor.send(&with_shift)?;
+                capitals(false, "Shift+Caps Lock")?;
+            }
+            editor.prepare(0)?;
+            editor.send(&[caps(true), caps(false)])?;
+            layout(1, "a press")?;
+            capitals(false, "a press")?;
+            editor.send(&[caps(true), caps(true), caps(true), caps(false)])?;
+            layout(0, "a press held down")?;
+            editor.scans(&[SCAN_H])?;
+            editor.expect("h", 0, LONG)?;
+            editor.send(&with_shift)?;
+            capitals(true, "Shift+Caps Lock")?;
+            layout(0, "Shift+Caps Lock")?;
+            editor.send(&[caps(true), caps(false)])?;
+            layout(1, "a press with capitals on")?;
+            editor.scans(&[SCAN_H])?;
+            editor.expect("hР", 1, LONG)?;
+            editor.send(&with_shift)?;
+            capitals(false, "Shift+Caps Lock again")?;
+            pause(false)?;
+            for wanted in [true, false] {
+                editor.send(&[caps(true), caps(false)])?;
+                capitals(wanted, "a press while paused")?;
+            }
+            layout(1, "the presses while paused")?;
+            pause(true)?;
+            editor.send(&[caps(true), caps(false)])?;
+            layout(0, "a press after the pause")?;
+            capitals(false, "a press after the pause")?;
+            editor.prepare(0)?;
+            editor.scans(&HELLO)?;
+            editor.expect("hello", 0, LONG)?;
+            editor.send(&[caps(true), caps(false), caps(true), caps(false)])?;
+            editor.expect("руддщ", 1, LONG)
+        };
+        let outcome = (|| -> Result<(), String> {
+            if !editor.pump_until(ENGINE_READY, |_| engine_ready_line(&root).is_some()) {
+                return Err("the program never brought its engine up".to_owned());
+            }
+            editor.pump(WINDOW_OPENS);
+            // The first key after a start waits for the hook, as in `first_correction`.
+            let mut attempt = 0;
+            loop {
+                attempt += 1;
+                match typed() {
+                    Ok(()) => return Ok(()),
+                    Err(error) if attempt >= START_ATTEMPTS => return Err(error),
+                    Err(error) => println!("Caps Lock, attempt {attempt}: {error}"),
+                }
+                editor.pump(PHASE_SETTLE);
+            }
+        })();
+        let _ = child.kill();
+        let _ = child.wait();
+        let outcome = outcome.and_then(|()| {
+            for wanted in [true, false] {
+                editor.send(&[caps(true), caps(false)])?;
+                capitals(wanted, "a press with the program gone")?;
+            }
+            layout(1, "the presses with the program gone")
+        });
+        if outcome.is_err()
+            && let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log"))
+        {
+            println!("{}", log.lines().rev().take(30).collect::<Vec<&str>>().join("\n"));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        outcome.map_err(|error| format!("Caps Lock as the layout switch key: {error}"))
+    }
+
     /// Pause in a program started for it: the word just typed is converted, and the line selected with no word typed is
     /// converted in its place. With `shared` the selection's layout has Pause too, and the selection is converted as that
     /// command converts it; without, Pause converts the selection UI Automation reports.
@@ -2596,7 +2714,7 @@ setInterval(() => {
         })();
         let _ = child.kill();
         let _ = child.wait();
-        let outcome = outcome.and_then(|()| capitals_under_shift(&editor, binary)).inspect(|()| println!("WINDOWS_CAPITALS_UNDER_SHIFT_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| says_why(&editor, binary)).inspect(|()| println!("WINDOWS_SAYS_WHY_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| settings_held(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
+        let outcome = outcome.and_then(|()| capitals_under_shift(&editor, binary)).inspect(|()| println!("WINDOWS_CAPITALS_UNDER_SHIFT_E2E_OK")).and_then(|()| caps_lock_key(&editor, binary)).inspect(|()| println!("WINDOWS_CAPS_LOCK_KEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, true)).inspect(|()| println!("WINDOWS_SHARED_HOTKEY_E2E_OK")).and_then(|()| shared_hotkey(&editor, binary, false)).inspect(|()| println!("WINDOWS_PAUSE_SELECTION_E2E_OK")).and_then(|()| says_why(&editor, binary)).inspect(|()| println!("WINDOWS_SAYS_WHY_E2E_OK")).and_then(|()| clipboard_borrowed(&editor, binary)).and_then(|()| settings_held(&editor, binary)).and_then(|()| hints(&editor, binary)).and_then(|()| settings_window(&editor, binary));
         if outcome.is_err() {
             println!("field={:?} group={}", editor.text(), editor.group());
             if let Ok(log) = std::fs::read_to_string(root.join("data/keyswitch.log")) {

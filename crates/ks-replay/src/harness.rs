@@ -148,6 +148,8 @@ struct EditorState {
     kept_enter_modifiers: u32,
     /// The letter no key types for a correction (`set_untyped_letter`).
     untyped_letter: Option<char>,
+    /// Caps Lock kept back turns no capitals on (`InputBackend::keeps_caps_lock`).
+    keeps_caps_lock: bool,
 }
 
 /// A correction the editor received: where it happened and what it did (`TracedEditor.corrections`).
@@ -177,7 +179,7 @@ impl Backend {
     #[must_use]
     pub fn new(application: &str, group: i32, text: Vec<char>) -> Backend {
         let caret = text.len();
-        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, layout_unread: false, stops: 0, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, selection_unreported: false, selection_refusal: None, selection_read_fails: false, selection_write_fails: false, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false, kept_enter_modifiers: 0, untyped_letter: None }) }
+        Backend { state: Mutex::new(EditorState { text, caret, group, window: 1, application: application.to_owned(), enter: None, delivered: None, corrections: Vec::new(), record_corrections: true, serial: 0, failing: false, layout_unread: false, stops: 0, panicking: false, swallows: SWALLOWS.load(Ordering::Relaxed), selection: None, selection_unreported: false, selection_refusal: None, selection_read_fails: false, selection_write_fails: false, own: false, key_window: None, release_fails: false, stall: Duration::ZERO, unconfirmed: false, both_shifts_taken: false, clipboard: Some(String::new()), expansion_refusal: None, sensitive: false, kept_enter_modifiers: 0, untyped_letter: None, keeps_caps_lock: false }) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, EditorState> {
@@ -321,6 +323,11 @@ impl Backend {
     /// The keyboard settings of the system answer both Shifts themselves (`InputBackend::system_takes_both_shifts`).
     pub fn set_both_shifts_taken(&self, taken: bool) {
         self.lock().both_shifts_taken = taken;
+    }
+
+    /// The backend can keep Caps Lock from the system, as the Windows one can; asked each time the settings change.
+    pub fn set_keeps_caps_lock(&self, keeps: bool) {
+        self.lock().keeps_caps_lock = keeps;
     }
 
     /// The text on the clipboard; None for one that cannot be read.
@@ -608,6 +615,10 @@ impl InputBackend for Backend {
 
     fn system_takes_both_shifts(&self) -> bool {
         self.lock().both_shifts_taken
+    }
+
+    fn keeps_caps_lock(&self) -> bool {
+        self.lock().keeps_caps_lock
     }
 
     fn read_selection(&self, _application: &str, _window: i64) -> Result<SelectedText, SelectionError> {

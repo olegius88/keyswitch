@@ -1516,6 +1516,93 @@ fn caps_lock_turned_over_unseen_is_known_at_the_next_key() {
     assert!(!letter_in_capitals(), "kept from Windows");
 }
 
+/// A hook that keeps Caps Lock pressed alone, as the engine asks while the key switches the layout, and the events the
+/// engine was told of.
+fn caps_lock_kept(api: &Arc<FakeWindowsAPI>) -> (WindowsBackend, Arc<Mutex<Vec<KeyEvent>>>) {
+    let subject = backend(api);
+    let events = collected();
+    subject.set_listener(Some(collecting(&events)));
+    subject.set_key_filter(Some(Arc::new(|event: &KeyEvent| {
+        if event.key_name == "Caps_Lock" && event.state & SHIFT_MASK == 0 { KeyDisposition::Consume } else { KeyDisposition::Pass }
+    })));
+    (subject, events)
+}
+
+/// Caps Lock kept from Windows turns nothing over: the letters are read and typed again in the case they have, and the
+/// engine is told of one press and one release, whatever the key repeats.
+#[test]
+fn caps_lock_kept_from_windows_leaves_the_case_of_letters() {
+    for capitals in [false, true] {
+        let api = FakeWindowsAPI::plain();
+        api.state().caps_lock = capitals;
+        let (subject, events) = caps_lock_kept(&api);
+        assert!(subject.keeps_caps_lock());
+        for time in 1..=3 {
+            assert!(subject.handle_native(native(true, VK_CAPITAL, VK_CAPITAL, false, time)));
+            // A correction typed before the next key goes by this answer.
+            assert_eq!(subject.inner.caps_lock.load(Ordering::Relaxed), capitals);
+        }
+        assert!(subject.handle_native(native(false, VK_CAPITAL, VK_CAPITAL, false, 4)));
+        assert_eq!(subject.inner.caps_lock.load(Ordering::Relaxed), capitals);
+        // The press is marked as kept, for the engine to switch the layout with.
+        let told: Vec<(String, bool, bool)> = events.lock().unwrap().iter().map(|event| (event.key_name.clone(), event.pressed, event.kept)).collect();
+        assert_eq!(told, [("Caps_Lock".to_owned(), true, true), ("Caps_Lock".to_owned(), false, false)]);
+    }
+}
+
+/// Shift+Caps Lock goes on to Windows, and so do the repeats of Caps Lock once Shift is up, and its key-up: kept back from
+/// there on, the key stayed down for Windows. The next press of Caps Lock alone is kept again.
+#[test]
+fn caps_lock_the_window_has_goes_on_to_its_release() {
+    let api = FakeWindowsAPI::plain();
+    let (subject, events) = caps_lock_kept(&api);
+    let key = |pressed, virtual_key, time| subject.handle_native(native(pressed, virtual_key, virtual_key, false, time));
+    let kept = || events.lock().unwrap().iter().filter(|event| event.kept).count();
+    assert!(!key(true, VK_LSHIFT, 1));
+    assert!(!key(true, VK_CAPITAL, 2));
+    api.state().caps_lock = true;
+    assert!(!key(false, VK_LSHIFT, 3));
+    assert!(!key(true, VK_CAPITAL, 4), "a repeat");
+    assert!(subject.inner.caps_lock.load(Ordering::Relaxed), "the capitals Shift+Caps Lock turned on");
+    assert!(!key(false, VK_CAPITAL, 5));
+    assert_eq!(kept(), 0);
+    assert!(key(true, VK_CAPITAL, 6));
+    assert_eq!(kept(), 1);
+    // Shift pressed while the kept key is down makes no other key of it.
+    assert!(!key(true, VK_LSHIFT, 7));
+    assert!(key(true, VK_CAPITAL, 8));
+    assert!(!key(false, VK_LSHIFT, 9));
+    assert!(key(false, VK_CAPITAL, 10));
+    // The key-up of Shift+Caps Lock went to a UAC prompt: the system has the key up, so the next press is a new one.
+    assert!(!key(true, VK_LSHIFT, 11));
+    assert!(!key(true, VK_CAPITAL, 12));
+    assert!(!key(false, VK_LSHIFT, 13));
+    api.state().released_keys.insert(VK_CAPITAL);
+    assert!(key(true, VK_CAPITAL, 14));
+    assert_eq!(kept(), 2);
+}
+
+/// Caps Lock pressed while a correction is typed is held with the other keys, and is kept from the window when it is typed
+/// again.
+#[test]
+fn caps_lock_held_for_a_correction_is_kept_when_it_comes_again() {
+    let api = FakeWindowsAPI::plain();
+    let (subject, events) = caps_lock_kept(&api);
+    subject.hold_input();
+    for pressed in [true, false] {
+        assert!(subject.handle_native(native(pressed, VK_CAPITAL, VK_CAPITAL, false, 1)));
+    }
+    assert!(events.lock().unwrap().is_empty());
+    assert_eq!(subject.release_input().unwrap(), 2);
+    for sent in api.sent().into_iter().flatten() {
+        let again = NativeKeyEvent { replayed: true, ..native(sent.pressed, VK_CAPITAL, sent.scan_code, false, 2) };
+        assert!(subject.handle_native(again));
+    }
+    let told: Vec<(bool, bool)> = events.lock().unwrap().iter().map(|event| (event.pressed, event.kept)).collect();
+    assert_eq!(told, [(true, true), (false, false)]);
+    assert!(!subject.inner.caps_lock.load(Ordering::Relaxed));
+}
+
 // --------------------------------------------------------------------------------------------------------- injection
 
 #[test]

@@ -1081,6 +1081,11 @@ impl InputBackend for WindowsBackend {
         &PASTE_CHORDS
     }
 
+    /// The hook answers before Windows turns the lock over, and a key it keeps back turns nothing over.
+    fn keeps_caps_lock(&self) -> bool {
+        true
+    }
+
     fn focused_window(&self) -> Option<FocusInfo> {
         self.inner.focused_window()
     }
@@ -2027,6 +2032,7 @@ impl Inner {
             // KeySwitch's own keys were answered above: none reaches the engine.
             synthetic: false,
             deferred: false,
+            kept: false,
             foreign: native.foreign,
             // The window this key is on its way to: the system has not queued it for a window yet. The window, not
             // the focused control: a key typed behind a Tab is seen here before the program has taken the Tab, and goes
@@ -2036,7 +2042,17 @@ impl Inner {
         };
         self.note_letter(&event, native.virtual_key);
         let repeated_answer = event.pressed && lock(&self.hook).consumed_keys.contains(event.keycode);
-        let consumed = self.consumes(&event);
+        let caps_lock = native.virtual_key == VK_CAPITAL;
+        // Caps Lock held down after Shift+Caps Lock, Shift let go of first: the window has the key, and has its repeats and
+        // its key-up too. Kept back from here on, as a press of Caps Lock alone is, it would stay down for Windows. The system
+        // is asked as well: a UAC prompt or the lock screen takes the key-up of a key held when it appears (`recheck_modifiers`).
+        let window_has_it = caps_lock && native.pressed && held_before && !repeated_answer && self.api.key_down(VK_CAPITAL);
+        let consumed = if window_has_it { KeyDisposition::Pass } else { self.consumes(&event) };
+        if caps_lock && consumed != KeyDisposition::Pass {
+            // Kept from Windows, the press turns nothing over, where `track_key_state` has counted it as turned.
+            self.caps_lock.store(self.api.caps_lock_enabled(), Ordering::Relaxed);
+            event.kept = event.pressed;
+        }
         if consumed != KeyDisposition::Pass && event.pressed && self.alt_or_super_down() {
             self.mask_menu();
         }

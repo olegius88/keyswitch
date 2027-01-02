@@ -58,6 +58,9 @@ pub struct KeyEvent {
     pub timestamp: i64,
     pub synthetic: bool,
     pub deferred: bool,
+    /// The hook has kept this press of Caps Lock from the system, for the engine to switch the layout with
+    /// (`InputBackend::keeps_caps_lock`). Only the hook knows: it lets some presses go on whatever the settings say.
+    pub kept: bool,
     /// Injected by another program (remote control, a macro, an on-screen keyboard),
     /// not typed on this keyboard; only the Windows backend can tell.
     pub foreign: bool,
@@ -350,6 +353,13 @@ pub trait InputBackend: Send + Sync {
     /// layout or turns Caps Lock on with them (XKB `grp:shifts_toggle`, `shift:both_capslock`). KeySwitch then leaves the
     /// chord to it (`detection.both_shifts_toggle`). Windows and macOS have no such option.
     fn system_takes_both_shifts(&self) -> bool {
+        false
+    }
+
+    /// Whether Caps Lock may be the layout switch key (`detection.layout_switch_key`): a press the key filter consumes turns
+    /// no capitals on and leaves the light as it is, and comes to the listener marked `kept`. True on Windows alone; the
+    /// other systems have a setting of their own that makes Caps Lock switch the layout.
+    fn keeps_caps_lock(&self) -> bool {
         false
     }
 

@@ -1135,6 +1135,7 @@ impl Inner {
             timestamp: native.timestamp,
             synthetic: native.injected,
             deferred: false,
+            kept: false,
             foreign: false,
             // The window in front as the tap answers: the key goes on to its window after this. A Mac names that window
             // by the list of the windows on screen, a millisecond or two of the tap's time (1.2 ms with seventy windows

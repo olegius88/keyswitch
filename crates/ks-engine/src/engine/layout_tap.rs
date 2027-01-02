@@ -4,7 +4,7 @@
 //! The layout tap is a keyboard switch, like the system's own Alt+Shift, not the menu's: the engine books it as the person's
 //! choice (`observe_group`), so the next word stays as typed, a word being typed is let go by its next letter in the other
 //! layout (`layout_changed_mid_word`), and Pause, undo, a waiting word and the learning prompt keep what they had. The key
-//! itself goes on to the window unchanged: modifiers always pass (`Shared::consumes_key`).
+//! itself goes on to the window unchanged: modifiers pass (`Shared::consumes_key`), Caps Lock aside (below).
 //!
 //! The conversion tap is a press of the conversion hotkey made when the key comes up (`convert_by_tap`), its release
 //! with it: the word is converted, with nothing to convert the layout switches, and a second tap right after offers a
@@ -22,6 +22,9 @@
 //! The tap is booked as the layout switch key's is, also when the layout was that one already: the person said which
 //! language the next word is in.
 //!
+//! Caps Lock as the layout switch key (`CAPS_LOCK_KEY`) is the one key kept from the window: passed on, it would turn
+//! capitals on. It switches as it goes down (`switch_by_caps_lock`), and is booked as the other keys are.
+//!
 //! Both Shifts pressed together and released with nothing else (`detection.both_shifts_toggle`) turn the automatic
 //! switching off or on, as the toggle hotkey does (`toggle_by_both_shifts`), unless the system does something with that
 //! chord itself: an option of the system that the backend reports, or a layout the system switched meanwhile.
@@ -29,7 +32,7 @@
 use super::logging::technical_event;
 use super::*;
 use crate::constants::{
-    BOTH_SHIFTS_MAX_SECONDS, CONVERT_LAST_KEYS, EITHER_SHIFT_KEY, HOTKEY_MESSAGE_KEY_PLACE, LAYOUT_DOUBLE_TAP_SECONDS, LAYOUT_SWITCH_KEYS,
+    BOTH_SHIFTS_MAX_SECONDS, CAPS_LOCK_KEY, CONVERT_LAST_KEYS, EITHER_SHIFT_KEY, HOTKEY_MESSAGE_KEY_PLACE, LAYOUT_DOUBLE_TAP_SECONDS, LAYOUT_SWITCH_KEYS,
     LAYOUT_TAP_MAX_SECONDS, SHIFT_KEYS, SINGLE_KEY_MESSAGE_SETTING_PLACE, SINGLE_KEY_TAKEN_MESSAGE,
 };
 use ks_config::config::Key;
@@ -224,6 +227,10 @@ impl EngineCore {
         let Some(action) = self.tap_action(&event.key_name) else {
             return Ok(());
         };
+        if event.key_name == CAPS_LOCK_KEY {
+            // Any other press went on to the system: with Shift it has turned capitals on or off.
+            return if event.kept { self.switch_by_caps_lock(event) } else { Ok(()) };
+        }
         if event.pressed {
             let others_held = self.pressed.iter().chain(&self.modifier_keycodes).any(|keycode| *keycode != event.keycode);
             if !repeat && !others_held {
@@ -261,12 +268,29 @@ impl EngineCore {
         }
         self.read_unread()?;
         match action {
-            TapAction::SwitchLayout => match first.filter(|first| self.double_tap_converts() && tap.pressed_at - first.pressed_at <= LAYOUT_DOUBLE_TAP_SECONDS) {
-                Some(first) => self.convert_by_double_tap(first, event, held),
-                None => self.switch_layout_by_tap(tap, event, held),
-            },
+            TapAction::SwitchLayout => self.answer_switch_tap(tap, first, event, held),
             TapAction::ConvertLast => self.convert_by_tap(event, held),
             TapAction::ChooseLayout(group) => self.choose_layout_by_tap(tap, event, held, group),
+        }
+    }
+
+    /// Caps Lock going down as the layout switch key, a press the hook has kept for this (`KeyEvent::kept`): the layout
+    /// switches at once. The Shifts and Ctrls wait to come up, for until then they may be held for a capital or a shortcut;
+    /// Caps Lock is held for nothing, and the keys of quick typing overlap it. Taken by their rule, a press made while the
+    /// letter or the space before it was still down, or held a moment into the next letter, switched nothing.
+    fn switch_by_caps_lock(&mut self, event: &KeyEvent) -> EngineResult<()> {
+        let first = self.switch_tapped.take();
+        self.read_unread()?;
+        let tap = LayoutTap { keycode: event.keycode, pressed_at: self.monotonic(), group: i64::from(event.group), action: TapAction::SwitchLayout };
+        self.answer_switch_tap(tap, first, event, 0.0)
+    }
+
+    /// A tap of the layout switch key, and `first`, the one right before it: the two of them convert the word where the
+    /// settings say so, and one alone switches the layout.
+    fn answer_switch_tap(&mut self, tap: LayoutTap, first: Option<SwitchTapped>, event: &KeyEvent, held: f64) -> EngineResult<()> {
+        match first.filter(|first| self.double_tap_converts() && tap.pressed_at - first.pressed_at <= LAYOUT_DOUBLE_TAP_SECONDS) {
+            Some(first) => self.convert_by_double_tap(first, event, held),
+            None => self.switch_layout_by_tap(tap, event, held),
         }
     }
 

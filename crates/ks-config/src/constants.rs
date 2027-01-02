@@ -206,8 +206,8 @@ pub const DEFAULT_SNIPPETS_INSTANT: bool = false;
 pub const DEFAULT_SNIPPETS_GHOST: bool = false;
 /// `detection.layout_switch_key`: the modifier that switches the layout when it is pressed and released alone, named as
 /// every backend names it, or empty for none. None is the default, so that nobody who updates finds a lone Shift
-/// switching the layout. Alt is not offered (a lone Alt opens the menu bar of a Windows program), nor is Caps Lock (it
-/// would also toggle capitals).
+/// switching the layout. Alt is not offered (a lone Alt opens the menu bar of a Windows program), and Caps Lock only where
+/// the key can be kept from the system (`CAPS_LOCK_KEY`).
 pub const DEFAULT_LAYOUT_SWITCH_KEY: &str = "";
 /// `detection.layout_switch_key` naming either Shift: the left one and the right one each switch the layout.
 pub const EITHER_SHIFT_KEY: &str = "Shift";
@@ -215,7 +215,12 @@ pub const EITHER_SHIFT_KEY: &str = "Shift";
 pub const SHIFT_KEYS: [&str; 2] = ["Shift_L", "Shift_R"];
 /// The keys a lone tap of which can be chosen: the two Shifts and the two Ctrls, named as every backend names them.
 pub const SINGLE_TAP_KEYS: [&str; 4] = [SHIFT_KEYS[0], SHIFT_KEYS[1], "Control_L", "Control_R"];
-pub const LAYOUT_SWITCH_KEYS: [&str; 5] = [EITHER_SHIFT_KEY, SINGLE_TAP_KEYS[0], SINGLE_TAP_KEYS[1], SINGLE_TAP_KEYS[2], SINGLE_TAP_KEYS[3]];
+/// `detection.layout_switch_key` naming Caps Lock. Pressed without Ctrl, Alt, Shift and Win it is kept from the system, which
+/// would turn capitals on with it, so it works only where the backend can keep it (`InputBackend::keeps_caps_lock`:
+/// Windows); elsewhere the value means no key. Shift+Caps Lock still turns capitals on and off.
+pub const CAPS_LOCK_KEY: &str = "Caps_Lock";
+pub const LAYOUT_SWITCH_KEYS: [&str; 6] =
+    [EITHER_SHIFT_KEY, SINGLE_TAP_KEYS[0], SINGLE_TAP_KEYS[1], SINGLE_TAP_KEYS[2], SINGLE_TAP_KEYS[3], CAPS_LOCK_KEY];
 /// `detection.convert_last_key`: the modifier that does what the conversion hotkey (`hotkeys.convert_last`) does when it is
 /// pressed and released alone, from the four keys of `SINGLE_TAP_KEYS`, or empty for none, the default. One key is never
 /// both: the settings windows refuse it, and the engine leaves a file that names one key twice (or a Shift where the layout
