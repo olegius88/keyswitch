@@ -4,6 +4,8 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+## 0.104.0 — 2027-01-02
+
 - `еще`, typed as meant, stays before a name the program puts right: `еще web сервер` typed in the Russian layout came out as `tot web сервер`. The word went with its neighbour, for a few texts hold a `tot`. Of the 400 commonest short Russian words before `web` and `docker` none is spoiled now.
 - A name of four letters or more that the program knows is put right where the model only suggested it: `обнови pnpm` and `нужен trpc` typed in the Russian layout stayed `обнови зтзь` and `нужен екзс`, though nobody writes those letters in Russian. Of 558 phrases with new names 6 are wrong now and 12 were, all six with `fzf`, which the table does not hold; 102 thousand sentences typed right come out the same.
 - «и» and «в» between two names come out in Russian where the message begins with names: `docker и run` and `Redis в docker`, typed by someone who never switches the layout, went out as `docker b run` and `Redis d docker`, for no Russian word stood before the letter. In 315 thousand open messages «и» stands between two Latin words 2089 times and `b` twice, «в» 1053 times and `d` twice. Of 193 real lines that begin so 51 come out wrong now and 91 did. English sentences keep their letters (`take vitamin d every day`): of two million none has such a letter after a name alone.
