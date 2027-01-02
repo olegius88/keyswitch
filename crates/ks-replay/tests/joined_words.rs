@@ -701,7 +701,7 @@ fn pause_mid_word_layout_letter_and_ortho_inline_term_revisit() {
         bundle.give_back(session);
     }
 
-    // 3. An orthotactic Russian->English inline technical term (`сдшслрщгыу` -> `clickhouse`) licensed by `ortho_model`
+    // 3. An orthotactic Russian->English inline technical term (`сдшслыещку` -> `clickstore`) licensed by `ortho_model`
     // on Space or on Pause is not reverted back to Cyrillic gibberish when the following Russian word (`если`) converts.
     let always_suggest = |model: &ks_context::context_model::ContextModel| {
         let mut copy = model.clone();
@@ -716,7 +716,7 @@ fn pause_mid_word_layout_letter_and_ortho_inline_term_revisit() {
     session.core.settings.write(ks_config::constants::DETECTION_INTENT_MODEL_ENABLED, false, false).expect("in memory");
     session.core.settings.write(ks_config::constants::DETECTION_CONFIDENCE, 10.0, false).expect("in memory");
     session.core.context_policy.model = Some(always_suggest(&shipped_context));
-    keys(&mut session, "clickhouse ");
+    keys(&mut session, "clickstore ");
     assert_eq!(
         session.core.context_result.as_ref().map(|r| r.decision_source.as_str()),
         Some("ortho_model"),
@@ -726,7 +726,7 @@ fn pause_mid_word_layout_letter_and_ortho_inline_term_revisit() {
     session.core.settings.write(ks_config::constants::DETECTION_CONFIDENCE, default_confidence, false).expect("in memory");
     session.core.context_policy.model = Some(shipped_context.clone());
     keys(&mut session, "tckb ");
-    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на clickhouse если ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на clickstore если ");
     bundle.give_back(session);
 
     let mut session = bundle.session("firefox", 1, Vec::new());
@@ -735,19 +735,19 @@ fn pause_mid_word_layout_letter_and_ortho_inline_term_revisit() {
     session.core.settings.write(ks_config::constants::DETECTION_INTENT_MODEL_ENABLED, false, false).expect("in memory");
     session.core.settings.write(ks_config::constants::DETECTION_CONFIDENCE, 10.0, false).expect("in memory");
     session.core.context_policy.model = Some(always_suggest(&shipped_context));
-    keys(&mut session, "clickhouse");
+    keys(&mut session, "clickstore");
     session.idle(1.0);
     assert_eq!(
         session.core.context_result.as_ref().map(|r| r.decision_source.as_str()),
         Some("ortho_model"),
         "expected ortho_model on Pause"
     );
-    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на clickhouse");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на clickstore");
     session.core.settings.write(ks_config::constants::DETECTION_INTENT_MODEL_ENABLED, true, false).expect("in memory");
     session.core.settings.write(ks_config::constants::DETECTION_CONFIDENCE, default_confidence, false).expect("in memory");
     session.core.context_policy.model = Some(shipped_context);
     keys(&mut session, " tckb ");
-    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на clickhouse если ");
+    assert_eq!(session.backend.text().iter().collect::<String>(), "проект на clickstore если ");
     bundle.give_back(session);
 
     bundle.clean();

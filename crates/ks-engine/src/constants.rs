@@ -96,6 +96,8 @@ pub const CAPITALS_STAY_MIN_LETTERS: usize = 2;
 pub const FIELD_CONTRADICTION_SHOWN_CHARACTERS: usize = 16;
 /// Why a token typed right after a layout picked by hand stays as typed up to its last joining sign.
 pub const MANUAL_LAYOUT_KEPT_REASON: &str = "раскладка выбрана вручную";
+/// Why a word the engine turned at its space stays so when its space is typed again.
+pub const TURNED_WORD_KEPT_REASON: &str = "слово уже исправлено на своём пробеле";
 pub const KEPT_WORD_PROSE_MIN_COUNT: u64 = 500;
 /// Of how many letters a token that ends with the key of `ё` is a word whatever its letters are (`word_parts::ends_with_yo`): a shorter one is
 /// where texts write it (`её`), not `пё`.

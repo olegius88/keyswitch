@@ -867,6 +867,9 @@ pub const LATIN_FAR_COMMONER: u64 = 100;
 pub const RUSSIAN_FAR_COMMONER: u64 = 1000;
 // The most letters of such keys that are a name often enough to need Russian text before them: `yt` is YouTube, `pf` a firewall, `rfr` nothing but `как`.
 pub const RUSSIAN_KEYS_OF_A_NAME: usize = 2;
+// The least letters of a name of the table that is believed at a suggestion of the model where no Russian text writes its keys
+// (context_action_features::name_known_alone).
+pub const NAME_KNOWN_ALONE_MIN_CHARACTERS: usize = 4;
 
 // It reads counts by steps of an order, and beside other facts by bands of this many orders, zero apart; how many more orders the
 // Latin word has than all Russian text has to say for the keys by bands of `LATIN_KEYS_OVER_ORDERS`.

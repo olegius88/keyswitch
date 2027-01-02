@@ -279,8 +279,9 @@ impl EngineCore {
             // before a word typed in the wrong layout is a name.
             pair_decision = planned_baseline;
         }
-        // A word of one language in keys no text of the other writes: `чем` before `КВЗ` went with it, `xtv RDP`.
-        let known = pair_decision.source_score.known && !self.written_anywhere(&alternative);
+        // A word of one language in keys no text of the other writes: `чем` before `КВЗ` went with it, `xtv RDP`. So did `еще` before a name that
+        // becomes English (`tot web`), for a few texts hold a `tot`: once to fourteen thousand of the Russian word.
+        let known = pair_decision.source_score.known && (self.commoner_as_typed(&previous)? || !self.written_anywhere(&alternative));
         if !pair_decision.should_convert || known {
             self.log_context_wait("context_wait_cancelled", Some(waiting), if pair_decision.should_convert { "no_text_writes_it" } else { "lookahead_not_converted" }, &[]);
             return Ok(None);
@@ -848,6 +849,15 @@ impl EngineCore {
         word.target_group == RUSSIAN_LAYOUT_GROUP && (tables.term("russian").count(&read) >= KEPT_WORD_PROSE_MIN_COUNT || tables.term("cyrillic").count(&read) > 0)
     }
 
+    /// Whether `word`, typed in the Russian layout, is a word of Russian prose written so much oftener than its keys that no neighbour turns it
+    /// into them.
+    fn commoner_as_typed(&self, word: &CorrectionPlan) -> EngineResult<bool> {
+        let tables = self.term_frequency()?;
+        Ok(word.source_group == RUSSIAN_LAYOUT_GROUP
+            && tables.term("russian").count(&pystr::casefold(&word.original)) >= KEPT_WORD_PROSE_MIN_COUNT
+            && russian_far_commoner(&word.replacement, &word.original, "", &tables))
+    }
+
     /// Whether `word` is the common Russian word its keys make by those keys alone (`russian_far_commoner`), initials aside.
     fn is_russian_by_its_keys(&self, word: &CorrectionPlan, before: &str) -> EngineResult<bool> {
         let tables = self.term_frequency()?;
@@ -1112,6 +1122,9 @@ impl EngineCore {
                 None => self.context_policy.stream.snapshot(&asked),
             };
             let known = passed || self.word_of_its_language(previous.target_group, &previous.replacement)?;
+            if !passed && self.commoner_as_typed(&previous)? {
+                break;
+            }
             // Nothing knows the word as it was typed. A layout picked by hand for the next word says nothing against its own.
             let unheard = !passed && start.picked_tail == 0 && !self.written_as_typed(previous.source_group, &previous.original)?;
             let sounds = !known && unheard && self.sounds_like_the_other(&previous);

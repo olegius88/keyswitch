@@ -931,6 +931,19 @@ impl EngineCore {
             .is_some_and(|last| !last.automatic && last.strokes.first().zip(word.strokes.first()).is_some_and(|(theirs, typed)| Arc::ptr_eq(theirs, typed)))
     }
 
+    /// Whether `strokes` are the very keys of a word the engine turned into `group` at its end: its space was erased and typed again. The
+    /// word was decided there and nothing of it has changed since.
+    pub(super) fn stands_as_turned(&self, strokes: &[Stroke], group: i64) -> bool {
+        self.last_correction.as_ref().is_some_and(|last| {
+            last.automatic
+                && last.boundary.is_some()
+                && last.source_group != group
+                && last.target_group == group
+                && strokes.len() <= last.strokes.len()
+                && last.strokes.iter().rev().zip(strokes.iter().rev()).all(|(turned, typed)| Arc::ptr_eq(turned, typed))
+        })
+    }
+
     pub fn layout_name(&self, group: i64) -> String {
         self.settings.with_value("detection.layouts", |names| {
             let default = ["us", "ru"];

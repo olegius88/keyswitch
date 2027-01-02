@@ -3,7 +3,7 @@
 use super::decide::WordOptions;
 use super::logging::{technical_event, WordEvaluation};
 use super::*;
-use crate::constants::{CONTEXT_PHRASE_PLAN_MODE, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE};
+use crate::constants::{CONTEXT_PHRASE_PLAN_MODE, KEPT_SIGNS_PLAN_MODE, LATE_STROKE_COMMIT_MODE, TURNED_WORD_KEPT_REASON};
 use ks_lang::short_words::ISOLATED_SHORT_WORD_REASON;
 
 fn strokes_of(parts: &[&[Stroke]]) -> Strokes {
@@ -212,6 +212,14 @@ impl EngineCore {
                     following: Some(following),
                     ..WordOptions::default()
                 })?;
+            }
+            if decided.should_convert && self.stands_as_turned(&typed, source_group) {
+                // A word turned at its space and ended again, its letters as they were, does not go back: `т.п.`, put right after `docker`,
+                // became `n/g/` when its space was erased and typed again. The model is asked about the keys in the layout they stand in, and
+                // of the same pair of readings it can be sure both ways round.
+                decided.should_convert = false;
+                decided.replacement.clone_from(&decided.original);
+                TURNED_WORD_KEPT_REASON.clone_into(&mut decided.reason);
             }
             if protected_part.is_none()
                 && inside.is_none()

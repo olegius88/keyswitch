@@ -130,6 +130,26 @@ fn a_backspace_after_a_pair_taken_back_reopens_its_last_word() {
     bundle.clean();
 }
 
+/// A word turned at its space stays when the space is erased and typed again: the model, sure of such a pair of readings both ways round,
+/// took `т.п.` back to `n/g/`. With a letter more it is another word, and is asked about.
+#[test]
+fn a_word_whose_space_is_typed_again_is_not_turned_back() {
+    let mut bundle = Bundle::load(None);
+    for (after, expected) in [(" ", "мы "), ("а ", "vsf ")] {
+        let mut session = bundle.session("app", 0, Vec::new());
+        session.core.settings.write(DETECTION_EARLY_SWITCH, false, false).expect("in memory");
+        session.core.context_policy.model.as_mut().expect("a model").answer = Some(Arc::new(|_| prediction(ContextAction::Convert)));
+        type_keys(&mut session, "vs ", ENGLISH);
+        assert_eq!(shown(&session), "мы ");
+        session.tap_named("BackSpace");
+        type_keys(&mut session, after, RUSSIAN);
+        assert_eq!(shown(&session), expected);
+        session.core.context_policy.model.as_mut().expect("a model").answer = None;
+        bundle.give_back(session);
+    }
+    bundle.clean();
+}
+
 #[test]
 fn a_converted_word_the_model_still_converts_stays_and_its_neighbour_keeps_its_sign() {
     let mut bundle = Bundle::load(None);

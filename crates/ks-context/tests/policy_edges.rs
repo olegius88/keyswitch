@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ks_backend::{FieldContext, FieldReader, FieldRole, KeyEvent};
-use ks_context::context_model::{ContextAction, ContextModel};
-use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, RUSSIAN_SLANG_REASON, SharedTables, evidence_for_decision, slip_weight};
+use ks_context::context_model::{ContextAction, ContextModel, ContextPrediction};
+use ks_context::context_policy::{ContextPolicy, DecideOptions, EvidenceOptions, NAME_KNOWN_ALONE_REASON, RUSSIAN_SLANG_REASON, SharedTables, evidence_for_decision, slip_weight};
 use ks_context::flat_table::WeightTable;
 use ks_context::input_context::InputContext;
 use ks_lang::Resources;
@@ -193,4 +193,36 @@ fn how_likely_a_word_is_a_slip_is_told_of_what_the_russian_layout_typed() {
     let slips = lists.slips.as_ref().expect("the lists of slips");
     let [english, russian] = ["en_US", "ru_RU"].map(|locale| resources.engine_language_model(locale).expect("a model"));
     assert!(slip_weight("ыто", &russian, slips).is_some() && slip_weight("ыто", &english, slips).is_none());
+}
+
+/// A suggestion of the model is enough for a name the table knows whose letters nobody writes, unless a dictionary holds them (`фифи`), they are a
+/// Russian word with a slip (`учше`) or a head of the model doubts; at a keep the name stays as typed.
+#[test]
+fn a_suggested_name_nobody_writes_in_russian_letters_converts() {
+    let resources = resources();
+    let detector = resources.language_detector(&["en_US", "ru_RU"]).expect("the detector");
+    let mut policy = ContextPolicy::new(&resources, None, None, None);
+    for (action, doubted, typed, read, confirmed) in [
+        (ContextAction::Suggest, false, "зтзь", "pnpm", true),
+        (ContextAction::Suggest, true, "зтзь", "pnpm", false),
+        (ContextAction::Keep, false, "зтзь", "pnpm", false),
+        (ContextAction::Suggest, false, "фифи", "abab", false),
+        (ContextAction::Suggest, false, "учше", "exit", false),
+        (ContextAction::Suggest, false, "седзед", "ctlptl", false),
+    ] {
+        policy.model.as_mut().expect("the model").answer = Some(Arc::new(move |_| ContextPrediction {
+            action,
+            probability: 0.9,
+            probabilities: [0.1, 0.9, 0.0, 0.0],
+            model_version: "test".to_owned(),
+            supported: true,
+            doubted,
+            latin_name: false,
+            taken_back: false,
+        }));
+        let options = DecideOptions { field_override: Some(field("обнови ")), boundary_text: " ", ..DecideOptions::default() };
+        let said = policy.decide(&baseline(&detector, false, typed, read, 1), read, 0, &detector, "space", "assist", &options).expect("an answer");
+        assert_eq!(said.decision.reason == NAME_KNOWN_ALONE_REASON, confirmed, "{typed} {action:?}: {}", said.decision.reason);
+        assert_eq!(said.decision.should_convert && said.decision.replacement == read, confirmed, "{typed} {action:?}");
+    }
 }

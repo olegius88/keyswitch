@@ -4,6 +4,11 @@ All notable changes to KeySwitch are documented in this file.
 
 ## Unreleased
 
+- `еще`, typed as meant, stays before a name the program puts right: `еще web сервер` typed in the Russian layout came out as `tot web сервер`. The word went with its neighbour, for a few texts hold a `tot`. Of the 400 commonest short Russian words before `web` and `docker` none is spoiled now.
+- A name the program knows is put right in any phrase: `обнови pnpm` and `нужен trpc` typed in the Russian layout stayed `обнови зтзь` and `нужен екзс`, though the model suggested the name and nobody writes those letters in Russian. Of 558 phrases with new names 6 are wrong now and 12 were, all six with `fzf`, which the table does not hold; 102 thousand sentences typed right come out the same.
+- A comma between English words that open a message comes out as a comma: `docker, nginx и redis`, typed by someone who never switches the layout, went out as `docker? nginx и redis`, for the comma of the Russian layout is the key of the English question mark and nothing Russian stood on the line yet. It comes back between names, before a word that begins with a small letter: in 276 thousand open messages a comma stands so 536 times and a question mark never. In a line with a word of English prose the question mark stays (`how are you? i am fine`).
+- A word put right at its space stays so when the space is erased and typed again: `docker т.п.` became `docker n/g/`.
+
 ## 0.103.0 — 2027-01-02
 
 - More names of programs and services are known: `vllm`, `jadx`, `esim` typed in the Russian layout after a Russian word stayed `мддь`, `офвч`, `уышь`, for the text their table was counted from ends in 2022. 18,413 words were added from public technical pages in Russian and from the rare words of that text. Of 1,548 phrases with names of programs 180 come out wrong instead of 202. A name whose keys begin common Russian words was left out: `ceo` is the first letters of `существует`, and the program also decides at a pause in the middle of a word. A few rare names (`fzf`) are still unknown.

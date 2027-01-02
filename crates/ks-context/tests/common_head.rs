@@ -3,7 +3,7 @@
 
 use ks_backend::{FieldContext, FieldRole};
 use ks_context::constants::{COMMON_FEATURE_PREFIX, SHORT_FEATURE_PREFIX};
-use ks_context::context_action_features::{LinePlace, common_question, common_shape, english_goes_on, russian_far_commoner, extract_action_features, latin_name_keys, line_place, short_question};
+use ks_context::context_action_features::{LinePlace, common_question, common_shape, english_goes_on, name_known_alone, russian_far_commoner, extract_action_features, latin_name_keys, line_place, short_question};
 use ks_context::context_model::{AfterOrigin, BeforeOrigin, ContextEvidence, TermTables, SHORT_ALPHABETS, SHORT_FREQUENCY_FILE};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -201,5 +201,18 @@ fn the_keys_of_a_short_latin_name_are_no_russian_word() {
     // Digits and signs alone; a letter alone; a word Russian text writes; a reading no text writes; one with a sign in it.
     for (typed, read) in [("4ю5", "4.5"), ("т", "n"), ("ге", "ut"), ("ексепшен", "trctgity"), ("гупшуп", "uegieg"), ("эе", "'t")] {
         assert_eq!(latin_name_keys(typed, read, &tables), Ok(false), "{typed}");
+    }
+}
+
+/// A name of the table whose letters no Russian text writes is that name; a shorter one, one Russian text writes, one of letters and signs and one
+/// no table holds are not known by that alone.
+#[test]
+fn a_name_whose_letters_no_russian_text_writes_is_known_alone() {
+    let tables = tables();
+    for (typed, read) in [("зтзь", "pnpm"), ("Йцшл", "Qwik")] {
+        assert!(name_known_alone(typed, read, &tables), "{typed}");
+    }
+    for (typed, read) in [("йгд", "qul"), ("зтзь2", "pnpm2"), ("хуже", "[e;t"), ("седзед", "ctlptl"), ("луны", "keys")] {
+        assert!(!name_known_alone(typed, read, &tables), "{typed}");
     }
 }

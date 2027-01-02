@@ -5,7 +5,7 @@ use crate::constants::{
     CONTEXT_TYPO_MIN_CHARACTERS, FIELD_CARET_LAG_MAX_CHARACTERS, FIELD_PENDING_MAX_CHARACTERS, MINIMUM_SHAPED_TOKEN_CHARACTERS, QUOTED_WORD_CLOSING_SIGNS,
     RUSSIAN_SLANG_MIN_TERM_BUCKET, TYPO_RUSSIAN_LOCALE, WORD_BRACKETS, WORD_QUOTES,
 };
-use crate::context_action_features::{
+use crate::context_action_features::{name_known_alone, 
     alnum_question, cyrletter_question, digit_dot_question, reads_typos, sign_tail_keys, take_back_question, unknown_question, upper_russian_question, variable_question, word_goes_on, FeatureError,
 };
 use crate::context_model::{one_typo_from_word, term_bucket, AfterOrigin, BeforeOrigin, ContextAction, ContextEvidence, ContextModel, ContextPrediction, TermTables};
@@ -32,6 +32,8 @@ pub const PAUSE_WORD_START_REASON: &str = "на паузе это может б�
 /// A curated short word whose next key types a letter in the other layout, where the word goes on (ContextPolicy.decide).
 pub const SHORT_WORD_GOES_ON_REASON: &str = "клавиша после короткого слова в другой раскладке печатает букву: правило коротких слов о нём не говорит";
 /// A word the action model only suggests converting while the detector converts it (ContextPolicy.decide).
+/// A suggestion the table of terms confirms.
+pub const NAME_KNOWN_ALONE_REASON: &str = "контекстная модель предлагает другую раскладку, название известно, а набранных букв никто не пишет";
 pub const SUGGESTION_CONFIRMED_REASON: &str = "контекстная модель предлагает другую раскладку, детектор её подтверждает";
 
 /// The schema of the action model: an older model decides by the older rules (`self.model.feature_version`).
@@ -854,6 +856,17 @@ impl ContextPolicy {
             // for its neighbour, `b[` after `the.hoster` stayed where `их` was meant. The model's wait still delays it
             // below.
             converted(SUGGESTION_CONFIRMED_REASON)
+        } else if prediction.action == ContextAction::Suggest
+            && action_model
+            && !(source.known || prediction.doubted || evidence.slip_weight.is_some())
+            && name_known_alone(&baseline.original, alternative, tables)
+        {
+            // The model leans to a name it is not sure of, and the tables say the rest: the name is written in technical texts and the letters
+            // on the screen in none. `обнови pnpm` and `нужен trpc` stayed `зтзь` and `екзс`, which 0.103.0 had put right in some phrases alone.
+            // Of 558 phrases with new names 6 more come out right, and of 102 thousand sentences and 420 phrases with rare Russian words typed
+            // right none changes. Of the 39 thousand names the table knows two are the letters of a word a dictionary holds (`abab`, `petr`).
+            // A Russian word with a slip in it is no name either, for the keys of one may spell a name of the table.
+            converted(NAME_KNOWN_ALONE_REASON)
         } else if !prediction.taken_back && (is_short_word_override(&baseline)
             && (baseline.reason == ISOLATED_SHORT_WORD_REASON || trigger == "pause" || (prediction.action != ContextAction::Wait && model.feature_version != 3)))
             || (baseline.reason == STRANDED_SHORT_WORD_REASON && !letter_kept)

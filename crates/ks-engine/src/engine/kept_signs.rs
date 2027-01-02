@@ -42,6 +42,15 @@ impl EngineCore {
         self.line_typed().chars().any(|character| matches!(character, 'а'..='я' | 'А'..='Я' | 'ё' | 'Ё'))
     }
 
+    /// Whether no word of that line is one of English prose: each is written in technical texts as often or more, or in neither.
+    fn line_of_names(&self) -> bool {
+        let prose = |tables: &TermTables, word: &str| {
+            let word = pystr::casefold(word.trim_matches(|sign: char| !sign.is_alphanumeric()));
+            tables.term("english").count(&word) > tables.term("latin").count(&word)
+        };
+        self.term_frequency().is_ok_and(|tables| !self.line_typed().split_whitespace().any(|word| prose(&tables, word)))
+    }
+
     /// Whether a remembered comma still stands right before what was typed since: in the same program, soon enough, and with its space.
     /// Another window forgets it with the rest of the text.
     fn comma_stands(&self, pending: &PendingBoundarySign, application: &str) -> bool {
@@ -79,7 +88,11 @@ impl EngineCore {
             return;
         };
         let word = typed.iter().any(|stroke| stroke.character.chars().any(char::is_alphanumeric));
-        if !word || self.pending.is_some() || self.context_waiting.is_some() || !self.russian_line() {
+        // No line tells by its first words whether it will be a Russian one, but a list of names opens one: in 276 thousand messages with
+        // words of both scripts a comma stands so before a small letter and any Russian one 536 times (`react, vue и`) and a question mark
+        // never. Before a capital it may be either (`WPF? Winforms?`), and so it may in English prose (`how are you? i am fine`).
+        let goes_on = typed.first().is_some_and(|stroke| stroke.character.starts_with(char::is_lowercase)) && self.line_of_names();
+        if !word || self.pending.is_some() || self.context_waiting.is_some() || !(goes_on || self.russian_line()) {
             return;
         }
         let keys: Strokes = std::iter::once(&pending.sign).chain(&pending.space).chain(typed).cloned().collect();
