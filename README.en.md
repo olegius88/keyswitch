@@ -37,7 +37,8 @@ of the release in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 - **Manual conversion.** `Pause` converts the last word or takes back a correction, and with no word, the selected
   text. Selected text can be retyped in the other layout, have its case changed or be transliterated.
 - **One-key switching.** `Shift` pressed and released alone switches the layout, a double tap converts the last word
-  or the selection, and both `Shift` keys together turn automatic switching off and on.
+  or the selection, and both `Shift` keys together turn automatic switching off and on. The key can be changed, on
+  Windows also to `Caps Lock`.
 - **TWo capitals:** `ПРивет` becomes `Привет`.
 - **The letter ё** (turned on in the settings): `еще` becomes `ещё`; words with two spellings (`все`, `всё`) stay.
 - **Undo** of the last correction within 10 seconds, even when more words have been typed after it.

@@ -72,7 +72,7 @@ fn what_a_backend_answers_by_default() {
     backend.want_paste(true);
     assert_eq!(backend.take_unseen_input(), Ok(None));
     assert!(backend.take_input_delay().is_none() && backend.take_hook_gap().is_none() && backend.input_anchor().is_none());
-    assert!(!backend.restore_window(None) && !backend.keep_window_inactive(1) && !backend.system_takes_both_shifts());
+    assert!(!backend.restore_window(None) && !backend.keep_window_inactive(1) && !backend.system_takes_both_shifts() && !backend.keeps_caps_lock());
     let refused = SelectionError::Refused(SelectionRefused::new(RefusalReason::Unsupported));
     assert_eq!(backend.read_selection("app", 1).unwrap_err(), refused);
     assert_eq!(backend.read_reported_selection("app", 1).unwrap_err(), refused);
